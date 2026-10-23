@@ -6,6 +6,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
+- The Scout and the Planner no longer try to save their report to a file (blocked on read-only jobs, which showed up as "I couldn't save my notes…"); the whole report goes in their reply.
 
 ## [0.2.9]
 
