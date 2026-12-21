@@ -163,6 +163,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
       costGold += r.costGold;
       spend(world, j, r.costGold, r.costMp);
       judgedBy.push(j.id);
+      if (r.error) { notes += ` Judge ${j.name} couldn't finish: ${r.error}.`; continue; }
       const parsed = lastJson<{ verdicts?: Record<string, boolean>; met?: string[]; quality?: number; notes?: string }>(r.output);
       if (!parsed) { notes += ` Judge ${j.name} returned unreadable output.`; continue; }
       for (const k of forJudges) {
@@ -221,6 +222,7 @@ async function comparePincer(opts: BattleOptions, enemy: Enemy, leads: Character
         ].join("\n");
         const r = await ADAPTERS[j.adapter].run({ character: j, prompt, cwd: insts[0].path, permissions: { ...permissionsFor(0) }, maxTurns: 5, goldLimit: 0.5, home: store.root, desk: true });
         spend(world, j, r.costGold, r.costMp);
+        if (r.error) return null;
         const b = String(lastJson<{ better?: string }>(r.output)?.better ?? "");
         return b === "1" ? first : b === "2" ? second : null;
       };
