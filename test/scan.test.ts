@@ -48,6 +48,17 @@ test("scan counts an undone victory as a defeat", () => {
   assert.match(out, /1 defeats · 0 critical/);
 });
 
+test("scan keeps a critical failure as critical even when the battle was undone", () => {
+  const world: World = { version: 1, party: [hero("aria")], enemies: [], treasury: { gold: 5, spent: 0 },
+    battles: [
+      { id: "b1", enemyId: "q1", party: [{ characterId: "aria", share: 1 }], costGold: 0, costMp: 0, turns: 1, review: "undone",
+        verdict: { outcome: "critical", correctness: 0, quality: 0, notes: "forbidden", judgedBy: "tests" }, xpAwarded: {}, promotions: [], curses: [], at: "" },
+    ] };
+  const out = scanScreen(world, "aria");
+  assert.match(out, /1 battles · 0 won · 0 retreat/);
+  assert.match(out, /0 defeats · 1 critical/);
+});
+
 test("scan of an unknown hero is a friendly error", () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-scan-"));
   const store = new Store(dir); store.init();

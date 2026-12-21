@@ -59,8 +59,9 @@ function outcomeCounts(world: World, heroId: string): Record<Outcome, number> & 
   for (const b of world.battles) {
     if (!b.party.some((p) => p.characterId === heroId)) continue;
     counts.battles++;
-    // An undone victory counts as a loss toward rank, the same way the hero card and the Ledger do.
-    counts[b.review === "undone" ? "defeat" : b.verdict.outcome]++;
+    // A critical failure is thrown away at once and stays a critical. Any other undone
+    // battle counts as a loss toward rank, the same way the hero card and the Ledger do.
+    counts[b.verdict.outcome === "critical" ? "critical" : b.review === "undone" ? "defeat" : b.verdict.outcome]++;
   }
   return counts;
 }
