@@ -120,6 +120,7 @@ While you type in a text box or drop-down, no shortcuts run and Esc just leaves 
 | Job class | Role: ⚔️ Fighter (build) · 🔮 Mage (design) · ✚ Cleric (review/test) · 🗡️ Thief (debug) · 🎵 Bard (docs) |
 | Tier T0→T4 | Permissions: read → write → run commands → network/PRs → merge/recruit |
 | Enemy / HP | A task / its acceptance criteria |
+| Enemy state | Lurking, fighting, waiting at the Treasure Vault, defeated, enraged (retrying), or escaped after three failures |
 | XP | Work done, weighted by correctness, quality, cost and speed |
 | REL | Wilson lower bound of success rate. Drives promotion. Luck can't fake it |
 | Gold / MP | API dollars / subscription CLI quota that refills at the Inn |

@@ -97,7 +97,7 @@ test("conditions only you can judge wait at the Treasure Vault and are met when 
   assert.equal(r.verdict.outcome, "victory");
   assert.deepEqual(r.awaitingYou, ["taste"]);
   assert.equal(r.review, "pending");
-  assert.equal(w.enemies[0].status, "lurking", "not defeated until you confirm");
+  assert.equal(w.enemies[0].status, "review", "not defeated until you confirm");
   await keepBattle(w, store, r.id, dir);
   assert.equal(w.enemies[0].criteria[0].met, true);
   assert.equal(w.enemies[0].status, "defeated");
