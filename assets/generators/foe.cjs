@@ -150,10 +150,12 @@ function foe2(pr) {
     // glowing core and runes
     blob(36, 38, 6, 6, [R[0], R[1], R[3], '#ffffff']);
     for (var rn = 0; rn < 14; rn++) { set(20 + rn * 2.5, 30 + (rn % 3), R[3]); }
-    for (var brw = 26; brw <= 44; brw++) set(brw, 13, P.stone[0]);
-    set(29, 15, R[3]); set(30, 15, '#ffffff'); set(29, 16, R[2]); set(30, 16, R[3]);
-    set(40, 15, R[3]); set(41, 15, '#ffffff'); set(40, 16, R[2]); set(41, 16, R[3]);
-    for (var mo = 30; mo <= 40; mo++) set(mo, 21, mo % 2 ? P.ink[1] : P.stone[0]);
+    for (var brw = 25; brw <= 45; brw++) { set(brw, 12, P.stone[0]); set(brw, 13, P.ink[2]); }
+    for (var ey = 14; ey <= 17; ey++) {
+      set(28, ey, ey === 14 ? '#ffffff' : R[2]); set(29, ey, ey === 15 ? '#ffffff' : R[3]); set(30, ey, R[1]);
+      set(40, ey, ey === 14 ? '#ffffff' : R[2]); set(41, ey, ey === 15 ? '#ffffff' : R[3]); set(42, ey, R[1]);
+    }
+    for (var mo = 29; mo <= 41; mo++) { set(mo, 21, P.ink[1]); set(mo, 22, mo % 2 ? P.stone[0] : P.ink[2]); }
     [[20, 30], [51, 30], [20, 46], [51, 46]].forEach(function (rv) { set(rv[0], rv[1], P.stone[3]); set(rv[0] + 1, rv[1], P.stone[0]); });
     for (var ck = 0; ck < 8; ck++) set(50 - ck, 28 + ck * 2, P.ink[1]);
     if (stage >= 1) for (var mo = 0; mo < 20; mo += 2) set(15 + mo, 24, P.forest[2]);

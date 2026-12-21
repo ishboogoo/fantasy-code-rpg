@@ -223,9 +223,17 @@ function hero2(pr) {
   }
   // belt and insignia
   for (var bx = J.bHip[0] - 1; bx <= J.fHip[0] + 1; bx++) set(bx, J.pelvis[1] - 1, tier >= 2 ? P.gold[1] : P.earth[1]);
+  set(J.chest[0], J.pelvis[1] - 1, P.gold[2]); set(J.chest[0] + 1, J.pelvis[1] - 1, P.gold[1]);
   if (tier >= 1) { set(J.chest[0] + 1, J.chest[1] + 1, elem[2]); set(J.chest[0] + 2, J.chest[1] + 1, elem[1]); }
-  if (job === 'cleric' && tier > 0) { for (var cy = 0; cy < 6; cy++) set(J.chest[0], J.chest[1] - 1 + cy, P.gold[2]); set(J.chest[0] - 1, J.chest[1] + 1, P.gold[2]); set(J.chest[0] + 1, J.chest[1] + 1, P.gold[2]); }
-  if (job === 'thief' && tier > 0) { limb(J.neck, [J.neck[0] - 10 - wave, J.neck[1] + 3], 3, 2, P.ember); }
+  if (job === 'fighter' && tier > 0) {
+    for (var px = J.bSh[0] - 1; px <= J.fSh[0] + 2; px++) { set(px, J.chest[1] - 1, P.steel[2]); set(px, J.chest[1], P.steel[1]); set(px, J.chest[1] + 3, P.steel[0]); }
+    set(J.fSh[0] + 2, J.fSh[1], P.steel[3]); set(J.bSh[0] - 1, J.bSh[1], P.steel[2]);
+  }
+  if (job === 'cleric' && tier > 0) {
+    for (var cy = 0; cy < 8; cy++) { set(J.chest[0], J.chest[1] - 1 + cy, P.gold[2]); set(J.chest[0] + 1, J.chest[1] - 1 + cy, P.gold[1]); }
+    for (var cx2 = -2; cx2 <= 3; cx2++) set(J.chest[0] + cx2, J.chest[1] + 1, P.gold[3]);
+  }
+  if (job === 'thief' && tier > 0) { limb(J.neck, [J.neck[0] - 10 - wave, J.neck[1] + 3], 4, 2, P.ember); set(J.neck[0] - 8, J.neck[1] + 4, P.ember[2]); }
 
   // ---------- Front leg ----------
   if (!robed) {
@@ -234,8 +242,9 @@ function hero2(pr) {
     limb(J.fKn, [J.fFt[0] - 1, J.fFt[1] - 4], fem ? 2 : 3, fem ? 2 : 3, fem ? P.earth : under);
     limb(fem ? [J.fKn[0], J.fKn[1] + 1] : [J.fFt[0] - 1, J.fFt[1] - 5], [J.fFt[0] + 1, J.fFt[1]], fem ? 3 : 4, 3, P.earth);
     if (fem) { set(J.fKn[0] - 1, J.fKn[1] + 1, P.earth[3]); set(J.fKn[0], J.fKn[1] + 1, P.earth[2]); }
-    for (var ff = -1; ff <= 3; ff++) set(J.fFt[0] + ff, J.fFt[1], P.earth[0]);
-    set(J.fFt[0], J.fFt[1] - 3, P.earth[2]); set(J.fFt[0] + 1, J.fFt[1] - 3, P.earth[3]);
+    for (var ff = -1; ff <= 4; ff++) set(J.fFt[0] + ff, J.fFt[1], P.earth[0]);
+    set(J.fFt[0] + 3, J.fFt[1] - 1, P.earth[1]); set(J.fFt[0] + 4, J.fFt[1] - 1, P.earth[0]);
+    set(J.fFt[0], J.fFt[1] - 3, P.earth[2]); set(J.fFt[0] + 1, J.fFt[1] - 3, P.earth[3]); set(J.fFt[0] + 2, J.fFt[1] - 3, P.earth[2]);
     if (job === 'fighter' && tier > 0) { set(J.fKn[0], J.fKn[1], P.steel[2]); set(J.fKn[0] + 1, J.fKn[1], P.steel[1]); }
   }
 
@@ -243,26 +252,28 @@ function hero2(pr) {
   var hx = J.head[0], hy = J.head[1];
   // neck
   set(J.neck[0], J.neck[1], skin[0]); set(J.neck[0] + 1, J.neck[1], skin[1]); set(J.neck[0], J.neck[1] - 1, skin[1]);
-  for (var oy2 = -5; oy2 <= 5; oy2++) for (var ox2 = -5; ox2 <= 5; ox2++) {
-    var e = (ox2 * ox2) / 22 + (oy2 * oy2) / 27;
+  set(J.neck[0] + 1, J.neck[1] + 1, skin[1]);
+  for (var oy2 = -6; oy2 <= 6; oy2++) for (var ox2 = -6; ox2 <= 6; ox2++) {
+    var e = (ox2 * ox2) / 30 + (oy2 * oy2) / 34;
     if (e > 1) continue;
-    var c2 = ox2 + oy2 < -3 ? skin[2] : ox2 < -2 ? skin[1] : skin[2];
-    if (oy2 > 3 && ox2 < 1) c2 = skin[1];
+    var c2 = ox2 + oy2 < -4 ? skin[3] : ox2 < -2 ? skin[2] : skin[2];
+    if (ox2 > 3) c2 = skin[1];
+    if (oy2 > 3 && ox2 < 2) c2 = skin[1];
     set(hx + ox2, hy + oy2, c2);
   }
   // jaw toward the front
-  set(hx + 4, hy + 3, skin[2]); set(hx + 3, hy + 5, skin[1]); set(hx + 5, hy + 1, skin[2]);
-  // face: near eye, far eye hint, nose, mouth
-  var eyeC = race === 'automaton' ? elem[2] : P.ink[0];
-  // Near eye reads at battle size: a white catchlight over a dark iris.
-  set(hx + 2, hy - 1, '#ffffff'); set(hx + 3, hy - 1, race === 'automaton' ? elem[3] : '#ffffff');
-  set(hx + 2, hy, eyeC); set(hx + 3, hy, eyeC);
-  set(hx + 2, hy + 1, race === 'automaton' ? elem[2] : P.ink[1]);
-  set(hx - 1, hy - 1, '#ffffff'); set(hx - 1, hy, eyeC);
+  set(hx + 5, hy + 3, skin[2]); set(hx + 4, hy + 5, skin[1]); set(hx + 6, hy + 1, skin[2]);
+  // Face sized to read at the 3x battle scale: white, iris, brow, nose, mouth.
+  var eyeC = race === 'automaton' ? elem[2] : P.ocean[1];
+  set(hx + 2, hy - 1, '#ffffff'); set(hx + 3, hy - 1, '#ffffff');
+  set(hx + 2, hy, eyeC); set(hx + 3, hy, P.ink[0]);
+  set(hx + 2, hy + 1, P.ink[0]); set(hx + 3, hy + 1, eyeC);
+  set(hx - 1, hy - 1, '#ffffff'); set(hx - 1, hy, P.ink[0]); set(hx, hy, eyeC);
   set(hx + 1, hy - 2, hair[0]); set(hx + 2, hy - 2, hair[0]); set(hx + 3, hy - 2, hair[0]); set(hx + 4, hy - 2, hair[0]);
-  set(hx + 5, hy + 2, skin[1]);
-  set(hx + 2, hy + 4, fem ? P.rose[1] : P.rose[0]); set(hx + 3, hy + 4, fem ? P.rose[1] : P.rose[0]); set(hx + 4, hy + 4, fem ? P.rose[0] : skin[0]);
-  if (fem) { set(hx + 3, hy - 1, P.ink[1]); set(hx + 4, hy - 1, P.ink[1]); set(hx + 4, hy + 4, P.rose[0]); }
+  if (fem) { set(hx + 4, hy - 1, P.ink[1]); set(hx + 5, hy - 2, P.ink[1]); }
+  set(hx + 5, hy + 1, skin[1]); set(hx + 6, hy + 2, skin[0]);
+  set(hx + 2, hy + 4, fem ? P.rose[1] : P.rose[0]); set(hx + 3, hy + 4, fem ? P.rose[2] : P.rose[0]); set(hx + 4, hy + 4, fem ? P.rose[1] : skin[0]);
+  set(hx + 3, hy + 5, skin[1]);
   // ears
   if (race === 'elf' || race === 'fae') { set(hx - 3, hy + 1, skin[2]); set(hx - 4, hy, skin[2]); set(hx - 5, hy - 1, skin[1]); set(hx - 6, hy - 2, skin[1]); }
   else if (race !== 'automaton' && race !== 'lizardfolk') { set(hx - 3, hy + 1, skin[1]); set(hx - 3, hy + 2, skin[0]); }
@@ -278,13 +289,13 @@ function hero2(pr) {
     for (var cr = 0; cr < 4; cr++) { set(hx - 3 + cr * 2, hy - 6 - (cr % 2), elem[2]); set(hx - 3 + cr * 2, hy - 5, elem[1]); }
   } else {
     var spikes = hairStyle === 1 ? 3 : 0;
-    for (var hy2 = -7; hy2 <= 1; hy2++) for (var hx2 = -6; hx2 <= 5; hx2++) {
-      var inside = (hx2 * hx2) / 30 + ((hy2 + 2) * (hy2 + 2)) / 28 <= 1;
+    for (var hy2 = -8; hy2 <= 2; hy2++) for (var hx2 = -7; hx2 <= 6; hx2++) {
+      var inside = (hx2 * hx2) / 40 + ((hy2 + 2) * (hy2 + 2)) / 36 <= 1;
       if (!inside) continue;
       if (hy2 > -2 && hx2 > -2) continue; // face stays clear
       var hc = hx2 < -2 ? hair[0] : (hx2 + hy2 < -6 ? hair[2] : hair[1]);
-      if (hy2 === -6 && hx2 > -3 && hx2 < 2) hc = hair[3];
-      if (hy2 === -5 && hx2 === -1) hc = hair[3];
+      if (hy2 <= -6 && hx2 > -3 && hx2 < 3) hc = hair[3];
+      if ((hx2 + hy2) % 5 === 0 && hy2 < -2) hc = hair[0];
       set(hx + hx2, hy + hy2, hc);
     }
     // bangs sweeping forward
@@ -297,22 +308,31 @@ function hero2(pr) {
   if (race === 'demonkin') { limb([hx - 1, hy - 5], [hx - 4, hy - 9], 3, 2, [P.ink[2], P.ink[3], P.steel[1], P.steel[2]]); limb([hx - 4, hy - 9], [hx - 8, hy - 9], 2, 1, [P.ink[2], P.ink[3], P.steel[2], P.steel[3]]); }
   // job headgear
   if (tier > 0 && job === 'mage') {
-    for (var hb = -8; hb <= 6; hb++) set(hx + hb, hy - 4, outfit[0]);
-    tri([hx - 5, hy - 4], [hx + 4, hy - 4], [hx - 7, hy - 15], function (x, y) { set(x, y, x < hx - 3 ? outfit[2] : outfit[1]); });
-    for (var hbb = -5; hbb <= 4; hbb++) set(hx + hbb, hy - 5, P.gold[1]);
+    for (var hb = -9; hb <= 7; hb++) { set(hx + hb, hy - 4, outfit[0]); set(hx + hb, hy - 3, outfit[1]); }
+    tri([hx - 6, hy - 4], [hx + 5, hy - 4], [hx - 8, hy - 16], function (x, y) { set(x, y, x < hx - 3 ? outfit[2] : outfit[1]); });
+    for (var hbb = -6; hbb <= 5; hbb++) set(hx + hbb, hy - 5, P.gold[2]);
+    set(hx - 1, hy - 10, elem[3]);
+  }
+  if (tier > 0 && job === 'cleric') {
+    for (var ch = -7; ch <= 4; ch++) for (var chy = -8; chy <= 1; chy++) if ((ch * ch) / 42 + ((chy + 2) * (chy + 2)) / 34 <= 1 && !(chy > -3 && ch > -1)) set(hx + ch, hy + chy, ch < -2 ? outfit[1] : outfit[2]);
+    set(hx - 6, hy - 2, outfit[0]);
   }
   if (tier > 0 && job === 'thief') {
-    for (var hd = -6; hd <= 3; hd++) for (var hdy = -7; hdy <= 2; hdy++) if ((hd * hd) / 36 + ((hdy + 2) * (hdy + 2)) / 30 <= 1 && !(hdy > -3 && hd > -1)) set(hx + hd, hy + hdy, hd < -2 ? outfit[0] : outfit[1]);
+    for (var hd = -7; hd <= 4; hd++) for (var hdy = -8; hdy <= 2; hdy++) if ((hd * hd) / 42 + ((hdy + 2) * (hdy + 2)) / 36 <= 1 && !(hdy > -3 && hd > 0)) set(hx + hd, hy + hdy, hd < -2 ? outfit[0] : outfit[1]);
+    set(hx + 2, hy, P.ink[1]); set(hx + 3, hy, P.ink[1]); set(hx + 4, hy, outfit[0]);
   }
-  if (tier > 0 && job === 'bard') { for (var bt = -6; bt <= 4; bt++) { set(hx + bt, hy - 4, P.ember[1]); set(hx + bt + 1, hy - 5, P.ember[2]); } set(hx - 5, hy - 6, elem[2]); set(hx - 6, hy - 7, elem[2]); set(hx - 7, hy - 8, elem[3]); }
-  if (job === 'fighter' && tier >= 2) { for (var hm = -5; hm <= 4; hm++) set(hx + hm, hy - 4, P.steel[2]); set(hx + 4, hy - 3, P.steel[1]); }
+  if (tier > 0 && job === 'bard') {
+    for (var bt = -7; bt <= 5; bt++) { set(hx + bt, hy - 4, P.ember[1]); set(hx + bt, hy - 5, P.ember[2]); }
+    set(hx - 5, hy - 6, elem[2]); set(hx - 6, hy - 7, elem[2]); set(hx - 7, hy - 8, elem[3]); set(hx - 8, hy - 9, elem[3]);
+  }
+  if (job === 'fighter' && tier > 0) { for (var hm = -6; hm <= 5; hm++) set(hx + hm, hy - 5, P.gold[1]); set(hx, hy - 6, P.gold[3]); set(hx + 4, hy - 4, P.steel[2]); }
   if (tier >= 4) { for (var cw = -3; cw <= 3; cw++) set(hx + cw, hy - 7, P.gold[1]); set(hx - 3, hy - 8, P.gold[2]); set(hx, hy - 8, P.gold[3]); set(hx + 3, hy - 8, P.gold[2]); }
 
   // ---------- Front arm and weapon ----------
   if (job === 'fighter' && tier > 0) { limb([J.fSh[0] - 1, J.fSh[1]], [J.fSh[0] + 1, J.fSh[1] + 1], 5, 4, P.steel); }
   if (weapon && job !== 'mage') {
     if (weapon[2] === 'sword') {
-      limb(weapon[0], weapon[1], 3, 2, [P.steel[0], P.steel[2], P.steel[3], P.steel[3]]);
+      limb(weapon[0], weapon[1], 4, 2, [P.steel[0], P.steel[2], P.steel[3], P.steel[3]]);
       var gx = weapon[0][0], gy = weapon[0][1];
       var dx = weapon[1][0] - gx, dy = weapon[1][1] - gy, dl = Math.hypot(dx, dy);
       for (var gq = -2; gq <= 2; gq++) set(gx + 2 * dx / dl - gq * dy / dl, gy + 2 * dy / dl + gq * dx / dl, P.gold[1]);
@@ -327,9 +347,9 @@ function hero2(pr) {
       for (var stg = 0; stg < 7; stg++) set(weapon[0][0] + 1, weapon[0][1] - 3 - stg, stg % 2 ? P.gold[2] : P.gold[1]);
     }
   }
-  limb(J.fSh, J.fEl, 3, 3, outfit);
-  limb(J.fEl, J.fHa, 3, 2, outfit);
-  set(J.fHa[0], J.fHa[1], skin[2]); set(J.fHa[0] + 1, J.fHa[1], skin[1]); set(J.fHa[0], J.fHa[1] + 1, skin[1]);
+  limb(J.fSh, J.fEl, 4, 3, outfit);
+  limb(J.fEl, J.fHa, 3, 3, outfit);
+  set(J.fHa[0], J.fHa[1], skin[2]); set(J.fHa[0] + 1, J.fHa[1], skin[1]); set(J.fHa[0], J.fHa[1] + 1, skin[1]); set(J.fHa[0] + 1, J.fHa[1] + 1, skin[0]); set(J.fHa[0] - 1, J.fHa[1], skin[2]);
   if (job === 'mage' && pose !== 'attack') { for (var gl = 0; gl < 6; gl++) set(J.fHa[0] + Math.round(Math.cos(gl) * 3), J.fHa[1] - 2 + Math.round(Math.sin(gl) * 3), elem[3]); set(J.fHa[0], J.fHa[1] - 2, '#ffffff'); }
   if (job === 'mage' && pose === 'attack') { for (var bl = 0; bl < 8; bl++) set(J.fHa[0] + 2 + bl, J.fHa[1] - 1 + (bl % 2), bl < 4 ? elem[3] : elem[2]); }
 
