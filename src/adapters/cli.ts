@@ -44,6 +44,9 @@ function billing(req: AdapterRequest): "subscription" | "api" {
   return req.character.adapterConfig?.billing === "api" ? "api" : "subscription";
 }
 
+/** Flags the Claude Code adapter passes. The contract test checks these against `claude --help`. */
+export const CLAUDE_CODE_FLAGS = ["-p", "--output-format", "--max-turns", "--permission-mode", "--allowedTools", "--model", "--settings"] as const;
+
 /** Claude Code in headless mode. */
 export const claudeCode: Adapter = {
   kind: "claude-code",
