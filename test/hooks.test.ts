@@ -27,6 +27,11 @@ test("one rulebook reads Codex and Gemini tool calls the same way as Claude Code
   assert.equal(decideTool("gemini", "replace", { file_path: "/repo/.fcrpg/world.json" }, permissionsFor(4)).allow, false);
   // Unknown tools are denied.
   assert.equal(decideTool("gemini", "some_new_tool", {}, permissionsFor(4)).allow, false);
+  const field = { globs: ["src/**"] };
+  assert.equal(decideTool("codex", "apply_patch", { command: "*** Update File: src/a.ts" }, T1, field).allow, true);
+  assert.equal(decideTool("codex", "apply_patch", { command: "*** Update File: README.md" }, T1, field).allow, false);
+  assert.equal(decideTool("gemini", "write_file", { file_path: "src/a.ts" }, T1, field).allow, true);
+  assert.equal(decideTool("gemini", "write_file", { file_path: "README.md" }, T1, field).allow, false);
 });
 
 test("each CLI gets its own reply format", () => {

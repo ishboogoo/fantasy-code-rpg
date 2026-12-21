@@ -22,3 +22,11 @@ test("a quest finished another way can be closed, or dropped", () => {
   assert.deepEqual(Object.keys(after.party), [], "nobody's record changes");
   assert.throws(() => run(dir, "battle", "q2", "--party", "nobody"), /dropped/, "a dropped quest can't be fought");
 });
+
+test("spawn records the battlefield globs a battle may change", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-field-"));
+  const store = new Store(dir); store.init();
+  run(dir, "spawn", "q1", "--name", "Fix login", "--criteria", "a: works", "--battlefield", "src/**,test/*.ts");
+  assert.deepEqual(new Store(dir).load().enemies[0].battlefield, ["src/**", "test/*.ts"]);
+  assert.throws(() => run(dir, "spawn", "q2", "--name", "Bad", "--criteria", "a: x", "--battlefield", ".fcrpg/**"), /fcrpg/);
+});

@@ -5,6 +5,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ## [Unreleased]
 
 ### Added
+- **Battlefield.** A quest can name the file globs a battle may change (`fcrpg spawn … --battlefield "src/**,test/**"`). The Gatekeeper blocks writes outside them, and a battle whose diff leaves the field is a critical failure. Quests without a battlefield still allow the whole project, as before. The check reads Git names without quoting, ignores the harness folder, and in an `--in-place` battle only counts files that changed after the fight started.
 - Battle log lines in `.fcrpg/chronicle/log.jsonl` now record the model, tokens and duration of each fight, when the adapter knows them. Unknown values are left out.
 - Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.
 - **Stop spell.** `fcrpg pause` writes a pause flag in the guild folder. While it is set, the Gatekeeper treats every hero as Tier 0, new battles refuse to start, and `fcrpg resume` lifts it.

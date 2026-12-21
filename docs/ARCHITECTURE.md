@@ -48,7 +48,7 @@ flowchart LR
 | `src/economy.ts` | Gold treasury, MP refill windows. | no — pure |
 | `src/store.ts` | `.fcrpg/` files: world state + the Chronicle. | files |
 | `src/adapters/*` | Turn "character + permissions + prompt" into a process or HTTP call. | processes, network |
-| `src/gate.ts` | The Gatekeeper: classifies each tool call against the character's tier; read-only shell commands count as reading. | no — pure |
+| `src/gate.ts` | The Gatekeeper: classifies each tool call against the character's tier; read-only shell commands count as reading. A quest battlefield, when set, blocks writes outside its file globs. | no — pure |
 | `src/quests.ts` | The six quest types and their defaults; the Law's keyword classifier. | no — pure |
 | `src/council.ts` | The Council: decision cascade (Law → Ledger → Seer → Trial → You), decision records and outcomes, Thompson-sampling maths. | `chronicle/decisions.jsonl`, `outcomes.jsonl` |
 | `src/ledger.ts` | Win records per quest type × hero, from battle reports. | no — pure |

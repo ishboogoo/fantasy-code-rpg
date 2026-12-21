@@ -20,6 +20,7 @@ import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli } from "./hooks.ts";
+import type { Battlefield } from "./gate.ts";
 import { permissionsFor, recordFor, reliability, tierFor, title } from "./rules.ts";
 import { dirname } from "node:path";
 import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
@@ -41,6 +42,7 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg spawn <id> --name "…" --kind orc --level 4 --criteria "a: desc" --criteria "b: desc"
                      [--type build|fix|improve|explore|maintain|write]
                      [--check "b=npm test"] [--guard "npm test"] [--gold 1] [--turns 20]
+                     [--battlefield "src/**,test/**"]  files this battle may change
   fcrpg spawn --file quest.json            Spawn enemies from a JSON file
   fcrpg split <quest> --part "name: c1,c2" --part "…"   Split a quest into parts for a Siege (--off to undo)
   fcrpg enemies                            Show the bestiary
@@ -86,6 +88,7 @@ const { values, positionals } = parseArgs({
     name: { type: "string" }, kind: { type: "string" }, level: { type: "string" },
     criteria: { type: "string", multiple: true }, check: { type: "string", multiple: true },
     guard: { type: "string" }, gold: { type: "string" }, turns: { type: "string" },
+    battlefield: { type: "string" },
     file: { type: "string" }, party: { type: "string" }, judge: { type: "string" },
     battles: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
     type: { type: "string" }, "in-place": { type: "boolean" },
@@ -115,6 +118,18 @@ function parseCriteria(list: string[] = [], checks: string[] = []): Enemy["crite
     else byPos.push(c);
   }
   return crit.map((k, i) => ({ ...k, check: byId.get(k.id) ?? byPos[i], met: false }));
+}
+
+/** Comma-separated globs a battle may change. The harness's own records are never on the field. */
+function parseBattlefield(raw: string | undefined): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const globs = raw.split(",").map((s) => s.trim().replace(/\\/g, "/")).filter(Boolean);
+  if (!globs.length) throw new Error("A battlefield needs at least one file glob, such as src/**.");
+  for (const g of globs) {
+    if (g.includes(".fcrpg")) throw new Error("The battlefield can't include .fcrpg/: only the harness writes there.");
+    if (g.startsWith("/") || /^[a-zA-Z]:/.test(g) || g.split("/").includes("..")) throw new Error(`Battlefield globs stay inside the project: ${g}`);
+  }
+  return globs;
 }
 
 /** The version in package.json, one folder up from this file (src/ when run from source, dist/ when installed). */
@@ -228,6 +243,7 @@ async function main(): Promise<void> {
           budget: { gold: values.gold ? Number(values.gold) : undefined, maxTurns: Number(values.turns ?? 20) },
           guard: values.guard, status: "lurking",
           questType: values.type as QuestType | undefined,
+          battlefield: parseBattlefield(values.battlefield),
         }];
       for (const e of spawned) {
         e.status ??= "lurking";
@@ -242,6 +258,7 @@ async function main(): Promise<void> {
         }
         e.budget.gold ??= QUEST_TYPES[questTypeOf(e)].gold;
         e.criteria = e.criteria.map((k) => ({ ...k, met: k.met ?? false }));
+        if (e.battlefield) e.battlefield = parseBattlefield(Array.isArray(e.battlefield) ? e.battlefield.join(",") : String(e.battlefield));
         if (!e.criteria.length) throw new Error(`${e.id} needs at least one --criteria (that's its HP).`);
         world.enemies.push(e);
       }
@@ -447,6 +464,7 @@ function questWindow(q: Enemy, title: string): string {
   return box(title, [
     `${q.id} · ${q.name}`,
     `${t.label} quest · ${q.kind} · Lv ${q.level} · budget ${q.budget.gold ?? t.gold} G`,
+    ...(q.battlefield ? [`Battlefield: ${q.battlefield.join(", ")}`] : []),
     "Victory conditions:",
     ...q.criteria.flatMap((k) => [`  • ${k.description}`,
       `    proven by ${proofOf(k) === "command" ? `running: ${k.check}` : proofOf(k) === "human" ? "you, at the Treasure Vault" : "independent judges"}`]),
@@ -492,14 +510,17 @@ async function gate(): Promise<void> {
   const raw = await readStdin();
   if (!id || !home) return;
   const s = new Store(dirname(home));
-  const c = s.load().party.find((x) => x.id === id);
+  const world = s.load();
+  const c = world.party.find((x) => x.id === id);
   const event = JSON.parse(raw || "{}") as { tool_name?: string; tool_input?: Record<string, unknown>; cwd?: string };
   const tool = event.tool_name ?? "unknown";
   const paused = s.isPaused();
-  const decision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier))
+  const quest = process.env.FCRPG_QUEST || undefined;
+  const foe = quest ? world.enemies.find((e) => e.id === quest) : undefined;
+  const field: Battlefield | undefined = foe?.battlefield ? { globs: foe.battlefield, cwd: event.cwd ?? process.cwd() } : undefined;
+  const decision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier), field)
     : { allow: false, reason: `Unknown character ${id}.` };
   const m = moveFor(cli, tool, event.tool_input ?? {}, event.cwd ?? process.cwd());
-  const quest = process.env.FCRPG_QUEST || undefined;
   if (decision.allow) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: true });
     return;
