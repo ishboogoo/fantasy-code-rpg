@@ -44,6 +44,9 @@ function billing(req: AdapterRequest): "subscription" | "api" {
   return req.character.adapterConfig?.billing === "api" ? "api" : "subscription";
 }
 
+/** Flags the Claude Code adapter passes. The contract test checks these against `claude --help`. */
+export const CLAUDE_CODE_FLAGS = ["-p", "--output-format", "--max-turns", "--permission-mode", "--allowedTools", "--model", "--settings"] as const;
+
 /** Claude Code's error in plain words, so you know whether to retry, wait or split the quest. */
 export function claudeError(subtype: string | undefined, result: string | undefined, maxTurns: number): string {
   const said = (result ?? "").trim().split("\n")[0].slice(0, 160);
