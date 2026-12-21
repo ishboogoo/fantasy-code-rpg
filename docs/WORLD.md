@@ -124,6 +124,8 @@ XP to reach level L+1 = round(50 × L^1.8)
 ```
 Lv 2 at 50 XP, Lv 5 at ~500 cumulative, Lv 10 at ~3,000. Feels like a 90s JRPG: fast early levels, a grind later.
 
+**Grinding pays less.** Fighting the same Slime type again within 24 hours pays ½, then ¼, per victory already logged (grinding never cuts an award below 1 XP; only Slimes grind, and only the hero's own wins count). Other monsters pay full, so farming the weakest creature stops being a shortcut.
+
 ### Anti-cheat rule
 
 **A character never judges its own battle.** Correctness comes from tests/CI or a different character. Self-reported success is logged but ignored for XP. This is the single most important rule in the game.
