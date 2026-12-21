@@ -98,6 +98,7 @@ Sizes stayed the same: battle heroes 42×54, portraits 66×66 including the outl
   - Portraits at 1× and 3× were clearer than the darker portraits and still beat main, the first rebuild, and the early-2000s pass. On the party list, Aria, Rook, Mira, and Cass read as different people, with hair, faces, and costume.
   - Goblin, mimic, slime, orc, golem, and the other kept foes read on the quest-board parchment and on the battle background. They are more creature-like than main's simpler shapes.
   - The lich at 1.45 failed the battle screen. At 2.2 the skull, hood, robe, staff, and green orb read through the rain. The board lich reads on the parchment. Main's battle lich is still a bit brighter and simpler; the 2.2 lich is the one that both reads and looks like a character.
+  - After merging main's new battle background (stone floor and ridge), the 2.2 lich was captured again. The skull, hood, staff, and orb still read. Main's lich on that same background is brighter and simpler.
   - The free palette looked similar to the game-palette version. The art guide asks for the game palette, so the free palette was not shipped.
   - Bright battle Aria at 42×54 was still noisier than the first rebuild.
   - The nurikabe still became a stone figure.
