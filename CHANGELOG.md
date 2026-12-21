@@ -6,6 +6,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Changed
 - **Diminishing XP for repeat Slimes**: fighting a Slime of the same quest type again within 24 hours pays half each time (1, ½, ¼, ...), but grinding never cuts an award below 1 XP. Other monsters pay full.
+- Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
 
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.

@@ -63,10 +63,11 @@
     ctx.clearRect(0, 0, W, H);
     var w = s.waiting, blink = t % 2 === 0;
 
-    // Distant wireframe hills behind the wall
+    // Distant hills: a filled ridge, not just a wire, so the wall has something behind it.
     for (var x = 0; x < W; x++) {
       var hy = Math.round(84 + Math.sin(x * 0.045) * 7 + Math.sin(x * 0.13) * 3);
-      p.px(x, hy, C.rim2); if (x % 12 === 0) for (var y = hy; y < 96; y += 2) p.px(x, y, '#145a2c');
+      for (var y = hy; y < 96; y++) p.px(x, y, p.dith(x, y, (y - hy) / 14) ? '#145a2c' : '#0a3a1e');
+      p.px(x, hy, C.rim2);
     }
     // Pillar of light beyond the Battle Gate while a battle is under way
     if (s.fighting) for (var y1 = 0; y1 < 100; y1++) { p.px(345, y1, y1 % 3 ? C.green : C.white); p.px(346, y1, C.rim2); p.px(344, y1, C.rim2); }
@@ -74,14 +75,29 @@
     // City wall with battlements
     stone(p, 0, 96, W - 1, 122, false);
     for (var bx = 0; bx < W; bx += 10) stone(p, bx, 90, bx + 5, 96, false);
-    // Ground: the plaza, cobbled, lit from the street lamps
+    // Ground: a lit main street, then a darker courtyard with a path down to the side street.
     for (var gy = 122; gy < H; gy++) for (var gx = 0; gx < W; gx++) {
-      var cob = ((gx + (gy % 6 < 3 ? 0 : 3)) % 6 === 0) || gy % 3 === 0;
-      p.px(gx, gy, cob ? '#06140c' : (p.dith(gx, gy, 0.35) ? '#0e2c1a' : '#0a2416'));
+      var street = gy < 152;
+      var lane = !street && Math.abs(gx - 200) < 14;
+      var cob = ((gx + (gy % 6 < 3 ? 0 : 3)) % 6 === 0) || gy % 4 === 0;
+      var c = street
+        ? (cob ? '#0a2416' : (p.dith(gx, gy, 0.4) ? '#1e3e2c' : '#145a2c'))
+        : lane
+          ? (cob ? '#0a2416' : '#122a1e')
+          : (cob ? '#06140c' : (p.dith(gx, gy, 0.22) ? '#0e2c1a' : '#0a2416'));
+      p.px(gx, gy, c);
     }
-    // Main street glow line along the loop
-    for (var sx = 10; sx < 330; sx++) { p.px(sx, 124, C.rim2); }
-    for (var sx2 = 10; sx2 < 330; sx2++) { if (sx2 % 4 === 0) p.px(sx2, 158, C.rim2); }
+    // Lamp pools, so the street is a place you can see rather than a dark texture.
+    [60, 132, 210, 300].forEach(function (lx) {
+      for (var oy = -10; oy <= 8; oy++) for (var ox = -14; ox <= 14; ox++) {
+        var d = Math.hypot(ox, oy * 1.4);
+        if (d > 14 || gyOut(lx + ox, 140 + oy)) continue;
+        if (p.dith(lx + ox, 140 + oy, 0.85 - d / 18)) p.px(lx + ox, 140 + oy, d < 5 ? '#1e3e2c' : '#145a2c');
+      }
+    });
+    function gyOut(x, y) { return x < 0 || y < 122 || x >= W || y >= 156; }
+    // Main street edges
+    for (var sx = 8; sx < 360; sx++) { p.px(sx, 123, C.rim2); if (sx % 3 === 0) p.px(sx, 151, '#1f8a3c'); }
 
     // 1 Guild Counter: a long hall with a striped awning and a sign
     var b = B[0];
@@ -119,8 +135,10 @@
     var gcx = b.x + b.w / 2, gcy = b.y + 28;
     for (var yy = b.y; yy <= b.y + b.h; yy++) for (var xx = b.x; xx <= b.x + b.w; xx++) {
       var d = Math.hypot(xx - gcx, yy - gcy);
-      if (d < 20 && yy <= b.y + b.h) p.px(xx, yy, s.fighting ? (p.dith(xx + t, yy, 0.5 - d / 60) ? C.green : '#0a3a1e') : C.ink);
-      else if (d >= 20 && d < 26) p.px(xx, yy, ((Math.atan2(yy - gcy, xx - gcx) * 8 / Math.PI + 16) | 0) % 2 ? C.stone2 : C.stone1);
+      if (d < 18 && yy <= b.y + b.h) {
+        var spin = ((d * 0.7 + (s.fighting ? t * 2 : 0)) | 0) % 5;
+        p.px(xx, yy, spin === 0 ? C.white : spin === 1 ? C.green : spin < 3 ? '#1f8a3c' : '#04140c');
+      } else if (d >= 18 && d < 26) p.px(xx, yy, ((Math.atan2(yy - gcy, xx - gcx) * 8 / Math.PI + 16) | 0) % 2 ? C.stone2 : C.stone1);
     }
     for (var r = 0; r < 12; r++) { var a = r / 12 * Math.PI * 2 + (s.fighting ? t * 0.2 : 0); p.px(gcx + Math.cos(a) * 23, gcy + Math.sin(a) * 23, s.fighting || blink ? C.rim : C.rim2); }
     p.rect(b.x, b.y + b.h - 2, b.x + b.w, b.y + b.h, C.stone2);
