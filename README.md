@@ -161,7 +161,7 @@ This is an **alpha**. Claude Code support has been tested on a real install (2.1
 ## Credits
 
 - Pixel font: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by the DotGothic16 Project Authors, under the SIL Open Font License 1.1 (bundled in `src/web/fonts/` with its licence).
-- Every sprite, portrait and backdrop is original, drawn by the code in `assets/generators/`.
+- Every sprite, portrait and backdrop is original. The art lives in `assets/generators/`. How the current character art was made is in [docs/character-art-journey.md](docs/character-art-journey.md).
 - The game nods to the 16-bit RPGs that inspired it; it isn't affiliated with or endorsed by their makers.
 
 ## Licence

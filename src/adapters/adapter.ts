@@ -26,6 +26,11 @@ export interface AdapterRequest {
   base?: string;
 }
 
+export interface TokenUsage {
+  input: number;
+  output: number;
+}
+
 export interface AdapterResult {
   output: string;
   costGold: number;  // pay-per-token money spent
@@ -34,6 +39,12 @@ export interface AdapterResult {
   /** Set when the adapter caught the character attempting something above its tier. */
   violation?: string;
   error?: string;
+  /** Model the adapter actually ran, when it knows. */
+  model?: string;
+  /** Token counts, when the backend reports them. */
+  tokens?: TokenUsage;
+  /** How long this call took, in milliseconds, when measured. */
+  durationMs?: number;
 }
 
 export interface Adapter {

@@ -37,8 +37,16 @@ export const anthropicApi: Adapter = {
     };
     if (!res.ok) return { output: "", costGold: 0, costMp: 0, turns: 1, error: j.error?.message ?? `HTTP ${res.status}` };
     const text = (j.content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
-    const u = j.usage ?? { input_tokens: 0, output_tokens: 0 };
-    return { output: text, costGold: cost(u.input_tokens, u.output_tokens, prices(req, 3, 15)), costMp: 0, turns: 1 };
+    const u = j.usage;
+    const input = u?.input_tokens, output = u?.output_tokens;
+    return {
+      output: text,
+      costGold: cost(input ?? 0, output ?? 0, prices(req, 3, 15)),
+      costMp: 0,
+      turns: 1,
+      model: req.character.model ?? "claude-sonnet-5-5",
+      ...(typeof input === "number" && typeof output === "number" ? { tokens: { input, output } } : {}),
+    };
   },
 };
 
@@ -61,12 +69,15 @@ export const openaiCompatible: Adapter = {
       error?: { message: string };
     };
     if (!res.ok) return { output: "", costGold: 0, costMp: 0, turns: 1, error: j.error?.message ?? `HTTP ${res.status}` };
-    const u = j.usage ?? { prompt_tokens: 0, completion_tokens: 0 };
+    const u = j.usage;
+    const input = u?.prompt_tokens, output = u?.completion_tokens;
     return {
       output: j.choices?.[0]?.message?.content ?? "",
-      costGold: cost(u.prompt_tokens, u.completion_tokens, prices(req, 0, 0)),
+      costGold: cost(input ?? 0, output ?? 0, prices(req, 0, 0)),
       costMp: 0,
       turns: 1,
+      ...(req.character.model ? { model: req.character.model } : {}),
+      ...(typeof input === "number" && typeof output === "number" ? { tokens: { input, output } } : {}),
     };
   },
 };

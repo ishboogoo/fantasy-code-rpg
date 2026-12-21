@@ -80,13 +80,23 @@ export const claudeCode: Adapter = {
     const r = await runProcess("claude", args, { cwd: req.cwd, env });
     if (r.code !== 0 && !r.stdout) return fail(`claude exited ${r.code}: ${r.stderr.slice(0, 400)}`);
     try {
-      const j = JSON.parse(r.stdout) as { result?: string; total_cost_usd?: number; num_turns?: number; is_error?: boolean; subtype?: string };
+      const j = JSON.parse(r.stdout) as {
+        result?: string; total_cost_usd?: number; num_turns?: number; is_error?: boolean; subtype?: string;
+        duration_ms?: number; model?: string;
+        usage?: { input_tokens?: number; output_tokens?: number };
+      };
       const turns = j.num_turns ?? 1;
       const cost = j.total_cost_usd ?? 0;
       const error = j.is_error || (j.subtype && j.subtype !== "success") ? claudeError(j.subtype, j.result, req.maxTurns) : undefined;
+      const extra = {
+        ...(j.model || req.character.model ? { model: j.model ?? req.character.model } : {}),
+        ...(typeof j.usage?.input_tokens === "number" && typeof j.usage?.output_tokens === "number"
+          ? { tokens: { input: j.usage.input_tokens, output: j.usage.output_tokens } } : {}),
+        ...(typeof j.duration_ms === "number" ? { durationMs: j.duration_ms } : {}),
+      };
       return billing(req) === "api"
-        ? { output: j.is_error ? "" : j.result ?? "", costGold: cost, costMp: 0, turns, error }
-        : { output: j.is_error ? "" : j.result ?? "", costGold: 0, costMp: turns, turns, error };
+        ? { output: j.is_error ? "" : j.result ?? "", costGold: cost, costMp: 0, turns, error, ...extra }
+        : { output: j.is_error ? "" : j.result ?? "", costGold: 0, costMp: turns, turns, error, ...extra };
     } catch {
       return { output: r.stdout, costGold: 0, costMp: 1, turns: 1 };
     }
@@ -111,7 +121,7 @@ export const codex: Adapter = {
     const r = await runProcess("codex", args, { cwd: req.cwd, env: hookEnv(req) });
     if (r.code !== 0) return fail(`codex exited ${r.code}: ${r.stderr.slice(0, 400)}`);
     // Codex doesn't report cost here; count one MP per call. Better estimators welcome.
-    return { output: r.stdout, costGold: 0, costMp: 1, turns: 1 };
+    return { output: r.stdout, costGold: 0, costMp: 1, turns: 1, ...(req.character.model ? { model: req.character.model } : {}) };
   },
 };
 
@@ -132,7 +142,7 @@ export const geminiCli: Adapter = {
     if (req.home) env.GEMINI_CLI_SYSTEM_SETTINGS_PATH = hookSettings(req.home, "gemini-settings.json", geminiHooks(COMMANDS));
     const r = await runProcess("gemini", args, { cwd: req.cwd, env });
     if (r.code !== 0) return fail(`gemini exited ${r.code}: ${r.stderr.slice(0, 400)}`);
-    return { output: r.stdout, costGold: 0, costMp: 1, turns: 1 };
+    return { output: r.stdout, costGold: 0, costMp: 1, turns: 1, ...(req.character.model ? { model: req.character.model } : {}) };
   },
 };
 
