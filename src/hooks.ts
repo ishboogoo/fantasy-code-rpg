@@ -10,7 +10,7 @@
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { classify, type GateDecision } from "./gate.ts";
+import { classify, type Battlefield, type GateDecision } from "./gate.ts";
 import { runShell } from "./adapters/adapter.ts";
 import type { Enemy, Permissions } from "./types.ts";
 
@@ -40,9 +40,9 @@ export function normalizeTool(cli: HookCli, toolName: string, input: Record<stri
   return { tool: toolName, input };
 }
 
-export function decideTool(cli: HookCli, toolName: string, input: Record<string, unknown>, p: Permissions): GateDecision {
+export function decideTool(cli: HookCli, toolName: string, input: Record<string, unknown>, p: Permissions, field?: Battlefield): GateDecision {
   const n = normalizeTool(cli, toolName, input);
-  return classify(n.tool, n.input, p);
+  return classify(n.tool, n.input, p, field);
 }
 
 /** What to print to deny a tool call, in each CLI's own words. */

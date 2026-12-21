@@ -58,7 +58,8 @@ fcrpg undo <battle-id>        # または捨てる（パーティの負けにな
 fcrpg spawn bug-42 --name "Login crashes on empty email" --kind goblin --level 3 \
   --criteria "fix: empty email shows a validation error" \
   --criteria "test: a regression test covers it" \
-  --check "test=pnpm test -- login" --guard "pnpm test"
+  --check "test=pnpm test -- login" --guard "pnpm test" \
+  --battlefield "src/**,test/**"
 ```
 
 各戦闘はプロジェクトのコピー（git worktree）で行われ、あなたが Keep するまで作業フォルダには触れません。

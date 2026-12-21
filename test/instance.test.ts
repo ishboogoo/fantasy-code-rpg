@@ -67,3 +67,21 @@ test("a battle that changes nothing leaves nothing to review", async () => {
   assert.equal(r.review, "nothing");
   assert.equal(r.verdict.outcome, "defeat");
 });
+
+test("edits outside the battlefield are a critical failure and never land", async () => {
+  const { dir, store, world, council } = setup("echo done > out.txt");
+  world.enemies[0].battlefield = ["src/**"];
+  const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council });
+  assert.equal(r.verdict.outcome, "critical");
+  assert.match(r.verdict.notes, /left the battlefield/);
+  assert.equal(r.review, "undone");
+  assert.ok(!existsSync(join(dir, "out.txt")));
+});
+
+test("edits inside the battlefield still count as a normal victory", async () => {
+  const { dir, store, world, council } = setup("echo done > out.txt");
+  world.enemies[0].battlefield = ["out.txt"];
+  const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council });
+  assert.equal(r.verdict.outcome, "victory");
+  assert.equal(r.review, "pending");
+});

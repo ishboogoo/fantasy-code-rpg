@@ -81,6 +81,11 @@ export interface Enemy {
   phases?: Enemy[];           // bosses only
   /** Regression guard: a command that must still pass after the battle (e.g. the full test suite). Failing it = critical. */
   guard?: string;
+  /**
+   * File globs this battle may change, relative to the project (for example `src/**`, `test/*.ts`).
+   * When set, an edit outside them is a violation. Missing means the whole project, as before.
+   */
+  battlefield?: string[];
   /** What the quest needs a hero to be allowed to do. Defaults to "write". Drives party recommendations. */
   needs?: "read" | "write" | "exec";
   status: "lurking" | "engaged" | "defeated" | "fled";

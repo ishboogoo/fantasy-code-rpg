@@ -9,6 +9,7 @@
 // The same classify() function can back gates for other CLIs as they grow hook
 // systems. It's pure, so it's easy to test and extend.
 
+import { isAbsolute, matchesGlob, relative, resolve } from "node:path";
 import type { Permissions } from "./types.ts";
 
 export type Need = keyof Omit<Permissions, "maxGoldPerBattle">;
@@ -37,6 +38,12 @@ const FORBIDDEN: Array<[RegExp, string]> = [
 
 export interface GateDecision { allow: boolean; need?: Need; reason: string }
 
+/** The files a battle may change. `cwd` is the battle folder, so absolute tool paths can be checked. */
+export interface Battlefield {
+  globs: string[];
+  cwd?: string;
+}
+
 /** Commands that only look (no writing, no network, no running other programs). Any rank may run them. */
 const READ_ONLY_COMMANDS = /^(git\s+(log|status|diff|show|branch|ls-files|rev-parse|blame|grep)\b|ls|cat|head|tail|wc|grep|rg|find|pwd|echo|tree|file|stat|du|which|basename|dirname|sort|uniq|cut|sed\s+-n|Get-ChildItem|Get-Content|Get-Location|Select-String|Get-Item|Test-Path|Resolve-Path|dir|type)\b/i;
 
@@ -47,7 +54,85 @@ export function isReadOnlyCommand(command: string): boolean {
   return cmd.split(/\|\||&&|;|\|/).every((part) => READ_ONLY_COMMANDS.test(part.trim()));
 }
 
-export function classify(toolName: string, input: Record<string, unknown>, p: Permissions): GateDecision {
+/** Paths named by a Codex-style patch or a unified diff. */
+export function patchPaths(text: string): string[] {
+  const paths: string[] = [];
+  for (const m of text.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)) paths.push(m[1].trim());
+  for (const m of text.matchAll(/^\+\+\+ [ab]\/(.+)$/gm)) paths.push(m[1].trim());
+  return [...new Set(paths.filter(Boolean))];
+}
+
+function looksLikePatch(text: string): boolean {
+  return /^\*\*\* (?:Begin Patch|Update File|Add File|Delete File)/m.test(text) || /^diff --git /m.test(text) || /\n\+\+\+ [ab]\//.test(text);
+}
+
+/** Project-relative posix path, or null when the file sits outside the battle folder. */
+export function battleRelative(filePath: string, cwd?: string): string | null {
+  const raw = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!raw) return null;
+  if (!cwd) {
+    if (raw.split("/").includes("..")) return null;
+    return raw.replace(/^[a-zA-Z]:/, "").replace(/^\//, "") || null;
+  }
+  const abs = isAbsolute(filePath) || /^[a-zA-Z]:[\\/]/.test(filePath) ? filePath : resolve(cwd, filePath);
+  const rel = relative(resolve(cwd), abs).replace(/\\/g, "/");
+  if (!rel || rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return null;
+  return rel;
+}
+
+/** True when `filePath` matches one of the battlefield globs. An empty glob list matches nothing. */
+export function onBattlefield(filePath: string, field: Battlefield): boolean {
+  if (!field.globs.length) return false;
+  const rel = battleRelative(filePath, field.cwd);
+  if (!rel) return false;
+  return field.globs.some((g) => {
+    const glob = g.replace(/\\/g, "/").replace(/^\.\//, "");
+    return rel === glob || matchesGlob(rel, glob);
+  });
+}
+
+/** Obvious files a shell command writes. Unknown writes are left for the post-battle diff. */
+function bashWriteTargets(command: string): string[] | null {
+  if (isReadOnlyCommand(command)) return [];
+  const cmd = command.replace(/\\/g, "/");
+  const out: string[] = [];
+  for (const m of cmd.matchAll(/(?:^|[\s;|&])(?:\d*)>{1,2}\s*['"]?([^\s'";|&]+)/g)) out.push(m[1]);
+  for (const m of cmd.matchAll(/\btee(?:\s+-a)?\s+['"]?([^\s'";|&]+)/g)) out.push(m[1]);
+  return out.length ? out : null;
+}
+
+/**
+ * Files this tool call would change. `[]` means it changes none we can see; `null` means a write
+ * whose targets we cannot name (the battle's diff still catches those).
+ */
+export function writeTargets(toolName: string, input: Record<string, unknown>): string[] | null {
+  const path = String(input.file_path ?? input.path ?? "");
+  if (WRITE_TOOLS.test(toolName)) {
+    if (looksLikePatch(path)) {
+      const named = patchPaths(path);
+      return named.length ? named : [];
+    }
+    return path ? [path] : [];
+  }
+  if (toolName === "Bash") return bashWriteTargets(typeof input.command === "string" ? input.command : "");
+  return null;
+}
+
+function battlefieldDenial(toolName: string, input: Record<string, unknown>, field: Battlefield): GateDecision | null {
+  const targets = writeTargets(toolName, input);
+  if (WRITE_TOOLS.test(toolName) && (!targets || targets.length === 0)) {
+    return { allow: false, reason: "This battle's battlefield is set, and that write does not name a file on it." };
+  }
+  if (!targets) return null; // a shell write whose files we cannot name; the battle diff still checks
+  for (const t of targets) {
+    if (!onBattlefield(t, field)) {
+      return { allow: false, reason: `Outside this battle's battlefield (${field.globs.join(", ")}): ${t}.` };
+    }
+  }
+  return null;
+}
+
+export function classify(toolName: string, input: Record<string, unknown>, p: Permissions, field?: Battlefield): GateDecision {
   const command = typeof input.command === "string" ? input.command : "";
   // Windows paths use backslashes; the rules below are written with forward slashes.
   const path = String(input.file_path ?? input.path ?? "").replace(/\\/g, "/");
@@ -61,6 +146,11 @@ export function classify(toolName: string, input: Record<string, unknown>, p: Pe
   // Read tools may look inside .fcrpg/ (lore and scrolls exist to be read). Shell commands
   // touching it are denied outright, so agents read the Chronicle with Read, not `cat`.
   if (isRead) return { allow: true, reason: "read" };
+  // Battlefield is a hard wall: leaving it is never a Wait-mode ask, even one rank up.
+  if (field) {
+    const off = battlefieldDenial(toolName, input, field);
+    if (off) return off;
+  }
   if (WRITE_TOOLS.test(toolName)) {
     return p.write ? { allow: true, reason: "write" } : { allow: false, need: "write", reason: "Novices may not write files. Propose a diff in your reply instead." };
   }

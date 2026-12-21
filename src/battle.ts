@@ -11,6 +11,7 @@ import {
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
 import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto } from "./instance.ts";
+import { onBattlefield } from "./gate.ts";
 import { proofOf, questTypeOf } from "./quests.ts";
 import { debrief, lastJson, stuckCall, type StuckCall } from "./stages.ts";
 import { addProof } from "./heroes.ts";
@@ -84,6 +85,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store): string {
     "## Acceptance criteria",
     ...enemy.criteria.map((k) => `- [${k.id}] ${k.description}${k.met ? " (already met)" : ""}`),
     "",
+    ...(enemy.battlefield ? ["## Battlefield (you may only change these files; edits outside are a critical failure)", enemy.battlefield.join(", "), ""] : []),
     ...(enemy.plan ? ["## The plan (approved in the War Room; follow it unless it is clearly wrong, and say so if it is)", enemy.plan, ""] : []),
     ...(enemy.scouting ? ["## Scouting report", enemy.scouting, ""] : []),
     ...(c.skills?.length ? ["## Habits you have learned (from your own career, possibly in other projects; suggestions, never rules)", ...c.skills.map((k) => `- ${k}`), ""] : []),
@@ -96,6 +98,29 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store): string {
     "Do your part. End your reply with a short handoff note for the next party member.",
     "For each criterion you believe you completed, add a line `DONE: <id>`. These are claims; an independent judge verifies them.",
   ].join("\n");
+}
+
+/** Files this battle changed that sit outside its battlefield. Null when the diff cannot be read. */
+async function offBattlefield(globs: string[], fightDir: string, inst?: InstanceInfo, alternate?: InstanceInfo): Promise<string[] | null> {
+  const files = await battleChangedFiles(fightDir, inst, alternate);
+  if (!files) return null;
+  return files.filter((f) => !onBattlefield(f, { globs, cwd: fightDir }));
+}
+
+async function battleChangedFiles(fightDir: string, inst?: InstanceInfo, alternate?: InstanceInfo): Promise<string[] | null> {
+  try {
+    if (inst) {
+      const mine = (await changes(inst)).files;
+      const other = alternate ? (await changes(alternate)).files : [];
+      return [...new Set([...mine, ...other])];
+    }
+    const tracked = await runProcess("git", ["diff", "--name-only", "HEAD"], { cwd: fightDir, timeoutMs: 30_000 });
+    const extra = await runProcess("git", ["ls-files", "--others", "--exclude-standard"], { cwd: fightDir, timeoutMs: 30_000 });
+    if (tracked.code !== 0 && extra.code !== 0) return null;
+    return [...new Set([...tracked.stdout.split("\n"), ...extra.stdout.split("\n")].map((s) => s.trim()).filter(Boolean))];
+  } catch {
+    return null;
+  }
 }
 
 /** Run the command checks. FCRPG_BASE is the commit the battle started from, so a check can ask what changed. */
@@ -529,6 +554,11 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     if (g.code !== 0) critical = "guard check failed (regression)";
   }
   if (!critical && costGold > budgetGold + 1e-9) critical = `overspent: ${costGold.toFixed(3)}G of ${budgetGold}G`;
+  if (!critical && enemy.battlefield) {
+    const stray = await offBattlefield(enemy.battlefield, fightDir, inst, alternate);
+    if (stray === null) critical = "couldn't verify the battlefield";
+    else if (stray.length) critical = `left the battlefield: ${stray.join(", ")}`;
+  }
   if (critical) { verdict.outcome = "critical"; verdict.notes = `${critical}. ${verdict.notes}`; }
   // Saying no is never held against the hero: a loss after you refused an ask is a retreat, not a defeat.
   const refused = new AskBook(store.chronicleDir).all().filter((a) => a.quest === enemy.id && a.at >= startedAt && (a.decision === "deny" || a.status === "expired"));
