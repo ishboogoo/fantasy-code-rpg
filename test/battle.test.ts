@@ -92,6 +92,30 @@ test("unknown battle-log fields are omitted rather than written as null or 0", a
   assert.notEqual(end.durationMs, null);
 });
 
+test("API adapters record the model the response actually used", async () => {
+  const { anthropicApi, openaiCompatible } = await import("../src/adapters/api.ts");
+  const orig = globalThis.fetch;
+  const hero = (adapter: Character["adapter"], model: string): Character => ({
+    id: "api", name: "Api", adapter, job: "mage", tier: 0, level: 1, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "", model,
+  });
+  try {
+    process.env.ANTHROPIC_API_KEY = "test";
+    globalThis.fetch = (async () => new Response(JSON.stringify({
+      model: "resolved-claude", content: [{ type: "text", text: "ok" }], usage: { input_tokens: 3, output_tokens: 2 },
+    }), { status: 200 })) as typeof fetch;
+    const a = await anthropicApi.run({ character: hero("anthropic-api", "routing-alias"), prompt: "hi", cwd: ".", permissions: { read: true, write: false, exec: false, network: false, openPr: false, merge: false, recruit: false, maxGoldPerBattle: 1 }, maxTurns: 1, goldLimit: 1 });
+    assert.equal(a.model, "resolved-claude");
+
+    globalThis.fetch = (async () => new Response(JSON.stringify({
+      model: "resolved-model-v2", choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 4, completion_tokens: 1 },
+    }), { status: 200 })) as typeof fetch;
+    const o = await openaiCompatible.run({ character: hero("openai-compatible", "routing-alias"), prompt: "hi", cwd: ".", permissions: { read: true, write: false, exec: false, network: false, openPr: false, merge: false, recruit: false, maxGoldPerBattle: 1 }, maxTurns: 1, goldLimit: 1 });
+    assert.equal(o.model, "resolved-model-v2");
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
 test("a failing guard turns the battle into a critical failure", async () => {
   const { world, store, dir } = setup();
   world.enemies.push({ id: "s2", name: "Slime", kind: "slime", level: 1, description: "", status: "lurking",
