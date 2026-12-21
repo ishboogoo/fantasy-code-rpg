@@ -37,6 +37,17 @@ test("scan prints the raw counts and what the next promotion needs", () => {
   assert.match(out, /5 battles \(now 3\)/);
 });
 
+test("scan counts an undone victory as a defeat", () => {
+  const world: World = { version: 1, party: [hero("aria")], enemies: [], treasury: { gold: 5, spent: 0 },
+    battles: [
+      { id: "b1", enemyId: "q1", party: [{ characterId: "aria", share: 1 }], costGold: 0, costMp: 0, turns: 1, review: "undone",
+        verdict: { outcome: "victory", correctness: 1, quality: 1, notes: "", judgedBy: "tests" }, xpAwarded: {}, promotions: [], curses: [], at: "" },
+    ] };
+  const out = scanScreen(world, "aria");
+  assert.match(out, /1 battles · 0 won · 0 retreat/);
+  assert.match(out, /1 defeats · 0 critical/);
+});
+
 test("scan of an unknown hero is a friendly error", () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-scan-"));
   const store = new Store(dir); store.init();
