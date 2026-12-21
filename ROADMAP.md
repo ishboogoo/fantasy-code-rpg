@@ -22,9 +22,9 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Git **worktree per battle**, save point per turn, `keep` / `undo` | 🐗 | Done in v0.2, including one copy per hero for Pincer and Siege |
 | ✅ **Quest types** and proof per victory condition | 👺 | `src/quests.ts` |
 | ✅ **The Council**, seats 1–2 (Law, Ledger) with decision records and outcomes | 🐗 | `src/council.ts`, `src/ledger.ts` |
-| Council seat 3: **the Seer** adapter (Jev, Arch-Router, or a small model asked 3×) | 👺 | See docs/DESIGN_PLAN.md §8–9 |
+| ✅ Council seat 3: **the Seer** (`fcrpg seer <hero>`, asked 3×, unanimous only) | 👺 | Done. Outside services (Jev, Arch-Router) can still plug into this seat; see docs/DESIGN_PLAN.md §8–9 |
 | ✅ Council seat 4: **fair cross-company judge** (authors hidden, order rotated, unanimous vote per condition) and **Pincer** side-by-side comparison | 🐗 | ✅ Risky quests flagged and stuck battles watched (carry on, retreat, or call for help). ✅ **Siege**: a quest split into parts fought at once and joined (`fcrpg split`, `--formation siege`) |
-| ✅ **Clerk, Scout and Plan** (`request`, `answer`, `plan`, `approve`) and play styles | 🐗 | Next: import from GitHub Issues |
+| ✅ **Clerk, Scout and Plan** (`request`, `answer`, `plan`, `approve`) and play styles | 🐗 | GitHub Issues import is done (`fcrpg import github`); Linear and Notion are still later |
 | Enemy state machine: lurking → engaged → review → defeated / enraged (retrying) / escaped | 👺 | See ORCH in docs/CROSS_REFERENCE.md |
 | **Battlefield**: file globs a battle may touch; edits outside = violation | 👺 | Extend `gate.ts` |
 | ✅ Stop hook: "The enemy still stands!" — no proof, no victory, in Claude Code, Codex and Gemini CLI | 👺 | Capped at 3 pushes per battle |
