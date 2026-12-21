@@ -24,7 +24,7 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
   const port = 9300 + Math.floor(Math.random() * 500);
   const profile = mkdtempSync(join(tmpdir(), "fcrpg-chrome-"));
   const chrome: ChildProcess = spawn(chromeBin!, [
-    "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+    "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore" });
   try {
@@ -62,8 +62,10 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
         if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text || "page script failed");
         return r.result?.value;
       };
+      await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
       await send("Page.navigate", { url }, sessionId);
-      await waitFor(async () => Boolean(await evalPage("Boolean(window.G && G.state && G.current())")), 10000, "the game to boot");
+      // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
+      await waitFor(async () => /CONTINUE|NEW GAME/.test(String(await evalPage("document.body.innerText"))), 10000, "the title screen");
       await run(evalPage);
     } finally {
       ws.close();
@@ -90,8 +92,8 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       assert.equal(await evalPage("Boolean(document.querySelector('#scene img'))"), true, "the title shows the cover");
 
       await evalPage("G.go('town')");
+      await waitFor(async () => /Guild Town/.test(String(await evalPage("document.body.innerText"))), 5000, "Guild Town");
       assert.equal(await evalPage("G.current()"), "town");
-      assert.match(String(await evalPage("document.body.innerText")), /Guild Town/);
       const painted = await evalPage(`(() => {
         const cv = document.querySelector('#scene canvas');
         if (!cv) return 0;
@@ -108,7 +110,7 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "leaving the party screen");
 
       await evalPage("G.go('battle')");
-      assert.match(String(await evalPage("document.body.innerText")), /No battle under way/);
+      await waitFor(async () => /No battle under way/.test(String(await evalPage("document.body.innerText"))), 5000, "the battle screen");
     });
   } finally {
     server.close();
