@@ -1,4 +1,4 @@
-// Enemies, 74 x 74 (dragon 114 x 98). Facing left, toward the party. Redrawn from scratch.
+// Enemies, 74 x 74 (dragon 114 x 98). Facing left. Early-2000s RPG monsters: silhouette, face, cel shade.
 // ES5 so the canvas page can load this file directly.
 function foe2(pr) {
   var P = {
@@ -42,7 +42,7 @@ function foe2(pr) {
   function blob(cx, cy, rx, ry, r) {
     oval(cx, cy, rx, ry, function (x, y, dx, dy) {
       var l = -dx * 0.7 - dy * 0.8;
-      set(x, y, l > 0.5 ? r[3] : l > 0.05 ? r[2] : l > -0.45 ? r[1] : r[0]);
+      set(x, y, l > 0.5 ? r[3] : l > 0.08 ? r[2] : l > -0.35 ? r[1] : r[0]);
     });
   }
   function limb(a, b, t0, t1, r) {
@@ -52,10 +52,10 @@ function foe2(pr) {
       var t = s / steps;
       var cx = a[0] + (b[0] - a[0]) * t, cy = a[1] + (b[1] - a[1]) * t;
       var rad = (t0 + (t1 - t0) * t) / 2;
-      for (var oy = -6; oy <= 6; oy++) for (var ox = -6; ox <= 6; ox++) {
+      for (var oy = -8; oy <= 8; oy++) for (var ox = -8; ox <= 8; ox++) {
         if (ox * ox + oy * oy > rad * rad + 0.3) continue;
-        var lit = -ox - oy;
-        set(cx + ox, cy + oy, lit > rad * 0.4 ? r[2] : lit < -rad * 0.4 ? r[0] : r[1]);
+        var lit = -ox - oy * 0.6;
+        set(cx + ox, cy + oy, lit > rad * 0.3 ? r[2] : lit < -rad * 0.3 ? r[0] : r[1]);
       }
     }
   }
@@ -69,97 +69,80 @@ function foe2(pr) {
       if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) set(xx, yy, typeof c === 'function' ? c(xx, yy) : c);
     }
   }
-  function eye(x, y, white) {
-    set(x, y, white || '#ffffff'); set(x + 1, y, P.ink[0]);
-    set(x, y + 1, P.ink[0]); set(x + 1, y + 1, P.ink[1]);
+  function eye(x, y, glow) {
+    set(x, y, '#ffffff'); set(x + 1, y, P.ink[0]);
+    set(x, y + 1, glow || P.gold[2]); set(x + 1, y + 1, P.ink[0]);
+    set(x - 1, y, P.ink[1]);
   }
   function crown(cx, top) {
     span(top + 2, cx - 5, cx + 5, P.gold[1]);
-    span(top + 3, cx - 5, cx + 5, P.gold[0]);
     set(cx - 5, top, P.gold[2]); set(cx, top - 1, P.gold[3]); set(cx + 5, top, P.gold[2]);
-    set(cx, top + 2, P.ember[2]);
   }
 
   if (kind === 'slime') {
     var sz = 16 + stage * 3;
-    blob(36, 62 - sz * 0.35, sz + 2, sz * 0.72, R);
-    // pooled base
-    for (var dx = -sz - 2; dx <= sz + 2; dx++) {
-      var foot = 66 + Math.round(Math.sin(dx * 0.45) * 1.4);
-      for (var fy = 58; fy <= foot; fy++) if (Math.abs(dx) < sz) set(36 + dx, fy, Math.abs(dx) > sz - 3 ? R[0] : R[1]);
+    blob(36, 50, sz + 2, sz * 0.85, R);
+    for (var dx = -sz - 1; dx <= sz + 1; dx++) {
+      var foot = 66 + Math.round(Math.sin(dx * 0.35));
+      for (var fy = 54; fy <= foot; fy++) if (Math.abs(dx) < sz) set(36 + dx, fy, Math.abs(dx) > sz - 3 ? R[0] : R[1]);
     }
-    blob(36 - sz * 0.4, 62 - sz * 0.85, 4, 3, ['#ffffff', '#ffffff', '#ffffff', '#ffffff']);
-    var ey = Math.round(60 - sz * 0.45);
-    eye(28, ey); eye(40, ey);
-    span(ey + 6, 32, 39, P.ink[1]);
-    set(31, ey + 5, P.ink[1]); set(40, ey + 5, P.ink[1]);
-    if (stage >= 1) { set(24, ey - 2, R[3]); set(48, ey + 1, R[0]); }
-    if (stage >= 2) crown(36, ey - 12);
+    blob(28, 44, 5, 3, ['#ffffff', '#ffffff', R[3], '#ffffff']);
+    eye(27, 50); eye(39, 50);
+    span(58, 31, 40, P.ink[1]);
+    set(30, 57, P.ink[1]); set(41, 57, P.ink[1]);
+    set(34, 59, P.rose[2]); set(37, 59, P.rose[1]);
+    if (stage >= 2) crown(36, 24);
   }
 
   if (kind === 'goblin' || kind === 'orc') {
     var orc = kind === 'orc';
     var skinR = orc ? P.forest : (biome === 'ui' ? P.earth : R);
-    var s = orc ? 1.2 : 1.05;
     var bx = 38, by = 66;
-    // legs, crouched and wide
-    limb([bx - 2, by - 20], [bx - 14, by - 8], 8, 6, skinR);
-    limb([bx - 14, by - 8], [bx - 10, by - 1], 6, 5, skinR);
-    limb([bx + 8, by - 20], [bx + 16, by - 8], 8, 6, skinR);
-    limb([bx + 16, by - 8], [bx + 14, by - 1], 6, 5, skinR);
-    span(by, bx - 16, bx - 6, P.earth[0]);
-    span(by, bx + 8, bx + 20, P.earth[0]);
+    // legs
+    limb([bx - 4, by - 16], [bx - 12, by - 1], 6, 4, skinR);
+    limb([bx + 6, by - 16], [bx + 12, by - 1], 6, 4, skinR);
+    span(by, bx - 16, bx - 8, P.earth[0]);
+    span(by, bx + 8, bx + 16, P.earth[0]);
+    set(bx - 14, by - 1, skinR[2]); set(bx + 14, by - 1, skinR[1]);
     // torso
-    blob(bx + 2, by - 30, 13 * s, 12 * s, skinR);
-    span(by - 18, bx - 10, bx + 12, orc || stage >= 1 ? P.steel[1] : P.earth[1]);
-    span(by - 17, bx - 10, bx + 12, orc || stage >= 1 ? P.steel[0] : P.earth[0]);
-    if (orc || stage >= 1) {
-      blob(bx - 6, by - 38, 7, 5, P.steel);
-      blob(bx + 10, by - 38, 7, 5, P.steel);
-      span(by - 36, bx - 8, bx + 12, P.steel[0]);
-      set(bx + 2, by - 34, P.steel[3]);
+    blob(bx + 1, by - 26, orc ? 14 : 11, orc ? 12 : 10, skinR);
+    span(by - 18, bx - 10, bx + 10, orc ? P.steel[1] : P.earth[1]);
+    span(by - 17, bx - 9, bx + 9, P.gold[0]);
+    if (orc) {
+      blob(bx - 10, by - 34, 6, 4, P.steel);
+      blob(bx + 11, by - 34, 6, 4, P.steel);
     }
-    // head, facing left
-    var hx = bx - 8, hy = by - 46;
+    var hx = bx - 8, hy = by - 42;
     blob(hx, hy, orc ? 11 : 10, orc ? 9 : 8, skinR);
-    // ears
-    tri([hx - 7, hy - 1], [hx - 20, hy - 8], [hx - 6, hy + 5], skinR[1]);
-    tri([hx + 5, hy - 2], [hx + 16, hy - 10], [hx + 7, hy + 3], skinR[0]);
-    set(hx - 16, hy - 4, skinR[2]);
-    set(hx - 12, hy - 3, skinR[2]);
-    // brow and eyes
-    span(hy - 2, hx - 6, hx + 2, skinR[0]);
-    eye(hx - 4, hy);
-    eye(hx + 1, hy);
-    // nose and mouth
-    set(hx - 7, hy + 3, skinR[0]);
-    span(hy + 5, hx - 5, hx + 1, P.ink[1]);
+    if (!orc) {
+      tri([hx - 4, hy - 1], [hx - 22, hy - 10], [hx - 5, hy + 4], skinR[2]);
+      tri([hx + 4, hy - 2], [hx + 16, hy - 12], [hx + 6, hy + 3], skinR[1]);
+      set(hx - 18, hy - 7, skinR[3]);
+    }
+    span(hy - 3, hx - 7, hx + 3, skinR[0]);
+    eye(hx - 5, hy - 1); eye(hx + 2, hy - 1);
+    tri([hx - 2, hy + 1], [hx - 10, hy + 4], [hx - 1, hy + 4], skinR[1]);
+    span(hy + 5, hx - 6, hx + 3, P.ink[1]);
+    for (var tooth = -5; tooth <= 2; tooth += 2) set(hx + tooth, hy + 6, '#fff6d0');
     if (orc) {
-      span(hy + 6, hx - 7, hx - 6, P.bone[3]); set(hx - 7, hy + 8, P.bone[2]);
-      span(hy + 6, hx + 2, hx + 3, P.bone[3]); set(hx + 3, hy + 8, P.bone[2]);
-      span(hy - 7, hx - 6, hx + 5, P.forest[0]);
-      span(hy + 4, hx - 6, hx + 2, P.ink[1]);
-    } else {
-      set(hx - 2, hy - 9, skinR[0]);
-      set(hx - 4, hy + 6, skinR[2]);
+      set(hx - 6, hy + 6, P.bone[3]); set(hx - 7, hy + 8, P.bone[2]);
+      set(hx + 4, hy + 6, P.bone[3]); set(hx + 5, hy + 8, P.bone[2]);
     }
-    // weapon arm, raised
-    limb([bx + 8, by - 32], [bx + 14, by - 44], 5, 4, skinR);
+    // weapon arm toward the party
+    limb([bx - 6, by - 30], [bx - 20, by - 26], 5, 3.5, skinR);
+    limb([bx - 20, by - 26], [bx - 26, by - 30], 3.5, 2.5, skinR);
     if (orc) {
-      limb([bx + 16, by - 50], [bx + 14, by - 22], 3, 3, P.earth);
-      tri([bx + 6, by - 58], [bx + 26, by - 52], [bx + 14, by - 42], P.steel[2]);
-      tri([bx + 6, by - 58], [bx - 2, by - 50], [bx + 12, by - 42], P.steel[3]);
-      set(bx + 4, by - 56, '#ffffff');
+      limb([bx - 26, by - 34], [bx - 22, by - 8], 2.4, 2.2, P.earth);
+      tri([bx - 34, by - 40], [bx - 16, by - 36], [bx - 24, by - 26], P.steel[2]);
+      tri([bx - 34, by - 40], [bx - 38, by - 32], [bx - 24, by - 28], P.steel[3]);
+      set(bx - 36, by - 38, '#ffffff');
     } else {
-      limb([bx + 16, by - 48], [bx + 18, by - 64], 5, 6, P.earth);
-      blob(bx + 18, by - 62, 5, 4, P.earth);
-      set(bx + 16, by - 64, P.earth[3]);
-      set(bx + 22, by - 60, P.steel[2]);
+      limb([bx - 26, by - 30], [bx - 32, by - 40], 1.8, 1.2, P.steel);
+      set(bx - 33, by - 41, '#ffffff');
+      set(bx - 25, by - 29, P.gold[1]);
     }
-    if (stage >= 2) {
-      tri([bx - 2, by - 36], [bx + 16, by - 34], [bx + 20, by - 8], P.ember[1]);
-      crown(hx, hy - 12);
-    }
+    limb([bx + 10, by - 30], [bx + 18, by - 22], 5, 3.5, skinR);
+    if (stage >= 2) crown(hx, hy - 12);
   }
 
   if (kind === 'golem') {
@@ -167,324 +150,295 @@ function foe2(pr) {
     function slab(x0, y0, x1, y1) {
       for (var yy = y0; yy <= y1; yy++) span(yy, x0, x1, function (x, y) {
         if (x === x0 || y === y1) return rock[0];
-        if (x <= x0 + 2 || y === y0) return rock[2];
+        if (x <= x0 + 2 || y === y0) return rock[3];
         if (x >= x1 - 1) return rock[0];
+        if ((x * 3 + y) % 11 === 0) return rock[0];
         return rock[1];
       });
     }
-    slab(18, 48, 30, 66);
-    slab(42, 48, 54, 66);
-    slab(16, 30, 56, 52);
-    slab(8, 32, 18, 56);
-    slab(54, 32, 66, 54);
-    slab(6, 52, 18, 60);
-    slab(54, 50, 66, 58);
-    slab(22, 8, 50, 30);
-    span(8, 26, 46, rock[3]);
-    set(24, 10, rock[0]); set(46, 12, rock[0]);
-    // brow and glowing eyes
-    span(16, 26, 46, rock[0]);
-    span(18, 28, 34, P.ink[0]); span(18, 38, 44, P.ink[0]);
-    set(30, 18, R[3]); set(31, 18, '#ffffff'); set(40, 18, R[3]); set(41, 18, '#ffffff');
+    slab(18, 50, 30, 67); slab(42, 50, 54, 67);
+    slab(16, 28, 56, 52);
+    slab(6, 30, 16, 54); slab(56, 30, 66, 52);
+    slab(4, 50, 16, 60); slab(56, 48, 68, 58);
+    slab(24, 8, 48, 30);
+    span(18, 28, 44, rock[0]);
+    eye(29, 18, R[3]); eye(38, 18, R[3]);
     span(24, 32, 40, rock[0]);
-    // core and cracks
-    blob(36, 40, 6, 6, R);
+    blob(36, 40, 5, 5, R);
     set(34, 38, '#ffffff');
-    set(22, 34, rock[0]); set(23, 36, rock[0]); set(24, 39, rock[0]); set(22, 42, rock[0]);
-    set(48, 33, rock[0]); set(49, 36, rock[0]); set(47, 40, rock[0]);
-    set(28, 12, rock[3]); set(40, 14, rock[0]);
-    if (stage >= 1) { set(20, 36, P.forest[2]); set(50, 44, P.forest[1]); }
+    set(22, 36, rock[0]); set(46, 34, rock[0]); set(30, 46, rock[0]);
     if (stage >= 2) crown(36, 2);
   }
 
   if (kind === 'wyvern') {
     var hide = stage >= 1 ? P.forest : R;
-    // far wing, scalloped
-    tri([44, 28], [70, 2], [66, 22], hide[0]);
-    tri([44, 30], [66, 22], [58, 38], hide[0]);
-    limb([44, 30], [68, 4], 2, 1, hide[1]);
-    // body and haunch
-    blob(40, 44, 16, 12, hide);
-    blob(50, 48, 9, 8, hide);
-    // long neck and head
-    limb([28, 40], [18, 30], 8, 6, hide);
-    limb([18, 30], [12, 22], 6, 5, hide);
-    blob(12, 20, 9, 7, hide);
-    tri([6, 20], [0, 18], [6, 24], hide[2]);
-    tri([6, 24], [0, 28], [8, 28], hide[1]);
-    set(2, 22, P.ink[1]);
-    set(4, 26, '#fff6d0');
-    eye(10, 18);
-    set(11, 18, '#ffffff');
-    limb([14, 14], [18, 4], 3, 1, P.bone);
-    limb([18, 14], [28, 6], 3, 1, P.bone);
-    // near wing with a jagged trailing edge
-    tri([32, 34], [2, 4], [10, 16], hide[2]);
-    tri([32, 34], [10, 16], [6, 28], hide[1]);
-    tri([32, 36], [6, 28], [18, 42], hide[2]);
-    limb([32, 34], [4, 6], 2, 1, hide[0]);
-    limb([32, 34], [8, 18], 1, 1, hide[0]);
-    limb([32, 36], [16, 40], 2, 1, hide[0]);
-    // legs, claws, tail
-    limb([32, 50], [26, 64], 5, 3, hide);
-    limb([46, 50], [52, 64], 5, 3, hide);
-    span(65, 22, 30, hide[0]); span(65, 48, 56, hide[0]);
-    set(22, 64, P.bone[2]); set(50, 64, P.bone[2]);
-    limb([52, 44], [68, 54], 5, 2, hide);
-    tri([64, 50], [72, 46], [70, 58], hide[2]);
-    if (stage >= 2) crown(14, 6);
+    tri([46, 26], [70, 4], [62, 22], hide[0]);
+    tri([46, 30], [62, 22], [56, 38], hide[0]);
+    limb([46, 28], [68, 6], 2, 1, P.bone);
+    blob(40, 42, 15, 11, hide);
+    blob(50, 46, 8, 7, hide);
+    limb([28, 38], [16, 26], 7, 5, hide);
+    blob(12, 22, 8, 6, hide);
+    tri([6, 22], [0, 20], [6, 26], hide[2]);
+    tri([6, 26], [1, 30], [8, 29], hide[1]);
+    set(2, 24, P.ink[1]);
+    set(4, 27, '#fff6d0');
+    eye(9, 20);
+    limb([13, 16], [16, 6], 2.4, 1, P.bone);
+    limb([17, 16], [26, 8], 2.4, 1, P.bone);
+    tri([34, 32], [4, 4], [14, 18], hide[2]);
+    tri([34, 34], [14, 18], [10, 32], hide[1]);
+    tri([34, 36], [10, 32], [20, 44], hide[2]);
+    limb([34, 32], [6, 6], 2, 1, P.bone);
+    limb([34, 48], [28, 64], 4.5, 3, hide);
+    limb([48, 48], [52, 64], 4.5, 3, hide);
+    span(65, 24, 32, hide[0]); span(65, 48, 56, hide[0]);
+    limb([52, 44], [68, 54], 4, 2, hide);
+    tri([64, 50], [72, 44], [70, 58], hide[2]);
+    if (stage >= 2) crown(12, 4);
   }
 
   if (kind === 'lich') {
     var robe = stage >= 1 ? P.arcane : [P.ink[1], P.arcane[1], P.arcane[2], P.arcane[3]];
-    // sleeves
-    limb([24, 34], [12, 40], 5, 4, robe);
-    limb([42, 34], [54, 30], 5, 4, robe);
-    // robe with a ragged hem
-    for (var ry = 30; ry <= 66; ry++) {
-      var half = 8 + (ry - 30) * 0.34;
+    limb([26, 36], [14, 46], 5, 3.5, robe);
+    limb([44, 36], [56, 28], 5, 3.5, robe);
+    for (var ry = 32; ry <= 67; ry++) {
+      var half = 7 + (ry - 32) * 0.42;
       span(ry, 34 - half, 34 + half, function (x, y) {
+        if (y > 63 && (Math.round(x) + y) % 3 === 0) return null;
         var c = x < 28 ? robe[2] : x > 42 ? robe[0] : robe[1];
-        if (x === 30 || x === 36 || x === 41) c = robe[0];
-        if (y > 62 && (x % 3 === 0)) return null;
-        if (y > 64) c = robe[0];
+        if (x === 31 || x === 38) c = robe[0];
         return c;
       });
     }
-    // hood, open at the front
-    blob(34, 18, 14, 14, robe);
-    tri([34, 2], [20, 16], [46, 16], robe[1]);
-    tri([34, 2], [20, 16], [30, 16], robe[2]);
-    for (var hy = 16; hy <= 32; hy++) span(hy, 26, 40, function (x, y) {
-      if (y > 28 && x > 28 && x < 38) return null;
-      return x < 32 ? robe[2] : robe[0];
-    });
-    // skull in the hood opening
-    blob(33, 23, 7, 7, P.bone);
-    span(20, 28, 32, P.ink[0]); span(21, 28, 32, P.ink[0]);
-    span(20, 35, 39, P.ink[0]); span(21, 35, 39, P.ink[0]);
-    set(29, 20, R[3]); set(30, 20, '#ffffff'); set(36, 20, R[3]); set(37, 20, '#ffffff');
-    set(33, 24, P.ink[1]); set(32, 25, P.ink[0]);
-    span(28, 29, 37, P.ink[1]);
-    set(30, 28, P.bone[0]); set(33, 28, P.bone[0]); set(36, 28, P.bone[0]);
-    // staff
-    limb([56, 8], [54, 66], 3, 2, P.earth);
-    blob(56, 8, 5, 5, R);
-    set(54, 6, '#ffffff'); set(57, 7, R[3]);
-    set(50, 32, P.bone[3]); set(49, 33, P.bone[2]); set(51, 34, P.bone[2]);
-    if (stage >= 2) crown(34, 0);
+    blob(34, 20, 13, 12, robe);
+    tri([33, 3], [20, 20], [46, 20], robe[1]);
+    tri([33, 3], [20, 20], [28, 20], robe[2]);
+    blob(32, 23, 8, 8, P.bone);
+    span(28, 27, 38, P.bone[0]);
+    span(19, 26, 31, P.ink[0]); span(20, 26, 31, P.ink[0]); span(21, 27, 30, P.ink[0]);
+    span(19, 34, 39, P.ink[0]); span(20, 34, 39, P.ink[0]); span(21, 35, 38, P.ink[0]);
+    set(27, 20, R[3]); set(28, 20, '#ffffff'); set(36, 20, R[3]); set(37, 20, '#ffffff');
+    set(32, 24, P.ink[1]); set(31, 25, P.ink[0]); set(33, 25, P.ink[0]);
+    for (var tth = 27; tth <= 38; tth++) set(tth, 29, tth % 2 ? P.ink[1] : '#fff6d0');
+    span(31, 28, 36, P.bone[0]);
+    set(26, 27, P.bone[0]); set(38, 27, P.bone[0]);
+    set(12, 46, P.bone[3]); set(13, 47, P.bone[2]); set(14, 46, P.bone[3]);
+    limb([56, 8], [54, 67], 2.4, 2, P.earth);
+    blob(56, 8, 4.5, 4.5, R);
+    set(54, 6, '#ffffff');
+    set(52, 30, P.bone[3]);
+    if (stage >= 2) crown(33, 0);
   }
 
   if (kind === 'mimic') {
-    // lower cover
-    for (var py = 46; py <= 64; py++) span(py, 12, 60, function (x, y) {
-      if (x < 16 || x > 56 || y > 61) return P.earth[0];
-      return x < 22 ? P.forest[2] : P.forest[1];
+    for (var by2 = 46; by2 <= 66; by2++) span(by2, 12, 60, function (x, y) {
+      if (y > 63) return P.earth[0];
+      if (x < 16 || x > 56) return R[0];
+      if (y === 46) return R[3];
+      return x < 36 ? R[2] : R[1];
     });
-    span(64, 10, 62, P.earth[0]);
-    // open mouth
-    for (var my = 36; my <= 50; my++) span(my, 16, 56, '#3a1020');
-    for (var pg = 50; pg <= 56; pg++) span(pg, 18, 54, pg % 2 ? '#fff6d0' : P.bone[2]);
-    // lid
-    tri([12, 36], [60, 36], [50, 12], P.forest[1]);
-    tri([12, 36], [50, 12], [20, 14], P.forest[2]);
-    span(14, 22, 48, P.gold[1]);
-    span(36, 14, 58, P.gold[0]);
-    // eyes
-    blob(27, 24, 4, 3, '#fff6d0');
-    blob(45, 24, 4, 3, '#fff6d0');
-    set(26, 24, P.ink[0]); set(27, 23, '#ffffff'); set(44, 24, P.ink[0]); set(45, 23, '#ffffff');
-    // teeth
-    for (var th = 0; th < 8; th++) {
-      tri([17 + th * 5, 36], [21 + th * 5, 36], [19 + th * 5, 42], '#fff6d0');
-      tri([18 + th * 5, 50], [22 + th * 5, 50], [20 + th * 5, 44], P.bone[3]);
-    }
-    limb([38, 46], [32, 58], 4, 2, P.rose);
-    set(31, 58, P.rose[2]);
-    set(36, 58, P.gold[2]); set(37, 58, P.gold[3]);
-    if (stage >= 2) crown(36, 2);
+    span(52, 16, 56, P.gold[1]);
+    set(36, 52, P.gold[3]);
+    // open pages
+    tri([14, 44], [36, 50], [34, 12], function (x, y) { set(x, y, y % 3 === 0 ? P.bone[1] : '#fff6d0'); });
+    tri([58, 44], [36, 50], [38, 12], function (x, y) { set(x, y, y % 3 === 0 ? P.bone[1] : P.bone[2]); });
+    tri([16, 46], [56, 46], [36, 60], function () { return '#3a1020'; });
+    for (var tth2 = 0; tth2 < 8; tth2++) tri([18 + tth2 * 5, 46], [22 + tth2 * 5, 46], [20 + tth2 * 5, 52], '#fff6d0');
+    limb([36, 54], [24, 62], 3.5, 2.5, P.rose);
+    set(23, 62, P.rose[2]);
+    eye(26, 24); eye(44, 24);
+    set(22, 14, R[3]); set(48, 13, R[3]);
+    if (stage >= 2) crown(36, 4);
   }
 
   if (kind === 'dragon') {
     var dr = stage >= 1 ? P.ember : R;
-    // far wing
-    tri([70, 40], [110, 4], [104, 28], dr[0]);
-    tri([70, 44], [104, 28], [96, 54], dr[0]);
-    limb([70, 42], [106, 8], 3, 1, dr[1]);
-    limb([72, 44], [100, 30], 2, 1, dr[1]);
-    // body
-    blob(58, 58, 26, 18, dr);
-    blob(74, 64, 14, 11, dr);
-    for (var bp = 0; bp < 6; bp++) span(64 + bp * 2, 46, 68, bp % 2 ? P.bone[1] : P.bone[2]);
-    // neck and head
-    limb([40, 50], [26, 34], 9, 7, dr);
-    blob(20, 28, 12, 9, dr);
-    tri([10, 28], [1, 32], [10, 36], dr[2]);
-    tri([10, 34], [2, 40], [14, 38], dr[1]);
-    set(4, 33, P.ink[1]);
-    set(8, 36, '#fff6d0'); set(11, 37, '#fff6d0');
+    tri([72, 38], [110, 6], [102, 26], dr[0]);
+    tri([72, 42], [102, 26], [94, 52], dr[0]);
+    limb([72, 40], [106, 8], 3, 1, P.bone);
+    blob(58, 56, 24, 17, dr);
+    blob(74, 62, 13, 10, dr);
+    for (var bp = 0; bp < 6; bp++) span(62 + bp * 2, 48, 66, bp % 2 ? P.bone[1] : P.bone[2]);
+    limb([42, 48], [28, 32], 8, 6, dr);
+    blob(20, 28, 11, 8, dr);
+    tri([10, 28], [1, 31], [10, 35], dr[2]);
+    tri([10, 34], [2, 40], [14, 37], dr[1]);
+    set(4, 32, P.ink[1]);
+    set(8, 35, '#fff6d0'); set(12, 36, '#fff6d0');
     eye(16, 25);
-    set(17, 25, '#ffffff');
-    limb([22, 20], [28, 8], 3, 1, P.bone);
-    limb([28, 20], [40, 10], 3, 1, P.bone);
-    span(18, 24, 32, dr[0]);
-    // near wing with finger bones and a jagged edge
-    tri([52, 44], [8, 2], [18, 18], dr[2]);
-    tri([52, 44], [18, 18], [12, 34], dr[1]);
-    tri([52, 46], [12, 34], [30, 54], dr[2]);
-    limb([52, 44], [10, 4], 3, 1, dr[0]);
-    limb([52, 44], [16, 20], 2, 1, dr[0]);
-    limb([52, 46], [14, 34], 2, 1, dr[0]);
-    limb([52, 46], [28, 52], 2, 1, dr[0]);
-    // legs and tail
-    limb([46, 70], [38, 88], 7, 5, dr);
-    limb([74, 70], [84, 88], 7, 5, dr);
-    span(90, 32, 46, dr[0]); span(90, 78, 92, dr[0]);
-    set(33, 88, P.bone[2]); set(80, 88, P.bone[2]);
-    limb([82, 60], [106, 74], 7, 2, dr);
-    tri([100, 68], [112, 62], [108, 80], dr[2]);
-    if (stage >= 2) crown(22, 6);
-  }
-
-  if (kind === 'hydra') {
-    blob(38, 52, 16, 11, P.forest);
-    var necks = [[18, 20], [34, 10], [50, 18]];
-    for (var nk = 0; nk < necks.length; nk++) {
-      limb([32 + nk * 6, 46], necks[nk], 5, 3, P.forest);
-      blob(necks[nk][0], necks[nk][1], 6, 5, P.forest);
-      eye(necks[nk][0] - 3, necks[nk][1] - 1);
-      tri([necks[nk][0] - 5, necks[nk][1]], [necks[nk][0] - 10, necks[nk][1] + 2], [necks[nk][0] - 4, necks[nk][1] + 3], P.forest[2]);
-    }
-    limb([28, 58], [22, 66], 5, 3, P.forest);
-    limb([48, 58], [54, 66], 5, 3, P.forest);
-    if (stage >= 2) crown(34, 1);
-  }
-
-  if (kind === 'nurikabe') {
-    for (var wy = 6; wy <= 66; wy++) span(wy, 8, 64, function (x, y) {
-      if (x < 12 || x > 60 || y > 62) return P.stone[0];
-      if (y % 8 === 0) return P.stone[0];
-      if ((x + Math.floor(y / 8) * 6) % 12 === 0) return P.stone[0];
-      return x < 26 ? P.stone[2] : P.stone[1];
-    });
-    span(6, 8, 64, P.forest[2]);
-    span(7, 8, 64, P.forest[1]);
-    // face
-    span(28, 20, 30, P.ink[1]); span(27, 22, 28, P.ink[0]);
-    span(28, 42, 52, P.ink[1]); span(27, 44, 50, P.ink[0]);
-    span(42, 28, 44, P.ink[1]);
-    set(30, 44, P.ink[0]); set(42, 44, P.ink[0]);
-    if (stage >= 2) crown(36, 1);
-  }
-
-  if (kind === 'kasa') {
-    tri([6, 30], [66, 30], [36, 4], P.ember[1]);
-    tri([6, 30], [36, 4], [18, 30], P.ember[2]);
-    span(30, 6, 66, P.ember[0]);
-    span(29, 10, 62, P.ember[2]);
-    blob(34, 20, 6, 6, P.bone);
-    set(32, 19, '#ffffff'); set(33, 19, P.ink[0]); set(36, 20, P.ink[1]);
-    limb([36, 30], [36, 62], 3, 3, P.earth);
-    limb([36, 40], [28, 54], 4, 2, P.rose);
-    set(27, 54, P.rose[2]);
-    span(64, 26, 46, P.earth[0]);
-    if (stage >= 2) crown(36, 1);
-  }
-
-  if (kind === 'ouroboros') {
-    oval(36, 38, 26, 24, function (x, y, dx, dy) {
-      var d = dx * dx + dy * dy;
-      if (d < 0.42) return;
-      var l = -dx * 0.8 - dy * 0.7;
-      set(x, y, l > 0.35 ? P.forest[2] : l < -0.25 ? P.forest[0] : P.forest[1]);
-    });
-    blob(16, 26, 8, 6, P.forest);
-    eye(13, 24);
-    tri([10, 28], [4, 30], [12, 32], P.ember[2]);
-    set(20, 22, P.forest[3]);
-    if (stage >= 2) crown(36, 4);
-  }
-
-  if (kind === 'wisp') {
-    blob(36, 30, 9, 12, P.ocean);
-    blob(36, 24, 4, 6, ['#d8f0ff', '#ffffff', '#ffffff', '#ffffff']);
-    eye(32, 28);
-    set(40, 22, '#ffffff');
-    blob(20, 48, 4, 6, P.ocean);
-    blob(52, 46, 3, 5, P.ocean);
-    set(36, 12, '#ffffff'); set(35, 14, P.ocean[3]);
-    if (stage >= 2) crown(36, 2);
-  }
-
-  if (kind === 'kitsune') {
-    var fur = P.gold;
-    blob(32, 46, 14, 10, fur);
-    blob(20, 32, 8, 7, fur);
-    tri([14, 26], [10, 12], [22, 26], fur[2]);
-    tri([22, 26], [28, 12], [30, 28], fur[1]);
-    set(12, 16, P.rose[2]); set(26, 16, P.rose[1]);
-    eye(16, 30);
-    set(12, 34, P.ink[1]);
-    limb([44, 42], [64, 24], 5, 2, fur);
-    limb([46, 48], [66, 40], 5, 2, fur);
-    limb([44, 52], [62, 60], 5, 2, fur);
-    set(64, 22, fur[3]); set(66, 38, fur[3]); set(62, 60, fur[3]);
-    limb([24, 54], [20, 66], 4, 3, fur);
-    limb([38, 54], [42, 66], 4, 3, fur);
+    limb([22, 20], [26, 8], 3, 1, P.bone);
+    limb([28, 20], [40, 12], 3, 1, P.bone);
+    tri([54, 42], [10, 2], [20, 18], dr[2]);
+    tri([54, 44], [20, 18], [14, 34], dr[1]);
+    tri([54, 46], [14, 34], [32, 52], dr[2]);
+    limb([54, 42], [12, 4], 3, 1, P.bone);
+    limb([48, 68], [40, 88], 6, 4, dr);
+    limb([74, 68], [82, 88], 6, 4, dr);
+    span(90, 34, 46, dr[0]); span(90, 76, 90, dr[0]);
+    set(38, 86, P.bone[3]); set(84, 86, P.bone[2]);
+    limb([82, 58], [106, 72], 6, 2, dr);
+    tri([100, 66], [112, 60], [108, 78], dr[2]);
     if (stage >= 2) crown(20, 6);
   }
 
+  if (kind === 'hydra') {
+    blob(40, 54, 16, 10, P.forest);
+    for (var bp2 = 0; bp2 < 7; bp2++) set(34 + bp2 * 2, 58, P.bone[2]);
+    var necks = [[14, 20], [28, 8], [44, 10], [56, 22]];
+    for (var nk = 0; nk < necks.length; nk++) {
+      limb([34 + nk * 4, 48], necks[nk], 5, 3, P.forest);
+      blob(necks[nk][0], necks[nk][1], 6, 5, P.forest);
+      eye(necks[nk][0] - 3, necks[nk][1] - 1);
+      tri([necks[nk][0] - 4, necks[nk][1] + 1], [necks[nk][0] - 11, necks[nk][1] + 2], [necks[nk][0] - 4, necks[nk][1] + 4], P.forest[2]);
+      set(necks[nk][0] - 9, necks[nk][1] + 2, '#fff6d0');
+    }
+    limb([50, 50], [62, 40], 4, 3, P.forest);
+    blob(63, 38, 3, 3, P.ember);
+    limb([28, 60], [22, 68], 5, 3, P.forest);
+    limb([50, 60], [56, 68], 5, 3, P.forest);
+  }
+
+  if (kind === 'nurikabe') {
+    for (var wy = 8; wy <= 64; wy++) span(wy, 10, 62, function (x, y) {
+      if (x < 13 || y > 61) return P.stone[3];
+      if (x > 59) return P.stone[0];
+      if (y % 7 === 0 || (x + Math.floor(y / 7) * 5) % 11 === 0) return P.stone[0];
+      return x < 30 ? P.stone[2] : P.stone[1];
+    });
+    span(8, 10, 62, P.forest[2]);
+    span(9, 10, 62, P.forest[1]);
+    limb([40, 14], [43, 34], 1, 1, [P.stone[0], P.stone[0], P.stone[0], P.stone[0]]);
+    span(42, 22, 28, P.ink[1]); span(42, 44, 50, P.ink[1]);
+    set(24, 43, P.ink[1]); set(46, 43, P.ink[1]);
+    span(52, 30, 42, P.stone[0]);
+    blob(16, 66, 5, 3, P.stone); blob(56, 66, 5, 3, P.stone);
+    for (var ws = 0; ws < 10; ws++) set(30 + ws, 60, ws % 2 ? P.gold[2] : P.gold[3]);
+  }
+
+  if (kind === 'kasa') {
+    for (var ky = 4; ky <= 38; ky++) {
+      var kw = (ky - 4) * 0.9;
+      span(ky, 36 - kw, 36 + kw, function (x) {
+        var t = (x - 36) / Math.max(1, kw);
+        return t < -0.35 ? P.ember[2] : t > 0.4 ? P.ember[0] : P.ember[1];
+      });
+    }
+    for (var rib = -3; rib <= 3; rib++) limb([36, 5], [36 + rib * 9, 38], 1, 1, P.earth);
+    span(38, 6, 66, P.ember[0]);
+    blob(34, 24, 6, 5, P.bone);
+    blob(33, 24, 3, 3, P.ember);
+    set(32, 23, '#ffffff');
+    span(20, 29, 38, P.ink[1]);
+    limb([34, 30], [28, 46], 3, 2, P.rose);
+    limb([36, 38], [37, 60], 3, 2, P.earth);
+    for (var hair2 = 46; hair2 < 58; hair2 += 3) set(35, hair2, P.earth[0]);
+    span(62, 28, 46, P.earth[2]);
+    span(63, 28, 46, P.earth[1]);
+    set(30, 65, P.earth[0]); set(44, 65, P.earth[0]);
+  }
+
+  if (kind === 'ouroboros') {
+    for (var a2 = 0; a2 < Math.PI * 1.85; a2 += 0.04) {
+      var tx = 36 + Math.cos(a2 - 2.1) * 22, ty = 38 + Math.sin(a2 - 2.1) * 22;
+      var th = 4 + 2.5 * Math.sin(a2);
+      blob(tx, ty, th, th, R);
+    }
+    var hx3 = 36 + Math.cos(-2.1) * 22, hy3 = 38 + Math.sin(-2.1) * 22;
+    blob(hx3 - 1, hy3, 7, 6, R);
+    tri([hx3 - 6, hy3 + 1], [hx3 - 12, hy3 + 3], [hx3 - 5, hy3 + 5], R[2]);
+    set(hx3 - 4, hy3 - 2, P.gold[3]); set(hx3 - 3, hy3 - 2, P.ink[0]);
+    set(hx3 - 8, hy3 + 3, '#fff6d0');
+    for (var lg = 0; lg < 10; lg++) set(36 + Math.cos(lg) * 8, 38 + Math.sin(lg) * 8, lg % 2 ? R[3] : P.ocean[3]);
+  }
+
+  if (kind === 'wisp') {
+    for (var yy4 = -16; yy4 <= 10; yy4++) for (var xx4 = -10; xx4 <= 10; xx4++) {
+      var w2 = yy4 < 0 ? 8 * (1 + yy4 / 18) : Math.sqrt(Math.max(0, 64 - yy4 * yy4));
+      if (Math.abs(xx4 + Math.sin(yy4 * 0.4) * 1.5) > w2) continue;
+      var d4 = Math.abs(xx4) / 9 + Math.max(0, yy4) / 10;
+      set(36 + xx4, 32 + yy4, d4 < 0.35 ? '#ffffff' : d4 < 0.7 ? P.ocean[3] : d4 < 1.05 ? P.ocean[2] : P.ocean[1]);
+    }
+    set(32, 30, P.ink[0]); set(33, 30, P.ink[1]); set(40, 30, P.ink[0]); set(41, 30, P.ink[1]);
+    set(32, 29, '#ffffff'); set(40, 29, '#ffffff');
+    span(36, 34, 38, P.ink[1]);
+    blob(16, 48, 4, 6, P.ocean); blob(54, 46, 3, 5, P.ocean);
+  }
+
+  if (kind === 'kitsune') {
+    var fur = [P.gold[0], P.gold[1], P.gold[2], P.gold[3]];
+    var tails = [[58, 28], [66, 40], [62, 54], [50, 62]];
+    for (var tl = 0; tl < tails.length; tl++) {
+      limb([44, 50], tails[tl], 5, 3, fur);
+      blob(tails[tl][0], tails[tl][1], 3, 3, [P.steel[1], P.steel[2], '#ffffff', '#ffffff']);
+    }
+    blob(34, 50, 12, 10, fur);
+    limb([26, 56], [22, 68], 4, 3, fur); limb([38, 58], [42, 68], 4, 3, fur);
+    blob(22, 34, 8, 7, fur);
+    tri([14, 28], [16, 14], [22, 28], fur[2]);
+    tri([22, 28], [28, 14], [30, 28], fur[1]);
+    set(17, 20, P.rose[2]); set(27, 20, P.rose[1]);
+    tri([16, 34], [6, 38], [16, 38], fur[2]);
+    set(8, 37, P.ink[1]);
+    eye(16, 32); eye(23, 32);
+    blob(12, 50, 5, 6, P.steel);
+    set(10, 48, P.ink[1]); set(14, 48, P.ink[1]);
+    span(53, 10, 14, P.ember[1]);
+    limb([24, 46], [16, 50], 3, 2, fur);
+  }
+
   if (kind === 'chimera') {
-    blob(40, 48, 16, 10, P.gold);
-    blob(20, 36, 10, 9, P.ember);
-    blob(20, 36, 6, 6, P.gold);
-    eye(16, 34);
-    set(12, 38, P.ink[1]);
-    blob(40, 22, 7, 6, P.steel);
-    eye(36, 21);
-    limb([38, 16], [34, 8], 2, 1, P.bone);
-    limb([44, 16], [48, 8], 2, 1, P.bone);
-    limb([54, 46], [68, 32], 4, 2, P.forest);
-    blob(68, 28, 5, 4, P.forest);
-    set(66, 27, P.ink[0]);
-    limb([28, 56], [24, 66], 5, 3, P.gold);
-    limb([48, 56], [54, 66], 5, 3, P.gold);
-    if (stage >= 2) crown(20, 14);
+    limb([54, 48], [66, 36], 4, 3, P.forest);
+    blob(66, 30, 5, 4, P.forest);
+    eye(63, 28);
+    tri([62, 31], [56, 33], [62, 34], P.forest[2]);
+    blob(40, 50, 16, 10, P.gold);
+    limb([28, 56], [24, 68], 5, 3, P.gold);
+    limb([38, 58], [38, 68], 5, 3, P.gold);
+    limb([50, 56], [54, 68], 5, 3, P.gold);
+    limb([44, 40], [46, 26], 4, 3, P.steel);
+    blob(44, 22, 5, 5, P.steel);
+    limb([42, 18], [36, 10], 2, 1, P.bone);
+    limb([46, 18], [54, 12], 2, 1, P.bone);
+    eye(41, 21);
+    blob(20, 38, 12, 11, P.ember);
+    blob(18, 40, 7, 6, P.gold);
+    eye(14, 37); eye(20, 37);
+    tri([12, 42], [18, 42], [15, 47], '#3a1020');
+    set(13, 42, '#fff6d0'); set(17, 42, '#fff6d0');
   }
 
   if (kind === 'phoenix') {
-    var fire = P.ember;
-    blob(36, 40, 12, 11, fire);
-    blob(22, 28, 8, 7, fire);
-    eye(18, 26);
-    tri([16, 28], [8, 31], [16, 34], P.gold[2]);
-    tri([30, 36], [4, 14], [16, 46], fire[2]);
-    tri([42, 36], [68, 12], [54, 48], fire[1]);
-    limb([30, 36], [8, 16], 2, 1, P.gold[1]);
-    limb([42, 36], [64, 14], 2, 1, fire[0]);
-    limb([34, 48], [26, 66], 4, 1, fire);
-    limb([38, 50], [42, 68], 4, 1, P.gold);
-    limb([32, 50], [34, 64], 3, 1, fire);
-    set(22, 18, P.gold[3]); set(20, 16, '#ffffff');
-    if (stage >= 2) crown(22, 6);
+    for (var ah = 0; ah < 20; ah++) span(64 + Math.abs(ah - 10) / 4, 26 + ah, 26 + ah, P.ink[2]);
+    for (var wf = 0; wf < 5; wf++) {
+      limb([34, 36], [8 + wf * 2, 8 + wf * 6], 4, 2, P.ember);
+      limb([40, 36], [64 - wf * 2, 8 + wf * 6], 4, 2, P.gold);
+    }
+    blob(37, 40, 7, 9, P.ember);
+    blob(34, 26, 5, 5, P.ember);
+    tri([30, 26], [24, 29], [30, 29], P.gold[2]);
+    eye(31, 24);
+    for (var cr2 = 0; cr2 < 4; cr2++) limb([34 + cr2, 22], [32 + cr2 * 3, 12 - cr2], 1, 1, P.gold);
+    limb([34, 48], [28, 62], 3, 1, P.ember);
+    limb([38, 48], [42, 62], 3, 1, P.gold);
   }
 
   if (kind === 'sphinx') {
     var sand = [P.earth[1], P.earth[2], P.earth[3], P.gold[3]];
-    blob(44, 50, 20, 11, sand);
-    limb([28, 56], [14, 66], 6, 4, sand);
-    limb([40, 58], [34, 66], 5, 4, sand);
-    limb([54, 56], [60, 66], 5, 4, sand);
-    for (var hy3 = 14; hy3 <= 42; hy3++) {
-      var hw = hy3 < 22 ? 7 + (hy3 - 14) * 0.6 : 13 - Math.max(0, hy3 - 36);
-      span(hy3, 24 - hw, 24 + hw, function (x, y) { return (y % 3 === 0) ? P.ocean[1] : (x < 24 ? P.gold[2] : P.gold[1]); });
+    blob(44, 52, 20, 10, sand);
+    limb([24, 56], [10, 64], 5, 4, sand);
+    limb([32, 58], [16, 66], 5, 4, sand);
+    tri([42, 44], [64, 16], [66, 42], P.gold[2]);
+    for (var fw = 0; fw < 4; fw++) limb([44, 44], [56 + fw * 2, 20 + fw * 5], 1, 1, P.gold);
+    for (var hy3 = 16; hy3 <= 44; hy3++) {
+      var hw = hy3 < 26 ? 7 + (hy3 - 16) * 0.55 : 12;
+      span(hy3, 26 - hw, 26 + hw, function (x, y) { return y % 3 === 0 ? P.ocean[1] : P.gold[1]; });
     }
-    blob(24, 30, 7, 8, sand);
-    eye(20, 28); eye(26, 28);
-    span(36, 21, 27, P.earth[0]);
-    tri([42, 42], [68, 14], [62, 46], P.gold[2]);
-    limb([42, 42], [64, 18], 1, 1, P.gold[0]);
-    if (stage >= 2) crown(24, 4);
+    blob(26, 32, 6, 7, sand);
+    eye(22, 30); eye(28, 30);
+    span(37, 24, 28, P.earth[0]);
+    set(10, 10, P.arcane[3]); set(12, 8, P.arcane[2]); set(14, 10, P.arcane[3]);
+    set(12, 12, P.arcane[2]); set(12, 16, P.arcane[3]);
   }
 
   if (flaky) {
