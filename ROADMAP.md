@@ -17,8 +17,8 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | Quest | Size | Notes |
 |---|---|---|
 | Verify Claude Code flags + add a `--help` contract test | 🟢 | Every `VERIFY` comment in `src/adapters/cli.ts` |
-| Verify Codex sandbox flags | 🟢 | |
-| Verify Gemini CLI approval-mode flags | 🟢 | |
+| ✅ Verify Codex sandbox flags | 🟢 | Checked against Codex CLI 0.179.0 `codex exec --help` |
+| ✅ Verify Gemini CLI approval-mode flags | 🟢 | Checked against Gemini CLI 0.74.1 `gemini --help` |
 | ✅ Git **worktree per battle**, save point per turn, `keep` / `undo` | 🐗 | Done in v0.2, including one copy per hero for Pincer and Siege |
 | ✅ **Quest types** and proof per victory condition | 👺 | `src/quests.ts` |
 | ✅ **The Council**, seats 1–2 (Law, Ledger) with decision records and outcomes | 🐗 | `src/council.ts`, `src/ledger.ts` |

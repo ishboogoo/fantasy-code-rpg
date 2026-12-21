@@ -47,6 +47,16 @@ function billing(req: AdapterRequest): "subscription" | "api" {
 /** Flags the Claude Code adapter passes. The contract test checks these against `claude --help`. */
 export const CLAUDE_CODE_FLAGS = ["-p", "--output-format", "--max-turns", "--permission-mode", "--allowedTools", "--model", "--settings"] as const;
 
+/** Flags and sandbox values the Codex adapter passes. The contract test checks these against `codex exec --help`. */
+export const CODEX_FLAGS = ["exec", "--sandbox", "-c", "--model"] as const;
+export const CODEX_SANDBOX_MODES = ["read-only", "workspace-write"] as const;
+/** Config override that turns network on inside the workspace-write sandbox. */
+export const CODEX_NETWORK_CONFIG = "sandbox_workspace_write.network_access=true";
+
+/** Flags and approval modes the Gemini CLI adapter passes. The contract test checks these against `gemini --help`. */
+export const GEMINI_FLAGS = ["-p", "--approval-mode", "--sandbox", "--model"] as const;
+export const GEMINI_APPROVAL_MODES = ["default", "auto_edit", "yolo"] as const;
+
 /** Claude Code's error in plain words, so you know whether to retry, wait or split the quest. */
 export function claudeError(subtype: string | undefined, result: string | undefined, maxTurns: number): string {
   const said = (result ?? "").trim().split("\n")[0].slice(0, 160);
@@ -112,10 +122,11 @@ export const codex: Adapter = {
   enforcement: "T0 read-only sandbox · T1–T2 workspace-write sandbox · T3+ workspace-write + network (coarse: T1 can still run commands)",
   async run(req) {
     const p = req.permissions;
-    // VERIFY: sandbox names and the network config key against `codex exec --help`.
+    // Checked against Codex CLI 0.179.0: `codex exec --help` lists --sandbox read-only|workspace-write, -c, and --model.
+    // `--strict-config` accepts sandbox_workspace_write.network_access and rejects an unknown sibling key.
     const sandbox = p.write ? "workspace-write" : "read-only";
     const args = ["exec", "--sandbox", sandbox];
-    if (p.network) args.push("-c", "sandbox_workspace_write.network_access=true");
+    if (p.network) args.push("-c", CODEX_NETWORK_CONFIG);
     if (req.character.model) args.push("--model", req.character.model);
     // Second wall: the same rulebook through Codex hooks. VERIFY: Codex may require hooks to be
     // reviewed once with /hooks before they run; the sandbox above is the first wall either way.
@@ -134,13 +145,13 @@ export const geminiCli: Adapter = {
   enforcement: "T0 default approval (tools denied headless) · T1 auto_edit · T2+ yolo inside --sandbox",
   async run(req) {
     const p = req.permissions;
-    // VERIFY: --approval-mode values and --sandbox against `gemini --help`.
+    // Checked against Gemini CLI 0.74.1: `gemini --help` lists -p, --approval-mode default|auto_edit|yolo, --sandbox, and --model.
     const mode = p.exec ? "yolo" : p.write ? "auto_edit" : "default";
     const args = ["-p", req.prompt, "--approval-mode", mode];
     if (p.exec) args.push("--sandbox");
     if (req.character.model) args.push("--model", req.character.model);
     // Second wall: the same rulebook through Gemini CLI hooks, passed as an extra settings layer.
-    // VERIFY: GEMINI_CLI_SYSTEM_SETTINGS_PATH points Gemini CLI at our settings file on your version.
+    // Checked against Gemini CLI 0.74.1: the installed bundle reads GEMINI_CLI_SYSTEM_SETTINGS_PATH.
     const env = hookEnv(req);
     if (req.home) env.GEMINI_CLI_SYSTEM_SETTINGS_PATH = hookSettings(req.home, "gemini-settings.json", geminiHooks(COMMANDS));
     const r = await runProcess("gemini", args, { cwd: req.cwd, env });
