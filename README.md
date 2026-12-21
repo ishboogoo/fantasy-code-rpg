@@ -1,5 +1,7 @@
 # Fantasy Code RPG
 
+English | [日本語](README.ja.md)
+
 [![npm](https://img.shields.io/npm/v/fantasy-code-rpg?color=1f8a3c)](https://www.npmjs.com/package/fantasy-code-rpg)
 [![CI](https://github.com/ishboogoo/fantasy-code-rpg/actions/workflows/ci.yml/badge.svg)](https://github.com/ishboogoo/fantasy-code-rpg/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1f8a3c)](LICENSE)
