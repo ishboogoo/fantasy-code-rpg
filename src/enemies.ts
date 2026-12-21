@@ -9,14 +9,18 @@ export const MAX_FAILED_ATTEMPTS = 3;
 
 export const ENEMY_STATES: EnemyStatus[] = ["lurking", "engaged", "review", "defeated", "enraged", "escaped"];
 
-/** Allowed moves. Anything else is refused, so a status cannot jump the ledger. */
+/**
+ * Typical moves while a quest is live. `syncEnemy` does not consult this table:
+ * the status is a reading of the ledger and the latest close, so a reload, a
+ * crash, or a later close-as-done can rewrite it without stepping through here.
+ */
 export const ENEMY_TRANSITIONS: Record<EnemyStatus, EnemyStatus[]> = {
   lurking: ["engaged", "defeated", "escaped"],
   engaged: ["review", "defeated", "enraged", "escaped"],
   review: ["defeated", "enraged", "escaped"],
   enraged: ["engaged", "defeated", "escaped"],
   defeated: [],
-  escaped: [],
+  escaped: ["defeated"],
 };
 
 export function isEnemyStatus(value: string): boolean {
@@ -81,9 +85,13 @@ export function migrateEnemyCloses(world: World): void {
 export function enemyState(world: World, enemy: Enemy, live = false): EnemyStatus {
   if (live && enemy.status === "engaged") return "engaged";
   if (pendingReview(world, enemy.id)) return "review";
+  // An explicit close is the player's latest word. A cached escaped flag from an
+  // earlier drop must not override a later close-as-done.
+  if (enemy.closed === "done") return "defeated";
+  if (enemy.closed === "dropped" || enemy.status === "fled") return "escaped";
   const battles = battlesFor(world, enemy.id);
-  if (enemy.closed === "dropped" || enemy.status === "fled" || (enemy.status === "escaped" && !battles.length)) return "escaped";
-  if (enemy.closed === "done" || (enemy.status === "defeated" && !battles.length)) return "defeated";
+  if (enemy.status === "escaped" && !battles.length) return "escaped";
+  if (enemy.status === "defeated" && !battles.length) return "defeated";
   if (battles.some(keptVictory)) return "defeated";
   const failed = failedAttempts(world, enemy.id);
   if (failed >= MAX_FAILED_ATTEMPTS) return "escaped";
@@ -95,7 +103,12 @@ export function canTransition(from: EnemyStatus, to: EnemyStatus): boolean {
   return from === to || ENEMY_TRANSITIONS[from].includes(to);
 }
 
-/** Write the derived state onto the enemy. Call after every battle, keep, undo, or close. */
+/**
+ * Write the derived state onto the enemy. Call after every battle, keep, undo, or close.
+ * This does not call `canTransition`: the cache is rewritten from the ledger and
+ * the close record, which can correct a stale flag or honour a later close-as-done
+ * without walking the live-battle path.
+ */
 export function syncEnemy(world: World, enemy: Enemy, live = false): EnemyStatus {
   const next = enemyState(world, enemy, live);
   enemy.status = next;

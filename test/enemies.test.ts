@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
+import { startPlay } from "../src/play.ts";
 import { battle, keepBattle, undoBattle } from "../src/battle.ts";
 import {
   MAX_FAILED_ATTEMPTS, battleBlocked, canTransition, enemyState, failedAttempts, syncEnemyStates,
@@ -49,6 +50,7 @@ test("a new quest is lurking, and a fight moves it to engaged then to the ledger
   assert.equal(canTransition("lurking", "defeated"), true);
   assert.equal(canTransition("review", "engaged"), false);
   assert.equal(canTransition("defeated", "enraged"), false);
+  assert.equal(canTransition("escaped", "defeated"), true, "a later close-as-done can finish a dropped quest");
 });
 
 test("a stored status that disagrees with the ledger is rewritten from the battles", () => {
@@ -129,6 +131,57 @@ test("dropping a quest marks it escaped; closing it as done marks it defeated", 
   assert.equal(after.enemies[0].closed, "dropped");
   assert.equal(after.enemies[1].status, "defeated");
   assert.equal(after.enemies[1].closed, "done");
+});
+
+test("a later close-as-done wins over a drop, including after reload", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-enemy-reclose-"));
+  const store = new Store(dir);
+  store.init();
+  const world = store.load();
+  world.enemies.push(quest("q1"));
+  store.save(world);
+  const cli = join(import.meta.dirname, "..", "src", "cli.ts");
+  execFileSync(process.execPath, [cli, "close", "q1", "--drop"], { cwd: dir, encoding: "utf8" });
+  const dropped = new Store(dir).load();
+  assert.equal(dropped.enemies[0].status, "escaped");
+  assert.equal(dropped.enemies[0].closed, "dropped");
+  execFileSync(process.execPath, [cli, "close", "q1"], { cwd: dir, encoding: "utf8" });
+  const after = new Store(dir).load();
+  assert.equal(after.enemies[0].closed, "done");
+  assert.equal(after.enemies[0].status, "defeated", "the later close-as-done must survive reload");
+});
+
+test("play closeQuest can mark a dropped quest done", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-enemy-play-close-"));
+  const store = new Store(dir);
+  store.init();
+  const world = store.load();
+  world.enemies.push(quest("q1"));
+  store.save(world);
+  const server = await startPlay(dir, 0);
+  const token = new URL(server.url).searchParams.get("t")!;
+  const base = server.url.split("?")[0];
+  const cmd = async (b: Record<string, unknown>) => (await fetch(`${base}api/cmd`, {
+    method: "POST", headers: { "x-fcrpg-token": token }, body: JSON.stringify(b),
+  })).json() as Promise<{ ok: boolean; message?: string }>;
+  try {
+    assert.equal((await cmd({ cmd: "closeQuest", id: "q1", how: "drop" })).ok, true);
+    assert.equal(new Store(dir).load().enemies[0].status, "escaped");
+    assert.equal((await cmd({ cmd: "closeQuest", id: "q1", how: "done" })).ok, true);
+    const after = new Store(dir).load();
+    assert.equal(after.enemies[0].closed, "done");
+    assert.equal(after.enemies[0].status, "defeated");
+  } finally {
+    server.close();
+  }
+});
+
+test("an explicit close-as-done beats a cached escaped status with no battles", () => {
+  const enemy = quest();
+  enemy.status = "escaped";
+  enemy.closed = "done";
+  const world: World = { version: 1, party: [], enemies: [enemy], treasury: { gold: 1, spent: 0 }, battles: [] };
+  assert.equal(enemyState(world, enemy), "defeated");
 });
 
 test("an old guild that stored fled or a hand-closed defeat still reads correctly", () => {
