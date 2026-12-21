@@ -131,7 +131,7 @@
   function questCard(parent, q) {
     parent.innerHTML = '';
     var head = el('div', 'h1'); head.textContent = q.name; parent.appendChild(head);
-    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G'; parent.appendChild(meta);
+    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
     parent.appendChild(el('div', 'label', t('conditions')));
     q.conditions.forEach(function (k) {
       var d = el('div'); d.textContent = (k.met ? '✔ ' : '• ') + k.text; parent.appendChild(d);
@@ -211,7 +211,7 @@
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
       p.appendChild(el('div', '', q.name));
       p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
-      p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : t('open')));
+      p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
       p.addEventListener('mouseenter', function () { select(i); });
       p.addEventListener('click', function () { openQuest(q); });

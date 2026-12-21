@@ -90,7 +90,22 @@ Every task is an enemy. Its **type** determines which jobs have the advantage.
 | 📜 Mimic | Docs that look fine but lie | 3–8 | Bard |
 | 🐲 Dragon (Boss) | Epic, split into phases | 15+ | party required |
 
-**HP = acceptance criteria.** An enemy with 4 criteria has 4 HP bars. When the judge confirms a criterion, that bar empties. A battle can end in:
+**HP = acceptance criteria.** An enemy with 4 criteria has 4 HP bars. When the judge confirms a criterion, that bar empties.
+
+Every enemy is in one of these states. The state is read from the battle ledger and the Treasure Vault, not kept as a separate flag that can drift:
+
+| State | What it means |
+|---|---|
+| **Lurking** | The quest is on the board. Nobody has fought it yet. |
+| **Engaged** | A battle is under way. |
+| **Review** | The fight is over, and the result waits at the Treasure Vault for you to Keep or Undo. A victory is not done until you Keep it. |
+| **Defeated** | The quest is done: you kept a victory, an in-place victory needed no review, or you closed it as done. |
+| **Enraged** | A fight failed, or you undid the result. The enemy is still there, retrying. Each settled failure counts, including an undone victory. |
+| **Escaped** | You dropped the quest, or it failed three times. It leaves the board. Spawn or request it again if you still want it done. |
+
+You cannot start another battle while a result waits at the Vault. Keep or Undo first.
+
+A battle can end in:
 
 - **Victory** — all HP depleted
 - **Retreat** — partial; some criteria met, character gave up or ran out of turns

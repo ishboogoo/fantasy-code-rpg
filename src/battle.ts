@@ -10,6 +10,7 @@ import {
 } from "./rules.ts";
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
+import { battleBlocked, syncEnemy } from "./enemies.ts";
 import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ } from "./instance.ts";
 import { onBattlefield } from "./gate.ts";
 import { createHash } from "node:crypto";
@@ -339,8 +340,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const say = (line: string) => { opts.onEvent?.(line); emit({ type: "say", text: line.trim() }); };
   const enemy = world.enemies.find((e) => e.id === opts.enemyId);
   if (!enemy) throw new Error(`No enemy with id ${opts.enemyId}`);
-  if (enemy.status === "defeated") throw new Error(`${enemy.name} is already defeated.`);
-  if (enemy.status === "fled") throw new Error(`${enemy.name} was dropped. Spawn or request it again if you still want it done.`);
+  const blocked = battleBlocked(world, enemy);
+  if (blocked) throw new Error(blocked);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
   if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
@@ -637,9 +638,6 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
 
   emit({ type: "verdict", outcome: verdict.outcome, correctness: verdict.correctness, hp: hpLeft(), maxHp: enemy.criteria.length,
     judgedBy: verdict.judgedBy, awaitingYou: verdict.awaitingYou });
-  // A victory still waiting for your confirmation stays open until you Keep it.
-  enemy.status = verdict.outcome === "victory" && !verdict.awaitingYou.length ? "defeated" : "lurking";
-
   // Treasure Vault: changes wait for you. Unsafe work (a critical failure) is thrown away at once.
   let review: BattleReport["review"] = undefined;
   if (inst) {
@@ -683,6 +681,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     at: new Date().toISOString(),
   };
   world.battles.push(report);
+  // Status follows the report just written: review, a kept-or-in-place victory, a retry, or an escape.
+  syncEnemy(world, enemy);
   emit({ type: "battle_end", outcome: verdict.outcome, review, xp: xpAwarded, promotions, curses });
   const durationMs = Math.max(0, Date.now() - battleStartedMs);
   store.log({
@@ -731,8 +731,8 @@ export async function keepBattle(world: World, store: Store, battleId: string, c
   const enemy = world.enemies.find((e) => e.id === b.enemyId);
   if (enemy && b.awaitingYou?.length) {
     for (const k of enemy.criteria) if (b.awaitingYou.includes(k.id)) k.met = true;
-    if (b.verdict.outcome === "victory") enemy.status = "defeated";
   }
+  if (enemy) syncEnemy(world, enemy);
   store.log({ type: "review", battle: battleId, decision: "kept" });
   return msg;
 }
@@ -750,7 +750,7 @@ export async function undoBattle(world: World, store: Store, battleId: string, c
   const enemy = world.enemies.find((e) => e.id === b.enemyId);
   if (enemy) {
     for (const k of enemy.criteria) if (b.newlyMet?.includes(k.id) || b.awaitingYou?.includes(k.id)) k.met = false;
-    if (enemy.status === "defeated") enemy.status = "lurking";
+    syncEnemy(world, enemy);
   }
   const t = trialFor(b.verdict.outcome, b.verdict.correctness);
   for (const m of b.party) {

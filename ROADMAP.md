@@ -25,7 +25,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Council seat 3: **the Seer** (`fcrpg seer <hero>`, asked 3×, unanimous only) | 👺 | Done. Outside services (Jev, Arch-Router) can still plug into this seat; see docs/DESIGN_PLAN.md §8–9 |
 | ✅ Council seat 4: **fair cross-company judge** (authors hidden, order rotated, unanimous vote per condition) and **Pincer** side-by-side comparison | 🐗 | ✅ Risky quests flagged and stuck battles watched (carry on, retreat, or call for help). ✅ **Siege**: a quest split into parts fought at once and joined (`fcrpg split`, `--formation siege`) |
 | ✅ **Clerk, Scout and Plan** (`request`, `answer`, `plan`, `approve`) and play styles | 🐗 | GitHub Issues import is done (`fcrpg import github`); Linear and Notion are still later |
-| Enemy state machine: lurking → engaged → review → defeated / enraged (retrying) / escaped | 👺 | See ORCH in docs/CROSS_REFERENCE.md |
+| ✅ Enemy state machine: lurking → engaged → review → defeated / enraged (retrying) / escaped | 👺 | `src/enemies.ts`. See ORCH in docs/CROSS_REFERENCE.md |
 | ✅ **Battlefield**: file globs a battle may touch; edits outside = violation | 👺 | Extend `gate.ts` |
 | ✅ Stop hook: "The enemy still stands!" — no proof, no victory, in Claude Code, Codex and Gemini CLI | 👺 | Capped at 3 pushes per battle |
 | In-flight budget enforcement | 👺 | CLI budget flags where available; LiteLLM keys for API characters |

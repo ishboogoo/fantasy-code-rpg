@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { Store } from "./store.ts";
 import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
+import { battleBlocked, syncEnemy } from "./enemies.ts";
 import { QUEST_TYPES, proofOf, questTypeOf } from "./quests.ts";
 import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
 import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
@@ -164,7 +165,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "closeQuest": return change(async (w) => {
         const q = quest(w); const done = b.how === "done";
         if (w.battles.some((x) => x.enemyId === q.id && x.review === "pending")) throw new Error("A battle for this quest still waits at the Treasure Vault. Keep or undo it first.");
-        q.status = done ? "defeated" : "fled";
+        q.closed = done ? "done" : "dropped";
+        syncEnemy(w, q);
         return { message: done ? `${q.name} is marked done.` : `${q.name} was dropped.` };
       });
       case "answer": return change(async (w) => { answer(quest(w), String(b.text ?? "").slice(0, 2000)); return { message: "Noted." }; });
@@ -197,6 +199,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
         if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
+        const blocked = battleBlocked(w0, q);
+        if (blocked) throw new Error(blocked);
         await queue; // let any pending change land first
         fighting = id;
         const w = store.load();

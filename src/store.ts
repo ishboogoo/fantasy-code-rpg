@@ -4,6 +4,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { syncEnemyStates } from "./enemies.ts";
 import type { World } from "./types.ts";
 
 export class Store {
@@ -44,7 +45,11 @@ export class Store {
 
   load(): World {
     if (!this.exists()) throw new Error("No world here. Run `fcrpg init` first.");
-    return JSON.parse(readFileSync(join(this.root, "world.json"), "utf8")) as World;
+    const world = JSON.parse(readFileSync(join(this.root, "world.json"), "utf8")) as World;
+    // Status is a reading of the ledger, not a second source of truth. A crash mid-battle
+    // cannot leave an enemy stuck as engaged.
+    syncEnemyStates(world);
+    return world;
   }
 
   save(world: World): void {

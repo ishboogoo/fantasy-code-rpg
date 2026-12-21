@@ -25,7 +25,7 @@ Formal task state machine (`todo → in_progress → review → done`, with `ret
 | Detail | Lesson |
 |---|---|
 | Git worktree per agent | ⚠️ **Biggest gap in v0.1.** All characters act in the same checkout, so parallel battles would collide. 🗺️ One worktree per character per battle, created at the save point; victory merges, defeat discards |
-| Explicit `retrying` state with validated transitions | 🗺️ Replace `lurking/engaged/defeated/fled` with a proper state machine including **"enraged"** (retrying) and **"escaped"** (failed after N retries) |
+| Explicit `retrying` state with validated transitions | ✅ `src/enemies.ts`: lurking → engaged → review → defeated, or enraged (retrying) / escaped after three settled failures. The state is read from the battle ledger and the Treasure Vault |
 | Mandatory review gate before `done` | ✅ Judge step. 🗺️ Make it mandatory for T3+ battles even when tests pass |
 | Headless daemon for CI | 🗺️ `fcrpg serve`: watches an issue tracker and spawns **random encounters** |
 

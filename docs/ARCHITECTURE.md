@@ -52,6 +52,7 @@ flowchart LR
 | `src/quests.ts` | The six quest types and their defaults; the Law's keyword classifier. | no — pure |
 | `src/council.ts` | The Council: decision cascade (Law → Ledger → Seer → Trial → You), decision records and outcomes, Thompson-sampling maths. | `chronicle/decisions.jsonl`, `outcomes.jsonl` |
 | `src/ledger.ts` | Win records per quest type × hero, from battle reports. | no — pure |
+| `src/enemies.ts` | Enemy states (lurking, engaged, review, defeated, enraged, escaped), read from battles, the Treasure Vault, retries and closes. | no — pure |
 | `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. | checks run on stop |
 | `src/importers.ts` | GitHub Issues → quests through `gh`. | `gh` |
 | `src/play.ts` | The browser game's server: 127.0.0.1 + one-time key, secret-free state snapshot, live events over SSE, every in-game command through the engine's own functions (serialized; one battle at a time). | http |
@@ -102,6 +103,8 @@ Each battle gets a git worktree on branch `fcrpg/<battle-id>`, created from your
 - **critical failure** → the instance is discarded at once;
 - **no changes** → discarded, nothing to review;
 - otherwise → `review: "pending"` until you run `fcrpg keep <id>` (fast-forward or merge into your branch; refuses rather than overwrite your uncommitted work) or `fcrpg undo <id>` (discard; an undone victory counts as a loss).
+
+The enemy's state follows that same ledger. While a result waits at the Vault the enemy is **in review**. Keep a victory and it is **defeated**. Undo, or settle a failed fight, and it is **enraged** (retrying) until three settled failures, then **escaped**. Dropping a quest also marks it escaped. `src/enemies.ts` derives the state; `enemy.status` is only a cache of that reading.
 
 Folders that aren't git repositories with a commit fall back to running in place, with a warning. `--in-place` forces that.
 
