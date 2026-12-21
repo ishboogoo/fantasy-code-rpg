@@ -2,7 +2,7 @@
 // Everything is plain files under .fcrpg/ so any CLI agent can read it
 // with its own file tools, and humans can read it with `cat`.
 
-import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { World } from "./types.ts";
 
@@ -15,8 +15,21 @@ export class Store {
 
   get chronicleDir(): string { return join(this.root, "chronicle"); }
   get scrollsDir(): string { return join(this.chronicleDir, "scrolls"); }
+  /** The Stop spell: a flag file in the guild folder. Present means every hero is treated as Tier 0. */
+  get pauseFile(): string { return join(this.root, "paused"); }
 
   exists(): boolean { return existsSync(join(this.root, "world.json")); }
+
+  isPaused(): boolean { return existsSync(this.pauseFile); }
+
+  pause(): void {
+    mkdirSync(this.root, { recursive: true });
+    writeFileSync(this.pauseFile, `${new Date().toISOString()}\n`);
+  }
+
+  resume(): void {
+    if (existsSync(this.pauseFile)) unlinkSync(this.pauseFile);
+  }
 
   init(): void {
     mkdirSync(this.scrollsDir, { recursive: true });

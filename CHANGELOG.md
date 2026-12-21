@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Added
+- **Stop spell.** `fcrpg pause` writes a pause flag in the guild folder. While it is set, the Gatekeeper treats every hero as Tier 0, new battles refuse to start, and `fcrpg resume` lifts it.
+
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 

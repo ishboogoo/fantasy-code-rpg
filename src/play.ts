@@ -196,6 +196,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const q = quest(w0);
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
+        if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
         await queue; // let any pending change land first
         fighting = id;
         const w = store.load();

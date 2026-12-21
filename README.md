@@ -84,6 +84,8 @@ fcrpg keep <battle-id>        # Treasure Vault: bring the changes into your proj
 fcrpg undo <battle-id>        # …or throw them away (counts as a loss for the party)
 fcrpg council                 # how each Council seat has decided, and how often it was right
 fcrpg asks                    # heroes paused, asking your permission (or answer in the browser)
+fcrpg pause                   # Stop spell: freeze battles, every hero read-only until resume
+fcrpg resume                  # lift the Stop spell
 fcrpg seer <hero>             # seat a cheap, fast hero as the Council's Seer
 ```
 

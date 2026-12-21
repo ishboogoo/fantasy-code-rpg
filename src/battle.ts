@@ -265,6 +265,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (enemy.status === "fled") throw new Error(`${enemy.name} was dropped. Spawn or request it again if you still want it done.`);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
+  if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
     const c = world.party.find((x) => x.id === id || x.name.toLowerCase() === id.toLowerCase());
     if (!c) throw new Error(`No character ${id}`);
@@ -327,7 +328,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const instB = await createInstance(cwd, `${battleId}-b`);
     say(`  ⚔ Pincer: ${a.name} and ${b2.name} each try their own approach.`);
     const runOne = async (c: Character, where: InstanceInfo, label: string) => {
-      const perms = permissionsFor(c.tier);
+      const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
       const goldLimit = Math.min((budgetGold - costGold) / 2, perms.maxGoldPerBattle);
       emit({ type: "turn", hero: c.id });
       const r = await ADAPTERS[c.adapter].run({ character: c, prompt: buildPrompt(c, enemy, store) + `\n\nYou are approach ${label}; another hero is trying their own approach separately. Do your best version.`,
@@ -371,7 +372,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const goldEach = budgetGold / assign.length;
     const results = await Promise.all(assign.map(async ({ part, hero }, i) => {
       const where = copies[i];
-      const perms = permissionsFor(hero.tier);
+      const perms = permissionsFor(store.isPaused() ? 0 : hero.tier);
       emit({ type: "turn", hero: hero.id, part: part.id });
       const before = store.violationCount(hero.id);
       const r = await ADAPTERS[hero.adapter].run({ character: hero, prompt: buildPrompt(hero, enemy, store) + siegeBrief(enemy, part, assign.filter((a) => a.part !== part)),
@@ -416,7 +417,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const acted = new Set<string>();
 
   for (const c of opts.formation === "pincer" || opts.formation === "siege" ? [] : party) {
-    const perms = permissionsFor(c.tier);
+    if (store.isPaused()) { say("  ⏸ The Stop spell holds. The rest of the party stands down."); break; }
+    const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
     const goldLimit = Math.min(budgetGold - costGold, perms.maxGoldPerBattle);
     const broke = canAfford(world, c, Math.min(goldLimit, 0.01), c.mp ? 1 : 0);
     if (broke) { say(`  ${c.name}: ${broke}`); continue; }
