@@ -4,8 +4,27 @@
 
   G.scenes.battle = function () {
     var root = G.sceneEl;
-    var ground = el('div'); ground.style.cssText = 'position:absolute;left:0;top:400px;width:1152px;height:248px;background-color:#04100a;background-image:linear-gradient(#1f8a3c 3px,transparent 3px),linear-gradient(90deg,#145a2c 3px,transparent 3px);background-size:48px 24px;border-top:3px solid #7dff9a';
-    root.appendChild(ground);
+    // A stone floor and a ridge, instead of an empty grid. Native 384 x 144, scaled with the stage.
+    var field = el('canvas', 'px'); field.width = 384; field.height = 144;
+    field.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:432px';
+    field.setAttribute('aria-hidden', 'true');
+    (function (ctx) {
+      var W = 384, horizon = 96;
+      function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= 144) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
+      for (var x = 0; x < W; x++) {
+        var hy = Math.round(78 + Math.sin(x * 0.04) * 6 + Math.sin(x * 0.11) * 2);
+        for (var y = hy; y < horizon; y++) px(x, y, ((x + y) % 5 === 0) ? '#145a2c' : '#0a3a1e');
+        px(x, hy, '#7dff9a');
+      }
+      for (var y2 = horizon; y2 < 144; y2++) for (var x2 = 0; x2 < W; x2++) {
+        var depth = (y2 - horizon) / 48;
+        var mortar = (x2 + (y2 % 8 < 4 ? 0 : 4)) % 8 === 0 || y2 % 6 === 0;
+        var lit = depth < 0.35;
+        px(x2, y2, mortar ? '#06140c' : lit ? '#1e3e2c' : (depth > 0.7 ? '#0a2416' : '#122a1e'));
+      }
+      for (var x3 = 0; x3 < W; x3++) px(x3, horizon, '#7dff9a');
+    })(field.getContext('2d'));
+    root.appendChild(field);
     var foeHolder = el('div'); foeHolder.style.cssText = 'position:absolute;left:120px;top:150px'; root.appendChild(foeHolder);
     var heroes = el('div'); heroes.style.cssText = 'position:absolute;right:60px;top:200px;display:flex;gap:18px;align-items:flex-end'; root.appendChild(heroes);
     var quest = G.win(12, 12, 560); quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:6px"></div>';
