@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Changed
+- Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
+
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 
