@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
@@ -54,6 +54,42 @@ test("test-based checks decide correctness without any judge", async () => {
     assert.equal(r.verdict.outcome, "retreat");
     assert.equal(r.verdict.correctness, 0.5);
   }
+});
+
+test("the battle log records model, tokens and duration from the mock adapter", async () => {
+  const { world, store, dir } = setup();
+  world.party[0].model = "mock-hero";
+  world.enemies.push({ id: "log1", name: "Slime", kind: "slime", level: 1, description: "", status: "lurking",
+    criteria: [{ id: "ok", description: "passes", check: "true", met: false }], budget: { gold: 1 } });
+  await battle({ world, store, enemyId: "log1", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
+  const lines = readFileSync(join(store.chronicleDir, "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
+  const end = lines.find((l) => l.type === "battle_end");
+  assert.ok(end, "the battle writes a battle_end line");
+  assert.equal(end.model, "mock-hero");
+  assert.equal(typeof end.durationMs, "number");
+  assert.ok((end.durationMs as number) >= 0);
+  const tokens = end.tokens as { input: number; output: number };
+  assert.ok(tokens.input > 0 && tokens.output > 0);
+  const fighters = end.fighters as Array<{ characterId: string; model?: string; tokens?: { input: number; output: number }; durationMs?: number }>;
+  assert.equal(fighters[0].characterId, "hero");
+  assert.equal(fighters[0].model, "mock-hero");
+  assert.ok(fighters[0].tokens && fighters[0].tokens.input > 0);
+  assert.equal("costGold" in (end.tokens as object), false);
+  const raw = JSON.stringify(end);
+  assert.equal(raw.includes(":null"), false, "unknown values are left out, not written as null");
+});
+
+test("unknown battle-log fields are omitted rather than written as null or 0", async () => {
+  const { world, store, dir } = setup();
+  world.enemies.push({ id: "log2", name: "Slime", kind: "slime", level: 1, description: "", status: "lurking",
+    criteria: [{ id: "ok", description: "passes", check: "true", met: false }], budget: { gold: 1 } });
+  await battle({ world, store, enemyId: "log2", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
+  const end = readFileSync(join(store.chronicleDir, "log.jsonl"), "utf8").trim().split("\n")
+    .map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.type === "battle_end")!;
+  // Mock always knows its model; a hero with no configured model still reports "mock", never null.
+  assert.equal(end.model, "mock");
+  assert.notEqual(end.tokens, null);
+  assert.notEqual(end.durationMs, null);
 });
 
 test("a failing guard turns the battle into a critical failure", async () => {

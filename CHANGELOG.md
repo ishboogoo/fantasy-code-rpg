@@ -5,9 +5,12 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ## [Unreleased]
 
 ### Added
+- Battle log lines in `.fcrpg/chronicle/log.jsonl` now record the model, tokens and duration of each fight, when the adapter knows them. Unknown values are left out.
+- Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.
 - `fcrpg scan <hero>` prints the raw counts behind a rank: battles, successes, failures, victories, retreats, defeats, and what the next promotion needs.
 
 ### Changed
+- Party portraits for the demo heroes, and most monsters, are pixel art converted from original drawings, closer to early-2000s RPG characters. Battle heroes stay the first rebuild, which still reads better at battle size. The nurikabe stays the earlier wall. Other portraits keep the earlier drawings. How the art was made is in `docs/character-art-journey.md`.
 - **Diminishing XP for repeat Slimes**: fighting a Slime of the same quest type again within 24 hours pays half each time (1, ½, ¼, ...), but grinding never cuts an award below 1 XP. Other monsters pay full.
 - Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
 
