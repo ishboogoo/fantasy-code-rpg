@@ -104,10 +104,9 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       assert.ok(Number(painted) > 1000, "Guild Town draws its map");
 
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))");
-      await waitFor(async () => (await evalPage("G.current()")) === "party", 5000, "the party screen");
-      assert.match(String(await evalPage("document.body.innerText")), /Aria/);
+      await waitFor(async () => /Aria/.test(String(await evalPage("document.body.innerText"))) && (await evalPage("G.current()")) === "party", 8000, "the party screen");
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-      await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "leaving the party screen");
+      await waitFor(async () => /Guild Town/.test(String(await evalPage("document.body.innerText"))) && (await evalPage("G.current()")) === "town", 8000, "leaving the party screen");
 
       await evalPage("G.go('battle')");
       await waitFor(async () => /No battle under way/.test(String(await evalPage("document.body.innerText"))), 5000, "the battle screen");
