@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Added
+- `fcrpg scan <hero>` prints the raw counts behind a rank: battles, successes, failures, victories, retreats, defeats, and what the next promotion needs.
+
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 

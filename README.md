@@ -82,6 +82,7 @@ fcrpg suggest bug-42          # the recommended party, with reasons
 fcrpg battle bug-42           # no --party: the Council picks the lead; swap anyone with --party
 fcrpg keep <battle-id>        # Treasure Vault: bring the changes into your project
 fcrpg undo <battle-id>        # …or throw them away (counts as a loss for the party)
+fcrpg scan Aria               # the raw numbers behind a hero's rank
 fcrpg council                 # how each Council seat has decided, and how often it was right
 fcrpg asks                    # heroes paused, asking your permission (or answer in the browser)
 fcrpg seer <hero>             # seat a cheap, fast hero as the Council's Seer
