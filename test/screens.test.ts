@@ -1,0 +1,116 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Store } from "../src/store.ts";
+import { startPlay } from "../src/play.ts";
+
+const chromeBin = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"]
+  .find((p) => existsSync(p));
+
+async function waitFor(fn: () => Promise<boolean>, ms: number, label: string): Promise<void> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await fn()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
+/** A tiny Chrome DevTools client: open the game, run page script, read the screen. */
+async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>): Promise<void> {
+  const port = 9300 + Math.floor(Math.random() * 500);
+  const profile = mkdtempSync(join(tmpdir(), "fcrpg-chrome-"));
+  const chrome: ChildProcess = spawn(chromeBin!, [
+    "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+    `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank",
+  ], { stdio: "ignore" });
+  try {
+    await waitFor(async () => {
+      try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
+    }, 15000, "Chrome");
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string };
+    const ws = new WebSocket(version.webSocketDebuggerUrl);
+    await new Promise<void>((resolve, reject) => { ws.addEventListener("open", () => resolve()); ws.addEventListener("error", () => reject(new Error("Chrome socket"))); });
+    let nextId = 0;
+    const pending = new Map<number, (msg: { error?: unknown; result?: Record<string, unknown> }) => void>();
+    ws.addEventListener("message", (ev) => {
+      const msg = JSON.parse(String(ev.data)) as { id?: number; error?: unknown; result?: Record<string, unknown> };
+      if (msg.id && pending.has(msg.id)) pending.get(msg.id)!(msg);
+    });
+    const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
+      const id = ++nextId;
+      pending.set(id, (msg) => {
+        pending.delete(id);
+        if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
+        else resolve(msg.result ?? {});
+      });
+      ws.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+    try {
+      const { targetId } = await send("Target.createTarget", { url: "about:blank" }) as { targetId: string };
+      const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
+      await send("Page.enable", {}, sessionId);
+      await send("Runtime.enable", {}, sessionId);
+      const evalPage = async (expression: string) => {
+        const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId) as {
+          exceptionDetails?: { text?: string; exception?: { description?: string } };
+          result?: { value?: unknown };
+        };
+        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text || "page script failed");
+        return r.result?.value;
+      };
+      await send("Page.navigate", { url }, sessionId);
+      await waitFor(async () => Boolean(await evalPage("Boolean(window.G && G.state && G.current())")), 10000, "the game to boot");
+      await run(evalPage);
+    } finally {
+      ws.close();
+    }
+  } finally {
+    chrome.kill("SIGTERM");
+  }
+}
+
+test("the browser screens draw the title, town, party and battle", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  w.enemies.push({ id: "q1", name: "Login crashes", kind: "goblin", level: 1, description: "Login crashes", status: "lurking", budget: {},
+    criteria: [{ id: "fix", description: "it works", met: false }] });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      assert.equal(await evalPage("G.current()"), "title");
+      assert.match(String(await evalPage("document.body.innerText")), /CONTINUE|NEW GAME/);
+      assert.equal(await evalPage("Boolean(document.querySelector('#scene img'))"), true, "the title shows the cover");
+
+      await evalPage("G.go('town')");
+      assert.equal(await evalPage("G.current()"), "town");
+      assert.match(String(await evalPage("document.body.innerText")), /Guild Town/);
+      const painted = await evalPage(`(() => {
+        const cv = document.querySelector('#scene canvas');
+        if (!cv) return 0;
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+        return n;
+      })()`);
+      assert.ok(Number(painted) > 1000, "Guild Town draws its map");
+
+      await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))");
+      await waitFor(async () => (await evalPage("G.current()")) === "party", 5000, "the party screen");
+      assert.match(String(await evalPage("document.body.innerText")), /Aria/);
+      await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+      await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "leaving the party screen");
+
+      await evalPage("G.go('battle')");
+      assert.match(String(await evalPage("document.body.innerText")), /No battle under way/);
+    });
+  } finally {
+    server.close();
+  }
+});
