@@ -111,7 +111,7 @@ Sizes stayed the same: battle heroes 42×54, portraits 66×66 including the outl
 - Verdict: not shipped.
 - Lesson: do not replace the first-rebuild battle heroes with a downscaled drawing until a player-size comparison clearly wins.
 
-## What is on the branch
+## What was on main before this pass
 - Battle heroes: the first rebuild (`fe254b8`). They beat main. They are not a new early-2000s redraw.
 - Portraits: converted pixel art for the demo seeds `aria`, `rook`, `mira`, and `cass`. Any other look still uses the earlier portrait drawer, so a mixed party can mix styles.
 - Foes: converted pixel art at stage 0 for slime, goblin, orc, golem, wyvern, lich, mimic, hydra, dragon, kasa, ouroboros, wisp, kitsune, chimera, phoenix, and sphinx. The nurikabe stays the wall. The play screen asks for stage 0. A later evolved stage falls back to the earlier drawer, so that foe would change style.
@@ -132,3 +132,69 @@ Sizes stayed the same: battle heroes 42×54, portraits 66×66 including the outl
 - Shipping a dark conversion that only looked good on an isolated sheet.
 - Replacing battle heroes with the downscaled drawings.
 - Turning the nurikabe into a figure.
+
+### 15. Chunky or painterly battle drawings, bright BOX conversion
+- Method: new battle sources for Aria and Rook, including an attack pose, converted to 42×54 with the bright pipeline from attempt 13. This is another downscale of a battle drawing, tried because the sources were chunkier than the earlier ones.
+- Result: at battle size both sprites were smaller and muddier than the first rebuild. The sword and the face collapsed.
+- Verdict: failed. Battle heroes stay the first rebuild.
+- Lesson: a chunkier source still does not beat the first rebuild after a downscale to 42×54.
+
+### 16. Painted dwarf portrait, and a wide nurikabe wall
+- Method: a painted dwarf portrait and a wide mossy wall, same bright conversion.
+- Result: the painted dwarf at 1× was darker and less clear than the earlier drawer. The wide wall stayed a wall, but at board and battle size it was darker and busier than main's simpler wall.
+- Verdict: not kept.
+- Lesson: a painted portrait source can lose at party size. A wall source is the right subject for the nurikabe, and it still has to beat the wall already on main.
+
+### 17. Pixel-art dwarf portrait
+- Method: a pixel-art dwarf source in the same family as the shipped demo portraits, then the bright conversion.
+- Result: at 1× the helmet, eyes, and beard read, and the portrait matches the demo portrait style better than the drawer.
+- Verdict: kept, and later replaced by a clearer dwarf fighter from the sheet pass.
+- Lesson: portrait sources that are already pixel art keep converting more cleanly than painted sources.
+
+### 18. Small battle sprite on a large canvas, and a block battle sprite
+- Method: ask for a small battle figure, then convert it. Later, ask for a sprite built from large square pixels and convert that too.
+- Result: both sources were still detailed drawings. At 42×54 the figure shrank and the sword became a thin line. Neither beat the first rebuild.
+- Verdict: failed.
+- Lesson: asking for a small sprite does not produce a native 42×54 drawing. Do not replace the first-rebuild battle heroes with these conversions.
+
+### 19. Tall nurikabe wall
+- Method: a tall brick wall with moss, a face, and a crack. No arms and no body. Bright conversion to 74×74.
+- Result: it stays a wall. Bricks, moss, face, and crack read on the quest-board parchment and on the battle background. Main's wall is flatter and simpler. The new wall is the clearer character and still reads as a wall.
+- Verdict: kept for every stage.
+- Lesson: keep the nurikabe a wall. A tall brick source can beat the earlier wall without becoming a figure.
+
+### 20. Evolved foes from the stage 0 art
+- Method: keep the converted stage 0 sprite for later stages, and mark stage 1 with a scar and stage 2 with a gold crown, instead of falling back to the earlier drawer.
+- Result: the converted creature clearly beats the fallback drawer at battle size and board size. The crown reads. The first scar placement used the top of the bounding box, so wings and tails left the scar on empty pixels for the dragon, kitsune, and phoenix. A later search that paints the scar on the first solid patch under the top puts a mark on every foe. The scar is still faint at player size. The play screen still asks for stage 0.
+- Verdict: kept.
+- Lesson: evolution should stay on the converted sprite. Falling back to the earlier drawer changes the art style. A mark has to land on the body, not on the empty edge of the box.
+
+### 21. Hair and skin recolor
+- Method: remap palette ramps on a finished portrait, then a tighter mask that tried to recolor only the hair.
+- Result: gold-ramp recolor also painted the face. The tighter mask still left a blue band across the forehead.
+- Verdict: failed. Not shipped.
+- Lesson: hair and skin colors overlap the face after the palette snap. Do not recolor a finished portrait to fake another look.
+
+### 22. Portrait sheets, then the bright conversion
+- Method: generate four original busts on one sheet, using a shipped portrait as a style reference, slice the cells, and convert each to 66×66. Judge every cell at 1× against the earlier drawer. Reject a cell when the drawing does not match the race, build, or job.
+- Result: the checked portraits read at party size and beat the drawer. A painted beastkin source failed and was replaced. One dwarf sheet drew men when women were requested, and those cells were not used. Looks without an exact portrait still use the earlier drawer, including dwarf women clerics and bards, and hair or skin combinations that were not drawn.
+- Verdict: kept for the exact looks that beat the drawer. Demo seeds `aria`, `rook`, `mira`, and `cass` stay the shipped portraits.
+- Lesson: slice a sheet only after looking at each cell. Key a portrait by the look that was actually drawn. An unmatched look should keep the earlier drawer.
+
+### 23. Illustration portraits for the last automaton and fae looks
+- Method: one sheet came back as illustrations rather than chunky pixel art. Convert those cells with the same bright pipeline and judge at 1×.
+- Result: at party size the faces, steel features, scarf, hood, and wings still read, and they beat the drawer.
+- Verdict: kept for those looks.
+- Lesson: an illustration can still survive the portrait downscale. It has to be checked at 1×, the same as a pixel source.
+
+### 24. Portrait head pasted onto the first-rebuild battle sprite
+- Method: scale the converted Aria portrait head and paste it onto the first-rebuild battle sprite.
+- Result: at battle size the paste did not make a clearer fighter than the first rebuild.
+- Verdict: failed. Battle heroes stay the first rebuild.
+- Lesson: a pasted portrait head does not beat the first rebuild at 42×54.
+
+## What is on the branch
+- Battle heroes: the first rebuild. They still read better at battle size than the new conversions.
+- Portraits: the four demo seeds stay the shipped portraits. 84 other exact looks use converted pixel art. Hair and skin are hashed from the hero id, and about one in five hashed looks hits one of those portraits. A look with no exact portrait still uses the earlier drawer, including dwarf women clerics and bards, so a mixed party can still mix styles.
+- Foes: converted pixel art for every kind, including the nurikabe wall. Evolved stages keep that art and add a scar or a crown.
+- The converted sprites are softer than main's clean shapes. They read at player size, and they are closer to early-2000s RPG character art than the earlier drawer.
