@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Added
+- Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.
+
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 
