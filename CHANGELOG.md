@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Changed
+- **Character art**: hero faces and weapons read more clearly at battle size, and mage, cleric, and bard attack and victory poses differ from idle. Wyverns and golems have a clearer body and face.
+
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 

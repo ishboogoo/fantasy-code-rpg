@@ -115,11 +115,14 @@ function hero2(pr) {
     if (tier === 0) weapon = [[29, 25], [37, 14], 'stick'];
   } else if (job === 'mage') {
     J.fEl = [27, 13]; J.fHa = [30, 7]; J.bEl = [13, 21]; J.bHa = [12, 25];
-    if (pose === 'attack') { J.fEl = [29, 15]; J.fHa = [35, 12]; J.head = [23, 10]; }
     weapon = [[12, 6], [12, 50], 'staff'];
+    if (pose === 'attack') { J.head = [24, 10]; J.chest = [22, 20]; J.fEl = [28, 16]; J.fHa = [34, 14]; J.bEl = [16, 16]; J.bHa = [22, 10]; weapon = [[38, 2], [22, 8], 'staff']; }
+    else if (pose === 'victory') { J.fEl = [24, 10]; J.fHa = [22, 6]; J.bEl = [14, 14]; J.bHa = [12, 22]; weapon = [[12, 2], [12, 48], 'staff']; }
   } else if (job === 'cleric') {
     J.fEl = [26, 22]; J.fHa = [28, 21]; J.bEl = [12, 15]; J.bHa = [11, 10];
     weapon = [[28, 4], [28, 50], 'crozier'];
+    if (pose === 'attack') { J.head = [23, 10]; J.fEl = [28, 14]; J.fHa = [34, 12]; J.bEl = [14, 16]; J.bHa = [18, 8]; weapon = [[18, 4], [34, 48], 'crozier']; }
+    else if (pose === 'victory') { J.fEl = [22, 12]; J.fHa = [20, 6]; J.bEl = [14, 12]; J.bHa = [16, 4]; weapon = [[16, 0], [16, 48], 'crozier']; }
   } else if (job === 'thief') {
     J.head = [25, 16]; J.neck = [23, 20]; J.chest = [22, 24]; J.pelvis = [17, 33];
     J.fSh = [24, 22]; J.fEl = [28, 27]; J.fHa = [32, 31]; J.bSh = [18, 22]; J.bEl = [13, 27]; J.bHa = [10, 26];
@@ -130,6 +133,8 @@ function hero2(pr) {
     J.head = [19, 9]; J.neck = [19, 14]; J.chest = [19, 19]; J.fEl = [24, 25]; J.fHa = [26, 24]; J.bSh = [16, 17]; J.bEl = [20, 21]; J.bHa = [30, 16];
     J.fKn = [26, 39]; J.fFt = [30, 50]; J.bKn = [16, 40]; J.bFt = [13, 50];
     weapon = [[22, 27], [34, 13], 'lute'];
+    if (pose === 'attack') { J.head = [21, 10]; J.fEl = [26, 22]; J.fHa = [30, 20]; J.bEl = [18, 18]; J.bHa = [24, 14]; weapon = [[26, 24], [38, 10], 'lute']; }
+    else if (pose === 'victory') { J.fEl = [22, 12]; J.fHa = [20, 8]; J.bEl = [16, 14]; J.bHa = [22, 8]; weapon = [[20, 12], [34, 2], 'lute']; }
   }
   if (fem) { J.fSh = [J.fSh[0] - 1, J.fSh[1] + 1]; J.bSh = [J.bSh[0] + 1, J.bSh[1] + 1]; }
   if (short) { ['head', 'neck', 'chest', 'fSh', 'bSh', 'fEl', 'bEl', 'fHa', 'bHa'].forEach(function (k) { J[k] = [J[k][0], J[k][1] + short]; }); J.pelvis[1] += short; J.fHip[1] += short; J.bHip[1] += short; J.fKn[1] += 2; J.bKn[1] += 2; if (weapon) { weapon[0] = [weapon[0][0], weapon[0][1] + short]; weapon[1] = [weapon[1][0], weapon[1][1] + short]; } }
@@ -155,7 +160,7 @@ function hero2(pr) {
     limb([J.pelvis[0] - 7, J.pelvis[1] + 6], tailEnd, race === 'lizardfolk' ? 3 : 2, 1, tc);
     if (race === 'demonkin') { set(tailEnd[0], tailEnd[1], P.ember[1]); set(tailEnd[0] - 1, tailEnd[1] - 1, P.ember[2]); set(tailEnd[0] + 1, tailEnd[1] - 1, P.ember[1]); }
   }
-  if (job === 'mage' && weapon) { limb(weapon[0], weapon[1], 2, 2, P.earth); for (var oy3 = -2; oy3 <= 2; oy3++) for (var ox3 = -2; ox3 <= 2; ox3++) if (ox3 * ox3 + oy3 * oy3 <= 5) set(weapon[0][0] + ox3, weapon[0][1] - 2 + oy3, ox3 + oy3 < -1 ? elem[3] : ox3 + oy3 < 1 ? elem[2] : elem[1]); }
+  if (job === 'mage' && weapon) { limb(weapon[0], weapon[1], 3, 3, P.earth); for (var oy3 = -3; oy3 <= 3; oy3++) for (var ox3 = -3; ox3 <= 3; ox3++) if (ox3 * ox3 + oy3 * oy3 <= 8) set(weapon[0][0] + ox3, weapon[0][1] - 3 + oy3, ox3 + oy3 < -2 ? elem[3] : ox3 + oy3 < 1 ? elem[2] : elem[1]); set(weapon[0][0] - 1, weapon[0][1] - 4, '#ffffff'); }
   // Long hair flows behind
   if (hairStyle === 2 && race !== 'automaton' && race !== 'lizardfolk') {
     quad([J.head[0] - 4, J.head[1] - 3], [J.head[0] + 1, J.head[1] + 2], [J.chest[0] - 2, J.chest[1] + 6], [J.chest[0] - 9 - wave, J.chest[1] + 3], function (x, y) { set(x, y, (x + y) % 4 === 0 ? hair[0] : hair[1]); });
@@ -230,6 +235,7 @@ function hero2(pr) {
     limb(fem ? [J.fKn[0], J.fKn[1] + 1] : [J.fFt[0] - 1, J.fFt[1] - 5], [J.fFt[0] + 1, J.fFt[1]], fem ? 3 : 4, 3, P.earth);
     if (fem) { set(J.fKn[0] - 1, J.fKn[1] + 1, P.earth[3]); set(J.fKn[0], J.fKn[1] + 1, P.earth[2]); }
     for (var ff = -1; ff <= 3; ff++) set(J.fFt[0] + ff, J.fFt[1], P.earth[0]);
+    set(J.fFt[0], J.fFt[1] - 3, P.earth[2]); set(J.fFt[0] + 1, J.fFt[1] - 3, P.earth[3]);
     if (job === 'fighter' && tier > 0) { set(J.fKn[0], J.fKn[1], P.steel[2]); set(J.fKn[0] + 1, J.fKn[1], P.steel[1]); }
   }
 
@@ -247,12 +253,15 @@ function hero2(pr) {
   // jaw toward the front
   set(hx + 4, hy + 3, skin[2]); set(hx + 3, hy + 5, skin[1]); set(hx + 5, hy + 1, skin[2]);
   // face: near eye, far eye hint, nose, mouth
-  var eyeC = race === 'automaton' ? elem[2] : P.ink[1];
-  set(hx + 2, hy, eyeC); set(hx + 2, hy + 1, race === 'automaton' ? elem[3] : P.ocean[1]); set(hx + 3, hy, race === 'automaton' ? elem[2] : P.ink[2]);
-  set(hx - 1, hy, eyeC);
-  set(hx + 1, hy - 2, hair[0]); set(hx + 2, hy - 2, hair[0]); set(hx + 3, hy - 2, hair[0]);
+  var eyeC = race === 'automaton' ? elem[2] : P.ink[0];
+  // Near eye reads at battle size: a white catchlight over a dark iris.
+  set(hx + 2, hy - 1, '#ffffff'); set(hx + 3, hy - 1, race === 'automaton' ? elem[3] : '#ffffff');
+  set(hx + 2, hy, eyeC); set(hx + 3, hy, eyeC);
+  set(hx + 2, hy + 1, race === 'automaton' ? elem[2] : P.ink[1]);
+  set(hx - 1, hy - 1, '#ffffff'); set(hx - 1, hy, eyeC);
+  set(hx + 1, hy - 2, hair[0]); set(hx + 2, hy - 2, hair[0]); set(hx + 3, hy - 2, hair[0]); set(hx + 4, hy - 2, hair[0]);
   set(hx + 5, hy + 2, skin[1]);
-  set(hx + 3, hy + 4, fem ? P.rose[1] : P.rose[0]);
+  set(hx + 2, hy + 4, fem ? P.rose[1] : P.rose[0]); set(hx + 3, hy + 4, fem ? P.rose[1] : P.rose[0]); set(hx + 4, hy + 4, fem ? P.rose[0] : skin[0]);
   if (fem) { set(hx + 3, hy - 1, P.ink[1]); set(hx + 4, hy - 1, P.ink[1]); set(hx + 4, hy + 4, P.rose[0]); }
   // ears
   if (race === 'elf' || race === 'fae') { set(hx - 3, hy + 1, skin[2]); set(hx - 4, hy, skin[2]); set(hx - 5, hy - 1, skin[1]); set(hx - 6, hy - 2, skin[1]); }
@@ -275,6 +284,7 @@ function hero2(pr) {
       if (hy2 > -2 && hx2 > -2) continue; // face stays clear
       var hc = hx2 < -2 ? hair[0] : (hx2 + hy2 < -6 ? hair[2] : hair[1]);
       if (hy2 === -6 && hx2 > -3 && hx2 < 2) hc = hair[3];
+      if (hy2 === -5 && hx2 === -1) hc = hair[3];
       set(hx + hx2, hy + hy2, hc);
     }
     // bangs sweeping forward
@@ -302,18 +312,19 @@ function hero2(pr) {
   if (job === 'fighter' && tier > 0) { limb([J.fSh[0] - 1, J.fSh[1]], [J.fSh[0] + 1, J.fSh[1] + 1], 5, 4, P.steel); }
   if (weapon && job !== 'mage') {
     if (weapon[2] === 'sword') {
-      limb(weapon[0], weapon[1], 2, 2, [P.steel[1], P.steel[2], P.steel[3], P.steel[3]]);
+      limb(weapon[0], weapon[1], 3, 2, [P.steel[0], P.steel[2], P.steel[3], P.steel[3]]);
       var gx = weapon[0][0], gy = weapon[0][1];
       var dx = weapon[1][0] - gx, dy = weapon[1][1] - gy, dl = Math.hypot(dx, dy);
       for (var gq = -2; gq <= 2; gq++) set(gx + 2 * dx / dl - gq * dy / dl, gy + 2 * dy / dl + gq * dx / dl, P.gold[1]);
       set(weapon[1][0], weapon[1][1], P.steel[3]);
     } else if (weapon[2] === 'stick') limb(weapon[0], weapon[1], 2, 2, P.earth);
-    else if (weapon[2] === 'crozier') { limb(weapon[0], weapon[1], 2, 2, P.earth); for (var cz = 0; cz < 5; cz++) { set(weapon[0][0] + cz - 2, weapon[0][1], P.gold[2]); set(weapon[0][0], weapon[0][1] - 2 + cz, P.gold[2]); } set(weapon[0][0], weapon[0][1] - 3, elem[2]); }
-    else if (weapon[2] === 'dagger') { limb(weapon[0], weapon[1], 2, 1, [P.steel[1], P.steel[2], P.steel[3], P.steel[3]]); }
+    else if (weapon[2] === 'crozier') { limb(weapon[0], weapon[1], 3, 3, P.earth); for (var cz = 0; cz < 7; cz++) { set(weapon[0][0] + cz - 3, weapon[0][1], P.gold[2]); set(weapon[0][0], weapon[0][1] - 3 + cz, P.gold[3]); } set(weapon[0][0], weapon[0][1] - 4, elem[2]); set(weapon[0][0] + 1, weapon[0][1] - 4, P.gold[3]); }
+    else if (weapon[2] === 'dagger') { limb(weapon[0], weapon[1], 2, 1, [P.steel[0], P.steel[2], P.steel[3], P.steel[3]]); }
     else if (weapon[2] === 'lute') {
-      limb([weapon[0][0] + 4, weapon[0][1] - 4], weapon[1], 2, 2, P.earth);
-      for (var lo = -4; lo <= 4; lo++) for (var la = -4; la <= 4; la++) if ((lo * lo) / 16 + (la * la) / 12 <= 1) set(weapon[0][0] + lo, weapon[0][1] + la, lo + la < -2 ? P.earth[3] : lo + la < 2 ? P.earth[2] : P.earth[1]);
+      limb([weapon[0][0] + 2, weapon[0][1] - 2], weapon[1], 2, 2, P.earth);
+      for (var lo = -5; lo <= 5; lo++) for (var la = -4; la <= 4; la++) if ((lo * lo) / 22 + (la * la) / 14 <= 1) set(weapon[0][0] + lo, weapon[0][1] + la, lo + la < -2 ? P.earth[3] : lo + la < 2 ? P.earth[2] : P.earth[1]);
       set(weapon[0][0], weapon[0][1], P.ink[1]); set(weapon[0][0] + 1, weapon[0][1], P.ink[1]);
+      for (var stg = 0; stg < 7; stg++) set(weapon[0][0] + 1, weapon[0][1] - 3 - stg, stg % 2 ? P.gold[2] : P.gold[1]);
     }
   }
   limb(J.fSh, J.fEl, 3, 3, outfit);

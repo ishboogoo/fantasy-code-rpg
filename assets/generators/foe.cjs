@@ -150,36 +150,47 @@ function foe2(pr) {
     // glowing core and runes
     blob(36, 38, 6, 6, [R[0], R[1], R[3], '#ffffff']);
     for (var rn = 0; rn < 14; rn++) { set(20 + rn * 2.5, 30 + (rn % 3), R[3]); }
-    set(30, 16, R[3]); set(31, 16, '#ffffff'); set(40, 16, R[3]); set(41, 16, '#ffffff');
+    for (var brw = 26; brw <= 44; brw++) set(brw, 13, P.stone[0]);
+    set(29, 15, R[3]); set(30, 15, '#ffffff'); set(29, 16, R[2]); set(30, 16, R[3]);
+    set(40, 15, R[3]); set(41, 15, '#ffffff'); set(40, 16, R[2]); set(41, 16, R[3]);
+    for (var mo = 30; mo <= 40; mo++) set(mo, 21, mo % 2 ? P.ink[1] : P.stone[0]);
+    [[20, 30], [51, 30], [20, 46], [51, 46]].forEach(function (rv) { set(rv[0], rv[1], P.stone[3]); set(rv[0] + 1, rv[1], P.stone[0]); });
     for (var ck = 0; ck < 8; ck++) set(50 - ck, 28 + ck * 2, P.ink[1]);
     if (stage >= 1) for (var mo = 0; mo < 20; mo += 2) set(15 + mo, 24, P.forest[2]);
     if (stage >= 2) crown(36, 5, 8, P.gold);
   }
 
   if (kind === 'wyvern') {
-    // far wing
-    fillTri([40, 30], [62, 2], [70, 34], R[0], P.ink[2]);
-    // body, tail
-    blob(38, 42, 13, 9, R);
-    for (var t2 = 0; t2 <= 1; t2 += 0.02) { var tx = 50 + t2 * 22, ty = 46 + Math.sin(t2 * 4) * 6 + t2 * 10, tr = 4 - t2 * 3.5; blob(tx, ty, tr, tr, R); }
-    fillTri([71, 58], [74, 64], [66, 62], P.bone[2]);
+    // far wing, darker, with a second finger so the membrane reads
+    fillTri([42, 36], [68, 4], [72, 26], R[0], P.ink[2]);
+    fillTri([42, 36], [72, 26], [62, 40], R[0], P.ink[1]);
+    limb([42, 36], [68, 4], 2, 1, P.bone);
+    limb([42, 36], [72, 26], 2, 1, P.bone);
+    // body, belly plates, tail
+    blob(40, 44, 14, 10, R);
+    for (var bpw = 0; bpw < 4; bpw++) for (var bpx = 34; bpx <= 46; bpx++) set(bpx, 48 + bpw * 3, P.bone[bpw % 2 ? 1 : 2]);
+    for (var t2 = 0; t2 <= 1; t2 += 0.03) { var tx = 52 + t2 * 18, ty = 48 + Math.sin(t2 * 3) * 4 + t2 * 8, tr = 5 - t2 * 3.5; blob(tx, ty, Math.max(2, tr), Math.max(2, tr * 0.8), R); }
+    fillTri([70, 58], [74, 66], [64, 60], P.bone[2]);
     // legs gripping
-    limb([34, 48], [30, 58], 4, 3, R); limb([30, 58], [27, 66], 3, 2, R);
-    limb([44, 48], [46, 58], 4, 3, R); limb([46, 58], [44, 66], 3, 2, R);
-    for (var tc = 0; tc < 3; tc++) { set(25 + tc * 2, 67, P.bone[3]); set(42 + tc * 2, 67, P.bone[3]); }
-    // neck and head lunging left
-    limb([30, 38], [16, 26], 6, 5, R);
-    blob(12, 24, 7, 5, R);
-    fillTri([6, 24], [-1, 27], [7, 28], R[1]);
-    for (var tt = 0; tt < 4; tt++) set(1 + tt * 2, 27, '#fff6d0');
-    eye(9, 21, [P.ember[0], P.gold[1], P.gold[2], '#ffffff']);
-    limb([14, 20], [20, 12], 2, 1, P.bone);
-    // near wing spread up
-    fillTri([36, 34], [14, 0], [6, 30], R[1], R[2]);
-    fillTri([36, 34], [6, 30], [20, 40], R[0], R[1]);
-    limb([36, 34], [14, 0], 2, 2, P.bone);
+    limb([32, 50], [26, 60], 4, 3, R); limb([26, 60], [22, 68], 3, 2, R);
+    limb([46, 50], [48, 60], 4, 3, R); limb([48, 60], [46, 68], 3, 2, R);
+    for (var tc = 0; tc < 3; tc++) { set(20 + tc * 2, 69, P.bone[3]); set(44 + tc * 2, 69, P.bone[3]); }
+    // neck and horned head lunging left
+    limb([30, 40], [16, 28], 7, 5, R);
+    blob(12, 26, 8, 6, R);
+    fillTri([8, 26], [0, 30], [8, 32], R[1]);
+    fillTri([8, 31], [2, 32], [6, 36], R[0]);
+    for (var tt = 0; tt < 4; tt++) { set(1 + tt * 2, 30, '#fff6d0'); set(2 + tt * 2, 33, '#fff6d0'); }
+    limb([12, 20], [20, 8], 2, 1, P.bone);
+    limb([10, 22], [4, 12], 2, 1, P.bone);
+    eye(10, 23, [P.ember[0], P.gold[1], P.gold[2], '#ffffff']);
+    // near wing, lit, with a finger along the leading edge
+    fillTri([36, 38], [10, 2], [4, 28], R[1], R[2]);
+    fillTri([36, 38], [4, 28], [22, 42], R[0], R[1]);
+    limb([36, 38], [10, 2], 2, 1, P.bone);
+    limb([36, 38], [4, 28], 2, 1, P.bone);
     if (stage >= 1) scar(10, 18);
-    if (stage >= 2) crown(13, 15, 4, P.gold);
+    if (stage >= 2) crown(13, 14, 4, P.gold);
   }
 
   if (kind === 'lich') {
