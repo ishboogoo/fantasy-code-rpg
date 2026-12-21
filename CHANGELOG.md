@@ -7,8 +7,16 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ### Added
 - Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.
 
+### Changed
+- **Diminishing XP for repeat Slimes**: fighting a Slime of the same quest type again within 24 hours pays half each time (1, ½, ¼, ...), but grinding never cuts an award below 1 XP. Other monsters pay full.
+- Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
+
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
+- "Merlin couldn't answer: claude reported an error" now says what happened and what to do: ran out of turns (try again or split the quest), hit a Claude usage limit (wait), or stopped with an error (try again).
+- A cut-off Claude Code reply is treated as that error, even when Claude Code leaves partial text and does not set its error flag, so the War Room never keeps an unfinished scouting report or plan.
+- Scouts and planners get more turns for bigger quests (9 at Lv 1, up to 30), so a big quest no longer runs them out of turns before they finish.
+- The Scout and the Planner no longer try to save their report to a file (blocked on read-only jobs, which showed up as "I couldn't save my notes…"); the whole report goes in their reply.
 
 ## [0.2.9]
 
