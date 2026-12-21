@@ -5,7 +5,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ## [Unreleased]
 
 ### Changed
-- Heroes, party portraits, and monsters are redrawn as early-2000s RPG characters, with readable faces, class gear, and poses. Battle sprites stay 42×54.
+- Party portraits for the demo heroes, and most monsters, are pixel art converted from original drawings, closer to early-2000s RPG characters. Battle heroes stay the first rebuild, which still reads better at battle size. The nurikabe stays the earlier wall. Other portraits keep the earlier drawings. How the art was made is in `docs/character-art-journey.md`.
 
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.

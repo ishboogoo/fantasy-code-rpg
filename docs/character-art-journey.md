@@ -1,0 +1,133 @@
+# Character art journey — fantasy-code-rpg
+
+Goal (Alex, 2026-12-21 16:02 JST): characters that feel inspired by early 2000s RPG video game characters. Original designs only; do not copy specific copyrighted characters.
+Alex, 16:15 JST: implement any methods that seem likely to work; experiment, implement, verify, retry; document the journey so the same failures are not repeated, and note methods that worked.
+
+Judging rule: compare at the size the player actually sees (battle, quest board, party list), against BOTH main (0.2.9) and the first #44 rebuild. A sprite sheet at large size is not the verdict. Look at the images; do not trust a generator's own score.
+
+Constraints: do not merge. Do not bump the version past 0.2.9 (a bump publishes to npm).
+
+## Attempts so far
+
+### 1. PR #43, first brush-up
+- Method: small edits to the existing code-drawn sprites (clearer faces, job gear, a few monsters).
+- Result: failed. Changes were too small to fix art that was ugly at baseline.
+- Lesson: incremental tweaks to the baseline drawings do not change the look.
+
+### 2. PR #43, stronger pass
+- Method: same code-drawn approach, pushed harder.
+- Result: failed. Still too small a change.
+
+### 3. PR #44, first full rebuild (commit fe254b8)
+- Method: redraw heroes, portraits, and monsters from scratch in the code generators.
+- Result: mixed. Battle heroes became a real improvement over main (readable faces, armor or hood, a silhouette instead of stick figures). Portraits were flatter than main. The lich was weaker than main.
+- Lesson: a from-scratch code redraw can beat main on battle heroes. It did not beat main on portraits or every foe.
+
+### 4. PR #44, early-2000s redraw (commit 2c7ca16)
+- Method: redraw the same code-generated sprites "toward early-2000s RPG characters".
+- Result: failed the direction. It does not feel like early-2000s RPG character art, and it does not beat both baselines.
+  - Battle heroes: clearer than main, but close to the first rebuild at player size. Aria's face is weaker.
+  - Sprite sheet: a bit more costume detail (headbands, gold trim), which does not read as the era.
+  - Portraits: flatter than main. Hair reads as a helmet. Faces are simpler and more alike than main's.
+  - Foes: goblin, lich, and mimic are recognizable. The mimic is better than the first rebuild's box. None clearly beats main. Main's foes have more distinct shapes and detail.
+- Lesson: another pass that draws pixels procedurally in code has stayed in the same crude range across three rebuild-level attempts. Do not repeat that method unchanged.
+
+## Pattern
+Every attempt so far generated the art pixel by pixel in code. Heroes in battle improved once. Portraits and foes have not beaten main. The era direction (early 2000s RPG) has not been reached.
+
+## Next
+Try methods that are actually different from procedural pixel drawing, and record each one below with the comparison images and a plain verdict.
+
+## Log of new attempts
+
+Image generation was available. The built-in image tool drew original pictures. No paid image API was called, and no purchased credit was spent.
+
+Sizes stayed the same: battle heroes 42×54, portraits 66×66 including the outline, most foes 74×74, dragon 114×98. The game still draws heroes at 3×, portraits at 1×, foes at 3× in battle and 2× on the quest board.
+
+### 5. Image-model illustration, then downscale
+- Method: generate an original illustration on a flat cyan background, key out the cyan, crop, BOX-resize to the game size, snap each pixel to the game palette, add a 1px ink outline.
+- Result at player size: the first portraits that moved toward the era. At 66px a face, hair, and costume still read. Battle Aria at 42×54 lost the face. Goblin and lich downscales were muddy. The mimic was the strongest early foe.
+- Verdict: keep the method for portraits as a lead. Do not ship the first muddy foes or the battle hero.
+- Lesson: a detailed illustration can survive a downscale to portrait size. The same source does not survive 42×54 battle size. Cyan keying has to be loose enough to catch a slightly off cyan, or a background fringe stays.
+
+### 6. Ask the image model for crisp pixel art
+- Method: prompt for hard-edged pixel art, then run the same downscale.
+- Result: the model still drew illustrations. The downscales stayed muddy.
+- Verdict: failed.
+- Lesson: asking for pixel art does not make this image model draw pixel art. The conversion has to do that work, or a later prompt has to be checked by looking at the source image.
+
+### 7. Posterize, then nearest-neighbor
+- Method: reduce colors first, then nearest-neighbor resize.
+- Result: speckled. Worse than the BOX resize.
+- Verdict: failed.
+- Lesson: nearest-neighbor keeps the noise. BOX averaging before the palette snap is the cleaner downscale.
+
+### 8. Larger battle sprite
+- Method: convert a battle drawing to 64×82 and draw it at 2×, so the on-screen size stays close to 42×54 at 3×. Layout was not changed.
+- Result: a chibi source kept a face and a cape, but the body was muddy and the sword disappeared. A detailed source was noisy. Neither clearly beat the first rebuild.
+- Verdict: failed. Size was left alone.
+- Lesson: a modest size bump does not rescue a muddy conversion. The first rebuild still reads better at battle size.
+
+### 9. Hand-authored 42×54 maps
+- Method: write the battle pixels by hand, six passes, still original designs.
+- Result: pass 6 was the best of the six and still lost to the first rebuild. The sprite was smaller and stiffer, the sword detached, and the hair read as a helmet. Several passes also came out 55 or 56 rows instead of 54.
+- Verdict: failed.
+- Lesson: hand maps at this size can match the old crude range. They did not beat the first rebuild, and they are slow to retry.
+
+### 10. Simpler illustration sources
+- Method: regenerate Rook's portrait, the goblin, the lich, and the mimic with simpler shapes and fewer small details, then downscale again.
+- Result: those four improved over the muddy first downscales. Goblin, lich, and mimic were more characterful, but still noisier than the later pixel-source versions. Rook at 1× was softer than main.
+- Verdict: useful, not enough to ship.
+- Lesson: a simpler source survives the downscale better than a busy illustration. Softness at party size is still a problem.
+
+### 11. Simpler party portraits, and a battle prompt that produced real pixel art
+- Method: simpler portrait sources for the four demo heroes. A battle prompt that, this time, came back as actual pixel art rather than an illustration.
+- Result: portraits at 3× looked era-like. At true 1× party size they were softer than main. Battle Aria at 42×54 was still noisier than the first rebuild. A 64×82 Aria at 2× kept more costume and still did not clearly beat the first rebuild.
+- Verdict: portraits not shipped from this pass. Battle heroes not shipped.
+- Lesson: a large preview lies. Judge portraits at 1×, the size the party list uses. A pixel-art source helps, and it still has to beat the first rebuild at battle size.
+
+### 12. Pixel-art source, mode downscale
+- Method: use sources that are already pixel art. For each output pixel, take the most common palette color in that source block, then outline.
+- Result: portraits and several foes looked better on isolated sheets, but the conversion darkened them. At 1× party size the four demo portraits read as distinct characters and beat main, the first rebuild, and the early-2000s pass, though they were darker and softer than main. Goblin, lich, and mimic read on the quest board. The battle lich failed: the skull barely read, and the robe dissolved into the dark battle background under the matrix rain. Wyvern, dragon, hydra, kasa, ouroboros, wisp, and phoenix were left off because the dark sprites were not clearly better. The nurikabe became a stone figure and lost the wall. Battle heroes from the same method did not clearly beat the first rebuild.
+- Verdict: the portrait and foe direction worked. The dark conversion did not. Battle heroes stayed on the first rebuild.
+- Lesson: judge foes on the battle screen, with the rain, not only on a lit sheet. A dark sprite that reads on parchment can fail in battle. Keep the nurikabe as a wall. Do not replace battle heroes unless the new sprite clearly beats the first rebuild.
+
+### 13. Brighten the pixel-art source before the palette snap
+- Method: same pixel-art sources. Lift brightness before the BOX resize and the game-palette snap. Portraits: brightness 1.25, contrast 1.08. Most foes: brightness 1.45, contrast 1.15. The lich needed a stronger lift, brightness 2.2 and contrast 1.2, because the battle rain hid the skull at 1.45. A free 20-color palette was also tried.
+- Result at player size:
+  - Portraits at 1× and 3× were clearer than the darker portraits and still beat main, the first rebuild, and the early-2000s pass. On the party list, Aria, Rook, Mira, and Cass read as different people, with hair, faces, and costume.
+  - Goblin, mimic, slime, orc, golem, and the other kept foes read on the quest-board parchment and on the battle background. They are more creature-like than main's simpler shapes.
+  - The lich at 1.45 failed the battle screen. At 2.2 the skull, hood, robe, staff, and green orb read through the rain. The board lich reads on the parchment. Main's battle lich is still a bit brighter and simpler; the 2.2 lich is the one that both reads and looks like a character.
+  - The free palette looked similar to the game-palette version. The art guide asks for the game palette, so the free palette was not shipped.
+  - Bright battle Aria at 42×54 was still noisier than the first rebuild.
+  - The nurikabe still became a stone figure.
+- Verdict: this is the method on the branch for the four demo portraits and for every foe except the nurikabe. Battle heroes stay the first rebuild. The nurikabe stays on the earlier drawer.
+- Lesson: brightness has to be set for the darkest screen the sprite appears on. The lich needed more lift than the other foes. Stay on the game palette. A brighter conversion still does not make a 42×54 battle hero beat the first rebuild.
+
+### 14. Same bright conversion on battle heroes
+- Method: convert the pixel-art battle drawings to 42×54 with the bright pipeline from attempt 13.
+- Result: still noisier than the first rebuild at battle size. Faces and swords lost the clean read of the first rebuild.
+- Verdict: not shipped.
+- Lesson: do not replace the first-rebuild battle heroes with a downscaled drawing until a player-size comparison clearly wins.
+
+## What is on the branch
+- Battle heroes: the first rebuild (`fe254b8`). They beat main. They are not a new early-2000s redraw.
+- Portraits: converted pixel art for the demo seeds `aria`, `rook`, `mira`, and `cass`. Any other look still uses the earlier portrait drawer, so a mixed party can mix styles.
+- Foes: converted pixel art at stage 0 for slime, goblin, orc, golem, wyvern, lich, mimic, hydra, dragon, kasa, ouroboros, wisp, kitsune, chimera, phoenix, and sphinx. The nurikabe stays the wall. The play screen asks for stage 0. A later evolved stage falls back to the earlier drawer, so that foe would change style.
+- The converted sprites are softer than main's clean shapes. They read at player size, and they are closer to early-2000s RPG character art than main, the first rebuild, or the early-2000s pass.
+
+## What worked
+- Draw the character as a picture first, then convert it down. Procedural pixel drawing did not get there.
+- Use a source that is already pixel art, BOX-resize, snap to the game palette, and brighten before the snap.
+- Judge at the size the player sees, including the battle rain.
+- Keep a piece only when it clearly beats both baselines. Restore the earlier drawing when it does not.
+
+## What failed
+- Another procedural redraw.
+- Asking the image model for pixel art and trusting the prompt.
+- Nearest-neighbor after posterize.
+- A larger battle canvas.
+- Hand maps at 42×54.
+- Shipping a dark conversion that only looked good on an isolated sheet.
+- Replacing battle heroes with the downscaled drawings.
+- Turning the nurikabe into a figure.
