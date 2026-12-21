@@ -540,7 +540,10 @@ async function stopGateCmd(): Promise<void> {
   const id = process.env.FCRPG_CHARACTER, home = process.env.FCRPG_HOME, questId = process.env.FCRPG_QUEST;
   const raw = await readStdin();
   if (!id || !home || !questId || process.env.FCRPG_DESK === "1") { console.log("{}"); return; }
-  const w = new Store(dirname(home)).load();
+  const store = new Store(dirname(home));
+  // The Stop spell: the hero cannot finish the checks, so do not send them back.
+  if (store.isPaused()) { console.log("{}"); return; }
+  const w = store.load();
   const quest = w.enemies.find((e) => e.id === questId);
   const hero = w.party.find((c) => c.id === id);
   // Only send back a hero who can write, or can at least ask to: pushing anyone else just wastes turns.

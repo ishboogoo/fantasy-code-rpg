@@ -490,7 +490,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   }
 
   // Heroes who never got a turn (the party stood down or retreated early) share neither the reward nor the blame.
-  if (watch && acted.size) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
+  // A Stop spell mid-battle stands the rest down the same way, even when the Council is not watching.
+  if (store.isPaused()) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
+  else if (watch && acted.size) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
   const verdict = await judgeBattle(opts, enemy, party, fightDir, inst);
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 

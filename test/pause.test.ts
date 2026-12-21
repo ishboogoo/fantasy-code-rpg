@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { Store } from "../src/store.ts";
 import { battle } from "../src/battle.ts";
+import { ADAPTERS } from "../src/adapters/index.ts";
 import { AskBook } from "../src/asks.ts";
+import { recordFor } from "../src/rules.ts";
 import type { Character } from "../src/types.ts";
 
 const cli = join(import.meta.dirname, "..", "src", "cli.ts");
@@ -77,4 +79,44 @@ test("new battles refuse to start while paused, and start again after resume", a
   store.resume();
   const r = await battle({ world: store.load(), store, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir, isolate: false });
   assert.ok(["victory", "retreat", "defeat", "critical"].includes(r.verdict.outcome));
+});
+
+test("heroes stood down by a mid-battle pause share neither reward nor blame", async () => {
+  const { dir, store } = guild();
+  const w = store.load();
+  w.party.push({
+    id: "mira", name: "Mira", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "",
+    adapterConfig: { skill: "1", seed: "pause-mira" },
+  });
+  store.save(w);
+  const orig = ADAPTERS.mock.run;
+  let turns = 0;
+  ADAPTERS.mock.run = async (req) => {
+    turns++;
+    const r = await orig(req);
+    if (turns === 1) store.pause();
+    return r;
+  };
+  try {
+    const world = store.load();
+    const report = await battle({ world, store, enemyId: "q1", partyIds: ["aria", "mira"], judge: { kind: "tests" }, cwd: dir, isolate: false });
+    assert.deepEqual(report.party.map((p) => p.characterId), ["aria"]);
+    assert.equal(recordFor(world.party.find((c) => c.id === "mira")!).battles, 0, "the stood-down hero is not settled");
+    assert.ok(recordFor(world.party.find((c) => c.id === "aria")!).battles >= 1);
+  } finally {
+    ADAPTERS.mock.run = orig;
+  }
+});
+
+test("a paused hero may stop without being sent back to finish checks", async () => {
+  const { dir, store } = guild();
+  store.pause();
+  const child = spawn(process.execPath, [cli, "stop-gate", "--cli", "claude"], {
+    env: { ...process.env, FCRPG_CHARACTER: "knight", FCRPG_HOME: join(dir, ".fcrpg"), FCRPG_QUEST: "q1" },
+  });
+  let out = "";
+  child.stdout.on("data", (d) => (out += d));
+  child.stdin.end(JSON.stringify({ cwd: dir }));
+  await new Promise<void>((res) => child.on("close", () => res()));
+  assert.equal(out.trim(), "{}");
 });
