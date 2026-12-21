@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Changed
+- Hero battle sprites, party portraits, and monster sprites are redrawn. Battle sprites keep the same 42×54 size and idle, attack, and victory poses.
+
 ### Fixed
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 
