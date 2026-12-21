@@ -7,6 +7,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ### Added
 - Battle log lines in `.fcrpg/chronicle/log.jsonl` now record the model, tokens and duration of each fight, when the adapter knows them. Unknown values are left out.
 - Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.
+- **Stop spell.** `fcrpg pause` writes a pause flag in the guild folder. While it is set, the Gatekeeper treats every hero as Tier 0, new battles refuse to start, and `fcrpg resume` lifts it.
 - `fcrpg scan <hero>` prints the raw counts behind a rank: battles, successes, failures, victories, retreats, defeats, and what the next promotion needs.
 - A contract test checks that every Claude Code flag the adapter passes still appears in `claude --help`, and skips when Claude Code isn't installed.
 

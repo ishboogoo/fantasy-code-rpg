@@ -35,6 +35,8 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg card <hero>                        Show a hero's card and save <hero>.hero.json to share
   fcrpg art <hero> <image.png>             Set the artwork on a hero's card (--off to remove)
   fcrpg party                              Show the party
+  fcrpg pause                              Stop spell: freeze battles and drop every hero to Tier 0
+  fcrpg resume                             Lift the Stop spell
   fcrpg scan <hero>                        Show the raw numbers behind a hero's rank
   fcrpg spawn <id> --name "…" --kind orc --level 4 --criteria "a: desc" --criteria "b: desc"
                      [--type build|fix|improve|explore|maintain|write]
@@ -199,6 +201,17 @@ async function main(): Promise<void> {
       return;
     }
     case "party": console.log(partyScreen(world)); return;
+    case "pause": {
+      store.pause();
+      console.log(box("STOP SPELL", ["The guild is paused.", "Every hero is a Novice (read-only) until fcrpg resume.", "New battles will not start."]));
+      return;
+    }
+    case "resume": {
+      if (!store.isPaused()) { console.log("The guild is not paused."); return; }
+      store.resume();
+      console.log(box("STOP SPELL LIFTED", ["Heroes have their ranks back.", "Battles can start again."]));
+      return;
+    }
     case "scan": {
       if (!rest[0]) throw new Error("Usage: scan <hero>");
       console.log(scanScreen(world, rest[0]));
@@ -317,6 +330,7 @@ async function main(): Promise<void> {
     case "battle": {
       const enemyId = rest[0];
       if (!enemyId) throw new Error("Usage: battle <enemy-id> [--party a,b] [--judge tests|auto|<id>]");
+      if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
       const foe = world.enemies.find((e) => e.id === enemyId);
       if (foe?.questions?.length) throw new Error(`A Sphinx blocks the road: answer its questions first (fcrpg answer ${foe.id} "...").`);
       if (foe?.approved === false) throw new Error(`${foe.name} is waiting for your approval: fcrpg approve ${foe.id}`);
@@ -481,12 +495,22 @@ async function gate(): Promise<void> {
   const c = s.load().party.find((x) => x.id === id);
   const event = JSON.parse(raw || "{}") as { tool_name?: string; tool_input?: Record<string, unknown>; cwd?: string };
   const tool = event.tool_name ?? "unknown";
-  const decision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(c.tier))
+  const paused = s.isPaused();
+  const decision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier))
     : { allow: false, reason: `Unknown character ${id}.` };
   const m = moveFor(cli, tool, event.tool_input ?? {}, event.cwd ?? process.cwd());
   const quest = process.env.FCRPG_QUEST || undefined;
   if (decision.allow) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: true });
+    return;
+  }
+  // The Stop spell: no Wait mode, no asking. Reads still pass; everything else is denied.
+  // Forbidden and unknown tools still count as violations. A rank action denied only because of
+  // the pause does not: the hero was frozen by the Guild Master, not acting above their rank.
+  if (paused && c) {
+    s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
+    if (!decision.need) s.recordViolation(id, tool, decision.reason);
+    console.log(denyOutput(cli, `The guild is paused (Stop spell). Every hero is a Novice until fcrpg resume. ${decision.reason}`));
     return;
   }
   // Above its rank (not forbidden): pause and ask the Guild Master. Forbidden actions are never asked about.
@@ -522,7 +546,10 @@ async function stopGateCmd(): Promise<void> {
   const id = process.env.FCRPG_CHARACTER, home = process.env.FCRPG_HOME, questId = process.env.FCRPG_QUEST;
   const raw = await readStdin();
   if (!id || !home || !questId || process.env.FCRPG_DESK === "1") { console.log("{}"); return; }
-  const w = new Store(dirname(home)).load();
+  const store = new Store(dirname(home));
+  // The Stop spell: the hero cannot finish the checks, so do not send them back.
+  if (store.isPaused()) { console.log("{}"); return; }
+  const w = store.load();
   const quest = w.enemies.find((e) => e.id === questId);
   const hero = w.party.find((c) => c.id === id);
   // Only send back a hero who can write, or can at least ask to: pushing anyone else just wastes turns.
@@ -544,7 +571,7 @@ function statusline(): void {
     return `${c.name} Lv${c.level} ${title(c)} REL${reliability(recordFor(c)).toFixed(2)}${mp}`;
   });
   const foes = w.enemies.filter((e) => e.status !== "defeated" && e.status !== "fled").length;
-  console.log(`💾 ${hud.join(" │ ")} │ 💰${(w.treasury.gold - w.treasury.spent).toFixed(2)}G │ 👾${foes}`);
+  console.log(`💾 ${hud.join(" │ ")} │ 💰${(w.treasury.gold - w.treasury.spent).toFixed(2)}G │ 👾${foes}${store.isPaused() ? " │ ⏸ PAUSED" : ""}`);
 }
 
 /** The browser game. With --demo, a simulated party fights a few quests in a scratch project so there is something to watch. */

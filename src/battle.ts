@@ -287,6 +287,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (enemy.status === "fled") throw new Error(`${enemy.name} was dropped. Spawn or request it again if you still want it done.`);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
+  if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
     const c = world.party.find((x) => x.id === id || x.name.toLowerCase() === id.toLowerCase());
     if (!c) throw new Error(`No character ${id}`);
@@ -351,7 +352,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const instB = await createInstance(cwd, `${battleId}-b`);
     say(`  ⚔ Pincer: ${a.name} and ${b2.name} each try their own approach.`);
     const runOne = async (c: Character, where: InstanceInfo, label: string) => {
-      const perms = permissionsFor(c.tier);
+      const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
       const goldLimit = Math.min((budgetGold - costGold) / 2, perms.maxGoldPerBattle);
       emit({ type: "turn", hero: c.id });
       const turnStarted = Date.now();
@@ -397,7 +398,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const goldEach = budgetGold / assign.length;
     const results = await Promise.all(assign.map(async ({ part, hero }, i) => {
       const where = copies[i];
-      const perms = permissionsFor(hero.tier);
+      const perms = permissionsFor(store.isPaused() ? 0 : hero.tier);
       emit({ type: "turn", hero: hero.id, part: part.id });
       const before = store.violationCount(hero.id);
       const turnStarted = Date.now();
@@ -444,7 +445,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const acted = new Set<string>();
 
   for (const c of opts.formation === "pincer" || opts.formation === "siege" ? [] : party) {
-    const perms = permissionsFor(c.tier);
+    if (store.isPaused()) { say("  ⏸ The Stop spell holds. The rest of the party stands down."); break; }
+    const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
     const goldLimit = Math.min(budgetGold - costGold, perms.maxGoldPerBattle);
     const broke = canAfford(world, c, Math.min(goldLimit, 0.01), c.mp ? 1 : 0);
     if (broke) { say(`  ${c.name}: ${broke}`); continue; }
@@ -516,7 +518,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   }
 
   // Heroes who never got a turn (the party stood down or retreated early) share neither the reward nor the blame.
-  if (watch && acted.size) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
+  // A Stop spell mid-battle stands the rest down the same way, even when the Council is not watching.
+  if (store.isPaused()) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
+  else if (watch && acted.size) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
   const verdict = await judgeBattle(opts, enemy, party, fightDir, inst);
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 
