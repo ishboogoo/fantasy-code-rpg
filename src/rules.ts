@@ -1,7 +1,7 @@
 // The rulebook: every number from docs/WORLD.md lives here, so balance
 // changes are one-file PRs. Pure functions only, no I/O.
 
-import type { Character, Enemy, EnemyKind, JobLine, Outcome, Permissions, Tier, TrackRecord, Verdict } from "./types.ts";
+import type { BattleReport, Character, Enemy, EnemyKind, JobLine, Outcome, Permissions, Tier, TrackRecord, Verdict } from "./types.ts";
 
 // ---------- Classes ----------
 
@@ -114,6 +114,33 @@ export function xpAward(enemy: Enemy, job: JobLine, perf: number, share: number,
   if (outcome === "critical" || outcome === "defeat") return 0;
   const bonus = WEAKNESS[enemy.kind].includes(job) ? 1.25 : 1;
   return Math.round(baseXp(enemy) * perf * bonus * share);
+}
+
+/** How long a Slime kill still counts against the next one. */
+export const GRIND_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * XP multiplier for repeat Slime kills: 1, 1/2, 1/4, ... per victory this hero
+ * already logged against a Slime of the same quest type inside the window.
+ * Only Slimes grind, and only this hero's own victories count. A Slime with no
+ * recorded quest type counts only against other type-less Slime wins.
+ */
+export function grindFactor(heroId: string, enemy: Pick<Enemy, "kind" | "questType">, battles: BattleReport[], now = new Date()): number {
+  if (enemy.kind !== "slime") return 1;
+  const kills = battles.filter((b) => {
+    const age = now.getTime() - new Date(b.at).getTime();
+    return b.kind === "slime" &&
+      b.questType === enemy.questType &&
+      b.verdict.outcome === "victory" &&
+      b.party.some((p) => p.characterId === heroId) &&
+      age >= 0 && age < GRIND_WINDOW_MS;
+  }).length;
+  return Math.pow(0.5, kills);
+}
+
+/** XP after grinding: grinding never cuts an award below 1 XP, but 0 stays 0 (defeats, criticals, nothing earned). */
+export function grindXp(amount: number, factor: number): number {
+  return amount > 0 ? Math.max(1, Math.round(amount * factor)) : 0;
 }
 
 /** Apply XP and return how many levels were gained. Mutates the character. */
