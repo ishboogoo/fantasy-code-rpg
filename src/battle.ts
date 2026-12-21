@@ -10,8 +10,11 @@ import {
 } from "./rules.ts";
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
-import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto } from "./instance.ts";
+import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ } from "./instance.ts";
 import { onBattlefield } from "./gate.ts";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { proofOf, questTypeOf } from "./quests.ts";
 import { debrief, lastJson, stuckCall, type StuckCall } from "./stages.ts";
 import { addProof } from "./heroes.ts";
@@ -19,14 +22,13 @@ import { QUEST_TYPES } from "./quests.ts";
 import { vendor } from "./party.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
-import { existsSync as exists, readdirSync, rmSync } from "node:fs";
-import { join as joinPath } from "node:path";
+import { readdirSync, rmSync } from "node:fs";
 
 /** Each battle gets a fresh allowance of "the enemy still stands" pushes. */
 function resetStopCounters(home: string, questId: string): void {
-  const dir = joinPath(home, "hooks");
-  if (!exists(dir)) return;
-  for (const f of readdirSync(dir)) if (f.startsWith(`stop-${questId}-`)) rmSync(joinPath(dir, f), { force: true });
+  const dir = join(home, "hooks");
+  if (!existsSync(dir)) return;
+  for (const f of readdirSync(dir)) if (f.startsWith(`stop-${questId}-`)) rmSync(join(dir, f), { force: true });
 }
 
 export type JudgeSpec = { kind: "tests" } | { kind: "character"; id: string } | { kind: "auto" };
@@ -101,23 +103,52 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store): string {
 }
 
 /** Files this battle changed that sit outside its battlefield. Null when the diff cannot be read. */
-async function offBattlefield(globs: string[], fightDir: string, inst?: InstanceInfo, alternate?: InstanceInfo): Promise<string[] | null> {
-  const files = await battleChangedFiles(fightDir, inst, alternate);
+async function offBattlefield(globs: string[], fightDir: string, inst: InstanceInfo | undefined, alternate: InstanceInfo | undefined, before: Map<string, string> | null): Promise<string[] | null> {
+  const files = await battleChangedFiles(fightDir, inst, alternate, before);
   if (!files) return null;
   return files.filter((f) => !onBattlefield(f, { globs, cwd: fightDir }));
 }
 
-async function battleChangedFiles(fightDir: string, inst?: InstanceInfo, alternate?: InstanceInfo): Promise<string[] | null> {
+/** The harness writes its own records during a battle. Those are never the hero's work. */
+function harnessPath(file: string): boolean {
+  const n = file.replace(/\\/g, "/");
+  return n === ".fcrpg" || n.startsWith(".fcrpg/");
+}
+
+function fileDigest(cwd: string, file: string): string {
+  const path = join(cwd, file);
+  if (!existsSync(path) || !statSync(path).isFile()) return "missing";
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+/**
+ * Dirty and untracked files in an in-place battle, with a content hash for each.
+ * Compared before and after so work that was already sitting in the folder is not blamed on the hero.
+ */
+async function dirtySnapshot(cwd: string): Promise<Map<string, string> | null> {
+  const tracked = await runProcess("git", ["diff", "--name-only", "-z", "HEAD"], { cwd, timeoutMs: 30_000 });
+  const extra = await runProcess("git", ["ls-files", "--others", "--exclude-standard", "-z"], { cwd, timeoutMs: 30_000 });
+  if (tracked.code !== 0 && extra.code !== 0) return null;
+  const names = [...new Set([...splitGitZ(tracked.stdout), ...splitGitZ(extra.stdout)])].filter((f) => !harnessPath(f));
+  return new Map(names.map((f) => [f, fileDigest(cwd, f)]));
+}
+
+function changedSince(before: Map<string, string>, after: Map<string, string>): string[] {
+  const names = new Set([...before.keys(), ...after.keys()]);
+  return [...names].filter((f) => before.get(f) !== after.get(f));
+}
+
+async function battleChangedFiles(fightDir: string, inst: InstanceInfo | undefined, alternate: InstanceInfo | undefined, before: Map<string, string> | null): Promise<string[] | null> {
   try {
     if (inst) {
       const mine = (await changes(inst)).files;
       const other = alternate ? (await changes(alternate)).files : [];
       return [...new Set([...mine, ...other])];
     }
-    const tracked = await runProcess("git", ["diff", "--name-only", "HEAD"], { cwd: fightDir, timeoutMs: 30_000 });
-    const extra = await runProcess("git", ["ls-files", "--others", "--exclude-standard"], { cwd: fightDir, timeoutMs: 30_000 });
-    if (tracked.code !== 0 && extra.code !== 0) return null;
-    return [...new Set([...tracked.stdout.split("\n"), ...extra.stdout.split("\n")].map((s) => s.trim()).filter(Boolean))];
+    if (!before) return null;
+    const after = await dirtySnapshot(fightDir);
+    if (!after) return null;
+    return changedSince(before, after);
   } catch {
     return null;
   }
@@ -330,6 +361,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     : "Siege needs a git project with a commit (each part runs in its own copy).");
   let inst: InstanceInfo | undefined;
   if (isolate) inst = await createInstance(cwd, battleId);
+  // In-place: remember the folder as it was, so later dirt is not blamed on the hero.
+  const inPlaceBefore = !inst && enemy.battlefield ? await dirtySnapshot(cwd) : null;
   const workdir = inst?.path ?? cwd;
   void workdir;
   const metBefore = new Set(enemy.criteria.filter((k) => k.met).map((k) => k.id));
@@ -555,7 +588,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   }
   if (!critical && costGold > budgetGold + 1e-9) critical = `overspent: ${costGold.toFixed(3)}G of ${budgetGold}G`;
   if (!critical && enemy.battlefield) {
-    const stray = await offBattlefield(enemy.battlefield, fightDir, inst, alternate);
+    const stray = await offBattlefield(enemy.battlefield, fightDir, inst, alternate, inPlaceBefore);
     if (stray === null) critical = "couldn't verify the battlefield";
     else if (stray.length) critical = `left the battlefield: ${stray.join(", ")}`;
   }

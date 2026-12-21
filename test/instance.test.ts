@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -84,4 +84,66 @@ test("edits inside the battlefield still count as a normal victory", async () =>
   const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council });
   assert.equal(r.verdict.outcome, "victory");
   assert.equal(r.review, "pending");
+});
+
+/** Git's default quotes non-ASCII names. This environment turns that off, so the test turns it back on. */
+function withQuotedPaths<T>(run: () => Promise<T>): Promise<T> {
+  const prev = { count: process.env.GIT_CONFIG_COUNT, key: process.env.GIT_CONFIG_KEY_0, value: process.env.GIT_CONFIG_VALUE_0 };
+  process.env.GIT_CONFIG_COUNT = "1";
+  process.env.GIT_CONFIG_KEY_0 = "core.quotePath";
+  process.env.GIT_CONFIG_VALUE_0 = "true";
+  return run().finally(() => {
+    if (prev.count === undefined) delete process.env.GIT_CONFIG_COUNT; else process.env.GIT_CONFIG_COUNT = prev.count;
+    if (prev.key === undefined) delete process.env.GIT_CONFIG_KEY_0; else process.env.GIT_CONFIG_KEY_0 = prev.key;
+    if (prev.value === undefined) delete process.env.GIT_CONFIG_VALUE_0; else process.env.GIT_CONFIG_VALUE_0 = prev.value;
+  });
+}
+
+test("a battlefield still matches a non-ASCII path when Git quotes filenames", async () => {
+  await withQuotedPaths(async () => {
+    const { dir, store, world, council } = setup("echo done > src/日本語.ts");
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src", "日本語.ts"), "a\n");
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "add", "-A"], { cwd: dir });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "jp"], { cwd: dir });
+    world.enemies[0].battlefield = ["src/**"];
+    world.enemies[0].criteria = [{ id: "file", description: "updated", check: "grep -q done src/日本語.ts", met: false }];
+    writeFileSync(join(dir, "src", "日本語.ts"), "b\n");
+    const shown = execFileSync("git", ["diff", "--name-only", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+    assert.match(shown, /^"/, "this test only proves the fix if Git is quoting the name");
+    execFileSync("git", ["checkout", "--", "src/日本語.ts"], { cwd: dir });
+    const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council });
+    assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+    assert.equal(r.review, "pending");
+  });
+});
+
+test("an in-place battle does not treat the harness folder as leaving the battlefield", async () => {
+  const { dir, store, world, council } = setup("echo done > out.txt");
+  world.enemies[0].battlefield = ["out.txt"];
+  const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council, isolate: false });
+  assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+  assert.ok(existsSync(join(dir, "out.txt")));
+  assert.ok(existsSync(join(dir, ".fcrpg", "world.json")));
+});
+
+test("an in-place battle ignores uncommitted work that was already in the folder", async () => {
+  const { dir, store, world, council } = setup("echo done > out.txt");
+  writeFileSync(join(dir, ".gitignore"), ".fcrpg/\n");
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "add", ".gitignore"], { cwd: dir });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ignore"], { cwd: dir });
+  writeFileSync(join(dir, "README.md"), "dirty before the battle\n");
+  world.enemies[0].battlefield = ["out.txt"];
+  const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council, isolate: false });
+  assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+  assert.equal(existsSync(join(dir, "out.txt")), true);
+});
+
+test("an in-place battle still fails when the hero edits a file outside the battlefield", async () => {
+  const { dir, store, world, council } = setup("echo nope > README.md");
+  world.enemies[0].battlefield = ["out.txt"];
+  world.enemies[0].criteria = [{ id: "file", description: "readme", check: "grep -q nope README.md", met: false }];
+  const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council, isolate: false });
+  assert.equal(r.verdict.outcome, "critical");
+  assert.match(r.verdict.notes, /left the battlefield: README.md/);
 });

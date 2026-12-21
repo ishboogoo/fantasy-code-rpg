@@ -4,10 +4,10 @@
 // can be undone. At the Treasure Vault you keep the result (merge) or undo it (discard).
 
 import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
+import { runProcess } from "./adapters/adapter.ts";
 import { basename, join } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
-import { runProcess } from "./adapters/adapter.ts";
 import type { InstanceInfo } from "./types.ts";
 
 const GIT_ID = ["-c", "user.name=Fantasy Code RPG", "-c", "user.email=fcrpg@localhost", "-c", "commit.gpgsign=false"];
@@ -94,9 +94,17 @@ export async function rollback(inst: InstanceInfo, to: string = inst.base): Prom
   inst.savePoints = i >= 0 ? inst.savePoints.slice(0, i + 1) : [];
 }
 
+/** Split Git `-z` output into real path names. `-z` also turns quoting off. */
+export function splitGitZ(out: string): string[] {
+  return out.split("\0").filter(Boolean);
+}
+
 /** Plain-language summary of what the battle changed, for the Treasure Vault. */
 export async function changes(inst: InstanceInfo): Promise<{ files: string[]; stat: string }> {
-  const files = (await must(inst.path, "diff", "--name-only", `${inst.base}..HEAD`)).split("\n").filter(Boolean);
+  // `-z` keeps names such as src/日本語.ts intact. Default Git quoting would wrap them in octal escapes.
+  const named = await runProcess("git", ["diff", "--name-only", "-z", `${inst.base}..HEAD`], { cwd: inst.path, timeoutMs: 120_000 });
+  if (named.code !== 0) throw new Error(`git diff --name-only failed: ${named.stderr.trim() || named.stdout.trim()}`);
+  const files = splitGitZ(named.stdout);
   const stat = await must(inst.path, "diff", "--shortstat", `${inst.base}..HEAD`);
   return { files, stat };
 }
