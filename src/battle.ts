@@ -6,7 +6,7 @@ import { ADAPTERS } from "./adapters/index.ts";
 import { runProcess, runShell } from "./adapters/adapter.ts";
 import { canAfford, refillMp, spend } from "./economy.ts";
 import {
-  JOB_ROLE, gainXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
+  JOB_ROLE, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
 } from "./rules.ts";
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
@@ -511,7 +511,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const xpAwarded: Record<string, number> = {};
   const promotions: string[] = [], curses: string[] = [];
   for (const c of party) {
-    const xp = xpAward(enemy, c.job, perf, share, verdict.outcome);
+    // Repeat Slime kills pay less and less (rules.ts); grinding never cuts an award below 1.
+    const factor = grindFactor(c.id, { kind: enemy.kind, questType: questTypeOf(enemy) }, world.battles);
+    const xp = grindXp(xpAward(enemy, c.job, perf, share, verdict.outcome), factor);
     const levels = gainXp(c, xp);
     xpAwarded[c.id] = xp;
     const rec = recordFor(c);
@@ -577,7 +579,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   }
 
   const report: BattleReport = {
-    id: battleId, enemyId: enemy.id, questType: questTypeOf(enemy), instance: inst, review, alternate, formation: opts.formation,
+    id: battleId, enemyId: enemy.id, kind: enemy.kind, questType: questTypeOf(enemy), instance: inst, review, alternate, formation: opts.formation,
     clashes: clashes.length ? clashes : undefined, contributors, alternateBy,
     newlyMet: enemy.criteria.filter((k) => k.met && !metBefore.has(k.id)).map((k) => k.id),
     awaitingYou: verdict.awaitingYou.length ? verdict.awaitingYou : undefined,

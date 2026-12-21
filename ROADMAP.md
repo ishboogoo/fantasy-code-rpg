@@ -31,7 +31,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | In-flight budget enforcement | 👺 | CLI budget flags where available; LiteLLM keys for API characters |
 | Richer ledger fields in `log.jsonl` (model, tokens, duration) | 🟢 | |
 | `fcrpg pause` — the **Stop spell** kill switch | 🟢 | Freezes battles, drops everyone to T0 |
-| Diminishing XP for repeat Slimes (anti-grind) | 🟢 | Rules + test |
+| ✅ Diminishing XP for repeat Slimes (anti-grind) | 🟢 | Same Slime type within 24h pays ½, then ¼; a victory never pays 0 |
 
 ## Act III — "The Guild Hall" (v0.3): shared world
 
