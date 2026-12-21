@@ -268,9 +268,34 @@ Still the older style, or out of date:
 - Verdict: kept.
 - Lesson: a stale cover can keep an older style after the battle sprites have already changed.
 
+### 34. Mixed pixel size on the pose sheets
+- Method: measure the source pose sheets. Fighter idle runs were about 7–8 pixels across, while fighter attack and victory were about 4. Mage idle was about 8, against 4–5 on attack and victory. Thief poses were closer. The old conversion fitted each pose on its own, so a chunky idle and a finer attack could both land on the 42×54 grid.
+- Result: the before sheet shows the idle poses blockier than the poses beside them. Blurring the finer poses would hide the mismatch without putting every pose on one grid.
+- Verdict: failed. Not shipped.
+- Lesson: matching the output canvas is not the same as matching the pixel size. Convert every pose with one scale and one sampling.
+
+### 35. One pixel grid for every battle pose
+- Method: redraw the pose sheets so idle, attack, and victory share one source pixel size, using the fighter sheet as the reference. Cut each figure out as its own shape, so a sword that crosses the gap is not clipped. Convert all fifteen poses with one BOX scale, limited by the tallest figure, bottom-center them on 42×54, snap to the portrait palette, and add the same 1px outline. No blur.
+- Result: at battle size, 3×, the pixel blocks are the same square on idle, attack, and victory, and across the five jobs. Faces, weapons, and silhouettes read on the battle screen and on the hero card at 6×. The shared scale makes the figures a little shorter than a per-pose fit, because victory has to fit the same grid. Each job has one baked look, so hashed race, hair, and skin do not change the battle sprite. The demo party still reads: pink-haired fighter, beastkin thief, elf mage, elf cleric.
+- Verdict: kept for fighter, mage, cleric, thief, and bard.
+- Lesson: one scale and one sampling keep a character from changing pixel density when the pose changes.
+
+### 36. Title cover from the unified heroes
+- Method: render the cover again from the unified battle heroes. Keep the poster silhouette dragon, the fire, and the title.
+- Result: at title size the party matches the heroes on the battle screen and the card. The dragon, fire, and title stay readable.
+- Verdict: kept.
+- Lesson: the cover party has to be stamped from the heroes the player actually sees.
+
+### 37. Horns and spikes on evolved foes
+- Method: keep the converted stage 0 art. On stage 1, add one ember horn, side spikes, and an ember outline. On stage 2, add two gold horns, longer spikes, and a gold outline. If the sprite already touches the canvas edge, shrink it just enough for the horns and spikes to fit. The nurikabe keeps the wall damage. Faces stay uncovered.
+- Result: at board size, stage 2 horns and spikes change the outline, and stage 1 is readable by the single horn and the ember marks. At half-size far view, stage 2 horns still read on the slime, goblin, golem, wyvern, lich, hydra, dragon, kitsune, chimera, and sphinx. Stage 1 is clearer than the old thin aura, but the single horn is still small at half size. The nurikabe stages stay distinct by moss, cracks, and damage. The play screen still asks for stage 0, and quests do not store an evolution stage, so a player never sees stage 1 or stage 2.
+- Verdict: kept. Stage 2 now changes the silhouette. Stage 1 is still the weaker far-view mark.
+- Lesson: a rim color does not survive shrinking. A horn or a spike does, if it is large enough to change the outline.
+
 ## What is on the branch now
-- Battle heroes and cards: the first rebuild. The converted redraw and the rim-light pass did not beat it at battle size.
+- Battle heroes and cards: converted poses on one 42×54 grid. Idle, attack, and victory use the same scale and the same sampling. One baked look per job.
 - Portraits: demo seeds stay. Exact converted looks stay. Dwarf women clerics and bards now have converted portraits. Any other look uses a converted portrait of the same race, build, and job.
-- Foes: converted art. Stage 1 has an ember aura. Stage 2 has a gold aura and a crown. The nurikabe stages differ by moss, cracks, and damage. The play screen still draws stage 0.
-- Cover: the party matches the current battle heroes. The poster dragon stays the silhouette.
-- Town, battle background, and rain already matched the current pixel scenes.
+- Foes: converted art. Stage 1 has an ember horn, spikes, and outline. Stage 2 has two gold horns, spikes, and outline. The nurikabe stages differ by moss, cracks, and damage. The play screen still draws stage 0, so a player never sees stage 1 or stage 2.
+- Cover: the party matches the unified battle heroes. The poster dragon stays the silhouette.
+- Town, battle background, rain, quest-board foes, and the party portraits already matched the converted style and were left as they were.
+- Settings, library, and the treasure vault are text on the rain background. There is no separate ledger scene.

@@ -1,4 +1,4 @@
-// Enemies. Converted pixel art, including the nurikabe wall. Evolved stages keep that art and add an aura, a crown, or wall damage.
+// Enemies. Converted pixel art, including the nurikabe wall. Evolved stages keep that art and add horns, spikes, an aura, or wall damage.
 // ES5 so the canvas page can load this file directly.
 // Detailed enemies, 72 x 72 (dragon 112 x 96). Facing left toward the party. ES5.
 function foeDrawn(pr) {
@@ -479,30 +479,12 @@ function evolveFoe(baked, stage, kind) {
     return py >= 0 && py < baked.H && px >= 0 && px < baked.W && grid[py][px];
   }
   function aura(color) {
-    for (t = 0; t < 2; t++) {
-      var add = [];
-      for (y = 0; y < baked.H; y++) for (x = 0; x < baked.W; x++) {
-        if (grid[y][x]) continue;
-        if (solid(x + 1, y) || solid(x - 1, y) || solid(x, y + 1) || solid(x, y - 1)) add.push([x, y]);
-      }
-      for (var i = 0; i < add.length; i++) grid[add[i][1]][add[i][0]] = color;
-    }
-  }
-  function crown() {
-    var top = -1, left = baked.W, right = 0;
+    var add = [];
     for (y = 0; y < baked.H; y++) for (x = 0; x < baked.W; x++) {
-      var c = grid[y][x];
-      if (c && c !== '#1a1428') { if (top < 0) top = y; if (x < left) left = x; if (x > right) right = x; }
+      if (grid[y][x]) continue;
+      if (solid(x + 1, y) || solid(x - 1, y) || solid(x, y + 1) || solid(x, y - 1)) add.push([x, y]);
     }
-    if (top < 0) return;
-    var cx = Math.floor((left + right) / 2);
-    var cy = Math.max(0, top - 5);
-    for (var dx = -8; dx <= 8; dx++) {
-      var px = cx + dx;
-      if (px < 0 || px >= baked.W) continue;
-      var peak = Math.abs(dx) % 4 === 0;
-      for (var k = 0; k < 5; k++) if (cy + k < baked.H) grid[cy + k][px] = peak ? '#fff6d0' : '#e0b040';
-    }
+    for (var i = 0; i < add.length; i++) grid[add[i][1]][add[i][0]] = color;
   }
   function wall() {
     var W = baked.W, H = baked.H;
@@ -539,10 +521,83 @@ function evolveFoe(baked, stage, kind) {
       }
     }
   }
+  function bounds() {
+    var L = baked.W, R = -1, T = baked.H, B = -1;
+    for (y = 0; y < baked.H; y++) for (x = 0; x < baked.W; x++) if (grid[y][x]) {
+      if (x < L) L = x; if (x > R) R = x; if (y < T) T = y; if (y > B) B = y;
+    }
+    return { L: L, R: R, T: T, B: B };
+  }
+  function scaleInto(scale) {
+    var b = bounds();
+    var bw = b.R - b.L + 1, bh = b.B - b.T + 1;
+    var nw = Math.max(1, Math.round(bw * scale));
+    var nh = Math.max(1, Math.round(bh * scale));
+    var out = [], ox = Math.round((baked.W - nw) / 2), oy = baked.H - nh;
+    for (y = 0; y < baked.H; y++) { out.push([]); for (x = 0; x < baked.W; x++) out[y].push(null); }
+    for (y = 0; y < nh; y++) for (x = 0; x < nw; x++) {
+      var sx = b.L + Math.min(bw - 1, Math.floor((x + 0.5) / scale));
+      var sy = b.T + Math.min(bh - 1, Math.floor((y + 0.5) / scale));
+      var dx = ox + x, dy = oy + y;
+      if (dx >= 0 && dx < baked.W && dy >= 0 && dy < baked.H) out[dy][dx] = grid[sy][sx];
+    }
+    grid = out;
+  }
+  function horn(cx, top, h, lean, wide, color, tip) {
+    for (var i = 0; i < h; i++) {
+      var yy = top - 1 - i;
+      var xx = cx + Math.round(lean * i / Math.max(1, h - 1));
+      var w = i < 2 ? wide : (i > h - 3 ? 0 : Math.max(0, wide - 1));
+      for (var dx = -w; dx <= w; dx++) {
+        var px = xx + dx;
+        if (px >= 0 && yy >= 0 && px < baked.W && yy < baked.H) grid[yy][px] = i >= h - 2 ? tip : color;
+      }
+    }
+  }
+  function rowEdge(yy, dir) {
+    if (yy < 0 || yy >= baked.H) return -1;
+    if (dir < 0) { for (x = 0; x < baked.W; x++) if (grid[yy][x]) return x; }
+    else { for (x = baked.W - 1; x >= 0; x--) if (grid[yy][x]) return x; }
+    return -1;
+  }
+  function spike(yy, dir, len, color) {
+    var edge = rowEdge(yy, dir);
+    if (edge < 0) return;
+    for (var i = 1; i <= len; i++) {
+      var px = edge + dir * i;
+      if (px < 0 || px >= baked.W) break;
+      grid[yy][px] = color;
+      if (i < len - 1 && yy + 1 < baked.H) grid[yy + 1][px] = color;
+    }
+  }
   if (stage <= 0) return grid;
   if (kind === 'nurikabe') { wall(); return grid; }
-  if (stage === 1) aura('#e05a38');
-  else { aura('#ffe090'); crown(); }
+  var needTop = stage === 1 ? 12 : 14;
+  var needSide = stage === 1 ? 5 : 6;
+  var box = bounds();
+  if (box.R >= 0 && (box.T < needTop || Math.min(box.L, baked.W - 1 - box.R) < needSide)) {
+    var scaleH = (baked.H - needTop) / (box.B - box.T + 1);
+    var scaleW = (baked.W - 2 * needSide) / (box.R - box.L + 1);
+    scaleInto(Math.min(0.96, scaleH, scaleW));
+  }
+  box = bounds();
+  if (box.R < 0) return grid;
+  var cx = Math.round((box.L + box.R) / 2);
+  var shoulder = box.T + Math.round((box.B - box.T) * 0.38);
+  if (stage === 1) {
+    horn(cx, box.T, 12, 3, 2, '#e05a38', '#ffd0b0');
+    spike(shoulder, -1, 5, '#e05a38');
+    spike(shoulder, 1, 5, '#e05a38');
+    aura('#e05a38');
+  } else {
+    horn(cx - 5, box.T, 13, -3, 2, '#e0b040', '#fff6d0');
+    horn(cx + 5, box.T, 13, 3, 2, '#e0b040', '#fff6d0');
+    spike(shoulder, -1, 6, '#e0b040');
+    spike(shoulder, 1, 6, '#e0b040');
+    spike(shoulder + 6, -1, 5, '#ffe090');
+    spike(shoulder + 6, 1, 5, '#ffe090');
+    aura('#ffe090');
+  }
   return grid;
 }
 function foe2(pr) {
