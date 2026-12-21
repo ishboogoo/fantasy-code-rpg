@@ -56,7 +56,8 @@ export function pickHelper(world: World, prefer: Character["job"][], exclude: Se
 async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
   const r = await ADAPTERS[c.adapter].run({ character: c, prompt, cwd, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
   spend(world, c, r.costGold, r.costMp);
-  if (r.error && !r.output) throw new Error(`${c.name} couldn't answer: ${r.error}`);
+  // A cut-off or failed desk job is not a finished report, even if Claude Code left partial text.
+  if (r.error) throw new Error(`${c.name} couldn't answer: ${r.error}`);
   return { text: r.output, costGold: r.costGold };
 }
 
