@@ -127,6 +127,8 @@ export interface InstanceInfo {
 export interface BattleReport {
   id: string;
   enemyId: string;
+  /** The monster fought, so repeat Slime kills can pay less. */
+  kind?: EnemyKind;
   questType?: QuestType;
   /** Present when the battle ran in its own copy of the project. */
   instance?: InstanceInfo;
