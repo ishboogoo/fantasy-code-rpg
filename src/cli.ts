@@ -22,7 +22,7 @@ import { AskBook, NEED_WORDS } from "./asks.ts";
 import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli } from "./hooks.ts";
 import { permissionsFor, recordFor, reliability, tierFor, title } from "./rules.ts";
 import { dirname } from "node:path";
-import { box, enemiesScreen, partyScreen, reportScreen, characterLine } from "./render.ts";
+import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
 import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, QuestType, World } from "./types.ts";
 
 const HELP = `
@@ -37,6 +37,7 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg party                              Show the party
   fcrpg pause                              Stop spell: freeze battles and drop every hero to Tier 0
   fcrpg resume                             Lift the Stop spell
+  fcrpg scan <hero>                        Show the raw numbers behind a hero's rank
   fcrpg spawn <id> --name "…" --kind orc --level 4 --criteria "a: desc" --criteria "b: desc"
                      [--type build|fix|improve|explore|maintain|write]
                      [--check "b=npm test"] [--guard "npm test"] [--gold 1] [--turns 20]
@@ -209,6 +210,11 @@ async function main(): Promise<void> {
       if (!store.isPaused()) { console.log("The guild is not paused."); return; }
       store.resume();
       console.log(box("STOP SPELL LIFTED", ["Heroes have their ranks back.", "Battles can start again."]));
+      return;
+    }
+    case "scan": {
+      if (!rest[0]) throw new Error("Usage: scan <hero>");
+      console.log(scanScreen(world, rest[0]));
       return;
     }
     case "enemies": console.log(enemiesScreen(world)); return;

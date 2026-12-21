@@ -1,8 +1,8 @@
 // 16-bit-flavoured terminal UI: windows, HP bars, status screens.
 
-import { ENEMY_ICON, permissionsFor, recordFor, reliability, title, xpToNext } from "./rules.ts";
+import { ENEMY_ICON, JOB_TITLES, TIER_RULES, canPromote, permissionsFor, promotionRecord, recordFor, reliability, title, xpToNext } from "./rules.ts";
 import { goldLeft } from "./economy.ts";
-import type { BattleReport, Character, Enemy, World } from "./types.ts";
+import type { BattleReport, Character, Enemy, JobLine, Outcome, Tier, World } from "./types.ts";
 
 const W = 64;
 
@@ -50,6 +50,64 @@ export function enemyLine(e: Enemy): string {
 
 export function enemiesScreen(world: World): string {
   return box("BESTIARY", world.enemies.length ? world.enemies.map(enemyLine) : ["No enemies. Spawn one: fcrpg spawn …"]);
+}
+
+const JOBS: JobLine[] = ["fighter", "mage", "cleric", "thief", "bard"];
+
+function outcomeCounts(world: World, heroId: string): Record<Outcome, number> & { battles: number } {
+  const counts = { battles: 0, victory: 0, retreat: 0, defeat: 0, critical: 0 };
+  for (const b of world.battles) {
+    if (!b.party.some((p) => p.characterId === heroId)) continue;
+    counts.battles++;
+    counts[b.verdict.outcome]++;
+  }
+  return counts;
+}
+
+/** Raw numbers behind a hero's rank: job records, battle outcomes, and what the next promotion needs. */
+export function scanScreen(world: World, hero: string): string {
+  const c = world.party.find((x) => x.id === hero || x.name.toLowerCase() === hero.toLowerCase());
+  if (!c) throw new Error(`No hero named "${hero}". See the party with: fcrpg party`);
+  const rec = promotionRecord(c);
+  const rel = reliability(rec);
+  const outcomes = outcomeCounts(world, c.id);
+  const lines = [
+    characterLine(c),
+    `  EXP ${c.xp}/${xpToNext(c.level)} toward Lv ${c.level + 1} · total EXP ${c.totalXp}`,
+    "",
+    "Promotion record (the numbers the rank rules use):",
+    `  ${rec.battles} battles · ${rec.successes} successes · ${rec.failures} failures · REL ${rel.toFixed(2)}`,
+  ];
+  if (c.veteran?.prior) {
+    const here = recordFor(c);
+    lines.push(`  here: ${here.battles} battles · ${here.successes} successes · ${here.failures} failures`);
+    lines.push(`  head start from other guilds: ${c.veteran.prior.battles} battles · ${c.veteran.prior.successes} successes · ${c.veteran.prior.failures} failures`);
+  }
+  lines.push("", "Outcomes in this guild:");
+  lines.push(`  ${outcomes.battles} battles · ${outcomes.victory} won · ${outcomes.retreat} retreat`);
+  lines.push(`  ${outcomes.defeat} defeats · ${outcomes.critical} critical`);
+  lines.push("", "Per job:");
+  for (const job of JOBS) {
+    const r = c.records[job];
+    if (!r && job !== c.job) continue;
+    const row = r ?? { successes: 0, failures: 0, battles: 0 };
+    const mark = job === c.job ? " (current)" : "";
+    lines.push(`  ${job}${mark}: ${row.battles} battles · ${row.successes} successes · ${row.failures} failures · REL ${reliability(row).toFixed(2)}`);
+  }
+  lines.push("");
+  if (c.tier >= 4) {
+    lines.push("Highest rank reached. No further promotion.");
+  } else {
+    const next = (c.tier + 1) as Tier;
+    const rule = TIER_RULES[next];
+    const nextTitle = title({ job: c.job, tier: next });
+    const need = (ok: boolean, label: string) => `${ok ? "✓" : "·"} ${label}`;
+    lines.push(`Next promotion: T${next} ${nextTitle}${canPromote(c) ? " — ready" : ""}`);
+    lines.push(`  ${need(c.level >= rule.minLevel, `Lv ${rule.minLevel} (now ${c.level})`)}`);
+    lines.push(`  ${need(rel >= rule.minRel, `REL ${rule.minRel.toFixed(2)} (now ${rel.toFixed(2)})`)}`);
+    lines.push(`  ${need(rec.battles >= rule.minBattles, `${rule.minBattles} battles (now ${rec.battles})`)}`);
+  }
+  return box(`SCAN · ${c.name}`, lines);
 }
 
 export function reportScreen(world: World, r: BattleReport): string {

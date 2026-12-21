@@ -8,6 +8,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - Battle log lines in `.fcrpg/chronicle/log.jsonl` now record the model, tokens and duration of each fight, when the adapter knows them. Unknown values are left out.
 - Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.
 - **Stop spell.** `fcrpg pause` writes a pause flag in the guild folder. While it is set, the Gatekeeper treats every hero as Tier 0, new battles refuse to start, and `fcrpg resume` lifts it.
+- `fcrpg scan <hero>` prints the raw counts behind a rank: battles, successes, failures, victories, retreats, defeats, and what the next promotion needs.
 
 ### Changed
 - Party portraits for the demo heroes, and most monsters, are pixel art converted from original drawings, closer to early-2000s RPG characters. Battle heroes stay the first rebuild, which still reads better at battle size. The nurikabe stays the earlier wall. Other portraits keep the earlier drawings. How the art was made is in `docs/character-art-journey.md`.
