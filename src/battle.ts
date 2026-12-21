@@ -6,7 +6,7 @@ import { ADAPTERS } from "./adapters/index.ts";
 import { runProcess, runShell } from "./adapters/adapter.ts";
 import { canAfford, refillMp, spend } from "./economy.ts";
 import {
-  JOB_ROLE, gainXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
+  JOB_ROLE, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
 } from "./rules.ts";
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
@@ -163,6 +163,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
       costGold += r.costGold;
       spend(world, j, r.costGold, r.costMp);
       judgedBy.push(j.id);
+      if (r.error) { notes += ` Judge ${j.name} couldn't finish: ${r.error}.`; continue; }
       const parsed = lastJson<{ verdicts?: Record<string, boolean>; met?: string[]; quality?: number; notes?: string }>(r.output);
       if (!parsed) { notes += ` Judge ${j.name} returned unreadable output.`; continue; }
       for (const k of forJudges) {
@@ -221,6 +222,7 @@ async function comparePincer(opts: BattleOptions, enemy: Enemy, leads: Character
         ].join("\n");
         const r = await ADAPTERS[j.adapter].run({ character: j, prompt, cwd: insts[0].path, permissions: { ...permissionsFor(0) }, maxTurns: 5, goldLimit: 0.5, home: store.root, desk: true });
         spend(world, j, r.costGold, r.costMp);
+        if (r.error) return null;
         const b = String(lastJson<{ better?: string }>(r.output)?.better ?? "");
         return b === "1" ? first : b === "2" ? second : null;
       };
@@ -509,7 +511,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const xpAwarded: Record<string, number> = {};
   const promotions: string[] = [], curses: string[] = [];
   for (const c of party) {
-    const xp = xpAward(enemy, c.job, perf, share, verdict.outcome);
+    // Repeat Slime kills pay less and less (rules.ts); grinding never cuts an award below 1.
+    const factor = grindFactor(c.id, { kind: enemy.kind, questType: questTypeOf(enemy) }, world.battles);
+    const xp = grindXp(xpAward(enemy, c.job, perf, share, verdict.outcome), factor);
     const levels = gainXp(c, xp);
     xpAwarded[c.id] = xp;
     const rec = recordFor(c);
@@ -575,7 +579,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   }
 
   const report: BattleReport = {
-    id: battleId, enemyId: enemy.id, questType: questTypeOf(enemy), instance: inst, review, alternate, formation: opts.formation,
+    id: battleId, enemyId: enemy.id, kind: enemy.kind, questType: questTypeOf(enemy), instance: inst, review, alternate, formation: opts.formation,
     clashes: clashes.length ? clashes : undefined, contributors, alternateBy,
     newlyMet: enemy.criteria.filter((k) => k.met && !metBefore.has(k.id)).map((k) => k.id),
     awaitingYou: verdict.awaitingYou.length ? verdict.awaitingYou : undefined,
