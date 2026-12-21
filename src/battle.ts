@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { ADAPTERS } from "./adapters/index.ts";
-import { runProcess, runShell } from "./adapters/adapter.ts";
+import { runProcess, runShell, type AdapterResult } from "./adapters/adapter.ts";
 import { canAfford, refillMp, spend } from "./economy.ts";
 import {
   JOB_ROLE, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
@@ -29,6 +29,26 @@ function resetStopCounters(home: string, questId: string): void {
 }
 
 export type JudgeSpec = { kind: "tests" } | { kind: "character"; id: string } | { kind: "auto" };
+
+/** One fighter's contribution to the Chronicle battle log. Unknown fields are left out. */
+export interface FightLog {
+  characterId: string;
+  model?: string;
+  tokens?: { input: number; output: number };
+  durationMs?: number;
+}
+
+function fightStats(c: Character, r: AdapterResult, started: number): FightLog {
+  const row: FightLog = { characterId: c.id };
+  const model = r.model ?? c.model;
+  if (model) row.model = model;
+  if (r.tokens && Number.isFinite(r.tokens.input) && Number.isFinite(r.tokens.output)) {
+    row.tokens = { input: r.tokens.input, output: r.tokens.output };
+  }
+  const durationMs = r.durationMs ?? Math.max(0, Date.now() - started);
+  if (Number.isFinite(durationMs)) row.durationMs = durationMs;
+  return row;
+}
 
 export interface BattleOptions {
   world: World;
@@ -288,6 +308,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   void workdir;
   const metBefore = new Set(enemy.criteria.filter((k) => k.met).map((k) => k.id));
   const startedAt = new Date().toISOString();
+  const battleStartedMs = Date.now();
+  const fights: FightLog[] = [];
   resetStopCounters(store.root, enemy.id);
   const hpLeft = () => enemy.criteria.filter((k) => !k.met).length;
   emit({ type: "battle_start", quest: { id: enemy.id, name: enemy.name, kind: enemy.kind, questType: questTypeOf(enemy), level: enemy.level, hp: hpLeft(), maxHp: enemy.criteria.length },
@@ -332,8 +354,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       const perms = permissionsFor(c.tier);
       const goldLimit = Math.min((budgetGold - costGold) / 2, perms.maxGoldPerBattle);
       emit({ type: "turn", hero: c.id });
+      const turnStarted = Date.now();
       const r = await ADAPTERS[c.adapter].run({ character: c, prompt: buildPrompt(c, enemy, store) + `\n\nYou are approach ${label}; another hero is trying their own approach separately. Do your best version.`,
         cwd: where.path, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: where.base });
+      fights.push(fightStats(c, r, turnStarted));
       spend(world, c, r.costGold, r.costMp);
       costGold += r.costGold; costMp += r.costMp; turns += r.turns;
       store.writeScroll(enemy.id, `${c.name} (${title(c)}, approach ${label})`, r.output || `(no output${r.error ? ": " + r.error : ""})`);
@@ -376,8 +400,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       const perms = permissionsFor(hero.tier);
       emit({ type: "turn", hero: hero.id, part: part.id });
       const before = store.violationCount(hero.id);
+      const turnStarted = Date.now();
       const r = await ADAPTERS[hero.adapter].run({ character: hero, prompt: buildPrompt(hero, enemy, store) + siegeBrief(enemy, part, assign.filter((a) => a.part !== part)),
         cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base: where.base });
+      fights.push(fightStats(hero, r, turnStarted));
       if (store.violationCount(hero.id) - before > 0 && !r.violation) r.violation = "was stopped by the Gatekeeper";
       spend(world, hero, r.costGold, r.costMp);
       costGold += r.costGold; costMp += r.costMp; turns += r.turns;
@@ -425,7 +451,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     say(`  ${c.name} the ${title(c)} acts…`);
     emit({ type: "turn", hero: c.id });
     const before = store.violationCount(c.id);
+    const turnStarted = Date.now();
     const r = await ADAPTERS[c.adapter].run({ character: c, prompt: buildPrompt(c, enemy, store), cwd: fightDir, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: inst?.base });
+    fights.push(fightStats(c, r, turnStarted));
     let changed = false;
     acted.add(c.id);
     const blocked = store.violationCount(c.id) - before;
@@ -589,7 +617,14 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   };
   world.battles.push(report);
   emit({ type: "battle_end", outcome: verdict.outcome, review, xp: xpAwarded, promotions, curses });
-  store.log({ type: "battle_end", ...report });
+  const durationMs = Math.max(0, Date.now() - battleStartedMs);
+  store.log({
+    type: "battle_end", ...report, durationMs,
+    ...(fights.length ? { fighters: fights } : {}),
+    // A single fighter's model and tokens also sit on the battle line, so a reader can compare heroes without unpacking.
+    ...(fights.length === 1 && fights[0].model ? { model: fights[0].model } : {}),
+    ...(fights.length === 1 && fights[0].tokens ? { tokens: fights[0].tokens } : {}),
+  });
   return report;
 }
 
