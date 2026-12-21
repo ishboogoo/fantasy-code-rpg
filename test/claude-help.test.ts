@@ -1,29 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { findProgram, runProcess } from "../src/adapters/adapter.ts";
 import { CLAUDE_CODE_FLAGS } from "../src/adapters/cli.ts";
 
 const adapterSrc = readFileSync(new URL("../src/adapters/cli.ts", import.meta.url), "utf8");
+const claudeStart = adapterSrc.indexOf("export const claudeCode");
+const claudeEnd = adapterSrc.indexOf("export const codex");
+const claudeBody = claudeStart >= 0 ? adapterSrc.slice(claudeStart, claudeEnd > claudeStart ? claudeEnd : undefined) : "";
 
-function claudeOnPath(): boolean {
-  const r = process.platform === "win32"
-    ? spawnSync("where", ["claude"], { encoding: "utf8" })
-    : spawnSync("sh", ["-c", "command -v claude"], { encoding: "utf8" });
-  return r.status === 0;
-}
+const claudePath = await findProgram("claude");
+const skip = claudePath ? false : "Claude Code is not installed (`claude` is not on PATH); skipping the --help contract test.";
 
-test("the Claude Code adapter still names every flag the contract test checks", () => {
+test("the Claude Code adapter still passes every flag the contract test checks", () => {
+  assert.ok(claudeBody, "claudeCode adapter is missing from src/adapters/cli.ts");
   for (const flag of CLAUDE_CODE_FLAGS) {
-    assert.ok(adapterSrc.includes(`"${flag}"`) || adapterSrc.includes(`'${flag}'`), `adapter no longer passes ${flag}`);
+    assert.ok(claudeBody.includes(`"${flag}"`) || claudeBody.includes(`'${flag}'`), `adapter no longer passes ${flag}`);
   }
 });
 
-const skip = claudeOnPath() ? false : "Claude Code is not installed (`claude` is not on PATH); skipping the --help contract test.";
-
-test("claude --help still lists every flag the adapter passes", { skip }, () => {
-  const r = spawnSync("claude", ["--help"], { encoding: "utf8", timeout: 20_000 });
-  assert.equal(r.status, 0, `claude --help exited ${r.status}: ${(r.stderr || r.stdout).slice(0, 400)}`);
+test("claude --help still lists every flag the adapter passes", { skip }, async () => {
+  const r = await runProcess("claude", ["--help"], { cwd: process.cwd(), timeoutMs: 20_000 });
+  assert.equal(r.code, 0, `claude --help exited ${r.code}: ${(r.stderr || r.stdout).slice(0, 400)}`);
   const help = `${r.stdout}\n${r.stderr}`;
   for (const flag of CLAUDE_CODE_FLAGS) {
     const found = flag === "-p" ? /(^|\s)-p([\s,]|$)|--print\b/.test(help) : help.includes(flag);
