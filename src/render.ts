@@ -59,7 +59,8 @@ function outcomeCounts(world: World, heroId: string): Record<Outcome, number> & 
   for (const b of world.battles) {
     if (!b.party.some((p) => p.characterId === heroId)) continue;
     counts.battles++;
-    counts[b.verdict.outcome]++;
+    // An undone victory counts as a loss toward rank, the same way the hero card and the Ledger do.
+    counts[b.review === "undone" ? "defeat" : b.verdict.outcome]++;
   }
   return counts;
 }
