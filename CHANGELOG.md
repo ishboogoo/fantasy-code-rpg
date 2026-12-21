@@ -14,7 +14,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - Contract tests check that every Codex sandbox flag and Gemini CLI approval-mode flag the adapters pass still appears in those CLIs' `--help`, and skip when the CLI isn't installed.
 
 ### Changed
-- Party portraits for the demo heroes, and most monsters, are pixel art converted from original drawings, closer to early-2000s RPG characters. Battle heroes stay the first rebuild, which still reads better at battle size. The nurikabe stays the earlier wall. Other portraits keep the earlier drawings. How the art was made is in `docs/character-art-journey.md`.
+- Party portraits for the demo heroes and for many other exact looks, plus every monster including the nurikabe wall, are pixel art converted from original drawings, closer to early-2000s RPG characters. Evolved monsters keep that art. Battle heroes stay the first rebuild, which still reads better at battle size. A portrait look that was not drawn still uses the earlier drawing. How the art was made is in `docs/character-art-journey.md`.
 - **Diminishing XP for repeat Slimes**: fighting a Slime of the same quest type again within 24 hours pays half each time (1, ½, ¼, ...), but grinding never cuts an award below 1 XP. Other monsters pay full.
 - Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
 
