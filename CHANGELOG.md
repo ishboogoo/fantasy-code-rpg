@@ -17,6 +17,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
 
 ### Fixed
+- `fcrpg scan` still counts a critical failure as critical after its changes are thrown away.
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 - "Merlin couldn't answer: claude reported an error" now says what happened and what to do: ran out of turns (try again or split the quest), hit a Claude usage limit (wait), or stopped with an error (try again).
 - A cut-off Claude Code reply is treated as that error, even when Claude Code leaves partial text and does not set its error flag, so the War Room never keeps an unfinished scouting report or plan.
