@@ -33,6 +33,7 @@ export const anthropicApi: Adapter = {
     const j = await res.json() as {
       content?: Array<{ type: string; text?: string }>;
       usage?: { input_tokens: number; output_tokens: number };
+      model?: string;
       error?: { message: string };
     };
     if (!res.ok) return { output: "", costGold: 0, costMp: 0, turns: 1, error: j.error?.message ?? `HTTP ${res.status}` };
@@ -44,7 +45,7 @@ export const anthropicApi: Adapter = {
       costGold: cost(input ?? 0, output ?? 0, prices(req, 3, 15)),
       costMp: 0,
       turns: 1,
-      model: req.character.model ?? "claude-sonnet-5-5",
+      model: j.model ?? req.character.model ?? "claude-sonnet-5-5",
       ...(typeof input === "number" && typeof output === "number" ? { tokens: { input, output } } : {}),
     };
   },
@@ -66,6 +67,7 @@ export const openaiCompatible: Adapter = {
     const j = await res.json() as {
       choices?: Array<{ message?: { content?: string } }>;
       usage?: { prompt_tokens: number; completion_tokens: number };
+      model?: string;
       error?: { message: string };
     };
     if (!res.ok) return { output: "", costGold: 0, costMp: 0, turns: 1, error: j.error?.message ?? `HTTP ${res.status}` };
@@ -76,7 +78,7 @@ export const openaiCompatible: Adapter = {
       costGold: cost(input ?? 0, output ?? 0, prices(req, 0, 0)),
       costMp: 0,
       turns: 1,
-      ...(req.character.model ? { model: req.character.model } : {}),
+      ...(j.model || req.character.model ? { model: j.model ?? req.character.model } : {}),
       ...(typeof input === "number" && typeof output === "number" ? { tokens: { input, output } } : {}),
     };
   },
