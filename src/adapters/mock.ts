@@ -101,11 +101,14 @@ export const mock: Adapter = {
     const ids = [...req.prompt.matchAll(/^- \[(\w[\w-]*)\]/gm)].map((m) => m[1]);
     const done = ids.filter(() => rand() < skill);
     const lines = done.map((id) => `DONE: ${id}`);
+    const output = `${req.character.name} attacks!\n${lines.join("\n") || "The blow misses."}`;
     return {
-      output: `${req.character.name} attacks!\n${lines.join("\n") || "The blow misses."}`,
+      output,
       costGold,
       costMp: req.character.mp ? 1 : 0,
       turns,
+      model: req.character.model ?? "mock",
+      tokens: { input: Math.max(1, Math.ceil(req.prompt.length / 4)), output: Math.max(1, Math.ceil(output.length / 4)) },
     };
   },
 };

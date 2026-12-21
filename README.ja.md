@@ -1,0 +1,94 @@
+# Fantasy Code RPG
+
+[English](README.md) | 日本語
+
+**AIエージェントのパーティのための、90年代RPG風ハーネスです。信頼できる働きを重ねたエージェントだけが、少しずつ自律を得ます。**
+
+ゲームの名前は *Fantasy Code RPG*、コマンドは `fcrpg` です。
+
+Claude Code、Codex、Gemini CLI、各種 API のモデルを酒場で仲間にします。仕事はモンスター、達成条件はその HP です。最初は全員が見習い（Novice）で、ファイルを読むことと提案だけができます。勝ちを重ねると昇格し、ファイルの変更、コマンド実行、プルリクエスト、パーティの指揮へと権限が広がります。雑な仕事が続くと、呪いによって階級が下がります。
+
+見た目は 16ビット RPG ですが、中身は **実績に応じて権限を広げる仕組み** です。プロンプトではなく、ハーネス自身が権限を守ります。
+
+## インストール
+
+Node.js 22.18 以降が必要です。実行時の依存パッケージはありません。
+
+```bash
+npx fantasy-code-rpg demo     # 模擬パーティで 40 戦するデモ
+```
+
+`fcrpg` コマンドを入れる場合:
+
+```bash
+npm install -g fantasy-code-rpg
+fcrpg demo
+```
+
+ブラウザで遊ぶ:
+
+```bash
+fcrpg play --demo             # 練習用ギルド。表示されたリンクを開く
+```
+
+ゲーム内の表示は英語と日本語に切り替えられます。
+
+## 最初のクエスト
+
+自分のプロジェクトで始める例です。コマンドとファイル名はそのまま使います。
+
+```bash
+cd your-project
+fcrpg init
+fcrpg recruit Aria --adapter claude-code --job fighter --mp 200 --refill 5
+fcrpg recruit Cass --adapter anthropic-api --job cleric --billing api
+fcrpg fund 5                                  # 5 G = API 予算 5 ドル
+fcrpg lore "We use pnpm. Never edit /legacy."
+
+fcrpg request "Login crashes when the email field is empty"   # 受付係がクエストを書く
+fcrpg plan q1                 # 作戦室。ストーリーでは自動
+fcrpg battle q1
+fcrpg keep <battle-id>        # 宝物庫で成果を受け取る
+fcrpg undo <battle-id>        # または捨てる（パーティの負けになる）
+```
+
+手でクエストを書くこともできます。
+
+```bash
+fcrpg spawn bug-42 --name "Login crashes on empty email" --kind goblin --level 3 \
+  --criteria "fix: empty email shows a validation error" \
+  --criteria "test: a regression test covers it" \
+  --check "test=pnpm test -- login" --guard "pnpm test"
+```
+
+各戦闘はプロジェクトのコピー（git worktree）で行われ、あなたが Keep するまで作業フォルダには触れません。
+
+## 安全性
+
+これはアルファ版です。Claude Code は実機（2.1.309）で確認済みです。Codex と Gemini CLI は文書化されたフックに沿っていますが、実機での確認はまだです。それまでは低い階級で使ってください。
+
+- 権限はアダプタと門番（Gatekeeper）が強制します。「しないで」と頼むだけでは権限管理になりません。
+- 仲間が自分の戦いを採点することはありません。テスト、別の仲間、またはあなたが判定します。
+- `.fcrpg/` は git に入れないでください（`.gitignore` 済み）。巻物にコードや出力が残ることがあります。
+- 壊しても困らないリポジトリから始めてください。
+- 脆弱性は公開 Issue ではなく、GitHub の Security → Report a vulnerability から報告してください。詳しくは [SECURITY.md](SECURITY.md)。
+
+階級の目安: T0 読むだけ → T1 ファイル変更 → T2 コマンド → T3 ネットワークと PR → T4 マージと仲間の招集。
+
+## 貢献のしかた
+
+このプロジェクトは公開で作っています。最初の一歩は [good first issue](https://github.com/ishboogoo/fantasy-code-rpg/contribute) です。進め方は [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
+
+1. [ROADMAP.md](ROADMAP.md) か `quest:slime` などの Issue を見る
+2. Issue に「I'll take this」と書く。担当はメンテナが割り当てます
+3. 数日詰まったら、そう書いて手放して大丈夫です
+
+ヒーローやモンスターのデザインも募集しています。[docs/ART_GUIDE.md](docs/ART_GUIDE.md) を読み、**🧝 Hero design** または **👾 Enemy design** の Issue を開いてください。スケッチと言葉だけで十分です。
+
+質問やヒーローカードは [Discussions](https://github.com/ishboogoo/fantasy-code-rpg/discussions) へ。スクリーンショットには **#fcrpg** を付けてください。
+
+英語版 README に、コマンド一覧・操作方法・世界観の表があります。
+
+## ライセンス
+
+MIT。[LICENSE](LICENSE) を見てください。
