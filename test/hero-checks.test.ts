@@ -1,17 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AskBook } from "../src/asks.ts";
 import { buildPrompt } from "../src/battle.ts";
 import { MAX_CHECK_RUNS, checkRequest, heroChecks, type HookCli } from "../src/hooks.ts";
+import { movedGround } from "../src/check-ground.ts";
+import { stopGate } from "../src/hooks.ts";
 import { Store } from "../src/store.ts";
 import type { Character, Tier } from "../src/types.ts";
 
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
 const NODE = `"${process.execPath}"`;
+
+function commit(cwd: string): string {
+  const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd, encoding: "utf8" });
+  if (!existsSync(join(cwd, ".git"))) git("init", "-q");
+  git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", "x");
+  return git("rev-parse", "HEAD").trim();
+}
 
 /** A guild, and next to it the private copy a battle runs in. Check 1 passes once done.txt is in the copy; check 2 says what it can see. */
 function guild(tier: Tier = 1) {
@@ -30,7 +39,8 @@ function guild(tier: Tier = 1) {
     { id: "env", description: "env", met: false, check: `${NODE} two.cjs` },
   ] });
   store.save(w);
-  return { dir, copy, store, hero, ran: () => existsSync(join(copy, "ran.txt")) ? readFileSync(join(copy, "ran.txt"), "utf8").length : 0 };
+  const base = commit(copy);
+  return { dir, copy, base, store, hero, ran: () => existsSync(join(copy, "ran.txt")) ? readFileSync(join(copy, "ran.txt"), "utf8").length : 0 };
 }
 type Guild = ReturnType<typeof guild>;
 
@@ -38,7 +48,7 @@ type Guild = ReturnType<typeof guild>;
 function ask(g: Guild, command: string, o: { env?: Record<string, string>; cli?: HookCli; tool?: string; cwd?: string } = {}): Promise<string> {
   const cli = o.cli ?? "claude";
   const child = spawn(process.execPath, [CLI, "gate", "--cli", cli], {
-    env: { ...process.env, FCRPG_CHARACTER: "aria", FCRPG_HOME: join(g.dir, ".fcrpg"), FCRPG_QUEST: "q1", FCRPG_CWD: g.copy, FCRPG_BASE: "abc123", FCRPG_DESK: "", FCRPG_CRITERIA: "", ...o.env },
+    env: { ...process.env, FCRPG_CHARACTER: "aria", FCRPG_HOME: join(g.dir, ".fcrpg"), FCRPG_QUEST: "q1", FCRPG_CWD: g.copy, FCRPG_BASE: g.base, FCRPG_DESK: "", FCRPG_CRITERIA: "", ...o.env },
   });
   let out = "";
   child.stdout.on("data", (d) => (out += d));
@@ -46,6 +56,12 @@ function ask(g: Guild, command: string, o: { env?: Record<string, string>; cli?:
   return new Promise((res) => child.on("close", () => res(out)));
 }
 const said = (out: string): string => { const j = JSON.parse(out) as { reason?: string; hookSpecificOutput?: { permissionDecisionReason: string } }; return j.reason ?? j.hookSpecificOutput!.permissionDecisionReason; };
+
+/** The player at the screen: answers the next question. */
+function answering(g: Guild) {
+  const book = new AskBook(g.store.chronicleDir);
+  return async (d: "allow" | "deny") => { for (let i = 0; i < 100; i++) { const a = book.waiting()[0]; if (a) { book.decide(a.id, d); return a; } await new Promise((r) => setTimeout(r, 50)); } throw new Error("no question"); };
+}
 
 test("only the exact words ask for a check; anything around them never does", () => {
   const checks = [{ n: 1, check: "npm test" }, { n: 2, check: "npm run lint" }];
@@ -84,7 +100,7 @@ test("the check runs in the battle's copy, wherever the hero has wandered, and w
   const away = join(g.copy, "deep");
   mkdirSync(away);
   const text = said(await ask(g, "fcrpg check 2", { cwd: away, env: { OPENAI_API_KEY: "sk-saved-key-000000000000", FCRPG_SAVED_KEYS: "OPENAI_API_KEY" } }));
-  assert.match(text, /key:none base:abc123/);
+  assert.match(text, new RegExp(`key:none base:${g.base}`));
   assert.match(text, new RegExp(`at:.*${g.copy.split(/[\\/]/).pop()}\\s*$`));
 });
 
@@ -116,8 +132,7 @@ test("desk jobs, a paused guild, unapproved quests and someone else's part run n
 
 test("with no private copy the player is asked first, and silence means no", async () => {
   const g = guild();
-  const book = new AskBook(g.store.chronicleDir);
-  const answer = async (d: "allow" | "deny") => { for (let i = 0; i < 60; i++) { const a = book.waiting()[0]; if (a) { book.decide(a.id, d); return a; } await new Promise((r) => setTimeout(r, 50)); } throw new Error("no question"); };
+  const answer = answering(g);
   const [no, q] = await Promise.all([ask(g, "fcrpg check 1", { env: { FCRPG_BASE: "" } }), answer("deny")]);
   assert.match(q.target, /check 1: /);
   assert.match(said(no), /didn't allow/);
@@ -148,4 +163,61 @@ test("the briefing lists the checks by number, and only to heroes whose app can 
   assert.match(part, /`fcrpg check 2` runs \[env\]/, "a part keeps the quest's numbers");
   assert.doesNotMatch(part, /fcrpg check 1/);
   assert.doesNotMatch(buildPrompt({ ...g.hero, adapter: "anthropic-api" }, quest, g.store), /fcrpg check/);
+});
+
+test("when the battle changed what a check starts from, the player is asked before it runs", async () => {
+  const g = guild();
+  const answer = answering(g);
+  appendFileSync(join(g.copy, "one.cjs"), "\n// changed by the hero\n");
+  const [no, q] = await Promise.all([ask(g, "fcrpg check 1"), answer("deny")]);
+  assert.match(q.reason, /changed what the check starts from \(one\.cjs\)/);
+  assert.match(said(no), /didn't allow/);
+  assert.equal(g.ran(), 0);
+  assert.match(said((await Promise.all([ask(g, "fcrpg check 1"), answer("allow")]))[0]), /FAILS/);
+  assert.match(said(await ask(g, "fcrpg check 1")), /FAILS/, "the same files don't need a second yes");
+  assert.equal(g.ran(), 2);
+  commit(g.copy); // what an earlier hero committed counts too, and the yes still stands for it
+  assert.match(said(await ask(g, "fcrpg check 1")), /FAILS/);
+  appendFileSync(join(g.copy, "one.cjs"), "// and again\n");
+  await Promise.all([ask(g, "fcrpg check 1"), answer("deny")]);
+  assert.equal(g.ran(), 3, "another change needs another yes");
+  assert.match(said(await ask(g, "fcrpg check 2")), /PASSES/, "a check that doesn't start there isn't held up");
+  const able = guild(2);
+  appendFileSync(join(able.copy, "one.cjs"), "\n");
+  assert.match(said(await ask(able, "fcrpg check 1")), /FAILS/, "a hero who may run commands could run it anyway");
+  assert.match(said((await Promise.all([ask(g, "fcrpg check 2", { env: { FCRPG_BASE: "0000000" } }), answer("deny")]))[0]), /didn't allow/, "when it can't be told, the player is asked");
+});
+
+test("what a check starts from: scripts, settings and named scripts, not every file", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sp-ground-"));
+  const put = (f: string, text: string) => { mkdirSync(join(cwd, f, ".."), { recursive: true }); writeFileSync(join(cwd, f), text); };
+  const pkg = (scripts: object, more: object = {}) => put("package.json", JSON.stringify({ name: "x", scripts, ...more }));
+  pkg({ test: "node tools/run-tests.js", lint: "eslint ." }); put("tools/run-tests.js", "1"); put("src/a.ts", "1"); put("test/a.test.ts", "1"); put("vitest.config.ts", "1"); put("scripts/check.sh", "1");
+  const base = commit(cwd);
+  const moved = async (check: string) => (await movedGround(cwd, base, check))!.files;
+  assert.deepEqual(await moved("npm test"), []);
+  put("src/a.ts", "2"); put("test/a.test.ts", "2"); put("src/new.ts", "2");
+  assert.deepEqual(await moved("npm test"), [], "the work itself, and its tests, don't stop a check");
+  assert.deepEqual(await moved("node --test test/a.test.ts"), []);
+  pkg({ test: "node tools/run-tests.js", lint: "eslint ." }, { version: "2.0.0", dependencies: { y: "1" } });
+  assert.deepEqual(await moved("npm test"), [], "a new version or package isn't a new script");
+  put("tools/run-tests.js", "2");
+  assert.deepEqual(await moved("npm test"), ["tools/run-tests.js"], "a script reached through package.json");
+  assert.deepEqual(await moved("npm run lint"), []);
+  put("scripts/check.sh", "2");
+  for (const c of ["bash ./scripts/check.sh", "sh scripts/check.sh --all", "bash \"scripts/check.sh\""]) assert.deepEqual(await moved(c), ["scripts/check.sh"], c);
+  pkg({ test: "echo fine", lint: "eslint ." });
+  assert.deepEqual(await moved("npm test"), ["package.json"]);
+  for (const f of ["vitest.config.ts", "Makefile", "sub/conftest.py", "pyproject.toml", "jest.config.js", ".gitignore", ".npmrc", "build.gradle.kts"]) { put(f, "2"); assert.ok((await moved("npm test")).includes(f), f); }
+  assert.equal(await movedGround(cwd, "0000000", "npm test"), null);
+  assert.equal(await movedGround(mkdtempSync(join(tmpdir(), "sp-nogit-")), base, "npm test"), null);
+});
+
+test("neither the finish nor a check in the middle hands a key back to the hero", async () => {
+  const g = guild();
+  writeFileSync(join(g.copy, "one.cjs"), "console.log('token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'); process.exit(1)");
+  g.base = commit(g.copy);
+  const mid = said(await ask(g, "fcrpg check 1"));
+  const end = (await stopGate({ home: g.store.root, quest: g.store.load().enemies[0]!, characterId: "aria", cwd: g.copy })).reason;
+  for (const text of [mid, end]) { assert.match(text, /token \[redacted\]/); assert.doesNotMatch(text, /sk-ant/); }
 });
