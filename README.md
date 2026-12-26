@@ -7,7 +7,7 @@ English | [日本語](README.ja.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1f8a3c)](LICENSE)
 [![Good first issues](https://img.shields.io/github/issues/ishboogoo/fantasy-code-rpg/good%20first%20issue?label=good%20first%20issues&color=7dff9a)](https://github.com/ishboogoo/fantasy-code-rpg/contribute)
 
-**Fantasy Code RPG turns real coding-agent sessions into a 16-bit tactical RPG.** Claude Code, Codex, Gemini CLI, and API models join a party. Your tasks become monsters. Acceptance criteria are their HP. The guild looks and plays like a Final Fantasy-inspired SNES adventure, and the harness underneath still decides who is trusted to write, test, and ship.
+**Fantasy Code RPG turns real coding-agent sessions into a 16-bit tactical RPG.** Claude Code, Codex, Gemini CLI, and API models join a party. Your tasks become monsters. Acceptance criteria are their HP. The guild looks and plays like a 16-bit console RPG from the 1990s, and the harness underneath still decides who is trusted to write, test, and ship.
 
 ![Fantasy Code RPG title screen: a mythical 16-bit vista, sculpted logo, and start menu](docs/screenshots/title-screen.png)
 
@@ -25,7 +25,7 @@ Walk the town, send a party out, and watch the camera pull back when the fight b
 
 This is the playable guild on `main`, version **0.4.0**.
 
-- **16-bit SNES art and a mythical title vista.** Hand-painted pixel scenes, a sculpted logo, star sparkles, phoenix embers, and a start menu that opens the guild.
+- **16-bit SNES art and a mythical title vista.** Original pixel scenes, an illustrated logo, star sparkles, phoenix embers, and a start menu that opens the guild.
 - **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter.
 - **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Adventurer, Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
 - **Diagonal formations and automatic camera zoom.** Heroes stand on the right in a diagonal echelon. Enemy fleets stand on the left and face the party. When the field grows past a classic 4v1, the camera zooms out so every rank stays on screen.
@@ -33,7 +33,7 @@ This is the playable guild on `main`, version **0.4.0**.
 - **Dual-mode Art Forge and one-click sharing.** Forge a hero or an enemy with AI art or a remix, then export or import a share code so another guild can recruit that art.
 - **Ever-growing World Map.** Board the airship, pan and zoom a territory map that expands as the guild ventures out, and pick where the next quest lands.
 - **Achievement Board and Trophy Hall.** Bronze through mythic trophies track party feats, knowledge-level wins, forged art, and hardcore tactics.
-- **Multiplayer raid bounties.** Post a shared boss, send a friend an invite code, and pitch in on the same fight from another guild.
+- **Raid Board.** Post a boss, send a friend an invite code, and trade codes as you both chip away at it. It isn't live multiplayer yet.
 - **WebAudio 16-bit sound.** Battle effects and background music are generated in the browser. No audio files to download.
 - **Guild Setup, on the CLI and in the browser.** Scan Claude Code, Codex, Gemini CLI, and API keys, wire a starter party, and open the practice guild with `fcrpg play --demo`.
 
@@ -122,6 +122,7 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 | Esc or X | Go back |
 | B | Go to battle |
 | S | Open the party screen |
+| M | Open the World Map |
 | P | Take a snapshot of the screen |
 
 ## The world in one table
