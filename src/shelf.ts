@@ -48,6 +48,8 @@ export interface SharedSpell {
   withdrawn?: true;
   /** The GitHub account that gave it, by number: only that one may change it later. */
   by?: number;
+  /** Its author wants to be thanked by name in the Hall of Helpers. */
+  hall?: true;
   at: string;
 }
 export interface SharedShelf { fcrpg: "shelf/1"; spells: SharedSpell[] }
@@ -66,6 +68,7 @@ export function parseShelf(raw: string): SharedShelf {
     if (!KEY.test(key) || !KEY.test(family) || seen.has(key)) continue;
     const n = Number(v.letter), s: SharedSpell = { key, family, at: cleanLine(v.at, 10), ...(Number.isInteger(n) && n > 0 && n < 100_000 ? { letter: n } : {}) };
     if (Number.isInteger(v.by) && Number(v.by) > 0) s.by = Number(v.by);
+    if (v.hall === true) s.hall = true;
     if (v.withdrawn) s.withdrawn = true;
     else {
       if (typeof v.text !== "string") continue;
@@ -133,6 +136,10 @@ function shown(c: Copy): Spell[] {
 // ---------- Giving one ----------
 
 export type ShareProblem = "long" | "plain" | "same" | "changes" | "licence" | "runs" | "web" | "secrets" | "overrides" | "private" | "parent" | "twin" | "here";
+
+/** Worth a second look by whoever reads it, but no reason to stop. */
+const SOFT: ShareProblem[] = ["runs", "web", "twin"];
+export function blocks(p: ShareProblem[]): boolean { return p.some((x) => !SOFT.includes(x)); }
 
 /**
  * What stands between a spell and the shared shelf. Used by the game before the form opens, and again by the
