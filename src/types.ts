@@ -97,6 +97,8 @@ export interface Enemy {
    * (see src/enemies.ts). `fled` is the old name for a dropped quest; it now reads as escaped.
    */
   status: EnemyStatus | "fled";
+  /** While a battle works through your notes on a page: those notes. */
+  notes?: PageNote[];
   /** You closed the quest without a winning battle: done, or dropped. */
   closed?: "done" | "dropped";
   /** The request in your own words, as given at the Guild Counter. */
@@ -170,9 +172,14 @@ export interface PageLook {
   problems: PageProblem[];
   /** Addresses on the internet the page wanted and didn't get. */
   outside?: string[];
+  /** The picture's size in page pixels, so a spot on it is a spot on the page. */
+  size?: { width: number; height: number };
   /** Why there is no picture. */
   skipped?: "no-browser" | "needs-build" | "failed";
 }
+
+/** What you wrote on a page's picture. `x` and `y` are page pixels; without them the note is about the whole page. */
+export interface PageNote { page: string; text: string; x?: number; y?: number; near?: string; picture?: string }
 
 export interface BattleReport {
   id: string;
@@ -210,6 +217,12 @@ export interface BattleReport {
   statuses?: string[];
   /** Web pages this battle made or changed, as a browser showed them. */
   pages?: PageLook[];
+  /** The notes this result answers, when you sent an earlier one back with changes. It took that result's place. */
+  notes?: PageNote[];
+  /** 2 for the first result after notes, 3 for the next, and so on. */
+  round?: number;
+  /** What this result added to each hero's trust, so a later round can take its place exactly. */
+  counted?: Record<string, { s: number; f: number }>;
   overdrive?: { before: number; after: number; spent?: boolean };
   /** Knowledge level when the battle report was written, so later setting changes cannot rewrite it. */
   knowledge?: KnowledgeLevel;

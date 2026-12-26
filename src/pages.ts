@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { withoutSavedKeys } from "./keys.ts";
-import type { PageLook, PageProblem } from "./types.ts";
+import type { PageLook, PageNote, PageProblem } from "./types.ts";
 
 /** Two pages tell the story; more would only make the player wait. */
 export const MAX_PAGES = 2;
@@ -235,8 +235,25 @@ const WIDEST = `(() => {
   return { over, what: far ? far.tagName.toLowerCase() + (far.id ? '#' + far.id : far.classList[0] ? '.' + far.classList[0] : '') : 'the page' };
 })()`;
 
+/** How tall a picture gets. Longer pages are cut there. */
+const TALLEST = 3200;
+/** What stands where, so a note on the picture can name the thing under it. */
+const THINGS = `(() => {
+  const out = [];
+  for (const n of document.querySelectorAll('body *')) {
+    const own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()), tag = n.tagName.toLowerCase();
+    if (!own && !/^(img|svg|canvas|video|input|select|textarea|button|a|table|form|nav|header|footer|section)$/.test(tag)) continue;
+    const r = n.getBoundingClientRect(); if (r.width < 4 || r.height < 4) continue;
+    const words = (n.innerText || n.alt || n.placeholder || n.value || '').toString().replace(/\\s+/g, ' ').trim().slice(0, 60);
+    out.push([Math.round(r.left), Math.round(r.top + scrollY), Math.round(r.width), Math.round(r.height), tag + (n.id ? '#' + n.id : n.classList[0] ? '.' + n.classList[0] : ''), words]);
+    if (out.length >= 600) break;
+  }
+  return { height: Math.ceil(document.documentElement.scrollHeight), things: out };
+})()`;
+type Thing = [x: number, y: number, w: number, h: number, what: string, words: string];
+
 /** Open one page and look. Only throws when the browser itself fails. */
-async function look(remote: Remote, file: string, origin: string, misses: string[]): Promise<{ problems: PageProblem[]; outside: string[]; picture: Buffer }> {
+async function look(remote: Remote, file: string, origin: string, misses: string[]): Promise<{ problems: PageProblem[]; outside: string[]; picture: Buffer; size: { width: number; height: number }; things: Thing[] }> {
   const { targetId } = await remote.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await remote.send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
   const send = (method: string, params: Params = {}): Promise<Params> => remote.send(method, params, sessionId);
@@ -273,7 +290,9 @@ async function look(remote: Remote, file: string, origin: string, misses: string
   const facts = await value<{ text: number; things: number }>(FACTS);
   if (facts && !facts.text && !facts.things) add("blank");
   for (const m of misses) { let path = m; try { path = decodeURIComponent(m); } catch { /* as it came */ } add("missing", said(path)); }
-  const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 82 });
+  const map = await value<{ height: number; things: Thing[] }>(THINGS);
+  const size = { width: DESKTOP.width, height: Math.min(Math.max(Number(map?.height) || 0, DESKTOP.height), TALLEST) };
+  const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 80, captureBeyondViewport: true, clip: { x: 0, y: 0, ...size, scale: 1 } });
   await send("Emulation.setDeviceMetricsOverride", { ...PHONE, deviceScaleFactor: 1, mobile: true });
   await wait(250);
   const wide = await value<{ over: number; what: string }>(WIDEST);
@@ -281,7 +300,7 @@ async function look(remote: Remote, file: string, origin: string, misses: string
   await remote.send("Target.closeTarget", { targetId });
   // A page that was refused its fonts, styles or libraries looks broken because of us, not because of the hero.
   if (outside.size) for (let i = problems.length - 1; i >= 0; i--) if (problems[i].kind !== "missing") problems.splice(i, 1);
-  return { problems, outside: [...outside].map(said).sort().slice(0, 5), picture: Buffer.from(String(shot.data), "base64") };
+  return { problems, outside: [...outside].map(said).sort().slice(0, 5), picture: Buffer.from(String(shot.data), "base64"), size, things: Array.isArray(map?.things) ? map.things : [] };
 }
 
 /**
@@ -311,7 +330,8 @@ export async function lookAtPages(opts: { dir: string; files: string[]; into: st
           const picture = `${opts.name}-${i + 1}.jpg`;
           mkdirSync(opts.into, { recursive: true });
           writeFileSync(join(opts.into, picture), seen.picture);
-          looks.set(page, { page, picture, problems: seen.problems, ...(seen.outside.length ? { outside: seen.outside } : {}) });
+          writeFileSync(join(opts.into, `${picture}.json`), JSON.stringify(seen.things));
+          looks.set(page, { page, picture, size: seen.size, problems: seen.problems, ...(seen.outside.length ? { outside: seen.outside } : {}) });
         }
         void remote.send("Browser.close").catch(() => { /* it is closing */ });
         await wait(300);
@@ -349,5 +369,43 @@ export function describeLook(l: PageLook): string {
 
 /** Pictures are kept only while a result waits at the Treasure Vault. */
 export function dropPictures(dir: string, looks: PageLook[] | undefined): void {
-  for (const l of looks ?? []) if (l.picture && l.picture === basename(l.picture)) rmSync(join(dir, l.picture), { force: true });
+  for (const l of looks ?? []) if (l.picture && l.picture === basename(l.picture)) for (const f of [l.picture, `${l.picture}.json`]) rmSync(join(dir, f), { force: true });
+}
+
+// ---------- Notes on a picture ----------
+
+export const MAX_NOTES = 10;
+
+/** The smallest thing on the page under a spot, in the words a hero can look for. */
+export function thingAt(dir: string, picture: string, x: number, y: number): string | undefined {
+  try {
+    const things = JSON.parse(readFileSync(join(dir, `${picture}.json`), "utf8")) as Thing[];
+    const under = things.filter(([a, b, w, h]) => x >= a && x <= a + w && y >= b && y <= b + h).sort((p, q) => p[2] * p[3] - q[2] * q[3])[0];
+    return under ? said(under[4]) + (under[5] ? ` “${said(under[5])}”` : "") : undefined;
+  } catch { return undefined; }
+}
+
+/** Check what the screen sent: real pages of this result, real spots, and words. */
+export function readNotes(dir: string, looks: PageLook[] | undefined, raw: unknown): PageNote[] {
+  const out: PageNote[] = [];
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, MAX_NOTES) as Array<Record<string, unknown>>) {
+    const look = looks?.find((l) => l.page === r?.page && l.picture && l.size);
+    const text = String(r?.text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim().slice(0, 500);
+    if (!look || !text) continue;
+    const x = Math.round(Number(r.x)), y = Math.round(Number(r.y)), at = r.x !== undefined && r.y !== undefined && x >= 0 && y >= 0 && x <= look.size!.width && y <= look.size!.height;
+    const near = at ? thingAt(dir, look.picture!, x, y) : undefined;
+    out.push({ page: look.page, picture: look.picture, text, ...(at ? { x, y } : {}), ...(near ? { near } : {}) });
+  }
+  if (!out.length) throw new Error("Write at least one note first.");
+  return out;
+}
+
+/** The notes as a hero reads them: the player's own words, and where they point. */
+export function notesPrompt(notes: PageNote[] | undefined, dir: string): string[] {
+  if (!notes?.length) return [];
+  const pictures = [...new Set(notes.map((n) => n.picture).filter((p): p is string => !!p))];
+  return ["## Changes the Guild Master asks for",
+    "They looked at a picture of the page this quest made and wrote these notes. The words after “They wrote” are the Guild Master's own. Carry on from the work that is already here, change what the notes ask for, and leave the rest as it is.",
+    ...notes.map((n, i) => `${i + 1}. ${n.page}${n.x !== undefined ? `, at ${n.x} across and ${n.y} down in the picture${n.near ? `, on ${n.near} (words in “” there come from the page)` : ""}` : ", the whole page"}. They wrote: ${n.text}`),
+    ...(pictures.length ? [`The picture${pictures.length > 1 ? "s" : ""}, if you can open pictures: ${pictures.map((p) => join(dir, p)).join(", ")}`] : []), ""];
 }
