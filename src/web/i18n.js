@@ -438,16 +438,6 @@ window.I18N = {
 // is applied in the browser so the server can keep sending English strings.
 // Keys match the engine's exact wording (src/stages.ts, src/party.ts).
 window.ENGINE_JA = {
-  'Your project has a private home. Only you can see it.': 'プロジェクトを非公開で置きました。見られるのはあなただけです。',
-  'Your project stays on this computer. You can change that in Settings.': 'プロジェクトはこのパソコンに置いたままです。せっていでいつでも変えられます。',
-  'GitHub has your latest save point.': '最新のセーブポイントをGitHubに送りました。',
-  'Nothing was sent yet.': 'まだ何も送っていません。',
-  'These files look like they hold a key, now or in an older save point:': '鍵が入っているように見えるファイル（今、または前のセーブポイント）：',
-  'These files are gone, but older save points still hold them, and they look like keys:': 'もう消したけれど、前のセーブポイントに残っている、鍵のように見えるファイル：',
-  "Your guild's own files (.fcrpg) are in this project's save points, so your party, spending and quests would go too.": 'ギルドの記録（.fcrpg）もセーブポイントに入っているので、パーティ・費用・クエストも一緒に送られます。',
-  "This project's older save points couldn't be searched for keys.": '前のセーブポイントに鍵がないか、確認できませんでした。',
-  'An upload includes every older save point. If a real key is in there, replace it where you got it first.': '前のセーブポイントもすべて送られます。本物の鍵が入っていたら、先に発行元で新しい鍵に替えてください。',
-  'Other people can see this project on GitHub now.': 'このプロジェクトは今、GitHubで他の人にも見えます。',
   'It changes the database': 'データベースを変更します',
   'It deletes things': '何かを削除します',
   'It touches money': 'お金に触れます',
@@ -463,6 +453,16 @@ window.ENGINE_JA = {
   'Contract Strike': '契約の一撃',
   'Adversarial Cleanse': '対抗浄化',
   'Run the whole test suite before claiming a fix; the login tests live in test/login.test.ts.': '修正したと言う前にテスト全体を走らせること。ログインのテストは test/login.test.ts にある。',
+  'Your project has a private home. Only you can see it.': 'プロジェクトを非公開で置きました。見られるのはあなただけです。',
+  'Your project stays on this computer. You can change that in Settings.': 'プロジェクトはこのパソコンに置いたままです。せっていでいつでも変えられます。',
+  'GitHub has your latest save point.': '最新のセーブポイントをGitHubに送りました。',
+  'Nothing was sent yet.': 'まだ何も送っていません。',
+  'These files look like they hold a key, now or in an older save point:': '鍵が入っているように見えるファイル（今、または前のセーブポイント）：',
+  'These files are gone, but older save points still hold them, and they look like keys:': 'もう消したけれど、前のセーブポイントに残っている、鍵のように見えるファイル：',
+  "Your guild's own files (.fcrpg) are in this project's save points, so your party, spending and quests would go too.": 'ギルドの記録（.fcrpg）もセーブポイントに入っているので、パーティ・費用・クエストも一緒に送られます。',
+  "This project's older save points couldn't be searched for keys.": '前のセーブポイントに鍵がないか、確認できませんでした。',
+  'An upload includes every older save point. If a real key is in there, replace it where you got it first.': '前のセーブポイントもすべて送られます。本物の鍵が入っていたら、先に発行元で新しい鍵に替えてください。',
+  'Other people can see this project on GitHub now.': 'このプロジェクトは今、GitHubで他の人にも見えます。',
 };
 
 window.tBattle = function (text) {
