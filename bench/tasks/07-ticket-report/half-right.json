@@ -1,0 +1,24 @@
+[
+ {
+  "name": "quoted cells split at their commas",
+  "from": "solution",
+  "edits": [
+   {
+    "file": "src/csv.js",
+    "find": "else if (c === '\"') quoted = true;",
+    "replace": "else if (c === '\"') continue;"
+   }
+  ]
+ },
+ {
+  "name": "refunds counted",
+  "from": "solution",
+  "edits": [
+   {
+    "file": "src/report.js",
+    "find": "=== \"refunded\"",
+    "replace": "=== \"refund\""
+   }
+  ]
+ }
+]

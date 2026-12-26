@@ -1,0 +1,2 @@
+{ "title": "Duplicate finder takes minutes", "kind": "improve", "source": "app", "solution": { "files": true },
+  "prompt": "`findDuplicates` in src/duplicates.js finds people who entered our contest twice. It works, but with 20,000 entrants it takes minutes. Please make it fast enough that 20,000 entrants take a couple of seconds at most. The answer must stay exactly the same: same groups, same order." }
