@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
+import { discoverProviders, proposeStarterParty, saveSecret, type Probe } from "../src/providers.ts";
 
 const cli = join(import.meta.dirname, "..", "src", "cli.ts");
 const run = (dir: string, ...a: string[]) => execFileSync(process.execPath, [cli, ...a], { cwd: dir, encoding: "utf8" });
@@ -41,6 +42,49 @@ test("init points at setup instead of a blank tavern", () => {
   const out = run(dir, "init");
   assert.match(out, /NEW GAME/);
   assert.match(out, /fcrpg setup|Practice Mode|ready/);
+});
+
+test("after a key is saved, the starter plan is a real party instead of Practice Mode", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-setup-key-"));
+  const store = new Store(dir);
+  store.init();
+  const before = proposeStarterParty(await discoverProviders({
+    projectDir: dir,
+    probe: {
+      findProgram: async () => null,
+      run: async () => ({ code: 1, stdout: "", stderr: "" }),
+      env: {},
+      home: dir,
+      fetch: async () => new Response("{}", { status: 500 }),
+      platform: "linux",
+      exists: () => false,
+      cwd: dir,
+    } satisfies Probe,
+  }));
+  assert.equal(before.practice, true);
+  saveSecret(store, "ANTHROPIC_API_KEY", "sk-ant-setup-refresh-key");
+  const after = proposeStarterParty(await discoverProviders({
+    projectDir: dir,
+    probe: {
+      findProgram: async () => null,
+      run: async () => ({ code: 1, stdout: "", stderr: "" }),
+      env: { ANTHROPIC_API_KEY: "sk-ant-setup-refresh-key" },
+      home: dir,
+      fetch: async () => new Response("{}", { status: 500 }),
+      platform: "linux",
+      exists: () => false,
+      cwd: dir,
+    } satisfies Probe,
+  }));
+  assert.equal(after.practice, false);
+  assert.ok(after.heroes.some((h) => h.adapter === "anthropic-api"));
+  const json = execFileSync(process.execPath, [cli, "setup", "--json", "--yes", "--provider", "ANTHROPIC_API_KEY", "--key", "sk-ant-setup-refresh-key"], {
+    cwd: dir, encoding: "utf8", env: { ...process.env, ANTHROPIC_API_KEY: "" },
+  });
+  const parsed = JSON.parse(json) as { starter: { practice: boolean; heroes: Array<{ adapter: string }> } };
+  assert.equal(parsed.starter.practice, false);
+  assert.ok(parsed.starter.heroes.some((h) => h.adapter === "anthropic-api"));
+  assert.doesNotMatch(json, /sk-ant-setup-refresh-key/);
 });
 
 test("web provider endpoints list health, save keys without echoing them, and apply a party", async () => {

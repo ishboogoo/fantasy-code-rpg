@@ -203,13 +203,22 @@ export function secretsFile(store: Store): string {
   return join(store.root, "secrets.env");
 }
 
+/** Make sure Git will not pick up `.fcrpg/secrets.env`, even if the player never ignored `.fcrpg/`. */
+export function ensureSecretsIgnored(store: Store): void {
+  mkdirSync(store.root, { recursive: true });
+  const file = join(store.root, ".gitignore");
+  const cur = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (/^secrets\.env$/m.test(cur)) return;
+  writeFileSync(file, `${cur && !cur.endsWith("\n") ? `${cur}\n` : cur}secrets.env\n`);
+}
+
 /** Save one API key locally under .fcrpg/ (gitignored). Never returns the value. */
 export function saveSecret(store: Store, name: string, value: string, env: NodeJS.ProcessEnv = process.env): void {
   if (!SECRET_NAMES.includes(name as typeof SECRET_NAMES[number])) throw new Error("That key name isn't one the guild stores.");
   const trimmed = value.trim();
   if (!trimmed) throw new Error("Paste the key first.");
   if (/\s/.test(trimmed)) throw new Error("That doesn't look like a key.");
-  mkdirSync(store.root, { recursive: true });
+  ensureSecretsIgnored(store);
   const file = secretsFile(store);
   const current = existsSync(file) ? parseEnvFile(readFileSync(file, "utf8")) : {};
   current[name] = trimmed;
@@ -464,19 +473,40 @@ export function proposeStarterParty(cards: ProviderCard[]): StarterPlan {
   return { heroes, practice: false, notes };
 }
 
+function starterExtra(h: StarterHero): Partial<Character> {
+  const extra: Partial<Character> = {};
+  if (h.model) extra.model = h.model;
+  if (h.adapterConfig) extra.adapterConfig = h.adapterConfig;
+  if (h.mp) extra.mp = { ...h.mp, lastRefill: new Date().toISOString() };
+  if (h.adapter === "mock") extra.adapterConfig = { skill: "0.9", seed: "setup", pace: "700" };
+  else if (h.billing === "api") extra.adapterConfig = { ...(extra.adapterConfig ?? {}), billing: "api" };
+  return extra;
+}
+
 export function applyStarterParty(world: World, plan: StarterPlan): Character[] {
   const joined: Character[] = [];
   for (const h of plan.heroes) {
-    if (world.party.some((c) => c.id === h.name.toLowerCase() || c.name.toLowerCase() === h.name.toLowerCase())) continue;
-    const extra: Partial<Character> = {};
-    if (h.model) extra.model = h.model;
-    if (h.adapterConfig) extra.adapterConfig = h.adapterConfig;
-    if (h.mp) extra.mp = { ...h.mp, lastRefill: new Date().toISOString() };
-    if (h.adapter === "mock") extra.adapterConfig = { skill: "0.9", seed: "setup", pace: "700" };
-    joined.push(recruit(world, h.name, h.adapter, h.job, extra));
+    const existing = world.party.find((c) => c.id === h.name.toLowerCase() || c.name.toLowerCase() === h.name.toLowerCase());
+    if (existing) {
+      // Practice Mode heroes keep their names; upgrade them when a real provider is ready.
+      if (existing.adapter === "mock" && h.adapter !== "mock") {
+        existing.adapter = h.adapter;
+        existing.job = h.job;
+        if (h.model) existing.model = h.model; else delete existing.model;
+        const extra = starterExtra(h);
+        if (extra.adapterConfig) existing.adapterConfig = extra.adapterConfig; else delete existing.adapterConfig;
+        if (extra.mp) existing.mp = extra.mp; else delete existing.mp;
+        joined.push(existing);
+      }
+      continue;
+    }
+    joined.push(recruit(world, h.name, h.adapter, h.job, starterExtra(h)));
   }
   return joined;
 }
+
+const CATALOG_HOSTS = /api\.openai\.com|openrouter\.ai|generativelanguage\.googleapis\.com/;
+const CATALOG_KEYS = new Set(["OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY"]);
 
 function specForHero(c: Character): typeof PROVIDERS[number] | undefined {
   if (c.adapter === "openai-compatible") {
@@ -484,9 +514,19 @@ function specForHero(c: Character): typeof PROVIDERS[number] | undefined {
     const base = c.adapterConfig?.baseUrl ?? "";
     if (keyEnv === "OPENROUTER_API_KEY" || /openrouter/.test(base)) return PROVIDERS.find((p) => p.id === "openrouter-api");
     if (keyEnv === "GEMINI_API_KEY" || /generativelanguage/.test(base)) return PROVIDERS.find((p) => p.id === "gemini-api");
-    return PROVIDERS.find((p) => p.id === "openai-api");
+    if (!base || /api\.openai\.com/.test(base)) return PROVIDERS.find((p) => p.id === "openai-api");
+    return undefined;
   }
   return PROVIDERS.find((p) => p.adapter === c.adapter);
+}
+
+function customOpenAi(c: Character): boolean {
+  if (c.adapter !== "openai-compatible") return false;
+  const base = c.adapterConfig?.baseUrl ?? "";
+  const keyEnv = c.adapterConfig?.keyEnv;
+  if (base && !CATALOG_HOSTS.test(base)) return true;
+  if (keyEnv && !CATALOG_KEYS.has(keyEnv)) return true;
+  return false;
 }
 
 /** Fast preflight: missing CLI, missing login, or missing key. No live spend. */
@@ -494,6 +534,16 @@ export async function preflightHero(c: Character, opts: DiscoverOpts = {}): Prom
   if (c.adapter === "mock") return null;
   if (c.adapter === "shell") {
     if (!c.adapterConfig?.command) return `${c.name} is a shell hero with no command. Recruit again with --cmd.`;
+    return null;
+  }
+  if (customOpenAi(c)) {
+    const projectDir = opts.projectDir ?? process.cwd();
+    if (!opts.probe) loadSecrets(projectDir);
+    const env = opts.probe?.env ?? process.env;
+    const keyEnv = c.adapterConfig?.keyEnv;
+    if (keyEnv && !env[keyEnv]) {
+      return `${c.name} cannot fight: ${keyEnv} is not set. Next: export ${keyEnv}, or paste that key, then try again.`;
+    }
     return null;
   }
   const spec = specForHero(c);

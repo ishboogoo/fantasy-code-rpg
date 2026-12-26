@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import {
-  applyStarterParty, commandFor, connectionsFrom, discoverProviders, formatDoctor, loadSecrets,
+  applyStarterParty, commandFor, connectionsFrom, discoverProviders, ensureSecretsIgnored, formatDoctor, loadSecrets,
   preflightHero, proposeStarterParty, PROVIDERS, redact, saveSecret, testProvider, type Probe, type ProviderCard,
 } from "../src/providers.ts";
 import type { Character, World } from "../src/types.ts";
@@ -171,6 +172,47 @@ test("preflight names the missing login instead of a stack trace", async () => {
   assert.match(String(msg), /claude auth login/);
   const mock: Character = { ...hero, adapter: "mock" };
   assert.equal(await preflightHero(mock, { probe: probe() }), null);
+});
+
+test("saving a key writes .fcrpg/.gitignore so Git does not list secrets.env", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-sec-git-"));
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  const store = new Store(dir);
+  store.init();
+  saveSecret(store, "ANTHROPIC_API_KEY", "sk-ant-local-secret-value");
+  ensureSecretsIgnored(store);
+  const listed = execFileSync("git", ["ls-files", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8" });
+  assert.doesNotMatch(listed, /\.fcrpg\/secrets\.env/);
+  assert.match(readFileSync(join(dir, ".fcrpg", ".gitignore"), "utf8"), /^secrets\.env$/m);
+});
+
+test("custom openai-compatible heroes use their own endpoint and keyEnv", async () => {
+  const local: Character = {
+    id: "mira", name: "Mira", adapter: "openai-compatible", job: "mage", tier: 1, level: 1, xp: 0, totalXp: 0,
+    records: {}, status: [], recruitedAt: "", adapterConfig: { baseUrl: "http://127.0.0.1:11434/v1" },
+  };
+  assert.equal(await preflightHero(local, { probe: probe({ env: {} }) }), null);
+
+  const proxy: Character = {
+    ...local, adapterConfig: { baseUrl: "https://llm.example.test/v1", keyEnv: "PROXY_API_KEY" },
+  };
+  const missing = await preflightHero(proxy, { probe: probe({ env: {} }) });
+  assert.match(String(missing), /PROXY_API_KEY/);
+  assert.doesNotMatch(String(missing), /OPENAI_API_KEY/);
+  assert.equal(await preflightHero(proxy, { probe: probe({ env: { PROXY_API_KEY: "proxy-secret" } }) }), null);
+});
+
+test("practice heroes upgrade to real starter providers", () => {
+  const world: World = { version: 1, party: [], enemies: [], treasury: { gold: 5, spent: 0 }, battles: [] };
+  applyStarterParty(world, proposeStarterParty([]));
+  assert.ok(world.party.every((c) => c.adapter === "mock"));
+  const real = proposeStarterParty([
+    card({ id: "claude-code", adapter: "claude-code", company: "anthropic", kind: "cli", billing: "subscription", label: "Claude Code" }),
+  ]);
+  const upgraded = applyStarterParty(world, real);
+  assert.ok(upgraded.length >= 1);
+  assert.ok(world.party.some((c) => c.name === "Aria" && c.adapter === "claude-code"));
+  assert.ok(world.party.every((c) => c.adapter !== "mock" || !real.heroes.some((h) => h.name === c.name)));
 });
 
 test("doctor lines include every OS command and connections stay yes/no", async () => {

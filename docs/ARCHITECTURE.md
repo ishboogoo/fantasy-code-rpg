@@ -60,7 +60,15 @@ flowchart LR
 | `src/asks.ts` | Wait mode: questions from paused heroes as atomic files in `chronicle/asks/`, answered from the browser or the CLI; no answer in time means no. | files |
 | `src/roster.ts` | Recruiting heroes (shared by the CLI and the browser). | no |
 | `src/stages.ts` | Guild Counter (the Clerk), War Room (Scout, Planner), play-style settings. Desk jobs run read-only. | via adapters |
-| `src/party.ts` | Recommended party and plain-language warnings; the lead is a Council decision. | via council |
+| `src/party.ts` | Recommended party and plain-language warnings; the lead is a Council decision. Combo eligibility is listed when jobs pair. | via council |
+| `src/knowledge.ts` | Knowledge-level modes (Beginner → Hardcore): the same facts, told at five depths. | no — pure |
+| `src/combos.ts` | Cross-API combo tech registry (Contract Strike, Adversarial Cleanse). | no — pure |
+| `src/affinities.ts` | Enemy affinities and telegraphs from repository signals. | files |
+| `src/status.ts` | Live code-smell statuses and Esuna targeting. | no — pure |
+| `src/overdrive.ts` | Party Overdrive gauge and 3-API Council Pincer party pick. | no — pure |
+| `src/gear.ts` | Weapons, armor, accessories and earned relics. | no — pure |
+| `src/commands.ts` | Mid-battle save-point checkpoints (Tag-In, Guard, Phoenix Down, Libra, Esuna). | files |
+| `src/tactics.ts` | Libra scouting, Guard locks, diff stats. | git, files |
 | `src/instance.ts` | A git worktree per battle (one per approach in a Pincer, one per part in a Siege), save point commits, joining Siege parts, Keep (merge) and Undo (discard). | git |
 | `src/battle.ts` | Instance → turns with save points (Relay, Pincer or Siege) → judge → rewards → Treasure Vault → Debrief. | via the above |
 | `src/render.ts` | Terminal windows and bars. | no |

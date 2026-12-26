@@ -70,11 +70,11 @@ export async function runSetup(store: Store, projectDir: string, opts: { yes?: b
   if (opts.key && opts.provider) {
     const envName = opts.provider;
     saveSecret(store, envName, opts.key);
-    console.log(`Saved ${envName} locally in .fcrpg/secrets.env. The key is not shown again.`);
+    if (!opts.json) console.log(`Saved ${envName} locally in .fcrpg/secrets.env. The key is not shown again.`);
   }
 
-  const cards = await discoverProviders({ projectDir: dir, live: false });
-  const plan = opts.practice ? proposeStarterParty([]) : proposeStarterParty(cards);
+  let cards = await discoverProviders({ projectDir: dir, live: false });
+  let plan = opts.practice ? proposeStarterParty([]) : proposeStarterParty(cards);
 
   if (opts.json) {
     console.log(JSON.stringify({ providers: cards, starter: plan }, null, 2));
@@ -103,6 +103,14 @@ export async function runSetup(store: Store, projectDir: string, opts: { yes?: b
           ?? missingKeys[0].keyEnv!;
         saveSecret(store, envName, which);
         console.log(`Saved ${envName} locally. The key is not shown again.`);
+        cards = await discoverProviders({ projectDir: dir, live: false });
+        plan = proposeStarterParty(cards);
+        console.log(box("GUILD SETUP", [
+          "Updated after the key was saved:",
+          ...formatDoctor(cards),
+          "",
+          ...printPlan(plan),
+        ]));
       }
     }
   }

@@ -45,6 +45,8 @@ export interface Character {
   veteran?: { career: Career; prior: TrackRecord; importedAt: string };
   /** File name of the hero's card art in .fcrpg/art/, if the player set one. */
   art?: string;
+  /** Equipped weapon, armor and accessory ids. */
+  gear?: GearSlots;
 }
 
 export interface ProofEntry { quest: string; commit: string; repo?: string; at: string }
@@ -112,6 +114,8 @@ export interface Enemy {
   riskApproved?: boolean;
   /** Siege: the quest split into parts fought at the same time, each in its own copy. */
   parts?: SiegePart[];
+  /** Mechanical traits derived from repository signals (tests, coupling, types, size). */
+  affinities?: Affinity[];
 }
 
 /** lurking → engaged → review → defeated, or enraged (retrying) / escaped. */
@@ -170,9 +174,45 @@ export interface BattleReport {
   promotions: string[];
   curses: string[];
   at: string;
+  combos?: Array<{ id: string; name: string; ok: boolean; detail: string }>;
+  statuses?: string[];
+  overdrive?: { before: number; after: number; spent?: boolean };
 }
 
 export type PlayStyle = "story" | "adventurer" | "tactician";
+
+/** How much jargon the game uses when it explains itself. */
+export type KnowledgeLevel = "beginner" | "apprentice" | "adventurer" | "veteran" | "hardcore";
+
+export interface GearSlots {
+  weapon?: string;
+  armor?: string;
+  accessory?: string;
+}
+
+export interface Affinity {
+  id: string;
+  label: string;
+  vars: Record<string, string | number>;
+}
+
+export interface RelicDrop {
+  id: string;
+  earnedAt: string;
+  quest: string;
+  item: {
+    id: string;
+    slot: "weapon" | "armor" | "accessory";
+    name: string;
+    plain: string;
+    tech: string;
+    check?: string;
+    maxLoc?: number;
+    maxFiles?: number;
+    checklist?: string[];
+    relic?: boolean;
+  };
+}
 
 export interface Settings {
   /** How much of the loop you see and approve. New players start in Story. */
@@ -185,6 +225,10 @@ export interface Settings {
   askTimeoutSec?: number;
   /** The hero who sits in the Council's third seat: a cheap, fast model asked three times, unanimous answers only. */
   seer?: string;
+  /** Explanation depth, from Beginner to Hardcore. Default Adventurer. */
+  knowledge?: KnowledgeLevel;
+  /** Pause at save points so the player can Tag-In, Guard, Phoenix Down, or Libra. */
+  checkpoints?: boolean;
 }
 
 export interface World {
@@ -196,6 +240,12 @@ export interface World {
   battles: BattleReport[];
   /** Times you chose a different lead than the Council suggested. The Ledger learns your preferences from them. */
   choices?: Array<{ questType: QuestType; chosen: string; over: string; at: string }>;
+  /** Party Overdrive gauge, 0–100. */
+  overdrive?: number;
+  /** Gear ids the guild owns (starters plus earned relics). */
+  inventory?: string[];
+  /** Relics dropped by tough quest wins. */
+  relics?: RelicDrop[];
 }
 
 /** What the harness lets an adapter do. Derived from tier, enforced by adapters. */

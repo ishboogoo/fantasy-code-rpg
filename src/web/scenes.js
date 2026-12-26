@@ -38,7 +38,8 @@
   S.town = function () {
     var s = G.state, wt = waiting(s);
     var cv = el('canvas', 'px'); cv.width = Town.W; cv.height = Town.H;
-    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:592px';
+    var townK = 592 / Town.H;
     cv.setAttribute('aria-label', t('town'));
     G.sceneEl.appendChild(cv);
     var ctx = cv.getContext('2d');
@@ -85,11 +86,11 @@
       var p = el('div', 'plate');
       var waitingHere = (b.id === 'counter' && wt.counter) || (b.id === 'warroom' && wt.warroom) || (b.id === 'vault' && wt.vault) || (b.id === 'inn' && wt.inn) || (b.id === 'gate' && s.fighting);
       p.textContent = (waitingHere ? '● ' : '') + t(b.id);
-      p.style.left = (b.x + b.w / 2) * 3 + 'px';
-      p.style.top = (b.plate === 'below' ? (b.y + b.h + 3) * 3 : (b.y - 9) * 3) + 'px';
+      p.style.left = (b.x + b.w / 2) * townK + 'px';
+      p.style.top = (b.plate === 'below' ? (b.y + b.h + 3) * townK : (b.y - 9) * townK) + 'px';
       G.sceneEl.appendChild(p); plates[b.id] = p;
       // Click a building to enter.
-      var hit = el('div'); hit.style.cssText = 'position:absolute;cursor:pointer;left:' + b.x * 3 + 'px;top:' + b.y * 3 + 'px;width:' + b.w * 3 + 'px;height:' + b.h * 3 + 'px';
+      var hit = el('div'); hit.style.cssText = 'position:absolute;cursor:pointer;left:' + b.x * townK + 'px;top:' + b.y * townK + 'px;width:' + b.w * townK + 'px;height:' + b.h * townK + 'px';
       hit.addEventListener('mousemove', function () { if (Town.buildings[cur] !== b) select(Town.buildings.indexOf(b)); });
       hit.addEventListener('click', function () { G.go(targets[b.id]); });
       G.sceneEl.appendChild(hit);
@@ -99,7 +100,7 @@
       cur = i; G.pref('cur.town', i);
       var b = Town.buildings[i];
       Object.keys(plates).forEach(function (k) { plates[k].classList.toggle('sel', k === b.id); });
-      cursor.style.left = (b.x + b.w / 2) * 3 + 'px'; cursor.style.top = Math.max(84, (b.y - 14) * 3 - (b.plate === 'above' ? 30 : 0)) + 'px';
+      cursor.style.left = (b.x + b.w / 2) * townK + 'px'; cursor.style.top = Math.max(52, (b.y - 14) * townK - (b.plate === 'above' ? 30 : 0)) + 'px';
       info.children[0].textContent = t(b.id); info.children[1].textContent = status[b.id]; info.children[2].textContent = t('keys');
     }
     select(cur);
@@ -133,6 +134,13 @@
     parent.innerHTML = '';
     var head = el('div', 'h1'); head.textContent = q.name; parent.appendChild(head);
     var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
+    if (q.affinities && q.affinities.length) {
+      parent.appendChild(el('div', 'label', 'Affinities'));
+      q.affinities.forEach(function (a) {
+        parent.appendChild(el('div', 'gold', a.label));
+        var tx = el('div', 'quiet'); tx.style.cssText = 'font-size:13px;line-height:18px'; tx.textContent = a.text || ''; parent.appendChild(tx);
+      });
+    }
     parent.appendChild(el('div', 'label', t('conditions')));
     q.conditions.forEach(function (k) {
       var d = el('div'); d.textContent = (k.met ? '✔ ' : '• ') + k.text; parent.appendChild(d);
@@ -214,6 +222,7 @@
       p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
       p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
+      (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', a.label)); });
       p.addEventListener('mouseenter', function () { select(i); });
       p.addEventListener('click', function () { openQuest(q); });
       G.sceneEl.appendChild(p); return p;
@@ -222,7 +231,7 @@
     var cur = 0;
     function select(i) { cur = i; posters.forEach(function (p, j) { p.classList.toggle('sel', j === i); }); }
     select(0);
-    var foot = G.win(12, 560, 1128); G.backButton(foot);
+    var foot = G.win(12, 528, 1128); G.backButton(foot);
     G.onKey(function (e) {
       if (e.key === 'ArrowRight') { select((cur + 1) % open.length); return true; }
       if (e.key === 'ArrowLeft') { select((cur - 1 + open.length) % open.length); return true; }
@@ -236,10 +245,10 @@
     var s = G.state;
     var q = params.id ? G.quest(params.id) : s.quests.filter(function (x) { return G.isOpen(x); })[0];
     if (!q) { G.go('board'); return; }
-    var left = G.win(12, 12, 400, 624, 'scroll'); questCard(left, q);
-    var mid = G.win(424, 12, 400, 548, 'scroll');
-    var right = G.win(836, 12, 304, 548);
-    var foot = G.win(424, 572, 716, 64);
+    var left = G.win(12, 8, 400, 576, 'scroll'); questCard(left, q);
+    var mid = G.win(424, 8, 400, 512, 'scroll');
+    var right = G.win(836, 8, 304, 512);
+    var foot = G.win(424, 528, 716, 56);
 
     function showPlan(qq) {
       mid.innerHTML = '';
@@ -297,6 +306,12 @@
     }
     right.appendChild(fBtns); right.appendChild(fHelp);
     right.appendChild(el('div', 'quiet', t('judge'))); var jn = el('div', '', t('judgeAuto')); jn.style.fontSize = '13px'; jn.style.lineHeight = '18px'; right.appendChild(jn);
+    var comboBox = el('div'); comboBox.style.cssText = 'margin-top:6px;font-size:13px;line-height:18px'; right.appendChild(comboBox);
+    function paintCombos() {
+      var ids = [picks.lead, picks.support].filter(Boolean);
+      var hits = (G.state.combos || []).filter(function (m) { return ids.indexOf(m.first) >= 0 && ids.indexOf(m.second) >= 0; });
+      comboBox.innerHTML = hits.length ? hits.map(function (m) { return '<div class="gold">⚡ ' + m.name + '</div><div class="quiet">' + (m.text || '') + '</div>'; }).join('') : '';
+    }
     var warn = el('div', 'warn'); warn.style.cssText = 'font-size:13px;line-height:18px;margin-top:8px'; right.appendChild(warn);
     var note = el('div', 'quiet', t('clickToSwap')); note.style.cssText = 'font-size:13px;line-height:18px;margin-top:6px'; right.appendChild(note);
 
@@ -316,14 +331,14 @@
       ids = ids.filter(function (id) { return id === null || id !== other; });
       var i = ids.indexOf(picks[role]);
       picks[role] = ids[(i + 1) % ids.length];
-      drawSlot(role); check(); paintF();
+      drawSlot(role); check(); paintF(); paintCombos();
     }
     function check() {
       var list = [];
       if (picks.lead) list.push({ id: picks.lead, role: 'lead' });
       if (picks.support) list.push({ id: picks.support, role: 'support' });
       G.cmd('check', { id: q.id, picks: list }).then(function (r) {
-        warn.textContent = r.warnings.filter(function (w) { return !/No judge/.test(w); }).map(function (w) { return '⚠ ' + window.tEngine(w); }).join('\n');
+        warn.textContent = r.warnings.filter(function (w) { return !/No judge|Combo ready/.test(w); }).map(function (w) { return '⚠ ' + window.tEngine(w); }).join('\n');
         warn.style.whiteSpace = 'pre-wrap';
       }).catch(function () {});
     }
@@ -331,7 +346,7 @@
       r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.role === 'support' && !picks.support) picks.support = m.id; });
       drawSlot('lead'); drawSlot('support'); paintF();
       if (!r.councilSure) note.textContent = t('councilUnsure') + ' ' + t('clickToSwap');
-      check();
+      check(); paintCombos();
     }).catch(function () { drawSlot('lead'); drawSlot('support'); });
 
     var items = [];
@@ -349,7 +364,7 @@
     items.push({ label: t('depart'), disabled: !q.approved || q.questions.length > 0 || !!s.fighting, action: function () {
       var party = [picks.lead, picks.support].filter(Boolean);
       if (formation === 'pincer' && party.length < 2) { G.toast(t('pincerNeedsTwo'), true); return; }
-      G.cmd('battle', { id: q.id, party: party, formation: formation }).then(function () { G.go('battle'); });
+      G.cmd('battle', { id: q.id, party: party, formation: formation, interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')), overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) }).then(function () { G.go('battle'); });
     } });
     items.push({ label: t('closeQuest'), disabled: !!s.fighting, action: function () {
       // Finished some other way (for example, you kept a retreat's work), or no longer wanted.
@@ -393,7 +408,7 @@
 
   // ---------------- Tavern (recruit) ----------------
   S.tavern = function (params) {
-    var list = G.win(12, 12, 560, 624, 'scroll');
+    var list = G.win(12, 8, 560, 576, 'scroll');
     list.appendChild(el('div', 'h1', t('tavern')));
     if (!G.state.party.length) list.appendChild(el('div', 'quiet', t('tavernEmpty')));
     if (G.state.party.length) list.appendChild(el('div', 'quiet', t('cardHint')));
@@ -408,7 +423,7 @@
       d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + c.role;
       row.appendChild(d); list.appendChild(row);
     });
-    var form = G.win(584, 12, 556, 624);
+    var form = G.win(584, 8, 556, 576);
     form.appendChild(el('div', 'h1', t('recruit')));
     function field(label, input) { var l = el('label'); l.style.cssText = 'display:grid;grid-template-columns:150px 1fr;align-items:center;margin:8px 0;gap:8px'; l.appendChild(el('span', 'label', label)); l.appendChild(input); form.appendChild(l); return input; }
     var name = field(t('name'), el('input')); name.maxLength = 24;
@@ -503,6 +518,8 @@
       row.appendChild(b);
       var d = el('div');
       d.appendChild(el('div', '', t('mayNow') + ' ' + (c.may || []).map(function (k) { return t(may[k] || k); }).join(', ')));
+      var gear = c.gear || {};
+      d.appendChild(el('div', 'quiet', t('weapon') + ' ' + (gear.weapon || '—') + ' · ' + t('armor') + ' ' + (gear.armor || '—') + ' · ' + t('accessory') + ' ' + (gear.accessory || '—')));
       if (c.next) {
         var n = c.next, h = n.have;
         var need = [];
@@ -521,7 +538,7 @@
     function sel(i) { if (!rows.length) return; cur = (i + rows.length) % rows.length; rows.forEach(function (r, j) { r.classList.toggle('sel', j === cur); }); rows[cur].scrollIntoView({ block: 'nearest' }); }
     sel(0);
     var foot = G.win(12, 596, 1128, null);
-    G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
+    G.menu(foot, [{ label: t('gear'), action: function () { G.go('gear', { from: 'party' }); } }, { label: t('back'), action: back }], { row: true, small: true });
     G.onKey(function (e) {
       if (e.key === 'ArrowDown') { sel(cur + 1); return true; }
       if (e.key === 'ArrowUp') { sel(cur - 1); return true; }
@@ -534,12 +551,12 @@
   S.card = function (params) {
     var c = G.state.party.filter(function (x) { return x.id === params.id; })[0];
     if (!c) { G.go('tavern'); return; }
-    var left = G.win(12, 12, 456, 624); left.style.display = 'flex'; left.style.alignItems = 'center'; left.style.justifyContent = 'center';
+    var left = G.win(12, 8, 456, 576); left.style.display = 'flex'; left.style.alignItems = 'center'; left.style.justifyContent = 'center';
     left.appendChild(el('div', 'quiet', '…'));
     G.cardCanvas(c).then(function (cv) {
       left.innerHTML = ''; cv.style.cssText = 'width:420px;height:588px;image-rendering:auto'; cv.setAttribute('aria-label', c.name); left.appendChild(cv);
     });
-    var right = G.win(480, 12, 660, 624, 'scroll');
+    var right = G.win(480, 8, 660, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('heroCard') + ' · ' + c.name));
     right.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + c.company));
     var k = c.career || { wins: 0, losses: 0, guilds: 1, byType: {} };
@@ -566,6 +583,45 @@
     if (c.art) items.push({ label: t('removeArt'), action: function () { G.cmd('setArt', { id: c.id, off: true }).then(function () { G.go('card', { id: c.id }); }); } });
     items.push({ label: t('back'), action: function () { G.go('tavern'); } });
     G.menu(acts, items, { small: true });
+  };
+
+  S.gear = function (params) {
+    var back = function () { G.go(params.from && params.from !== 'gear' ? params.from : 'party', {}); };
+    var left = G.win(12, 36, 560, 560, 'scroll');
+    left.appendChild(el('div', 'h1', t('gear')));
+    left.appendChild(el('div', 'quiet', t('overdrive') + ' ' + (G.state.overdrive || 0) + '%'));
+    var pickHero = G.state.party[0];
+    G.state.party.forEach(function (c) {
+      var row = el('div', 'slot');
+      row.appendChild(G.portraitCanvas(c));
+      var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
+      d.children[0].textContent = c.name;
+      var g = c.gear || {};
+      d.children[1].textContent = t('weapon') + ' ' + (g.weapon || '—') + ' · ' + t('armor') + ' ' + (g.armor || '—') + ' · ' + t('accessory') + ' ' + (g.accessory || '—');
+      row.appendChild(d);
+      row.addEventListener('click', function () { pickHero = c; paintInv(); });
+      left.appendChild(row);
+    });
+    var right = G.win(584, 36, 556, 560, 'scroll');
+    function paintInv() {
+      right.innerHTML = '';
+      right.appendChild(el('div', 'h1', t('equip') + (pickHero ? ' · ' + pickHero.name : '')));
+      (G.state.inventory || []).forEach(function (item) {
+        var line = el('div', 'slot');
+        line.appendChild(el('div', 'gold', item.name + ' · ' + item.slot));
+        var tx = el('div', 'quiet'); tx.style.fontSize = '13px'; tx.textContent = item.text || item.plain; line.appendChild(tx);
+        line.addEventListener('click', function () {
+          if (!pickHero) return;
+          G.cmd('equip', { hero: pickHero.id, item: item.id }).then(function (r) { G.toast(r.message); G.go('gear', params); });
+        });
+        right.appendChild(line);
+      });
+      right.appendChild(el('div', 'label', t('relics')));
+      if (!(G.state.relics || []).length) right.appendChild(el('div', 'quiet', '—'));
+      (G.state.relics || []).forEach(function (r) { right.appendChild(el('div', '', '💎 ' + r.item.name)); });
+    }
+    paintInv();
+    var foot = G.win(12, 604, 1128); G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
   };
 
   // ---------------- Inn (MP) ----------------
@@ -599,7 +655,7 @@
     G.state.battles.slice().reverse().slice(0, 12).forEach(function (x) {
       var q = G.quest(x.quest); b.appendChild(el('div', x.outcome === 'victory' ? 'gold' : '', x.outcome.toUpperCase() + ' · ' + (q ? q.name : x.quest) + (x.review ? ' · ' + x.review : '')));
     });
-    var c = G.win(584, 12, 556, 624, 'scroll'); c.appendChild(el('div', 'h1', t('council')));
+    var c = G.win(584, 8, 556, 576, 'scroll'); c.appendChild(el('div', 'h1', t('council')));
     if (!G.state.council.length) c.appendChild(el('div', 'quiet', t('noCouncil')));
     G.state.council.forEach(function (r) {
       var d = el('div'); d.style.margin = '6px 0';
@@ -613,7 +669,7 @@
 
   // ---------------- Settings ----------------
   S.settings = function (params) {
-    var w = G.win(176, 40, 800, 568);
+    var w = G.win(176, 8, 800, 576);
     w.appendChild(el('div', 'h2', t('settings')));
     var st = G.state.settings;
     function row(label, options, current, onPick, help) {
@@ -635,6 +691,10 @@
       function (v) { G.cmd('settings', { language: v }).then(function () { G.go('settings', params); }); });
     row(t('playStyle'), [{ label: t('story'), value: 'story' }, { label: t('adventurer'), value: 'adventurer' }, { label: t('tactician'), value: 'tactician' }], st.playStyle,
       function (v) { G.cmd('settings', { playStyle: v }).then(function () { G.go('settings', params); }); }, t(st.playStyle + 'Help'));
+    row(t('knowledge'), ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].map(function (k) { return { label: t(k), value: k }; }), G.state.knowledge || 'adventurer',
+      function (v) { G.cmd('knowledge', { level: v }).then(function () { G.go('settings', params); }); }, G.state.knowledgeBanner);
+    row(t('checkpoints'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], st.checkpoints ? 'on' : 'off',
+      function (v) { G.cmd('settings', { checkpoints: v === 'on' }).then(function () { G.go('settings', params); }); }, t('checkpointsHelp'));
     var seats = [{ label: t('none'), value: '' }].concat(G.state.party.map(function (c) { return { label: c.name, value: c.id }; }));
     row(t('seerSeat'), seats, st.seer || '', function (v) { G.cmd('settings', { seer: v }).then(function () { G.go('settings', params); }); }, t('seerHelp'));
     row(t('windowStyle'), [{ label: t('code'), value: 'code' }, { label: t('classic'), value: 'classic' }], G.pref('window') || 'code',
@@ -662,11 +722,22 @@
 
   // ---------------- Guild Setup / Wire Providers ----------------
   S.setup = function (params) {
-    var left = G.win(12, 12, 700, 624, 'scroll');
+    var left = G.win(12, 8, 700, 576, 'scroll');
     left.appendChild(el('div', 'h1', t('setupTitle')));
     left.appendChild(el('div', 'quiet', t('setupHelp')));
+    left.appendChild(el('div', 'label', t('knowledge')));
+    var know = el('div', 'setup-know');
+    ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].forEach(function (lv) {
+      var b = el('button', (G.state.knowledge || 'adventurer') === lv ? 'sel' : '', t(lv));
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        G.cmd('knowledge', { level: lv }).then(function () { G.go('setup', params); });
+      });
+      know.appendChild(b);
+    });
+    left.appendChild(know);
     var scan = el('div', 'quiet', t('setupScan')); left.appendChild(scan);
-    var right = G.win(724, 12, 416, 624, 'scroll');
+    var right = G.win(724, 8, 416, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('starterParty')));
     var acts = el('div'); right.appendChild(acts);
     var partyBox = el('div'); right.appendChild(partyBox);

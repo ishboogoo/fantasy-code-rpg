@@ -7,6 +7,7 @@ html, body { margin: 0; height: 100%; background: var(--ink); color: var(--white
 canvas.px, img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
 #rain { position: absolute; left: 0; top: 0; width: 1152px; height: 648px; opacity: .5; }
 #scene { position: absolute; inset: 0; }
+body.kbar-on #scene { top: 32px; height: 592px; }
 .win { position: absolute; background: repeating-linear-gradient(0deg, rgba(125,255,154,.05) 0 1px, transparent 1px 4px),
        linear-gradient(180deg, #0e3a22 0%, #06200f 45%, #020a06 100%); border: 3px solid #c8ffd4; border-radius: 9px;
        box-shadow: 0 0 0 3px var(--ink), inset 0 0 0 3px var(--code2), 0 0 12px rgba(125,255,154,.25);
@@ -45,7 +46,7 @@ textarea { width: 100%; resize: none; }
 .cursor { position: absolute; color: var(--gold); font-size: 24px; transform: translateX(-50%); animation: bobv .6s steps(2) infinite; pointer-events: none; text-shadow: 2px 2px 0 var(--ink); }
 @keyframes bobv { 50% { transform: translate(-50%, 4px); } }
 .poster { position: absolute; width: 168px; height: 300px; background: var(--parch); border: 3px solid #4a2a18; color: #1a1428; text-shadow: none;
-          box-shadow: 6px 6px 0 rgba(2,8,6,.5); padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-size: 16px; line-height: 20px; text-align: center; }
+          box-shadow: 6px 6px 0 rgba(2,8,6,.5); padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-size: 16px; line-height: 20px; text-align: center; overflow: hidden; }
 .poster.sel { box-shadow: 0 0 0 5px var(--gold), 6px 6px 0 rgba(2,8,6,.5); }
 .poster .wanted { font-size: 24px; color: #9a2a20; letter-spacing: 3px; }
 .poster .tag { font-size: 13px; color: #6a1828; }
@@ -94,6 +95,16 @@ textarea { width: 100%; resize: none; }
 .pop.hurt { color: #ff9a70; font-size: 30px; }
 .pop.save { font-size: 26px; }
 .bar.hp > b { background: #4cc070; }
+.bar.od > b { background: #e0b040; }
+.badge { display: inline-block; padding: 0 6px; margin: 2px 4px 2px 0; border: 2px solid var(--gold2); border-radius: 6px; font-size: 13px; line-height: 18px; color: var(--gold); }
+.badge.smell { border-color: var(--red); color: var(--red); }
+.badge.combo { border-color: #90d0ff; color: #90d0ff; }
+.kbar { position: absolute; left: 0; top: 0; width: 1152px; height: 32px; z-index: 30; display: flex; justify-content: center; align-items: center; gap: 6px;
+        background: linear-gradient(180deg, #04140c 0%, #020806 100%); border-bottom: 2px solid #1f8a3c; }
+.kbar button { font: inherit; font-size: 13px; background: rgba(2,8,6,.7); color: var(--steel); border: 2px solid var(--code2); border-radius: 6px; cursor: pointer; padding: 2px 6px; }
+.kbar button.sel { color: var(--gold); border-color: var(--gold); }
+.battle-hint { position: absolute; left: 0; bottom: 4px; width: 1152px; height: 20px; text-align: center; font-size: 13px; line-height: 20px;
+               color: var(--steel); text-shadow: 2px 2px 0 #020806; pointer-events: none; z-index: 20; }
 .blink { animation: blink .6s steps(2) 2; }
 @keyframes blink { 50% { background: rgba(224, 90, 56, .35); } }
 .typing::after { content: "▼"; color: var(--gold); margin-left: 6px; animation: bobv .6s steps(2) infinite; display: inline-block; }
@@ -111,6 +122,10 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
 .pcard input[type=password] { width: 100%; margin-top: 6px; }
 
 /* Screenshot button, top right of the game screen. */
-#snap { position: absolute; right: 12px; top: 64px; z-index: 50; font-size: 14px; line-height: 1; padding: 3px 6px; cursor: pointer;
+#snap { position: absolute; right: 12px; top: 40px; z-index: 50; font-size: 14px; line-height: 1; padding: 3px 6px; cursor: pointer;
         background: rgba(2,8,6,.55); color: var(--white); border: 2px solid var(--code2); border-radius: 6px; opacity: .55; }
+body.kbar-on #toast { top: 40px; }
+.setup-know { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.setup-know button { font: inherit; font-size: 13px; background: rgba(2,8,6,.7); color: var(--steel); border: 2px solid var(--code2); border-radius: 6px; cursor: pointer; padding: 2px 6px; }
+.setup-know button.sel { color: var(--gold); border-color: var(--gold); }
 #snap:hover, #snap:focus-visible { opacity: 1; }
