@@ -8,14 +8,14 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Upgrading from 0.3.0
 - Saved guilds open as they are; there is nothing to convert. New files appear in `.fcrpg/` as you play: `achievements.json`, `world-map.json`, `raids.json`, and `custom-art/`.
-- A quest's level now follows the size of the task, so an open quest can show a higher level than before, gain companions in its fleet, and pay more XP.
+- A quest's level now follows the size of the task, so an open quest can show a higher level than before and gain companions in its fleet. XP still follows the level the quest was given: retries, reinforcements and new forms never make a win pay more.
 - New commands: `fcrpg forge`, `fcrpg raid`, `fcrpg reinforce`, `fcrpg evolve`, `fcrpg heal-boss`, and `fcrpg enrage`. Existing commands keep working.
 
 ### Added
 - **Ever-growing world map.** New enemy species, evolution stages, cleared territories, and custom-forged art in `.fcrpg/custom-art/` lift the fog of war and open the next 16-bit overworld level, from Starter Meadow through Dragon Caldera and into infinite Frontier Territories. The browser map pans and zooms, shows guardian sprites and a territory panel, and saves progress in `.fcrpg/world-map.json`.
 - **Multiplayer Raid Bounties.** Post a tough issue as a shared Boss (`fcrpg raid post`), share a `FCRPG-RAID-...` invite, and let other players pitch in. Each strike lowers Boss HP, updates the contributor board, and marks the Boss defeated at 0. The Raid Board in `fcrpg play` works in English and Japanese; `.fcrpg/raids.json` keeps the fight local, with optional GitHub Issue markdown (`fcrpg-bounty` / `fcrpg-pitch`) when you want to sync.
 - **Achievement Board & Trophy Hall.** Persistent 16-bit trophies unlock from real play: quests, evolved monsters, territories, party tactics, and forged card art. Progress lives in `.fcrpg/achievements.json` and is served at `/api/achievements`. The Trophy Hall is reachable from Guild Town and the top bar, in English and Japanese, with an unlock banner when a new trophy is earned.
-- **Art Forge.** Forge your own 16-bit hero, or an enemy with three evolution stages, from a short description: `fcrpg forge hero|enemy "<description>"`, or the Art Forge in Guild Town. Offline Remix needs no key; AI mode uses your own image API key and falls back to Offline Remix when the API can't be used. Forged art is saved in `.fcrpg/custom-art/` and shared as `FCRPG-HERO-...` / `FCRPG-FOE-...` codes or `.fcrpg-art.json` files (`fcrpg forge export`, `fcrpg forge import`).
+- **Art Forge.** Forge your own 16-bit hero, or an enemy with three evolution stages, from a short description: `fcrpg forge hero|enemy "<description>"`, or the Art Forge in Guild Town. Offline Remix needs no key; AI mode uses your own OpenAI or Gemini image API key and falls back to Offline Remix when the API can't be used. Forged art is saved in `.fcrpg/custom-art/` and shared as `FCRPG-HERO-...` / `FCRPG-FOE-...` codes or `.fcrpg-art.json` files (`fcrpg forge export`, `fcrpg forge import`). Shared art is checked before anything is saved: only known sizes, colours, ids and levels get in.
 - **Optional background music.** Guild Town and battles each have a looping chiptune, generated in the browser. It is off until you turn on Music in Settings, where it has its own volume.
 
 ### Changed
