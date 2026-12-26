@@ -139,6 +139,41 @@ test("a project with a history: keys already in it are shown before anything lea
   });
 });
 
+test("keys and guild files in older save points are found, and only new save points are searched later", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1", "夢 notes.js": FAKE_KEY, ".env": "A=1" });
+    git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "one");
+    git(dir, "rm", "-q", ".env", "夢 notes.js"); git(dir, "commit", "-qm", "take the keys out");
+    // A key that only ever existed inside a merge.
+    git(dir, "checkout", "-qb", "side"); writeFileSync(join(dir, "b.js"), "1"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "side");
+    git(dir, "checkout", "-q", "main"); writeFileSync(join(dir, "c.js"), "1"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "main");
+    git(dir, "merge", "-q", "--no-commit", "--no-ff", "side"); writeFileSync(join(dir, "merged.js"), FAKE_KEY); git(dir, "add", "-A"); git(dir, "commit", "-qm", "merge");
+    const r = await makeHome(dir, "past");
+    assert.equal(r.state, "look");
+    assert.deepEqual([...r.files!].sort(), [".env", "merged.js", "夢 notes.js"].sort());
+    assert.match(r.message, /These files are gone, but older save points still hold them/);
+    assert.ok(!hub.log().some((l) => l.startsWith("repo create")));
+    assert.equal((await makeHome(dir, "past", true)).state, "made");
+
+    // What GitHub already has isn't brought up again. A key saved and deleted since the last time is.
+    writeFileSync(join(dir, "d.js"), "1"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "fine");
+    assert.equal((await sendHome(dir, r.url ?? "https://github.com/mira-dev/past")).state, "sent");
+    writeFileSync(join(dir, "slip.js"), FAKE_KEY); git(dir, "add", "-A"); git(dir, "commit", "-qm", "slip");
+    git(dir, "rm", "-q", "slip.js"); git(dir, "commit", "-qm", "undo");
+    const again = await sendHome(dir, "https://github.com/mira-dev/past");
+    assert.equal(again.state, "look");
+    assert.deepEqual(again.files, ["slip.js"]);
+  });
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1", ".fcrpg/world.json": "{}" });
+    git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "one");
+    const r = await makeHome(dir, "guild");
+    assert.equal(r.state, "look");
+    assert.match(r.message, /guild's own files \(\.fcrpg\) are in this project's save points/);
+    assert.ok(!hub.log().some((l) => l.startsWith("repo create")));
+  });
+});
+
 test("nothing is uploaded when GitHub doesn't say private, when the name is taken, or from a folder inside a project", { skip: windows }, async () => {
   await withGithub({ visibility: "PUBLIC" }, async (hub) => {
     const dir = project({ "a.js": "1" });

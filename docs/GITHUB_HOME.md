@@ -18,6 +18,10 @@ The game runs GitHub's own program, `gh`, with the player's own sign-in (`src/gi
 3. `gh repo create <name> --private` makes the repository. Nothing in the game can ask for a public one.
 4. The game asks GitHub whether it is private. Only if the answer is yes are any files sent.
 
-If the project already has a history, keys in its current files are shown first and the player decides. The game doesn't look through older versions yet. That has to come before any button that makes a project public.
+If the project already has a history, the game searches every save point first, because an upload carries all of them. It stops, says what it found and lets the player decide when:
+
+- a file looks like it holds a key, now or in an older save point, even if it was deleted later,
+- the guild's own folder (`.fcrpg/`) is already saved in Git, where the ignore rule can't hold it back,
+- the search couldn't finish.
 
 SEND LATEST sends the current branch. It never forces, and it stops first if the project has become public or a new file looks like it holds a key.

@@ -120,16 +120,33 @@ function exclude(gitDir: string, names: string[]): void {
 /** A file name as a Git ignore rule for exactly that file. */
 const rule = (file: string) => `/${file.replace(/[\\*?[\]!#]/g, "\\$&").replace(/ $/, "\\ ")}`;
 
-/** Files on their way to GitHub that look like they hold a key: everything the first time, only what is new after that. */
-async function keysOnTheWay(cwd: string, run: Run, since?: string): Promise<string[]> {
-  const at = { cwd, timeoutMs: 60_000, env: quiet() };
-  const r = since ? await run("git", ["diff", "--name-only", "-z", "--diff-filter=ACMR", `${since}..HEAD`], at) : await run("git", ["ls-files", "-z"], at);
-  return r.code === 0 ? heldBack(cwd, listed(r)).keys : [];
+/** The same key shapes in the plain regular expressions Git understands on every system. */
+const KEY_TEXT_GIT = "-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-(ant-|proj-)?[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{20,}|npm_[A-Za-z0-9]{36}|[sr]k_live_[A-Za-z0-9]{20,}";
+
+/**
+ * What is wrong with the save points on their way to GitHub, in words, with the files. An upload carries every version
+ * that was ever saved, so a key that was deleted later still counts. `since` is what GitHub already has.
+ */
+async function warnings(cwd: string, run: Run, since?: string): Promise<{ words: string[]; files: string[] }> {
+  const at = { cwd, timeoutMs: 120_000, env: quiet() }, range = since ? `${since}..HEAD` : "HEAD";
+  // -m looks inside merges too, where a change can hide.
+  const log = (...args: string[]) => run("git", ["log", range, "-m", "--format=", "--name-only", "-z", "--no-renames", ...args], at);
+  const [every, texts, here] = await Promise.all([log("--diff-filter=AM"), log("-G", KEY_TEXT_GIT), run("git", ["ls-files", "-z"], at)]);
+  const words: string[] = [], now = new Set(listed(here));
+  if (every.code !== 0 || texts.code !== 0) words.push("This project's older save points couldn't be searched for keys.");
+  const names = [...new Set(listed(every).map((f) => f.trim()).filter(Boolean))];
+  const guild = names.some((f) => /(^|\/)\.fcrpg\//.test(f));
+  const keys = [...new Set([...names.filter((f) => KEY_FILES.test(f) && !/(^|\/)\.fcrpg\//.test(f)), ...listed(texts).map((f) => f.trim()).filter(Boolean)])];
+  const today = keys.filter((f) => now.has(f)), older = keys.filter((f) => !now.has(f));
+  if (today.length) words.push(`These files look like they hold a key, now or in an older save point: ${some(today)}.`);
+  if (older.length) words.push(`These files are gone, but older save points still hold them, and they look like keys: ${some(older)}.`);
+  if (guild) words.push("Your guild's own files (.fcrpg) are in this project's save points, so your party, spending and quests would go too.");
+  return { words, files: keys };
 }
 
 /**
  * Make a private home on GitHub and put the project there. A project with no history gets its first save point, without
- * the files that look like keys. `looked` means the player has seen the warning about files already in the history.
+ * the files that look like keys. `looked` means the player has seen the warning about what is already in the history.
  */
 export async function makeHome(dir: string, wanted: string, looked = false, run: Run = runProcess): Promise<HomeResult> {
   const status = await homeStatus(dir, run);
@@ -157,8 +174,8 @@ export async function makeHome(dir: string, wanted: string, looked = false, run:
     const named = (await run("git", ["config", "user.email"], at)).stdout.trim();
     await ok(run, "git", [...(named ? [] : GIT_ID), "commit", "-q", "--allow-empty", "-m", "First save point"], at, "Git couldn't save the project.");
   } else if (!looked) {
-    const keys = await keysOnTheWay(cwd, run);
-    if (keys.length) return { state: "look", files: keys, message: `Nothing was sent yet. These saved files look like they hold a key: ${some(keys)}. If they are only examples, send anyway.` };
+    const w = await warnings(cwd, run);
+    if (w.words.length) return { state: "look", files: w.files, message: `Nothing was sent yet. ${w.words.join(" ")} An upload includes every older save point. If a real key is in there, replace it where you got it first.` };
   }
 
   // Private is written here and nowhere else decides it.
@@ -202,9 +219,9 @@ export async function sendHome(dir: string, url: string, looked = false, run: Ru
   const known = (await run("git", ["rev-parse", "--verify", "-q", last], at)).code === 0;
   const warn: string[] = [];
   if (seen !== "PRIVATE") warn.push("Other people can see this project on GitHub now.");
-  const keys = await keysOnTheWay(cwd, run, known ? last : undefined);
-  if (keys.length) warn.push(`These files look like they hold a key: ${some(keys)}.`);
-  if (warn.length && !looked) return { state: "look", files: keys, url: remote, message: `Nothing was sent yet. ${warn.join(" ")}` };
+  const w = await warnings(cwd, run, known ? last : undefined);
+  warn.push(...w.words);
+  if (warn.length && !looked) return { state: "look", files: w.files, url: remote, message: `Nothing was sent yet. ${warn.join(" ")}` };
   await push(cwd, run);
   const loose = listed(await run("git", ["status", "--porcelain", "-z"], at)).length;
   return { state: "sent", url: remote, message: `GitHub has your latest save point.${loose ? ` ${loose} changed file${loose === 1 ? " is" : "s are"} not in a save point yet, so ${loose === 1 ? "it stays" : "they stay"} here.` : ""}` };
