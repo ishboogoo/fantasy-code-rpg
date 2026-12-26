@@ -2,11 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { battle, undoBattle } from "../src/battle.ts";
 import { pageGate } from "../src/hooks.ts";
-import { browserArgs, describeLook, dropPictures, findBrowser, lookAtPages, needsBuild, pagesFor, servable, servePages } from "../src/pages.ts";
+import { browserArgs, describeLook, dropPictures, findBrowser, lookAtPages, needsBuild, openInternet, pagesFor, servable, servePages, serveWayOut } from "../src/pages.ts";
 import { startPlay } from "../src/play.ts";
 import { Store } from "../src/store.ts";
 import type { BattleReport, Enemy, PageLook } from "../src/types.ts";
@@ -61,10 +62,23 @@ test("the page's small server hands out page files from this folder and nothing 
     assert.equal((await fetch(`http://localhost:${s.port}/`).catch(() => ({ status: 403 }))).status, 403, "only by its own address");
     assert.equal((await fetch(`http://127.0.0.1:${s.port}/`, { method: "POST" })).status, 403);
   } finally { s.close(); }
-  const offline = browserArgs("/p", 5, false).join(" "), online = browserArgs("/p", 5, true).join(" ");
+  const offline = browserArgs("/p", 5).join(" "), online = browserArgs("/p", 5, 77).join(" ");
   assert.match(offline, /--proxy-server=http:\/\/127\.0\.0\.1:9 --proxy-bypass-list=<-loopback>;127\.0\.0\.1:5/);
-  assert.doesNotMatch(online, /proxy/);
+  assert.match(online, /--proxy-server=http:\/\/127\.0\.0\.1:77 /);
   for (const a of [offline, online]) assert.doesNotMatch(a, /no-sandbox|remote-debugging-port/, "the browser keeps its own protections");
+});
+
+test("a page that may use the internet still can't reach this computer or the home network", async () => {
+  for (const ip of ["127.0.0.1", "10.0.0.5", "192.168.1.1", "172.20.0.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "::", "fe80::1", "fd00::1", "::ffff:192.168.1.1", "::ffff:c0a8:101", "not an address"]) assert.equal(openInternet(ip), false, ip);
+  for (const ip of ["93.184.215.14", "2606:4700::1111", "::ffff:8.8.8.8"]) assert.equal(openInternet(ip), true, ip);
+  const inside = await servePages(site({ "index.html": "private" }), false), out = await serveWayOut();
+  try {
+    for (const to of [`127.0.0.1:${inside.port}`, "127.0.0.1:443", "localhost:443", "[::1]:443"]) {
+      const answer = await new Promise<string>((ok, no) => { const s = connect(out.port, "127.0.0.1", () => s.write(`CONNECT ${to} HTTP/1.1\r\nHost: ${to}\r\n\r\n`)); s.once("data", (d) => { ok(String(d)); s.destroy(); }); s.once("error", no); });
+      assert.match(answer, /^HTTP\/1\.1 403/, to);
+    }
+    assert.equal((await fetch(`http://127.0.0.1:${out.port}/`)).status, 403);
+  } finally { inside.close(); out.close(); }
 });
 
 test("without a browser, or when it fails, the battle goes on and the reason is kept", async () => {

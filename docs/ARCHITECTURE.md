@@ -53,7 +53,7 @@ flowchart LR
 | `src/council.ts` | The Council: decision cascade (Law → Ledger → Seer → Trial → You), decision records and outcomes, Thompson-sampling maths. | `chronicle/decisions.jsonl`, `outcomes.jsonl` |
 | `src/ledger.ts` | Win records per quest type × hero, from battle reports. | no — pure |
 | `src/enemies.ts` | Enemy states (lurking, engaged, review, defeated, enraged, escaped), read from battles, the Treasure Vault, retries and closes. | no — pure |
-| `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. | checks run on stop |
+| `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. Also runs a quest's own check when a hero asks for it by number (`fcrpg check 2`). | checks run on stop |
 | `src/pages.ts` | Page checks: opens the web pages a battle made in the player's own browser, over a private pipe, and takes a picture for the Treasure Vault. | the player's browser, 127.0.0.1, `.fcrpg/pages/` |
 | `src/importers.ts` | GitHub Issues → quests through `gh`. | `gh` |
 | `src/play.ts` | The browser game's server: 127.0.0.1 + one-time key, secret-free state snapshot, live events over SSE, every in-game command through the engine's own functions (serialized; one battle at a time). | http |

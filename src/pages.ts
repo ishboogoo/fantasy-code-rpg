@@ -10,7 +10,9 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lookup } from "node:dns/promises";
 import { createServer } from "node:http";
+import { BlockList, connect, isIP, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -117,6 +119,40 @@ export async function servePages(dir: string, online: boolean): Promise<{ port: 
   return { port, misses, close: () => { server.closeAllConnections(); server.close(); } };
 }
 
+// ---------- The way out ----------
+
+const HOME = new BlockList(); // this computer and the networks around it
+for (const [at, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4]] as const) HOME.addSubnet(at, bits, "ipv4");
+for (const [at, bits] of [["::", 127], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) HOME.addSubnet(at, bits, "ipv6");
+
+/** True for an address on the open internet: not this computer, the home network or anything like them. */
+export function openInternet(ip: string): boolean {
+  const v4 = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1] ?? ip, kind = isIP(v4);
+  return kind === 4 ? !HOME.check(v4, "ipv4") : kind === 6 ? !/^::ffff:/i.test(v4) && !HOME.check(v4, "ipv6") : false;
+}
+
+/**
+ * The only way out for a page that may use the internet: secure connections to the open internet. A page is a
+ * stranger's code, so it may not reach the player's router, printer or other programs on this computer.
+ */
+export async function serveWayOut(): Promise<{ port: number; close: () => void }> {
+  const server = createServer((_, res) => { res.writeHead(403); res.end(); }), open = new Set<Socket>();
+  const keep = (s: Socket): void => { open.add(s); s.on("error", () => s.destroy()); s.once("close", () => open.delete(s)); };
+  server.on("connect", (req, client: Socket) => {
+    keep(client);
+    void (async () => {
+      const m = (req.url ?? "").match(/^\[?([^\]]+?)\]?:443$/);
+      const at = m && await lookup(m[1]).catch(() => null);
+      if (!at || !openInternet(at.address)) { client.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return; }
+      const out = connect({ host: at.address, port: 443 }, () => { client.write("HTTP/1.1 200 OK\r\n\r\n"); out.pipe(client); client.pipe(out); });
+      keep(out);
+      out.once("close", () => client.destroy()); client.once("close", () => out.destroy());
+    })();
+  });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  return { port: (server.address() as { port: number }).port, close: () => { for (const s of open) s.destroy(); server.closeAllConnections(); server.close(); } };
+}
+
 // ---------- The browser ----------
 
 type Params = Record<string, unknown>;
@@ -170,12 +206,12 @@ class Remote {
   }
 }
 
-export function browserArgs(profile: string, port: number, online: boolean): string[] {
+export function browserArgs(profile: string, port: number, wayOut?: number): string[] {
   return [
     "--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
     "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--mute-audio", "--hide-scrollbars",
-    // Offline: every address but the small server's goes to a proxy that isn't there.
-    ...(online ? [] : ["--proxy-server=http://127.0.0.1:9", `--proxy-bypass-list=<-loopback>;127.0.0.1:${port}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]),
+    // Every address but the small server's goes through the way out. Offline, that is a door that isn't there.
+    `--proxy-server=http://127.0.0.1:${wayOut ?? 9}`, `--proxy-bypass-list=<-loopback>;127.0.0.1:${port}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     "about:blank",
   ];
 }
@@ -259,10 +295,11 @@ export async function lookAtPages(opts: { dir: string; files: string[]; into: st
   const looks = new Map<string, PageLook>(pages.map((page) => [page, { page, problems: [], skipped: plain.includes(page) ? "failed" : "needs-build" }]));
   if (plain.length) {
     const profile = mkdtempSync(join(tmpdir(), "fcrpg-page-"));
-    let child: ChildProcess | undefined, server: Awaited<ReturnType<typeof servePages>> | undefined;
+    let child: ChildProcess | undefined, server: Awaited<ReturnType<typeof servePages>> | undefined, wayOut: Awaited<ReturnType<typeof serveWayOut>> | undefined;
     try {
       server = await servePages(opts.dir, opts.online);
-      child = spawn(browser, browserArgs(profile, server.port, opts.online), { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], windowsHide: true, env: withoutSavedKeys(process.env) });
+      if (opts.online) wayOut = await serveWayOut();
+      child = spawn(browser, browserArgs(profile, server.port, wayOut?.port), { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], windowsHide: true, env: withoutSavedKeys(process.env) });
       const died = new Promise<never>((_, no) => { child!.once("error", no); child!.once("exit", () => no(new Error("the browser closed"))); });
       died.catch(() => { /* seen by the race below */ });
       const remote = new Remote(child), origin = `http://127.0.0.1:${server.port}`;
@@ -274,13 +311,17 @@ export async function lookAtPages(opts: { dir: string; files: string[]; into: st
           writeFileSync(join(opts.into, picture), seen.picture);
           looks.set(page, { page, picture, problems: seen.problems, ...(seen.outside.length ? { outside: seen.outside } : {}) });
         }
+        void remote.send("Browser.close").catch(() => { /* it is closing */ });
+        await wait(300);
       })();
       work.catch(() => { /* seen by the race below */ });
       await Promise.race([work, died, wait(WHOLE_MS).then(() => { throw new Error("the page took too long"); })]);
     } catch { /* the pages not reached stay marked "failed" */ } finally {
       server?.close();
+      wayOut?.close();
       await stop(child);
-      try { rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* the system clears its own temp folder */ }
+      // The browser's helpers may still be writing for a moment after it has gone.
+      try { rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch { /* the system clears its own temp folder */ }
     }
   }
   return [...looks.values()];
