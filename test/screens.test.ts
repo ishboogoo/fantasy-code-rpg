@@ -79,7 +79,7 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
   try {
     await withGame(server.url, async (evalPage) => {
       assert.equal(await evalPage("G.current()"), "title");
-      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /CONTINUE|NEW QUEST|ENTER GUILD TOWN/);
+      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /CONTINUE|NEW GAME/);
       assert.equal(await evalPage("Boolean(document.querySelector('#scene canvas'))"), true, "the title paints the opening vista");
       assert.equal(await evalPage("Boolean(document.querySelector('.title-logo img[src*=\"title-logo\"]'))"), true, "the title shows the illustrated emblem");
       assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /WORLD MAP|World Map|TROPHY HALL|RAID BOARD|GUILD SETUP/);
@@ -395,7 +395,7 @@ test("a new project is asked where it should live, and staying here goes to town
     await withGame(game.url, async (evalPage) => {
       const press = async (label: string) => await evalPage(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
       const text = async () => String(await evalPage("document.getElementById('scene').innerText"));
-      await waitFor(async () => (await press("ENTER GUILD TOWN")) === true, 5000, "the title menu");
+      await waitFor(async () => (await press("NEW GAME")) === true, 5000, "the title menu");
       await waitFor(async () => /WHERE SHOULD THIS PROJECT LIVE/.test(await text()), 5000, "the question");
       await waitFor(async () => (await press("ONLY ON THIS COMPUTER")) === true, 30000, "the answers");
       await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "the town");
