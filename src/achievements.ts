@@ -131,8 +131,8 @@ export const CATALOG: AchievementDef[] = [
   },
   {
     id: "overdrive-master", category: "party", tier: "gold", sprite: "crown", target: 1,
-    title: { en: "Overdrive Master", ja: "オーバードライブの達人" },
-    description: { en: "Trigger Overdrive.", ja: "オーバードライブを発動する。" },
+    title: { en: "Rally Master", ja: "総がかりの達人" },
+    description: { en: "Trigger a Rally.", ja: "総がかりを発動する。" },
   },
   {
     id: "combo-artist", category: "party", tier: "silver", sprite: "gem", target: 1,

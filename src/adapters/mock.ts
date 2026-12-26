@@ -53,7 +53,7 @@ function mockWrite(cwd: string, job: string, prompt: string): void {
       writeFileSync(join(cwd, "test", "edge.test.ts"), "if (false) throw new Error('edge');\n");
       return;
     }
-    if (/ESUNA:/.test(prompt)) {
+    if (/CLEAN SWEEP:/.test(prompt)) {
       mkdirSync(join(cwd, "src"), { recursive: true });
       writeFileSync(join(cwd, "src", "cleaned.ts"), "export const cleaned = true;\n");
       return;

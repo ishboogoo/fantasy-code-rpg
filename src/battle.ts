@@ -81,11 +81,11 @@ export interface BattleOptions {
   debrief?: boolean;
   /** Pincer: the first two heroes each try their own approach in their own copy; the better one goes to the Vault. */
   formation?: Formation;
-  /** Pause after each save point so the player can Tag-In, Guard, Phoenix Down, Libra or Esuna. */
+  /** Pause after each save point so the player can Tag-In, Guard, Rewind, Foresight or Clean Sweep. */
   interactive?: boolean;
   /** How long an interactive checkpoint waits before auto-continuing. Default 180s. */
   checkpointTimeoutMs?: number;
-  /** Spend a full Overdrive gauge on 3-API Council Pincer (bosses / high-level quests). */
+  /** Spend a full Rally gauge on 3-API Council Pincer (bosses / high-level quests). */
   overdrive?: boolean;
 }
 
@@ -417,7 +417,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     say(`    ${explainCombo(know(), m.combo.id, { a: m.first.name, b: m.second.name, va: vendor(m.first.adapter), vb: vendor(m.second.adapter), cross: m.cross })}`);
     emit({ type: "combo_ready", id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross });
   }
-  say(`  ⚡ Overdrive ${odBefore}%`);
+  say(`  ⚡ Rally ${odBefore}%`);
 
   const comboLog: ComboOutcome[] = [];
   let smells: Smell[] = [];
@@ -455,7 +455,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     emit({ type: "progress", hero: heroId, copy, hp, maxHp: enemyMaxHp(enemy), change: hp - prev, passing: [...met] });
     if (hp > prev) {
       say(`  💚 ${enemy.name} recovers ${hp - prev} HP: a condition that passed fails again.`);
-      emit({ type: "enemy_heal", quest: enemy.id, name: enemy.name, hp, maxHp: enemyMaxHp(enemy), healed: hp - prev, spell: "Cura" });
+      emit({ type: "enemy_heal", quest: enemy.id, name: enemy.name, hp, maxHp: enemyMaxHp(enemy), healed: hp - prev, spell: "Mend" });
     }
     return met;
   };
@@ -465,13 +465,13 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   let alternate: InstanceInfo | undefined;
   let spentOverdrive = false;
   if (opts.overdrive) {
-    if (!canSpendOverdrive(world, enemy)) say("  ⚡ Overdrive is not ready, or this quest is not a boss / high-level fight. Fighting as usual.");
+    if (!canSpendOverdrive(world, enemy)) say("  ⚡ Rally is not ready, or this quest is not a boss / high-level fight. Fighting as usual.");
     else if (!inst) say("  ⚡ Council Pincer needs a git project. Fighting as usual.");
     else {
       spendOverdrive(world);
       spentOverdrive = true;
       const leads = councilPincerParty(party, 3);
-      say(`  ⚡ Overdrive: 3-API Council Pincer — ${leads.map((c) => c.name).join(", ")}`);
+      say(`  ⚡ Rally: 3-API Council Pincer — ${leads.map((c) => c.name).join(", ")}`);
       emit({ type: "overdrive", value: 0, spent: true, heroes: leads.map((c) => c.id) });
       const copies: InstanceInfo[] = [inst];
       for (let i = 1; i < leads.length; i++) copies.push(await createInstance(cwd, `${battleId}-od${i}`));
@@ -722,8 +722,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     if (failHist.length >= 2 && !(enemy as Enemy & { healedOnce?: boolean }).healedOnce) {
       (enemy as Enemy & { healedOnce?: boolean }).healedOnce = true;
       const heal = healEnemy(enemy);
-      say(`  💚 ${enemy.name} casts Cura!`);
-      emit({ type: "enemy_heal", quest: enemy.id, name: enemy.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Cura" });
+      say(`  💚 ${enemy.name} casts Mend!`);
+      emit({ type: "enemy_heal", quest: enemy.id, name: enemy.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Mend" });
     }
 
     if (interactive) {
@@ -759,7 +759,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
           const report = await libraScout(enemy, fightDir, inst);
           say(`  🔮 ${explainCommand(know(), "libra", { predict: report.predict, checks: report.checks, typecheck: report.typecheck, loc: report.loc, code: report.code, detail: report.detail })}`);
           emit({ type: "libra", ...report });
-          store.writeScroll(enemy.id, "Libra", report.detail);
+          store.writeScroll(enemy.id, "Foresight", report.detail);
           continue;
         }
         if (cmd === "guard") {
@@ -772,7 +772,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
         if (cmd === "phoenix" && inst) {
           const to = inst.savePoints.length >= 2 ? inst.savePoints[inst.savePoints.length - 2] : inst.base;
           await rollback(inst, to);
-          say(`  🔥 Phoenix Down → ${to.slice(0, 8)}`);
+          say(`  ⏪ Rewind → ${to.slice(0, 8)}`);
           emit({ type: "phoenix", sha: to.slice(0, 8) });
           continue;
         }
@@ -791,7 +791,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
         if (cmd === "esuna") {
           const healer = party.find((h) => canCastEsuna(h.job)) ?? world.party.find((h) => canCastEsuna(h.job));
           if (healer) {
-            say(`  ✚ ${healer.name} casts Esuna.`);
+            say(`  ✚ ${healer.name} casts Clean Sweep.`);
             const beforeEsuna = store.violationCount(healer.id);
             const esunaGold = Math.min(0.3, Math.max(0, budgetGold - costGold), permissionsFor(healer.tier).maxGoldPerBattle);
             const er = await ADAPTERS[healer.adapter].run({
@@ -803,8 +803,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
             if (blockedEsuna > 0 && !er.violation) er.violation = `was stopped by the Gatekeeper ${blockedEsuna} time(s)`;
             spend(world, healer, er.costGold, er.costMp);
             costGold += er.costGold; costMp += er.costMp; turns += er.turns;
-            store.writeScroll(enemy.id, `${healer.name} (Esuna)`, er.output || "(Esuna)");
-            if (inst) await savePoint(inst, `${healer.name} Esuna on ${enemy.id}`);
+            store.writeScroll(enemy.id, `${healer.name} (Clean Sweep)`, er.output || "(Clean Sweep)");
+            if (inst) await savePoint(inst, `${healer.name} Clean Sweep on ${enemy.id}`);
             if (er.violation) { critical = `${healer.name} ${er.violation}`; say(`  ⚠️  ${critical}`); }
             smells = [];
             emit({ type: "esuna", hero: healer.id });
@@ -868,7 +868,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (smells.length) {
     const healer = party.find((h) => canCastEsuna(h.job)) ?? world.party.find((h) => canCastEsuna(h.job) && !h.status.includes("resting"));
     if (healer) {
-      say(`  ✚ ${healer.name} casts Esuna on ${smells.map((s) => s.label).join(", ")}.`);
+      say(`  ✚ ${healer.name} casts Clean Sweep on ${smells.map((s) => s.label).join(", ")}.`);
       say(`    ${explainCommand(know(), "esuna", { status: smells.map((s) => s.id).join(",") })}`);
       const beforeEsuna = store.violationCount(healer.id);
       const esunaGold = Math.min(0.3, Math.max(0, budgetGold - costGold), permissionsFor(healer.tier).maxGoldPerBattle);
@@ -880,8 +880,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       if (blockedEsuna > 0 && !er.violation) er.violation = `was stopped by the Gatekeeper ${blockedEsuna} time(s)`;
       spend(world, healer, er.costGold, er.costMp);
       costGold += er.costGold; costMp += er.costMp; turns += er.turns;
-      store.writeScroll(enemy.id, `${healer.name} (Esuna)`, er.output || "(Esuna)");
-      if (inst) await savePoint(inst, `${healer.name} Esuna on ${enemy.id}`);
+      store.writeScroll(enemy.id, `${healer.name} (Clean Sweep)`, er.output || "(Clean Sweep)");
+      if (inst) await savePoint(inst, `${healer.name} Clean Sweep on ${enemy.id}`);
       if (er.violation && !critical) { critical = `${healer.name} ${er.violation}`; say(`  ⚠️  ${critical}`); }
       emit({ type: "esuna", hero: healer.id, statuses: smells.map((s) => s.id) });
       smells = [];

@@ -245,7 +245,7 @@ export interface Settings {
   seer?: string;
   /** Explanation depth, from Beginner to Hardcore. Default Adventurer. */
   knowledge?: KnowledgeLevel;
-  /** Pause at save points so the player can Tag-In, Guard, Phoenix Down, or Libra. */
+  /** Pause at save points so the player can Tag-In, Guard, Rewind, or Foresight. */
   checkpoints?: boolean;
 }
 
@@ -258,7 +258,7 @@ export interface World {
   battles: BattleReport[];
   /** Times you chose a different lead than the Council suggested. The Ledger learns your preferences from them. */
   choices?: Array<{ questType: QuestType; chosen: string; over: string; at: string }>;
-  /** Party Overdrive gauge, 0–100. */
+  /** Party Rally gauge, 0–100. */
   overdrive?: number;
   /** Gear ids the guild owns (starters plus earned relics). */
   inventory?: string[];
