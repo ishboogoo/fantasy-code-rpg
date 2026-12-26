@@ -54,6 +54,8 @@ test("combo registry pairs Mage+Fighter and Fighter+Cleric and scores contract d
   assert.match(comboPrompt(hits.find((h) => h.combo.id === "contract-strike")!, party[0]), /failing acceptance tests/);
   assert.equal(scoreContractStrike(["test/contract.test.ts"], ["src/contract.ts"]).ok, true);
   assert.equal(scoreContractStrike(["test/contract.test.ts"], ["test/contract.test.ts"]).ok, false);
+  // Cumulative battle files include the Mage's tests; scoring must use only the Fighter's turn.
+  assert.equal(scoreContractStrike(["test/contract.test.ts"], ["src/contract.ts", "src/impl.ts"]).ok, true);
   assert.equal(scoreAdversarialCleanse(["test/edge.test.ts"], true).ok, true);
   assert.equal(scoreAdversarialCleanse(["src/x.ts"], true).ok, false);
 });

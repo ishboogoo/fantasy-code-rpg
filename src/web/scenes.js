@@ -37,7 +37,8 @@
   S.town = function () {
     var s = G.state, wt = waiting(s);
     var cv = el('canvas', 'px'); cv.width = Town.W; cv.height = Town.H;
-    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:592px';
+    var townK = 592 / Town.H;
     cv.setAttribute('aria-label', t('town'));
     G.sceneEl.appendChild(cv);
     var ctx = cv.getContext('2d');
@@ -84,11 +85,11 @@
       var p = el('div', 'plate');
       var waitingHere = (b.id === 'counter' && wt.counter) || (b.id === 'warroom' && wt.warroom) || (b.id === 'vault' && wt.vault) || (b.id === 'inn' && wt.inn) || (b.id === 'gate' && s.fighting);
       p.textContent = (waitingHere ? '● ' : '') + t(b.id);
-      p.style.left = (b.x + b.w / 2) * 3 + 'px';
-      p.style.top = (b.plate === 'below' ? (b.y + b.h + 3) * 3 : (b.y - 9) * 3) + 'px';
+      p.style.left = (b.x + b.w / 2) * townK + 'px';
+      p.style.top = (b.plate === 'below' ? (b.y + b.h + 3) * townK : (b.y - 9) * townK) + 'px';
       G.sceneEl.appendChild(p); plates[b.id] = p;
       // Click a building to enter.
-      var hit = el('div'); hit.style.cssText = 'position:absolute;cursor:pointer;left:' + b.x * 3 + 'px;top:' + b.y * 3 + 'px;width:' + b.w * 3 + 'px;height:' + b.h * 3 + 'px';
+      var hit = el('div'); hit.style.cssText = 'position:absolute;cursor:pointer;left:' + b.x * townK + 'px;top:' + b.y * townK + 'px;width:' + b.w * townK + 'px;height:' + b.h * townK + 'px';
       hit.addEventListener('mousemove', function () { if (Town.buildings[cur] !== b) select(Town.buildings.indexOf(b)); });
       hit.addEventListener('click', function () { G.go(targets[b.id]); });
       G.sceneEl.appendChild(hit);
@@ -98,7 +99,7 @@
       cur = i; G.pref('cur.town', i);
       var b = Town.buildings[i];
       Object.keys(plates).forEach(function (k) { plates[k].classList.toggle('sel', k === b.id); });
-      cursor.style.left = (b.x + b.w / 2) * 3 + 'px'; cursor.style.top = Math.max(84, (b.y - 14) * 3 - (b.plate === 'above' ? 30 : 0)) + 'px';
+      cursor.style.left = (b.x + b.w / 2) * townK + 'px'; cursor.style.top = Math.max(52, (b.y - 14) * townK - (b.plate === 'above' ? 30 : 0)) + 'px';
       info.children[0].textContent = t(b.id); info.children[1].textContent = status[b.id]; info.children[2].textContent = t('keys');
     }
     select(cur);

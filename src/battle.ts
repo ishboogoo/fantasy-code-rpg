@@ -32,7 +32,7 @@ import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gea
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
 import { canCastEsuna, detectSmells, esunaPrompt, type Smell } from "./status.ts";
-import { chronicleSummary, diffStats, enforceLocks, failingCheck, libraScout, lockFiles, type LockState } from "./tactics.ts";
+import { chronicleSummary, diffStats, enforceLocks, failingCheck, filesSince, libraScout, lockFiles, type LockState } from "./tactics.ts";
 
 /** Each battle gets a fresh allowance of "the enemy still stands" pushes. */
 function resetStopCounters(home: string, questId: string): void {
@@ -396,17 +396,17 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   else say("⚠ Not a git project with a commit, so the party works in your folder directly and nothing can be undone.");
   enemy.status = "engaged";
 
-  const knowledge = knowledgeOf(world.settings);
+  const know = () => knowledgeOf(world.settings);
   const odBefore = overdriveOf(world);
   attachAffinities(enemy, inst?.path ?? cwd);
   const signals = scanRepo(inst?.path ?? cwd);
   emit({ type: "overdrive", value: odBefore });
   emit({ type: "affinities", quest: enemy.id, affinities: enemy.affinities ?? [] });
-  for (const a of enemy.affinities ?? []) say(`  ${a.label} — ${explainAffinity(knowledge, a.id, a.vars)}`);
+  for (const a of enemy.affinities ?? []) say(`  ${a.label} — ${explainAffinity(know(), a.id, a.vars)}`);
   const combosReady = eligibleCombos(party);
   for (const m of combosReady) {
     say(`  ${comboBanner(m)}`);
-    say(`    ${explainCombo(knowledge, m.combo.id, { a: m.first.name, b: m.second.name, va: vendor(m.first.adapter), vb: vendor(m.second.adapter), cross: m.cross })}`);
+    say(`    ${explainCombo(know(), m.combo.id, { a: m.first.name, b: m.second.name, va: vendor(m.first.adapter), vb: vendor(m.second.adapter), cross: m.cross })}`);
     emit({ type: "combo_ready", id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross });
   }
   say(`  ⚡ Overdrive ${odBefore}%`);
@@ -423,13 +423,14 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     return buildPrompt(hero, enemy, store, [
       accessoryPrompt(world, hero),
       match ? comboPrompt(match, hero) : "",
-      summaryStyle(knowledge),
+      summaryStyle(know()),
       extra,
     ].filter(Boolean).join("\n"));
   };
 
   let costGold = 0, costMp = 0, turns = 0;
   let critical: string | null = null;
+  let weaponFailed: string | null = null;
   const budgetGold = enemy.budget.gold ?? 1;
   const maxTurns = enemy.budget.maxTurns ?? 20;
   emit({ type: "turn_limit", maxTurns });
@@ -599,7 +600,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const broke = canAfford(world, c, Math.min(goldLimit, 0.01), c.mp ? 1 : 0);
     if (broke) { say(`  ${c.name}: ${broke}`); continue; }
     const tel = telegraphFor(enemy, signals);
-    say(`  ⚠ ${explainTelegraph(knowledge, { files: tel.files, callers: tel.callers, tests: tel.tests, critical: tel.critical, loc: tel.loc, risk: tel.risk })}`);
+    say(`  ⚠ ${explainTelegraph(know(), { files: tel.files, callers: tel.callers, tests: tel.tests, critical: tel.critical, loc: tel.loc, risk: tel.risk })}`);
     emit({ type: "telegraph", hero: c.id, ...tel });
     const match = comboForTurn(c, prevHero, party);
     if (match && (match.first.id === c.id || match.second.id === c.id) && prevHero) {
@@ -610,6 +611,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     emit({ type: "turn", hero: c.id });
     const before = store.violationCount(c.id);
     const turnStarted = Date.now();
+    const turnBase = inst ? (await runProcess("git", ["rev-parse", "HEAD"], { cwd: fightDir, timeoutMs: 15_000 })).stdout.trim() : "";
     const r = await ADAPTERS[c.adapter].run({ character: c, prompt: promptFor(c), cwd: fightDir, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: inst?.base });
     fights.push(fightStats(c, r, turnStarted));
     let changed = false;
@@ -634,6 +636,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     if (weapon) {
       const wr = await runShell(weapon, { cwd: fightDir, timeoutMs: 120_000 });
       say(wr.code === 0 ? `  ⚔ Weapon check passed.` : `  ⚔ Weapon check failed (exit ${wr.code}).`);
+      if (wr.code !== 0) weaponFailed = `${c.name}'s weapon check failed (exit ${wr.code})`;
     }
     const fail = await failingCheck(enemy, fightDir, inst?.base);
     if (fail) failHist.push(fail); else failHist.length = 0;
@@ -648,12 +651,13 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       smells.push({ id: "over-engineered", label: "Over-Engineered", vars: { loc: stats.loc, files: stats.files.length, level: enemy.level, budget: armor.maxLoc } });
     }
     for (const s of smells) {
-      say(`  ✦ ${s.label}: ${explainStatus(knowledge, s.id, s.vars)}`);
+      say(`  ✦ ${s.label}: ${explainStatus(know(), s.id, s.vars)}`);
       emit({ type: "status", id: s.id, label: s.label, vars: s.vars });
     }
-    if (match?.combo.id === "contract-strike" && c.job === "mage") mageTests = stats.files.filter((f) => /\.(test|spec)\./.test(f) || f.startsWith("test/"));
+    const turnFiles = inst && turnBase ? await filesSince(fightDir, turnBase) : stats.files;
+    if (match?.combo.id === "contract-strike" && c.job === "mage") mageTests = turnFiles.filter((f) => /\.(test|spec)\./.test(f) || f.startsWith("test/"));
     if (match?.combo.id === "contract-strike" && c.job === "fighter") {
-      const scored = scoreContractStrike(mageTests, stats.files);
+      const scored = scoreContractStrike(mageTests, turnFiles);
       comboLog.push({ id: match.combo.id, name: match.combo.name, first: match.first.id, second: match.second.id, cross: match.cross, ok: scored.ok, detail: scored.detail });
       say(`  ⚡ ${match.combo.name}: ${scored.ok ? "held" : "broken"} — ${scored.detail}`);
       store.writeScroll(enemy.id, "Combo", `${match.combo.name}: ${scored.detail}`);
@@ -713,11 +717,11 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
         }
         const decided = await book.wait(cp.id, process.stdin.isTTY ? 5_000 : (opts.checkpointTimeoutMs ?? 180_000));
         const cmd = decided.decision ?? "continue";
-        say(`  ▶ ${explainCommand(knowledge, cmd, { sha: cp.sha, from: c.name, files: (decided.files ?? stats.files).join(","), predict: "", detail: "", status: smells[0]?.id ?? "" })}`);
+        say(`  ▶ ${explainCommand(know(), cmd, { sha: cp.sha, from: c.name, files: (decided.files ?? stats.files).join(","), predict: "", detail: "", status: smells[0]?.id ?? "" })}`);
         if (cmd === "continue" || decided.status === "expired") break;
         if (cmd === "libra") {
           const report = await libraScout(enemy, fightDir, inst);
-          say(`  🔮 ${explainCommand(knowledge, "libra", { predict: report.predict, checks: report.checks, typecheck: report.typecheck, loc: report.loc, code: report.code, detail: report.detail })}`);
+          say(`  🔮 ${explainCommand(know(), "libra", { predict: report.predict, checks: report.checks, typecheck: report.typecheck, loc: report.loc, code: report.code, detail: report.detail })}`);
           emit({ type: "libra", ...report });
           store.writeScroll(enemy.id, "Libra", report.detail);
           continue;
@@ -752,14 +756,20 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
           const healer = party.find((h) => canCastEsuna(h.job)) ?? world.party.find((h) => canCastEsuna(h.job));
           if (healer) {
             say(`  ✚ ${healer.name} casts Esuna.`);
+            const beforeEsuna = store.violationCount(healer.id);
+            const esunaGold = Math.min(0.3, Math.max(0, budgetGold - costGold), permissionsFor(healer.tier).maxGoldPerBattle);
             const er = await ADAPTERS[healer.adapter].run({
               character: healer, prompt: promptFor(healer, esunaPrompt(smells)), cwd: fightDir,
-              permissions: permissionsFor(healer.tier), maxTurns: 6, goldLimit: Math.min(0.3, perms.maxGoldPerBattle),
+              permissions: permissionsFor(healer.tier), maxTurns: 6, goldLimit: esunaGold,
               home: store.root, questId: enemy.id, base: inst?.base,
             });
+            const blockedEsuna = store.violationCount(healer.id) - beforeEsuna;
+            if (blockedEsuna > 0 && !er.violation) er.violation = `was stopped by the Gatekeeper ${blockedEsuna} time(s)`;
             spend(world, healer, er.costGold, er.costMp);
+            costGold += er.costGold; costMp += er.costMp; turns += er.turns;
             store.writeScroll(enemy.id, `${healer.name} (Esuna)`, er.output || "(Esuna)");
             if (inst) await savePoint(inst, `${healer.name} Esuna on ${enemy.id}`);
+            if (er.violation) { critical = `${healer.name} ${er.violation}`; say(`  ⚠️  ${critical}`); }
             smells = [];
             emit({ type: "esuna", hero: healer.id });
           }
@@ -823,14 +833,20 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const healer = party.find((h) => canCastEsuna(h.job)) ?? world.party.find((h) => canCastEsuna(h.job) && !h.status.includes("resting"));
     if (healer) {
       say(`  ✚ ${healer.name} casts Esuna on ${smells.map((s) => s.label).join(", ")}.`);
-      say(`    ${explainCommand(knowledge, "esuna", { status: smells.map((s) => s.id).join(",") })}`);
+      say(`    ${explainCommand(know(), "esuna", { status: smells.map((s) => s.id).join(",") })}`);
+      const beforeEsuna = store.violationCount(healer.id);
+      const esunaGold = Math.min(0.3, Math.max(0, budgetGold - costGold), permissionsFor(healer.tier).maxGoldPerBattle);
       const er = await ADAPTERS[healer.adapter].run({
-        character: healer, prompt: buildPrompt(healer, enemy, store, esunaPrompt(smells) + "\n" + summaryStyle(knowledge)),
-        cwd: fightDir, permissions: permissionsFor(healer.tier), maxTurns: 6, goldLimit: 0.3, home: store.root, questId: enemy.id, base: inst?.base,
+        character: healer, prompt: buildPrompt(healer, enemy, store, esunaPrompt(smells) + "\n" + summaryStyle(know())),
+        cwd: fightDir, permissions: permissionsFor(healer.tier), maxTurns: 6, goldLimit: esunaGold, home: store.root, questId: enemy.id, base: inst?.base,
       });
+      const blockedEsuna = store.violationCount(healer.id) - beforeEsuna;
+      if (blockedEsuna > 0 && !er.violation) er.violation = `was stopped by the Gatekeeper ${blockedEsuna} time(s)`;
       spend(world, healer, er.costGold, er.costMp);
+      costGold += er.costGold; costMp += er.costMp; turns += er.turns;
       store.writeScroll(enemy.id, `${healer.name} (Esuna)`, er.output || "(Esuna)");
       if (inst) await savePoint(inst, `${healer.name} Esuna on ${enemy.id}`);
+      if (er.violation && !critical) { critical = `${healer.name} ${er.violation}`; say(`  ⚠️  ${critical}`); }
       emit({ type: "esuna", hero: healer.id, statuses: smells.map((s) => s.id) });
       smells = [];
     }
@@ -847,6 +863,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const stray = await offBattlefield(enemy.battlefield, fightDir, inst, alternate, inPlaceBefore);
     if (stray === null) critical = "couldn't verify the battlefield";
     else if (stray.length) critical = `left the battlefield: ${stray.join(", ")}`;
+  }
+  if (!critical && weaponFailed) {
+    verdict.outcome = verdict.correctness > 0 ? "retreat" : "defeat";
+    verdict.notes = `${weaponFailed}. ${verdict.notes}`;
   }
   if (critical) { verdict.outcome = "critical"; verdict.notes = `${critical}. ${verdict.notes}`; }
   // Saying no is never held against the hero: a loss after you refused an ask is a retreat, not a defeat.
@@ -893,7 +913,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
 
   emit({ type: "verdict", outcome: verdict.outcome, correctness: verdict.correctness, hp: hpLeft(), maxHp: enemy.criteria.length,
     judgedBy: verdict.judgedBy, awaitingYou: verdict.awaitingYou });
-  say(`  ${explainCouncil(knowledge, { outcome: verdict.outcome, correct: Math.round(verdict.correctness * 100), quality: Math.round(verdict.quality * 100), who: verdict.judgedBy, notes: verdict.notes })}`);
+  say(`  ${explainCouncil(know(), { outcome: verdict.outcome, correct: Math.round(verdict.correctness * 100), quality: Math.round(verdict.quality * 100), who: verdict.judgedBy, notes: verdict.notes })}`);
   if (verdict.outcome === "victory") chargeForWin(world, verdict.correctness >= 1 && !critical);
   const relic = maybeDropRelic(world, enemy, verdict.outcome === "victory" && !critical);
   if (relic) { say(`  💎 Relic earned: ${relic.item.name}`); emit({ type: "relic", id: relic.item.id, name: relic.item.name }); }

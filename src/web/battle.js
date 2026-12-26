@@ -35,10 +35,11 @@
     var hud = G.win(524, 40, 324, 88, 'scroll'); hud.innerHTML = '<div class="label"></div><div class="combo"></div><div class="tel quiet"></div>';
     hud.children[0].textContent = t('telegraph');
     var banner = G.win(0, 96, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
-    var party = G.win(12, 440, 660, 196); party.style.display = 'flex'; party.style.flexDirection = 'column'; party.style.gap = '6px';
-    var log = G.win(684, 440, 456, 196); log.style.cssText += ';display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden';
+    var party = G.win(12, 428, 660, 160); party.style.display = 'flex'; party.style.flexDirection = 'column'; party.style.gap = '6px';
+    var log = G.win(684, 428, 456, 160); log.style.cssText += ';display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden';
     log.setAttribute('aria-live', 'polite');
-    var hint = el('div', 'quiet', t('keys')); hint.style.cssText = 'position:absolute;right:16px;top:84px;font-size:13px;text-shadow:2px 2px 0 #020806'; root.appendChild(hint);
+    var hint = el('div', 'battle-hint', t('keys')); G.stage.appendChild(hint);
+    G.cleanup(function () { hint.remove(); });
 
     var b = null; // the battle on screen
     var VIT_HP = 5;   // a hero's HP: tries left this battle (a Gatekeeper block or an error costs one)

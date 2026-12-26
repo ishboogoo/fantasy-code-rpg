@@ -13,6 +13,13 @@ export interface DiffStats {
   stat: string;
 }
 
+/** Files changed since `from` (a commit or HEAD). Used to score one hero's turn, not the whole battle. */
+export async function filesSince(cwd: string, from: string): Promise<string[]> {
+  const named = await runProcess("git", ["diff", "--name-only", "-z", `${from}..HEAD`], { cwd, timeoutMs: 60_000 });
+  if (named.code !== 0) return [];
+  return named.stdout.split("\0").filter(Boolean);
+}
+
 export async function diffStats(cwd: string, inst?: InstanceInfo): Promise<DiffStats> {
   if (inst) {
     const ch = await changes(inst);

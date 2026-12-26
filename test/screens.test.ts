@@ -65,7 +65,7 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
       await send("Page.navigate", { url }, sessionId);
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => /CONTINUE|NEW GAME/.test(String(await evalPage("document.body.innerText"))), 10000, "the title screen");
+      await waitFor(async () => /CONTINUE|NEW GAME/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
       await run(evalPage);
     } finally {
       ws.close();
@@ -97,8 +97,8 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
   try {
     await withGame(server.url, async (evalPage) => {
       await evalPage("G.go('board')");
-      await waitFor(async () => /stage 2/.test(String(await evalPage("document.body.innerText"))), 8000, "the quest board stages");
-      const text = String(await evalPage("document.body.innerText"));
+      await waitFor(async () => /stage 2/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "the quest board stages");
+      const text = String(await evalPage("((document.body && document.body.innerText) || '')"));
       assert.match(text, /stage 0/);
       assert.match(text, /stage 1/);
       assert.match(text, /stage 2/);
@@ -115,7 +115,7 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
 
       await evalPage("G.cmd('battle', { id: 's2', party: ['aria'] })");
       await evalPage("G.go('battle')");
-      await waitFor(async () => /stage 2/.test(String(await evalPage("document.body.innerText"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 10000, "the stage 2 battle");
+      await waitFor(async () => /stage 2/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 10000, "the stage 2 battle");
       const battlePrint = await evalPage(`(() => {
         const cv = document.querySelector('.foe canvas');
         return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.join(',');
@@ -141,11 +141,11 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
   try {
     await withGame(server.url, async (evalPage) => {
       assert.equal(await evalPage("G.current()"), "title");
-      assert.match(String(await evalPage("document.body.innerText")), /CONTINUE|NEW GAME/);
+      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /CONTINUE|NEW GAME/);
       assert.equal(await evalPage("Boolean(document.querySelector('#scene img'))"), true, "the title shows the cover");
 
       await evalPage("G.go('town')");
-      await waitFor(async () => /Guild Town/.test(String(await evalPage("document.body.innerText"))), 5000, "Guild Town");
+      await waitFor(async () => /Guild Town/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "Guild Town");
       assert.equal(await evalPage("G.current()"), "town");
       const painted = await evalPage(`(() => {
         const cv = document.querySelector('#scene canvas');
@@ -157,12 +157,12 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       assert.ok(Number(painted) > 1000, "Guild Town draws its map");
 
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))");
-      await waitFor(async () => /Aria/.test(String(await evalPage("document.body.innerText"))) && (await evalPage("G.current()")) === "party", 8000, "the party screen");
+      await waitFor(async () => /Aria/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "party", 8000, "the party screen");
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-      await waitFor(async () => /Guild Town/.test(String(await evalPage("document.body.innerText"))) && (await evalPage("G.current()")) === "town", 8000, "leaving the party screen");
+      await waitFor(async () => /Guild Town/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "town", 8000, "leaving the party screen");
 
       await evalPage("G.go('battle')");
-      await waitFor(async () => /No battle under way/.test(String(await evalPage("document.body.innerText"))), 5000, "the battle screen");
+      await waitFor(async () => /No battle under way/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "the battle screen");
     });
   } finally {
     server.close();

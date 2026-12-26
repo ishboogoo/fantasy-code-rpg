@@ -239,7 +239,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           : (q1.parts?.length ?? 0) >= 2 ? "siege" : undefined;
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
         void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000 })
-          .then(() => store.save(w))
+          .then(() => {
+            // A knowledge switch during the fight writes the guild file; keep that choice when the battle saves.
+            const latest = store.load();
+            if (latest.settings?.knowledge) settings(w).knowledge = latest.settings.knowledge;
+            store.save(w);
+          })
           .catch((e: unknown) => store.event({ type: "say", text: `✖ ${e instanceof Error ? e.message : String(e)}` }))
           .finally(() => { fighting = null; store.event({ type: "idle" }); });
         return { message: "The party sets out.", party: partyIds };
