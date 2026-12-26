@@ -304,10 +304,16 @@ Still the older style, or out of date:
 - Verdict: kept.
 - Lesson: a small horn on a round slime disappears at half size. The stage has to change the outline, the height, and the body color together.
 
+### 40. Goblin, orc, and dragon stages that change silhouette, gear, and color
+- Method: leave stage 0 as the converted sprite. Later stages remap the existing highlight, midtone, and shadow ramps so muscle, cloth, and the 1px outline stay intact. Goblin stage 1 becomes a rust-olive raider with a crimson-and-iron tunic, an iron club, and an ember rim. Goblin stage 2 becomes an emerald-teal warlord with a purple-and-gold tunic, a glowing weapon head, a compact gold crown on the head contour, and a gold rim. Orc stage 1 becomes a scorched-bronze berserker with iron pauldrons, an ember axe edge, and an ember rim. Orc stage 2 becomes an obsidian war-chief with gold pauldrons, belt, and axe, a compact horned crest, and a gold rim. Dragon stage 1 becomes an ember elder with a horned crest and jagged wings. Dragon stage 2 becomes a cyan ancient with a gold horn crown, a glowing core, matrix-rune marks, and a gold rim. Faces stay clear. The marks sit on the same pixel grid. No blur, and the sprites are not shrunk to make room.
+- Result: at battle size, board size, and half-size far view, the three stages of goblin, orc, and dragon differ by body color, gear, and a compact crown or crest, the same way the slime stages do.
+- Verdict: kept.
+- Lesson: a flat helm or pauldron pasted over a shaded sprite reads as a sticker. Later stages have to recolor the existing shaded pixels, and any new gear has to follow the contour.
+
 ## What is on the branch now
 - Battle heroes and cards: converted poses on one 42×54 grid. Idle, attack, and victory use the same scale and the same sampling. One baked look per job.
 - Portraits: demo seeds stay. Exact converted looks stay. Dwarf women clerics and bards now have converted portraits. Any other look uses a converted portrait of the same race, build, and job.
-- Foes: converted art. Most kinds use horns and spikes on later stages. The slime stages change silhouette, height, and body color. The nurikabe stages differ by moss, cracks, and damage. The quest board and the battle screen draw the stage from settled failures, so a player can see stage 0, stage 1, and stage 2.
+- Foes: converted art. Most kinds use horns and spikes on later stages. The slime, goblin, orc, and dragon stages change silhouette, gear, and body color. The nurikabe stages differ by moss, cracks, and damage. The quest board and the battle screen draw the stage from settled failures, so a player can see stage 0, stage 1, and stage 2.
 - Cover: the party matches the unified battle heroes. The poster dragon stays the silhouette.
 - Town, battle background, rain, and the party portraits already matched the converted style and were left as they were.
 - Settings, library, and the treasure vault are text on the rain background. There is no separate ledger scene.

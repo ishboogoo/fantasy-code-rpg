@@ -1,4 +1,4 @@
-// Enemies. Converted pixel art, including the nurikabe wall. Evolved stages keep that art and change the silhouette. Slime stages grow spikes and a crown.
+// Enemies. Converted pixel art, including the nurikabe wall. Evolved stages keep that art and change the silhouette. Slime, goblin, orc, and dragon stages change silhouette, mass, and body color.
 // ES5 so the canvas page can load this file directly.
 // Detailed enemies, 72 x 72 (dragon 112 x 96). Facing left toward the party. ES5.
 function foeDrawn(pr) {
@@ -571,6 +571,297 @@ function evolveSlime(baked, stage) {
   }
   return grid;
 }
+
+function cloneGrid(baked) {
+  var grid = [], y;
+  for (y = 0; y < baked.H; y++) grid.push(baked.grid[y].slice());
+  return grid;
+}
+function foeKit(grid, W, H) {
+  function inb(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
+  function set(x, y, c) { x = Math.round(x); y = Math.round(y); if (inb(x, y) && c) grid[y][x] = c; }
+  function get(x, y) { x = Math.round(x); y = Math.round(y); return inb(x, y) ? grid[y][x] : null; }
+  function ink(c) { return c === '#1a1428' || c === '#08081c'; }
+  function tint(map) {
+    var y, x, c;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      c = grid[y][x];
+      if (!c || ink(c)) continue;
+      if (map[c]) grid[y][x] = map[c];
+    }
+  }
+  function outline(color, skip) {
+    var add = [], y, x, i;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      if (grid[y][x]) continue;
+      if ((x + 1 < W && grid[y][x + 1]) || (x > 0 && grid[y][x - 1]) || (y + 1 < H && grid[y + 1][x]) || (y > 0 && grid[y - 1][x])) add.push([x, y]);
+    }
+    for (i = 0; i < add.length; i++) if (!skip || !skip(add[i][0], add[i][1])) grid[add[i][1]][add[i][0]] = color;
+  }
+  function rect(x0, y0, x1, y1, c, skip) {
+    var x, y, t;
+    if (x0 > x1) { t = x0; x0 = x1; x1 = t; }
+    if (y0 > y1) { t = y0; y0 = y1; y1 = t; }
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) if (!skip || !skip(x, y)) set(x, y, c);
+  }
+  function disc(cx, cy, r, c, skip) {
+    var x, y;
+    for (y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r + 0.2 && (!skip || !skip(x, y))) set(x, y, c);
+    }
+  }
+  function horn(cx, baseY, h, lean, wide, color, tip, skip) {
+    var i, dx, yy, xx, w;
+    for (i = 0; i < h; i++) {
+      yy = baseY - i;
+      xx = cx + Math.round(lean * i / Math.max(1, h - 1));
+      w = i > h - 3 ? 0 : Math.max(0, wide - Math.floor(i / 3));
+      for (dx = -w; dx <= w; dx++) if (!skip || !skip(xx + dx, yy)) set(xx + dx, yy, i >= h - 2 ? tip : color);
+    }
+  }
+  function spike(x, y, dirX, dirY, len, thick, color, tip, skip) {
+    var i, t, px, py, ox, oy;
+    for (i = 1; i <= len; i++) {
+      px = x + dirX * i; py = y + dirY * i;
+      t = i > len - 2 ? 0 : Math.max(0, thick - Math.floor(i / 3));
+      for (oy = -t; oy <= t; oy++) for (ox = -t; ox <= t; ox++) {
+        if (Math.abs(ox) + Math.abs(oy) > t + 1) continue;
+        if (!skip || !skip(px + ox, py + oy)) set(px + ox, py + oy, i >= len - 1 ? tip : color);
+      }
+    }
+  }
+  function rowSpan(yy) {
+    var L = -1, R = -1, x;
+    if (yy < 0 || yy >= H) return { L: L, R: R };
+    for (x = 0; x < W; x++) if (grid[yy][x]) { if (L < 0) L = x; R = x; }
+    return { L: L, R: R };
+  }
+  function recolor(map, pred) {
+    var y, x, c;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      if (pred && !pred(x, y)) continue;
+      c = grid[y][x];
+      if (!c || ink(c)) continue;
+      if (map[c]) grid[y][x] = map[c];
+    }
+  }
+  function contourTop(x0, x1, maxY) {
+    var tops = [], x, y, c;
+    for (x = x0; x <= x1; x++) {
+      tops[x] = -1;
+      for (y = 0; y <= maxY; y++) {
+        c = get(x, y);
+        if (c && !ink(c)) { tops[x] = y; break; }
+      }
+    }
+    return tops;
+  }
+  function shadeBand(tops, x0, x1, band, ramp) {
+    var x, i, top, yy, c;
+    for (x = x0; x <= x1; x++) {
+      top = tops[x];
+      if (top < 0) continue;
+      for (i = 0; i < band; i++) {
+        yy = top - i;
+        if (yy < 0) continue;
+        c = i === 0 ? ramp[0] : (i === band - 1 ? ramp[2] : ramp[1]);
+        set(x, yy, c);
+      }
+    }
+  }
+  function inkRim(mark) {
+    var add = [], y, x, i;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      if (grid[y][x]) continue;
+      if ((x + 1 < W && mark(x + 1, y)) || (x > 0 && mark(x - 1, y)) || (y + 1 < H && mark(x, y + 1)) || (y > 0 && mark(x, y - 1))) add.push([x, y]);
+    }
+    for (i = 0; i < add.length; i++) grid[add[i][1]][add[i][0]] = '#1a1428';
+  }
+  return { set: set, get: get, tint: tint, outline: outline, rect: rect, disc: disc, horn: horn, spike: spike, rowSpan: rowSpan, ink: ink, recolor: recolor, contourTop: contourTop, shadeBand: shadeBand, inkRim: inkRim };
+}
+function evolveGoblin(baked, stage) {
+  var grid = cloneGrid(baked);
+  if (stage <= 0) return grid;
+  var k = foeKit(grid, baked.W, baked.H);
+  function club(x, y) { return x <= 24 && y >= 46; }
+  function clubHead(x, y) { return club(x, y) && y >= 58; }
+  function face(x, y) { return x >= 30 && x <= 50 && y >= 16 && y <= 28; }
+  var skin1 = {
+    '#c8e8a0': '#c8a070', '#80b060': '#a07848', '#4c8038': '#6c4428', '#2c5020': '#4a2a18', '#1f8a3c': '#6c4028', '#0a3a1e': '#2c5020'
+  };
+  var tunic1 = {
+    '#c8a070': '#a8b4c8', '#a07848': '#6c7890', '#c89068': '#e05a38', '#a06840': '#9a2a20', '#c07850': '#e05a38',
+    '#f0b088': '#ff9a70', '#e8b890': '#ff9a70', '#6c4428': '#3a3450', '#6c4028': '#3a3450', '#4a2a18': '#1a1428',
+    '#e0b040': '#9a2a20', '#ffe090': '#e05a38', '#9a7018': '#3a3450', '#ff9a70': '#e05a38'
+  };
+  var ironClub = {
+    '#f0b088': '#e0e8f0', '#ff9a70': '#a8b4c8', '#e0b040': '#a8b4c8', '#ffe090': '#e0e8f0', '#c07850': '#6c7890',
+    '#a06840': '#6c7890', '#c89068': '#a8b4c8', '#a07848': '#6c7890', '#c8a070': '#a8b4c8', '#6c4428': '#3a3450',
+    '#6c4028': '#3a3450', '#4a2a18': '#3a3450', '#9a7018': '#6c7890', '#2c5020': '#3a3450', '#80b060': '#6c7890',
+    '#4c8038': '#3a3450', '#0a3a1e': '#3a3450', '#1f8a3c': '#6c7890', '#c8e8a0': '#a8b4c8'
+  };
+  var skin2 = {
+    '#c8e8a0': '#d8f0ff', '#80b060': '#90d0ff', '#4c8038': '#4c8038', '#2c5020': '#0a3a1e', '#1f8a3c': '#2458a8', '#0a3a1e': '#0a1148'
+  };
+  var tunic2 = {
+    '#c8a070': '#d0a8ff', '#a07848': '#9a68e0', '#c89068': '#9a68e0', '#a06840': '#5a38a0', '#c07850': '#9a68e0',
+    '#f0b088': '#d0a8ff', '#e8b890': '#d0a8ff', '#6c4428': '#2a1e44', '#6c4028': '#2a1e44', '#4a2a18': '#2a1e44',
+    '#e0b040': '#e0b040', '#ffe090': '#ffe090', '#9a7018': '#9a7018', '#ff9a70': '#9a68e0'
+  };
+  var glowHead = {
+    '#f0b088': '#fff6d0', '#ff9a70': '#ffe090', '#e0b040': '#e0b040', '#ffe090': '#fff6d0', '#c07850': '#9a68e0',
+    '#a06840': '#5a38a0', '#c89068': '#9a68e0', '#a07848': '#5a38a0', '#c8a070': '#d0a8ff', '#6c4428': '#2a1e44',
+    '#6c4028': '#2a1e44', '#4a2a18': '#2a1e44', '#9a7018': '#9a7018'
+  };
+  var tops, x;
+  if (stage === 1) {
+    k.recolor(ironClub, club);
+    k.recolor(tunic1, function (x, y) { return !club(x, y) && !face(x, y); });
+    k.recolor(skin1);
+    k.outline('#e05a38');
+  } else {
+    k.recolor(glowHead, clubHead);
+    k.recolor({
+      '#f0b088': '#c8a070', '#ff9a70': '#a07848', '#e0b040': '#9a7018', '#ffe090': '#e0b040', '#c07850': '#6c4428',
+      '#a06840': '#6c4428', '#c89068': '#a07848', '#a07848': '#6c4028', '#6c4428': '#4a2a18', '#6c4028': '#4a2a18',
+      '#4a2a18': '#2a1e44', '#9a7018': '#6c4028'
+    }, function (x, y) { return club(x, y) && !clubHead(x, y); });
+    k.recolor(tunic2, function (x, y) { return !club(x, y) && !face(x, y); });
+    k.recolor(skin2);
+    tops = k.contourTop(31, 49, 12);
+    k.shadeBand(tops, 31, 49, 3, ['#9a7018', '#e0b040', '#ffe090']);
+    for (x = 33; x <= 47; x += 7) {
+      if (tops[x] < 0) continue;
+      k.horn(x, tops[x] - 2, 5, x < 40 ? -1 : (x > 40 ? 1 : 0), 1, '#e0b040', '#fff6d0');
+    }
+    k.inkRim(function (x, y) {
+      var c = k.get(x, y);
+      return y <= 12 && (c === '#9a7018' || c === '#e0b040' || c === '#ffe090' || c === '#fff6d0');
+    });
+    k.outline('#ffe090');
+  }
+  return grid;
+}
+function evolveOrc(baked, stage) {
+  var grid = cloneGrid(baked);
+  if (stage <= 0) return grid;
+  var k = foeKit(grid, baked.W, baked.H);
+  function axe(x, y) { return x <= 20 && y >= 40; }
+  function pauldron(x, y) { return (x >= 14 && x <= 32 && y >= 20 && y <= 38) || (x >= 46 && x <= 68 && y >= 14 && y <= 34); }
+  function belt(x, y) { return x >= 28 && x <= 52 && y >= 36 && y <= 48; }
+  function face(x, y) { return x >= 28 && x <= 48 && y >= 14 && y <= 30; }
+  var skin1 = {
+    '#c8e8a0': '#ff9a70', '#80b060': '#c07850', '#4c8038': '#a06840', '#2c5020': '#6c4428', '#0a3a1e': '#4a2a18'
+  };
+  var iron1 = {
+    '#c8a070': '#a8b4c8', '#a07848': '#6c7890', '#c89068': '#a8b4c8', '#a06840': '#6c7890', '#c07850': '#e05a38',
+    '#e8b890': '#ff9a70', '#f0b088': '#ff9a70', '#6c4428': '#3a3450', '#6c4028': '#3a3450', '#4a2a18': '#3a3450',
+    '#e0b040': '#e05a38', '#ffe090': '#ff9a70', '#9a7018': '#9a2a20'
+  };
+  var axe1 = {
+    '#ffffff': '#ffd0b0', '#e0e8f0': '#ff9a70', '#a8b4c8': '#e05a38', '#6c7890': '#9a2a20', '#6a6488': '#9a2a20',
+    '#3a3450': '#3a3450', '#ffd8b8': '#ff9a70', '#fff0e0': '#ffd0b0', '#ffd0b0': '#e05a38'
+  };
+  var skin2 = {
+    '#c8e8a0': '#a8b4c8', '#80b060': '#6a6488', '#4c8038': '#3a3450', '#2c5020': '#2a1e44', '#0a3a1e': '#2a1e44'
+  };
+  var gold2 = {
+    '#c8a070': '#ffe090', '#a07848': '#e0b040', '#c89068': '#ffe090', '#a06840': '#e0b040', '#c07850': '#ffe090',
+    '#e8b890': '#fff6d0', '#f0b088': '#fff6d0', '#6c4428': '#e0b040', '#6c4028': '#e0b040', '#4a2a18': '#9a7018',
+    '#e0b040': '#ffe090', '#ffe090': '#fff6d0', '#9a7018': '#e0b040', '#6c7890': '#e0b040', '#a8b4c8': '#ffe090',
+    '#3a3450': '#9a7018', '#6a6488': '#e0b040'
+  };
+  var axe2 = {
+    '#ffffff': '#fff6d0', '#e0e8f0': '#ffe090', '#a8b4c8': '#e0b040', '#6c7890': '#9a7018', '#6a6488': '#9a7018',
+    '#3a3450': '#6c4028', '#ffd8b8': '#ffe090', '#fff0e0': '#fff6d0', '#ffd0b0': '#e0b040'
+  };
+  var tops;
+  if (stage === 1) {
+    k.recolor(axe1, axe);
+    k.recolor(skin1);
+    k.recolor(iron1, function (x, y) { return (pauldron(x, y) || belt(x, y)) && !axe(x, y) && !face(x, y); });
+    k.outline('#e05a38');
+  } else {
+    k.recolor(axe2, axe);
+    k.recolor(skin2);
+    k.recolor(gold2, function (x, y) { return (pauldron(x, y) || belt(x, y) || axe(x, y)) && !face(x, y); });
+    k.recolor({
+      '#6c4428': '#6c7890', '#6c4028': '#3a3450', '#4a2a18': '#3a3450', '#a06840': '#a8b4c8', '#a07848': '#6c7890',
+      '#c8a070': '#e0b040', '#e0b040': '#ffe090', '#ffe090': '#fff6d0', '#9a7018': '#e0b040'
+    }, function (x, y) { return x >= 28 && x <= 50 && y <= 12; });
+    tops = k.contourTop(30, 48, 12);
+    k.shadeBand(tops, 32, 46, 2, ['#9a7018', '#e0b040', '#ffe090']);
+    k.horn(33, (tops[33] >= 0 ? tops[33] : 8) - 1, 6, -2, 1, '#6c7890', '#ffe090');
+    k.horn(45, (tops[45] >= 0 ? tops[45] : 8) - 1, 6, 2, 1, '#6c7890', '#ffe090');
+    k.inkRim(function (x, y) {
+      var c = k.get(x, y);
+      return y <= 12 && (c === '#9a7018' || c === '#e0b040' || c === '#ffe090' || c === '#fff6d0' || c === '#6c7890');
+    });
+    k.outline('#ffe090');
+  }
+  return grid;
+}
+function evolveDragon(baked, stage) {
+  var grid = cloneGrid(baked);
+  if (stage <= 0) return grid;
+  var W = baked.W, H = baked.H, k = foeKit(grid, W, H);
+  function eye(x, y) { return x >= 16 && x <= 30 && y >= 28 && y <= 40; }
+  var x, y, span, i, c;
+  if (stage === 1) {
+    k.tint({
+      '#d0a8ff': '#ff9a70', '#9a68e0': '#e05a38', '#5a38a0': '#9a2a20', '#2a1e44': '#4a2a18',
+      '#6a80e0': '#e0b040', '#2a3c9c': '#6c4028', '#142070': '#4a2a18', '#0a1148': '#1a1428',
+      '#e0e8f0': '#ff9a70', '#ffffff': '#ffd0b0', '#a8b4c8': '#e05a38', '#6c7890': '#9a2a20',
+      '#ffd0e0': '#ffd0b0'
+    });
+    for (y = 8; y <= 52; y++) {
+      span = k.rowSpan(y);
+      if (span.L < 0) continue;
+      if (y % 3 === 0) {
+        k.spike(span.R, y, 1, -1, 6, 1, '#9a2a20', '#ff9a70', eye);
+        k.spike(span.L, y, -1, 0, 5, 1, '#9a2a20', '#e05a38', eye);
+      }
+    }
+    k.horn(24, 22, 12, -3, 2, '#9a2a20', '#ffd0b0', eye);
+    k.horn(32, 20, 14, 2, 2, '#e05a38', '#ffe090', eye);
+    k.horn(28, 18, 11, 0, 2, '#e0b040', '#fff6d0', eye);
+    for (y = 56; y <= 74; y++) for (x = 46; x <= 72; x++) {
+      c = grid[y][x];
+      if (!c || k.ink(c) || eye(x, y)) continue;
+      if (c === '#ff9a70' || c === '#ffd0b0' || c === '#e05a38' || c === '#fff6d0') grid[y][x] = y % 2 ? '#ff9a70' : '#e05a38';
+    }
+    k.outline('#e05a38');
+  } else {
+    k.tint({
+      '#d0a8ff': '#90d0ff', '#9a68e0': '#4890e0', '#5a38a0': '#2458a8', '#2a1e44': '#0a1148',
+      '#6a80e0': '#90d0ff', '#2a3c9c': '#2458a8', '#142070': '#0a1148', '#0a1148': '#0a1148',
+      '#e0e8f0': '#d8f0ff', '#ffffff': '#ffffff', '#a8b4c8': '#90d0ff', '#6c7890': '#4890e0',
+      '#ffd0e0': '#d8f0ff'
+    });
+    for (y = 6; y <= 54; y++) {
+      span = k.rowSpan(y);
+      if (span.L < 0) continue;
+      if (y % 2 === 0) {
+        k.spike(span.R, y, 1, -1, 6, 1, '#e0b040', '#fff6d0', eye);
+        k.spike(span.L, y, -1, -1, 5, 1, '#4890e0', '#90d0ff', eye);
+      }
+    }
+    k.horn(20, 20, 14, -4, 2, '#e0b040', '#fff6d0', eye);
+    k.horn(26, 18, 16, -1, 3, '#ffe090', '#fff6d0', eye);
+    k.horn(33, 18, 16, 2, 3, '#ffe090', '#fff6d0', eye);
+    k.horn(40, 20, 14, 4, 2, '#e0b040', '#fff6d0', eye);
+    k.disc(58, 62, 6, '#2458a8', eye);
+    k.disc(58, 62, 4, '#4890e0', eye);
+    k.disc(58, 62, 2, '#90d0ff', eye);
+    k.set(58, 62, '#ffffff');
+    for (i = 0; i < 10; i++) {
+      k.set(46 + i * 3, 54 + (i % 3), '#7dff9a');
+      k.set(47 + i * 3, 55 + (i % 3), '#e8ffe8');
+    }
+    k.outline('#ffe090');
+  }
+  return grid;
+}
 function evolveFoe(baked, stage, kind) {
   var grid = [], y, x, t;
   for (y = 0; y < baked.H; y++) grid.push(baked.grid[y].slice());
@@ -671,6 +962,9 @@ function evolveFoe(baked, stage, kind) {
   }
   if (stage <= 0) return grid;
   if (kind === 'slime') return evolveSlime(baked, stage);
+  if (kind === 'goblin') return evolveGoblin(baked, stage);
+  if (kind === 'orc') return evolveOrc(baked, stage);
+  if (kind === 'dragon') return evolveDragon(baked, stage);
   if (kind === 'nurikabe') { wall(); return grid; }
   var needTop = stage === 1 ? 12 : 14;
   var needSide = stage === 1 ? 5 : 6;
