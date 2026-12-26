@@ -20,7 +20,7 @@ const powershell = (c) => execFileSync("powershell.exe", ["-NoProfile", "-Comman
 const ours = (dir) => powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
 // The start page runs the game's own tool check for a moment, so this waits for that to end too.
 const noNode = () => until("the game's server to be gone", () => !ours(dir).some((p) => p.startsWith("node.exe")), 30_000);
-const versionOf = (exe) => powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split(".").slice(0, 3).join("."); // Windows adds a fourth number
+const versionOf = (exe) => powershell(`(Get-Item '${exe}' -ErrorAction SilentlyContinue).VersionInfo.ProductVersion`).split(".").slice(0, 3).join("."); // Windows adds a fourth number
 const asks = (home) => until("a question", () => home.eval("!document.getElementById('veil').hidden"));
 const atHome = (home) => until("the start page", () => home.eval("!document.getElementById('home').hidden"));
 
@@ -180,8 +180,9 @@ await until("the update", () => home.eval("document.getElementById('update').cla
 await shot(home, "6-update-button");
 await home.click("#update");
 await app.closed(60_000);
-await until("the new version", () => existsSync(exe) && versionOf(exe) !== first, 180_000);
-const second = versionOf(exe);
+// While the installer swaps the files the program is briefly missing, so only a real version number counts.
+const second = await until("the new version", () => { const v = existsSync(exe) ? versionOf(exe) : ""; return /^\d+\.\d+\.\d+$/.test(v) && v !== first && v; }, 180_000);
+assert.equal(second, "99.0.0");
 console.log(`${first} → ${second}`);
 await until("the app to come back by itself", () => ours(dir).some((p) => p.startsWith("Fantasy Code RPG.exe")), 120_000);
 await wait(3000);
@@ -191,6 +192,7 @@ await until("it to stop", () => ours(dir).length === 0, 40_000);
 step("The new version still has the project, and closing it leaves nothing running");
 app = new App(exe, [], { env });
 home = await app.home();
+await until("the start page to fill in", () => home.text("#version"));
 assert.match(await home.text("#version"), new RegExp(second.replaceAll(".", "\\.")));
 assert.match(await home.text("#recent"), /my project/);
 await home.click("#practice");
