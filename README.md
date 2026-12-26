@@ -23,7 +23,7 @@ Walk the town, send a party out, and watch the camera pull back when the fight b
 
 ## What's built so far
 
-This is the playable guild on `main`, version **0.3.0**.
+This is the playable guild on `main`, version **0.4.0**.
 
 - **16-bit SNES art and a mythical title vista.** Hand-painted pixel scenes, a sculpted logo, star sparkles, phoenix embers, and a start menu that opens the guild.
 - **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter.
@@ -143,7 +143,7 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 
 ## Status and safety
 
-**v0.3.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
+**v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 

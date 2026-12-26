@@ -4,23 +4,32 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
-### Changed
-- **Battle facing and diagonal echelons.** Every left-facing enemy sprite is mirrored so the fleet on the left looks right toward the heroes, while front-facing slime, golem, nurikabe, wisp, and phoenix stay unflipped. Heroes keep facing left. Parties and fleets stand in classic diagonal ranks so sprites and nameplates no longer stack in vertical columns, and the full-bleed camera still zooms out from those new bounds.
-- **Title screen and Guild Town rebuilt from scratch.** The opening uses a full-bleed 16-bit vista painting with live sparkles and crystal motes, a gold/ivory title, and a lower-center command window (`NEW QUEST / ENTER GUILD TOWN`, Continue, World Map, Trophy Hall, Raid Board, Guild Setup, Settings) with EN/JA. Guild Town is a 960×540 scrollable JRPG map painting with camera follow, click-to-walk, sprite NPCs, district banners, dialogue, a mini-map, and landmarks for the Tavern, Art Forge, Guild Hall, Boss Gate, Trophy Hall, and Airship Wharf.
-- **Title screen vista and emblem upgraded.** The opening now uses a more elaborate mythical vista — floating crystal citadel, airship, phoenix, celestial dragon, and sea leviathan — with an illustrated gold-and-silver `FANTASY CODE RPG` emblem, a slow float and gold glint, phoenix embers, crystal motes, and sea shimmer.
+## [0.4.0]
+
+### Upgrading from 0.3.0
+- Saved guilds open as they are; there is nothing to convert. New files appear in `.fcrpg/` as you play: `achievements.json`, `world-map.json`, `raids.json`, and `custom-art/`.
+- A quest's level now follows the size of the task, so an open quest can show a higher level than before, gain companions in its fleet, and pay more XP.
+- New commands: `fcrpg forge`, `fcrpg raid`, `fcrpg reinforce`, `fcrpg evolve`, `fcrpg heal-boss`, and `fcrpg enrage`. Existing commands keep working.
 
 ### Added
 - **Ever-growing world map.** New enemy species, evolution stages, cleared territories, and custom-forged art in `.fcrpg/custom-art/` lift the fog of war and open the next 16-bit overworld level, from Starter Meadow through Dragon Caldera and into infinite Frontier Territories. The browser map pans and zooms, shows guardian sprites and a territory panel, and saves progress in `.fcrpg/world-map.json`.
 - **Multiplayer Raid Bounties.** Post a tough issue as a shared Boss (`fcrpg raid post`), share a `FCRPG-RAID-...` invite, and let other players pitch in. Each strike lowers Boss HP, updates the contributor board, and marks the Boss defeated at 0. The Raid Board in `fcrpg play` works in English and Japanese; `.fcrpg/raids.json` keeps the fight local, with optional GitHub Issue markdown (`fcrpg-bounty` / `fcrpg-pitch`) when you want to sync.
 - **Achievement Board & Trophy Hall.** Persistent 16-bit trophies unlock from real play: quests, evolved monsters, territories, party tactics, and forged card art. Progress lives in `.fcrpg/achievements.json` and is served at `/api/achievements`. The Trophy Hall is reachable from Guild Town and the top bar, in English and Japanese, with an unlock banner when a new trophy is earned.
+- **Art Forge.** Forge your own 16-bit hero, or an enemy with three evolution stages, from a short description: `fcrpg forge hero|enemy "<description>"`, or the Art Forge in Guild Town. Offline Remix needs no key; AI mode uses your own image API key and falls back to Offline Remix when the API can't be used. Forged art is saved in `.fcrpg/custom-art/` and shared as `FCRPG-HERO-...` / `FCRPG-FOE-...` codes or `.fcrpg-art.json` files (`fcrpg forge export`, `fcrpg forge import`).
+- **Optional background music.** Guild Town and battles each have a looping chiptune, generated in the browser. It is off until you turn on Music in Settings, where it has its own volume.
 
 ### Changed
+- **Battle facing and diagonal echelons.** Every left-facing enemy sprite is mirrored so the fleet on the left looks right toward the heroes, while front-facing slime, golem, nurikabe, wisp, and phoenix stay unflipped. Heroes keep facing left. Parties and fleets stand in classic diagonal ranks so sprites and nameplates no longer stack in vertical columns, and the full-bleed camera still zooms out from those new bounds.
+- **Title screen and Guild Town rebuilt from scratch.** The opening uses a full-bleed 16-bit vista painting with live sparkles and crystal motes, a gold/ivory title, and a lower-center command window (`NEW QUEST / ENTER GUILD TOWN`, Continue, World Map, Trophy Hall, Raid Board, Guild Setup, Settings) with EN/JA. Guild Town is a 960×540 scrollable JRPG map painting with camera follow, click-to-walk, sprite NPCs, district banners, dialogue, a mini-map, and landmarks for the Tavern, Art Forge, Guild Hall, Boss Gate, Trophy Hall, and Airship Wharf.
+- **Title screen vista and emblem upgraded.** The opening now uses a more elaborate mythical vista — floating crystal citadel, airship, phoenix, celestial dragon, and sea leviathan — with an illustrated gold-and-silver `FANTASY CODE RPG` emblem, a slow float and gold glint, phoenix embers, crystal motes, and sea shimmer.
 - Title screen, Guild Town, battle arena, and interior backdrops now use the same shaded 16-bit palette as the converted hero and monster sprites: night sky, cobblestone plaza, timber-and-stone guild buildings, and a moonlit courtyard.
 - Windows, menus, the knowledge bar, and scene chrome now use royal indigo fills with ivory-and-gold pixel frames. Battle parties can field up to eight heroes in a staggered front/back formation, with stacked compact HP and MP bars.
 - Enemy strength scales with task size, reinforcements can join a live fleet, enemy groups stand in a staggered formation, and the battle camera automatically zooms out to fit large parties and fleets.
 - Mid-battle boss moments: Next Form (`fcrpg evolve`), Cura (`fcrpg heal-boss`), Enrage (`fcrpg enrage`), and Reinforcements. The same beats fire when a large task escalates, a check fails twice, or a turn errors, and the battle screen has demo buttons for each.
 - Trophy Hall, Raid Bounties, World Map, and Art Forge use the same royal-indigo and ivory/gold windows as the rest of the guild.
 - World Map sits in the top nav beside Trophy Hall and Raid Board. The battle camera fills the arena edge-to-edge and reframes itself when the party or enemy fleet grows; the boss-phase toolbar sits between the battlefield and the party panel, and Guild Town keeps its top HUD in one non-overlapping row. The mid-battle action banner sits in its own strip above the sprites.
+- Wyvern, golem, lich, and mimic evolution stages keep the shaded sprite's look and grow their own gear, so each stage is readable on the quest board and in battle.
+- The Japanese battle screen translates the labels that were still in English.
 
 ## [0.3.0]
 
