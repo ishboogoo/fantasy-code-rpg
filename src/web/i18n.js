@@ -110,7 +110,7 @@ window.I18N = {
     checkpoints: 'Save-point checkpoints', checkpointsHelp: 'Pause after each turn so you can steer the party.',
     battleSpeed: 'Battle speed', battleNormal: 'Normal', battleFast: 'Fast',
     battleSpeedHelp: 'Fast shortens battle pops and turn flourishes. Reduce motion still wins.',
-    defeat: '✖ DEFEAT ✖', battleRewards: 'Rewards', goldSpent: '{n} G spent',
+    defeat: '✖ DEFEAT ✖', retreat: 'RETREAT', critical: 'CRITICAL FAILURE', battleRewards: 'Rewards', goldSpent: '{n} G spent',
     knowledgeHelp: {
       beginner: 'Knowledge: Beginner — plain words, everyday analogies.',
       apprentice: 'Knowledge: Apprentice — approachable developer explanations.',
@@ -302,7 +302,7 @@ window.I18N = {
     checkpoints: 'セーブポイント', checkpointsHelp: '各ターンのあとでパーティを指示できます。',
     battleSpeed: '戦闘スピード', battleNormal: 'ふつう', battleFast: 'はやい',
     battleSpeedHelp: 'はやいは戦闘の演出を短くします。動きを減らすがオンなら、そちらが優先です。',
-    defeat: '✖ 敗北 ✖', battleRewards: '報酬', goldSpent: '{n} G 消費',
+    defeat: '✖ 敗北 ✖', retreat: '撤退', critical: '重大な失敗', battleRewards: '報酬', goldSpent: '{n} G 消費',
     knowledgeHelp: {
       beginner: '知識レベル：ビギナー — やさしい言葉と、身近なたとえで説明します。',
       apprentice: '知識レベル：アプレンティス — 開発者向けの、わかりやすい説明です。',
