@@ -33,4 +33,5 @@ test("gemini --help still lists every flag the adapter passes", { skip }, async 
   for (const mode of GEMINI_APPROVAL_MODES) {
     assert.ok(help.includes(mode), `gemini --help no longer lists approval mode ${mode}.`);
   }
+  assert.ok(help.includes("stream-json") || help.includes("--output-format"), "gemini --help no longer lists --output-format / stream-json.");
 });

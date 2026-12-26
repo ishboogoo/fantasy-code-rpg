@@ -97,8 +97,8 @@ A Mage on the API can write a plan, a Fighter on Claude Code can implement it, a
 | Adapter | Mechanism |
 |---|---|
 | claude-code | **Gatekeeper hook** (`src/gate.ts`) checks every tool call via Claude Code's `PreToolUse` hook. Battle heroes get `--allowedTools` for one rank above their own with `--permission-mode dontAsk`, so the hook can ask you; desk jobs run in `plan` mode and never ask. Verified on Claude Code 2.1.309 |
-| codex | `--sandbox read-only` / `workspace-write` (+ network config at T3), plus the same Gatekeeper through Codex hooks (`-c hooks.PreToolUse`, `hooks.Stop`) |
-| gemini-cli | `--approval-mode` default / auto_edit / yolo, `--sandbox` once exec is allowed, plus the same Gatekeeper through Gemini hooks (`BeforeTool`, `AfterAgent`) |
+| codex | `--sandbox read-only` / `workspace-write` (+ network config at T3), `--json` JSONL for the reply and token usage, plus the same Gatekeeper through Codex hooks (`-c hooks.PreToolUse`, `hooks.Stop`) |
+| gemini-cli | `--approval-mode` default / auto_edit / yolo, `--output-format stream-json`, `--sandbox` once exec is allowed, plus the same Gatekeeper through Gemini hooks (`BeforeTool`, `AfterAgent`) |
 | anthropic-api, openai-compatible | Text only — they can't act on the world at any tier yet |
 | shell | `minTier: 2`; the battle refuses to start below it |
 

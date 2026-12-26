@@ -35,4 +35,6 @@ test("codex exec --help still lists every flag the adapter passes", { skip }, as
   for (const mode of CODEX_SANDBOX_MODES) {
     assert.ok(help.includes(mode), `codex exec --help no longer lists sandbox mode ${mode}.`);
   }
+  assert.ok(/--json\b/.test(help), "codex exec --help no longer lists --json. Update src/adapters/cli.ts to the current Codex flags.");
+  assert.ok(help.includes("--skip-git-repo-check"), "codex exec --help no longer lists --skip-git-repo-check.");
 });

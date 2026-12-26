@@ -225,3 +225,43 @@ test("doctor lines include every OS command and connections stay yes/no", async 
   assert.equal(have["claude-code"], false);
   assert.equal(redact("key sk-ant-abcdefghijk"), "key [redacted]");
 });
+
+test("doctor names Codex and Gemini install, login, and API-key fallback without printing secrets", async () => {
+  const missing = await discoverProviders({
+    probe: probe({
+      bins: { claude: null, codex: null, gemini: null },
+      env: { CODEX_API_KEY: "sk-codex-secret-do-not-leak", GEMINI_API_KEY: "AIzaSecretGeminiKey999" },
+    }),
+  });
+  const lines = formatDoctor(missing).join("\n");
+  assert.match(lines, /npm install -g @openai\/codex/);
+  assert.match(lines, /npm install -g @google\/gemini-cli/);
+  assert.match(lines, /CODEX_API_KEY/);
+  assert.match(lines, /GEMINI_API_KEY/);
+  assert.doesNotMatch(lines, /sk-codex-secret-do-not-leak|AIzaSecretGeminiKey999/);
+
+  const needs = await discoverProviders({
+    probe: probe({
+      bins: { claude: "/bin/claude", codex: "/bin/codex", gemini: "/bin/gemini" },
+      runs: {
+        "claude auth status": { code: 1, stdout: '{"authMethod":"none"}', stderr: "" },
+        "codex login status": { code: 1, stdout: "Not logged in", stderr: "" },
+      },
+    }),
+  });
+  const needLines = formatDoctor(needs).join("\n");
+  assert.match(needLines, /codex login/);
+  assert.match(needLines, /gemini/);
+  assert.match(needLines, /CODEX_API_KEY|OPENAI_API_KEY/);
+  assert.match(needLines, /GEMINI_API_KEY|GOOGLE_API_KEY/);
+
+  const keyed = await discoverProviders({
+    probe: probe({
+      bins: { codex: "/bin/codex", gemini: "/bin/gemini" },
+      env: { CODEX_API_KEY: "sk-codex-secret-do-not-leak" },
+      runs: { "codex login status": { code: 1, stdout: "Not logged in", stderr: "" } },
+    }),
+  });
+  assert.equal(keyed.find((c) => c.id === "codex")?.status, "ready");
+  assert.doesNotMatch(JSON.stringify(keyed), /sk-codex-secret-do-not-leak/);
+});

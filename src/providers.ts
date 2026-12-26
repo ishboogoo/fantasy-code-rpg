@@ -321,13 +321,20 @@ async function cliAuth(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ 
   if (spec.id === "codex") {
     const r = await probe.run("codex", ["login", "status"], 8000);
     const text = `${r.stdout}\n${r.stderr}`;
+    if (/quota|rate limit|usage limit|429|too many requests/i.test(text)) {
+      return { status: "quota", reason: "Codex hit a usage limit.", nextStep: "Wait for the Codex quota to refill, then run fcrpg test codex." };
+    }
     if (r.code === 0 && !/not logged in/i.test(text)) {
       return { status: "ready", reason: "Codex is installed and signed in.", nextStep: "Recruit a Codex hero." };
     }
-    if (/quota|rate limit|usage limit/i.test(text)) {
-      return { status: "quota", reason: "Codex hit a usage limit.", nextStep: "Wait, then try again." };
+    if (probe.env.CODEX_API_KEY || probe.env.OPENAI_API_KEY) {
+      return { status: "ready", reason: "Codex is installed and an API key is set. The key value is never shown.", nextStep: "Recruit a Codex hero." };
     }
-    return { status: "needs-login", reason: "Codex is installed but not signed in.", nextStep: `Run: ${login}` };
+    return {
+      status: "needs-login",
+      reason: "Codex is installed but not signed in.",
+      nextStep: `Run: ${login}. Or set CODEX_API_KEY (or OPENAI_API_KEY) for API billing. Then: fcrpg test codex`,
+    };
   }
   // Gemini CLI: no dedicated status command. A saved Google login or an API key counts.
   if (geminiCliAuthed(probe)) {
@@ -336,7 +343,7 @@ async function cliAuth(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ 
   return {
     status: "needs-login",
     reason: "Gemini CLI is installed but not signed in.",
-    nextStep: "Run `gemini` and sign in with Google, or set GEMINI_API_KEY.",
+    nextStep: "Run `gemini` and sign in with Google, or set GEMINI_API_KEY (or GOOGLE_API_KEY). Then: fcrpg test gemini-cli",
   };
 }
 
@@ -353,11 +360,23 @@ async function inspect(spec: typeof PROVIDERS[number], probe: Probe, live: boole
   if (spec.kind === "cli") {
     const path = spec.bin ? await probe.findProgram(spec.bin) : null;
     if (!path) {
-      return cardOf(spec, "missing", `${spec.label} is not on PATH.`, `Install it: ${commandFor(spec.commands, probe.platform)}`, false, probe);
+      const extra = spec.id === "codex" ? " Then run `codex login`, or set CODEX_API_KEY."
+        : spec.id === "gemini-cli" ? " Then run `gemini` and sign in, or set GEMINI_API_KEY."
+        : spec.id === "claude-code" ? " Then run `claude auth login`."
+        : "";
+      return cardOf(spec, "missing", `${spec.label} is not on PATH.`, `Install it: ${commandFor(spec.commands, probe.platform)}.${extra}`, false, probe);
     }
     const auth = await cliAuth(spec, probe);
     if (!live || auth.status !== "ready") return cardOf(spec, auth.status, auth.reason, auth.nextStep, false, probe);
     const ver = await probe.run(spec.bin!, ["--version"], 8000);
+    const verText = `${ver.stdout}\n${ver.stderr}`;
+    if (/quota|rate limit|usage limit|429|too many requests/i.test(verText)) {
+      return cardOf(spec, "quota", `${spec.label} hit a usage limit.`, "Wait for the quota to refill, then Test Connection.", false, probe);
+    }
+    if (/not logged in|not signed in|unauthenticated|please log ?in|login required/i.test(verText)) {
+      const login = spec.login ? commandFor(spec.login, probe.platform) : spec.label;
+      return cardOf(spec, "needs-login", `${spec.label} is installed but not signed in.`, `Run: ${login}`, false, probe);
+    }
     if (ver.code !== 0 && ver.code !== 127) {
       return cardOf(spec, "unreachable", `${spec.label} is installed but did not answer --version.`, "Reinstall the CLI, then Test Connection.", false, probe);
     }
@@ -581,7 +600,12 @@ export function formatDoctor(cards: ProviderCard[], platform: NodeJS.Platform = 
       lines.push(`  macOS:   ${c.commands.darwin}`);
       lines.push(`  Linux:   ${c.commands.linux}`);
       lines.push(`  Windows: ${c.commands.win32}`);
+      if (c.id === "codex") lines.push("  API key fallback: set CODEX_API_KEY or OPENAI_API_KEY (the value is never printed).");
+      if (c.id === "gemini-cli") lines.push("  API key fallback: set GEMINI_API_KEY or GOOGLE_API_KEY (the value is never printed).");
       void platform;
+    }
+    if (c.status === "quota") {
+      lines.push("  Wait for the quota to refill, then run fcrpg test again. No key value is shown.");
     }
   }
   return lines;

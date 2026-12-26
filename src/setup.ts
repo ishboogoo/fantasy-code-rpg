@@ -44,6 +44,9 @@ export async function runTest(projectDir: string, id: string | undefined, json =
     ...(card.status === "missing" || card.status === "needs-login"
       ? [`macOS: ${card.commands.darwin}`, `Linux: ${card.commands.linux}`, `Windows: ${card.commands.win32}`]
       : []),
+    ...(card.id === "codex" && card.status !== "ready" ? ["API key fallback: set CODEX_API_KEY or OPENAI_API_KEY. The value is never printed."] : []),
+    ...(card.id === "gemini-cli" && card.status !== "ready" ? ["API key fallback: set GEMINI_API_KEY or GOOGLE_API_KEY. The value is never printed."] : []),
+    ...(card.status === "quota" ? ["Wait for the quota to refill, then run fcrpg test again."] : []),
   ]));
 }
 
