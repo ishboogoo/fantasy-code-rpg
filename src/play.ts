@@ -33,6 +33,7 @@ import { applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndS
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
+import { evaluateAchievements } from "./achievements.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -112,6 +113,18 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
     customArt: catalogForClient(store.root),
     forgeKeys: { openai: !!process.env.OPENAI_API_KEY, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_API_KEY) },
+    ...achievementSlice(store, w),
+  };
+}
+
+function achievementSlice(store: Store, world: World): Record<string, unknown> {
+  const board = evaluateAchievements(world, store.root);
+  for (const trophy of board.newly) {
+    store.event({ type: "achievement", id: trophy.id, title: trophy.title.en, titleJa: trophy.title.ja, tier: trophy.tier, sprite: trophy.sprite });
+  }
+  return {
+    achievements: { unlocked: board.unlocked, total: board.total, percent: board.percent },
+    achievementsNew: board.newly,
   };
 }
 
@@ -424,6 +437,13 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const b = await body(req);
         const w = store.load();
         return send(200, "application/json", JSON.stringify(worldMapView(expandWorldMap(store.root, w, { ack: !!b.ack, frontier: !!b.frontier }))));
+      }
+      if (url.pathname === "/api/achievements") {
+        const board = evaluateAchievements(store.load(), store.root);
+        for (const trophy of board.newly) {
+          store.event({ type: "achievement", id: trophy.id, title: trophy.title.en, titleJa: trophy.title.ja, tier: trophy.tier, sprite: trophy.sprite });
+        }
+        return send(200, "application/json", JSON.stringify(board));
       }
       if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections(projectDir)));
       if (url.pathname === "/api/providers") {

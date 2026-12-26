@@ -5,6 +5,9 @@
     G.onEvent(function (e) {
       if (e.replay) return;
       if (e.type === 'battle_start' && G.current() !== 'battle') G.toast(G.t('battleBegins'));
+      if (e.type === 'achievement' && G.showAchievementToast) {
+        G.showAchievementToast({ id: e.id, title: { en: e.title, ja: e.titleJa || e.title }, tier: e.tier, sprite: e.sprite });
+      }
       if (e.type === 'idle' && G.current() === 'town') G.go('town');
       if (e.type === 'ask') G.refresh().then(function (s) { G.showAsk(s.asks.filter(function (a) { return a.id === e.ask; })[0]); });
       if (e.type === 'answer') G.closeAsk(e.ask);
