@@ -11,7 +11,7 @@ import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from 
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
-import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach, writeSpell } from "./spells.ts";
+import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellName, spellNotes, spellRecord, spellShelf, teach, writeSpell } from "./spells.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LEVELS } from "./knowledge.ts";
 import { overdriveBar, overdriveOf } from "./overdrive.ts";
@@ -436,7 +436,7 @@ async function main(): Promise<void> {
         console.log(box("THE MASTER WIZARD'S SHELF", spellShelf(home).flatMap((s) => {
           const r = spellRecord(world, s), n = r.won + r.lost;
           const who = world.party.filter((c) => c.spells?.known.includes(s.id)).map((c) => c.name + (c.spells!.ready.includes(s.id) ? " (ready)" : ""));
-          return [`${s.open ? "✦" : "🔒"} ${s.title} · ${s.id}`, `  ${s.plain}`, `  By ${s.author ?? "unknown"}${s.licence ? ` · ${s.licence}` : ""} · ${n ? `won ${r.won} of ${n} fair quests` : "not tried yet"}`,
+          return [`${s.open ? "✦" : "🔒"} ${spellName(s)}${s.yours ? " (yours)" : ""} · ${s.id}`, `  ${s.plain}`, `  By ${s.author ?? "unknown"}${s.licence ? ` · ${s.licence}` : ""} · ${n ? `won ${r.won} of ${n} fair quests` : "not tried yet"}`,
             ...(s.open ? [] : [`  Sealed: it came with this project. Read it first: fcrpg spells open ${s.id}`]), ...(who.length ? [`  Known by ${who.join(", ")}`] : [])];
         })));
         return;

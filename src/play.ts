@@ -19,8 +19,9 @@ import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
 import {
   addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
-  type Spell,
+  editSpell, makeSpell, type Spell, type SpellDraft,
 } from "./spells.ts";
+import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
 import { overdriveOf } from "./overdrive.ts";
@@ -74,6 +75,11 @@ const COMPANY: Record<string, string> = { anthropic: "Claude", openai: "OpenAI",
 function spellCard(s: Spell): Record<string, unknown> {
   const { body: text, ...rest } = s;
   return { ...rest, words: text.split(/\s+/).filter(Boolean).length };
+}
+
+function draftOf(v: unknown): SpellDraft {
+  const d = (v ?? {}) as Record<string, unknown>, text = (x: unknown): string => typeof x === "string" ? x : "";
+  return { title: text(d.title), plain: text(d.plain), body: text(d.body), changes: text(d.changes) };
 }
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
@@ -135,6 +141,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     practice: isPractice(w),
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
+    wizardsVoice: wizardsVoice(w)?.name ?? null,
     spells: spellShelf(store.root).map((s) => ({ ...spellCard(s), record: spellRecord(w, s) })),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
@@ -447,6 +454,17 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "addSpell": {
         const s = addSpell(store.root, String(b.code ?? ""));
         return { message: `${s.title} is on the shelf.`, id: s.id };
+      }
+      case "askWizard": return change(async (w) => {
+        const a = (b.ask ?? {}) as Record<string, unknown>;
+        const talk = (Array.isArray(a.talk) ? a.talk : []).slice(0, 3).map((x: { q?: unknown; a?: unknown }) => ({ q: String(x?.q ?? ""), a: String(x?.a ?? "") }));
+        const what: WizardAsk = { wish: String(a.wish ?? ""), talk, from: a.from ? String(a.from) : undefined, fresh: a.fresh === true, language: settings(w).language === "ja" ? "ja" : "en",
+          ...(a.draft ? { draft: draftOf(a.draft), change: String(a.change ?? "") } : {}) };
+        return { reply: await askWizard(w, store, projectDir, what), message: "The wizard has answered." };
+      });
+      case "makeSpell": {
+        const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft)) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
+        return { message: `${s.title} is on the shelf.`, id: s.id, mark: s.mark ?? null };
       }
       case "shareSpell": {
         const s = findSpell(store.root, String(b.spell ?? ""));
