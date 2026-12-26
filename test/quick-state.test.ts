@@ -32,7 +32,7 @@ test("the game's files are kept by the browser until they change, and nothing ab
   const server = await startPlay(dir, 0);
   try {
     const url = new URL(server.url), headers = { "x-fcrpg-token": url.searchParams.get("t")! };
-    for (const path of ["/web/ui.js", "/gen/portrait.js", "/scenes/town-map.png"]) {
+    for (const path of ["/web/ui.js", "/gen/portrait.js", "/scenes/town-map.webp"]) {
       const first = await fetch(new URL(path, url));
       await first.arrayBuffer();
       const tag = first.headers.get("etag")!;
