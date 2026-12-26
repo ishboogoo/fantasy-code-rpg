@@ -4,7 +4,10 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Added
+- **Battle Speed & Japanese Settings polish.** Settings can set battle pacing to `Normal` or `Fast`, stored in `localStorage`; Fast still yields to Reduce Motion. Japanese Knowledge-Level blurbs are translated, and `セーブポイント` stays on one line.
 - **Chiptune sound effects and battle juice.** Menus, Guild Town footsteps and doors, and battle hits play original WebAudio square/triangle/noise effects, with On/Off and Low/Med/High in Settings (English and Japanese). Battle damage, heals, Combo Techs and Overdrive show floating pixel popups, hit flashes and knockback. Reduce motion keeps static HUD updates and turns those effects off.
 - **Walk around Guild Town.** The party leader is a sprite you move with arrows, WASD, or a click. The rest of the party follows, doors open as you walk in, buildings that need you still glow, and Tab / Shift+Tab keeps the building cursor as the accessible shortcut. Reduce motion jumps from door to door.
 - **Guild Setup.** `fcrpg doctor`, `fcrpg setup` and `fcrpg test` scan local coding CLIs and API keys, show Ready / needs login / missing / unreachable / quota / invalid key, and print copy-paste install or login commands for macOS, Linux and Windows. The browser game has the same Guild Setup screen, a Test Connection action, local key storage under `.fcrpg/` (never shown again), a starter party mapped to ready providers, and Practice Mode when nothing is wired yet. Battles fail fast with that same fix card when a hero's CLI or key is not ready.
@@ -20,12 +23,14 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - Contract tests check that every Codex sandbox flag and Gemini CLI approval-mode flag the adapters pass still appears in those CLIs' `--help`, and skip when the CLI isn't installed.
 
 ### Changed
+- **Codex CLI & Gemini CLI adapter hardening.** Codex `--json` and Gemini `--output-format stream-json` parsing tolerate chunked and malformed lines; hung processes time out and clean up; secret-looking values are redacted. `fcrpg doctor` and `fcrpg test` print actionable install and login guidance. Fixture tests cover both adapters, and `docs/CLI_VERIFICATION.md` is the real-install checklist.
 - Party portraits for the demo heroes and for many other exact looks, plus every monster including the nurikabe wall, are pixel art converted from original drawings, closer to early-2000s RPG characters. Battle heroes, hero cards, the tavern recruit preview, and the title cover party use the same converted style. Idle, attack, and victory share one pixel scale. How the art was made is in `docs/character-art-journey.md`.
 - Evolved monsters are easier to tell apart from a distance: stage 1 has an ember horn and spikes, and stage 2 has two gold horns and spikes. Slime stages change silhouette, height, and body color: stage 1 is a spiked olive slime, and stage 2 is a crowned teal slime. Goblin, orc, and dragon stages change body color and gear the same way: goblin raider and warlord, orc berserker and war-chief, dragon elder and ancient. The nurikabe stages differ by moss, cracks, and damage. Portraits that had no exact converted look, including dwarf women clerics and bards, now use a converted portrait of the same race, build, and job. How the art was judged is in `docs/character-art-journey.md`.
 - **Diminishing XP for repeat Slimes**: fighting a Slime of the same quest type again within 24 hours pays half each time (1, ½, ¼, ...), but grinding never cuts an award below 1 XP. Other monsters pay full.
 - Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
 
 ### Fixed
+- **Battle dialogue-box overflows & hero facing.** A compact 2×2 Battle party grid keeps 3–4 heroes inside the frame with zero clipping above the hint bar. Quest, Telegraph, Battle Log, War Room and Tavern boxes wrap or scroll. The 4-hero Victory XP/Gold overlay is readable. Battle now mirrors only right-facing hero sprites, so Aria and Cass face left toward the enemy.
 - `fcrpg scan` still counts a critical failure as critical after its changes are thrown away.
 - Leaving the party screen (S) returns to the exact screen you came from, such as the same hero card or the same quest's War Room.
 - "Merlin couldn't answer: claude reported an error" now says what happened and what to do: ran out of turns (try again or split the quest), hit a Claude usage limit (wait), or stopped with an error (try again).
