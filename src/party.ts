@@ -6,6 +6,7 @@ import { ADAPTERS } from "./adapters/index.ts";
 import { QUEST_TYPES, questTypeOf } from "./quests.ts";
 import { probabilityBest, type Council, type Decision, type SeatAnswer } from "./council.ts";
 import { ledgerRecords } from "./ledger.ts";
+import { eligibleCombos } from "./combos.ts";
 
 export type Role = "lead" | "support" | "judge";
 export interface Pick { id: string; name: string; role: Role; score: number; reasons: string[] }
@@ -130,6 +131,10 @@ export function checkParty(world: World, e: Enemy, picks: Array<{ id: string; ro
     w.push("Every hero who could judge comes from the same AI company as the party, so the judging won't be fully independent. A Codex or Gemini hero would fix that.");
   if (lc && WEAKNESS[e.kind].length && WEAKNESS[e.kind].length < 5 && !picks.some((p) => { const c = get(p.id); return c && WEAKNESS[e.kind].includes(c.job); }))
     w.push(`No one here is strong against this monster. Try a ${WEAKNESS[e.kind].join(" or ")}.`);
+  const comboParty = picks.map((p) => get(p.id)).filter((c): c is Character => !!c);
+  for (const m of eligibleCombos(comboParty)) {
+    w.push(`Combo ready: ${m.combo.name} (${m.first.name} + ${m.second.name}${m.cross ? ", cross-API" : ""}).`);
+  }
   return w;
 }
 

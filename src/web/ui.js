@@ -187,7 +187,21 @@
     G.sceneEl.innerHTML = ''; activeMenu = null; sceneKey = null;
     current = name; currentParams = params || {}; G.showRain(name !== 'title');
     G.pref('scene', name);
-    return G.refresh().then(function () { G.scenes[name](params || {}); });
+    return G.refresh().then(function () { G.scenes[name](params || {}); G.drawKnowledge(); });
+  };
+  G.drawKnowledge = function () {
+    var old = document.getElementById('kbar'); if (old) old.remove();
+    if (!G.state || G.current() === 'title') return;
+    var bar = G.el('div', 'kbar'); bar.id = 'kbar';
+    ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].forEach(function (lv) {
+      var b = G.el('button', (G.state.knowledge || 'adventurer') === lv ? 'sel' : '', G.t(lv));
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        G.cmd('knowledge', { level: lv }).then(function () { return G.go(G.current(), currentParams); });
+      });
+      bar.appendChild(b);
+    });
+    G.stage.appendChild(bar);
   };
   var currentParams = {};
   G.current = function () { return current; };

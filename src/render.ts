@@ -2,6 +2,9 @@
 
 import { ENEMY_ICON, JOB_TITLES, TIER_RULES, canPromote, permissionsFor, promotionRecord, recordFor, reliability, title, xpToNext } from "./rules.ts";
 import { goldLeft } from "./economy.ts";
+import { overdriveBar, overdriveOf } from "./overdrive.ts";
+import { gearCatalog } from "./gear.ts";
+import { knowledgeBanner, knowledgeOf } from "./knowledge.ts";
 import type { BattleReport, Character, Enemy, JobLine, Outcome, Tier, World } from "./types.ts";
 
 const W = 64;
@@ -38,14 +41,21 @@ export function partyScreen(world: World): string {
     const mp = c.mp ? `  MP ${bar(c.mp.current, c.mp.max, 8)} ${c.mp.current}/${c.mp.max}` : "";
     lines.push(`  EXP ${bar(c.xp, xpToNext(c.level), 12)} ${c.xp}/${xpToNext(c.level)}${mp}`);
     lines.push(`  may: read${perms.length ? ", " + perms.join(", ") : ""}`);
+    const g = c.gear ?? {};
+    lines.push(`  gear: ⚔ ${g.weapon ?? "—"} · 🛡 ${g.armor ?? "—"} · ✦ ${g.accessory ?? "—"}`);
   }
   lines.push("", `💰 Treasury: ${goldLeft(world)} G`);
+  lines.push(`⚡ Overdrive ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
+  lines.push(knowledgeBanner(knowledgeOf(world.settings)));
+  if ((world.relics ?? []).length) lines.push(`Relics: ${world.relics!.map((r) => r.item.name).join(", ")}`);
+  void gearCatalog;
   return box("PARTY", lines);
 }
 
 export function enemyLine(e: Enemy): string {
   const hp = e.criteria.filter((k) => !k.met).length;
-  return `${ENEMY_ICON[e.kind]} ${e.id.padEnd(10)} ${e.name.slice(0, 22).padEnd(22)} Lv${String(e.level).padStart(2)} HP ${bar(hp, e.criteria.length, 8)} ${e.status}`;
+  const aff = (e.affinities ?? []).map((a) => a.label).join(", ");
+  return `${ENEMY_ICON[e.kind]} ${e.id.padEnd(10)} ${e.name.slice(0, 22).padEnd(22)} Lv${String(e.level).padStart(2)} HP ${bar(hp, e.criteria.length, 8)} ${e.status}${aff ? " · " + aff : ""}`;
 }
 
 export function enemiesScreen(world: World): string {

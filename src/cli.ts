@@ -8,6 +8,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
+import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import { attachAffinities } from "./affinities.ts";
+import { eligibleCombos } from "./combos.ts";
+import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
+import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LEVELS } from "./knowledge.ts";
+import { overdriveBar, overdriveOf } from "./overdrive.ts";
+import { setKnowledge } from "./stages.ts";
 import { isOpenEnemy, syncEnemy } from "./enemies.ts";
 import { Council } from "./council.ts";
 import { QUEST_TYPES, classifyByRules, proofOf, questTypeOf } from "./quests.ts";
@@ -55,11 +62,18 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg plan <quest>                       War Room: read-only scouting report and plan
   fcrpg approve <quest>                    Approve the victory conditions and plan (Adventurer, Tactician)
   fcrpg close <quest> [--drop]             Mark a quest done (you finished it another way), or drop it
-  fcrpg settings [--play-style story|adventurer|tactician]
+  fcrpg settings [--play-style story|adventurer|tactician] [--knowledge beginner|apprentice|adventurer|veteran|hardcore] [--checkpoints on|off]
+  fcrpg knowledge [beginner|apprentice|adventurer|veteran|hardcore]
+  fcrpg gear [hero]                         Show equipment, inventory and relics
+  fcrpg equip <hero> <item-id>              Equip a weapon, armor or accessory
+  fcrpg unequip <hero> <weapon|armor|accessory>
+  fcrpg relics                              List earned relics
   fcrpg suggest <enemy-id>                 Recommended party for a quest, with reasons
   fcrpg battle <enemy-id> [--party a,b] [--judge tests|auto|<character>]  (no --party = use the recommendation)
                      [--in-place]  run in your folder instead of a private copy (no undo)
                      [--formation pincer|siege]  pincer: two heroes each try their own approach; siege: the quest's parts are fought at once
+                     [--interactive]  pause at each save point for Tag-In, Guard, Phoenix Down, Libra, Esuna
+                     [--overdrive]  spend a full Overdrive gauge on 3-API Council Pincer (bosses / high-level)
   fcrpg keep <battle-id> [--other]         Treasure Vault: bring a battle's changes into your project (--other: the Pincer's other approach)
   fcrpg undo <battle-id> [--why "..."]      Treasure Vault: throw a battle's changes away (counts as a loss); your reason becomes a house rule
   fcrpg seer <hero> | --off                Seat a hero as the Seer: a cheap, fast model the Council asks three times
@@ -96,6 +110,7 @@ const { values, positionals } = parseArgs({
     port: { type: "string" }, demo: { type: "boolean" }, why: { type: "string" }, off: { type: "boolean" }, drop: { type: "boolean" }, formation: { type: "string" }, other: { type: "boolean" },
     part: { type: "string", multiple: true }, from: { type: "string" }, yes: { type: "boolean" },
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
+    knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" },
   },
 });
 
@@ -259,6 +274,7 @@ async function main(): Promise<void> {
         }
         e.budget.gold ??= QUEST_TYPES[questTypeOf(e)].gold;
         e.criteria = e.criteria.map((k) => ({ ...k, met: k.met ?? false }));
+        attachAffinities(e, cwd);
         if (e.battlefield) e.battlefield = parseBattlefield(Array.isArray(e.battlefield) ? e.battlefield.join(",") : String(e.battlefield));
         if (!e.criteria.length) throw new Error(`${e.id} needs at least one --criteria (that's its HP).`);
         world.enemies.push(e);
@@ -299,6 +315,8 @@ async function main(): Promise<void> {
       const r = await warRoom(world, store, q, cwd, undefined, council);
       save();
       console.log(warRoomWindow(q, r));
+      attachAffinities(q, cwd);
+      for (const a of q.affinities ?? []) console.log(`  ${a.label} — ${explainAffinity(knowledgeOf(world.settings), a.id, a.vars)}`);
       console.log(nextStep(world, q));
       return;
     }
@@ -338,12 +356,73 @@ async function main(): Promise<void> {
     }
     case "settings": {
       if (values["play-style"]) setPlayStyle(world, values["play-style"]);
+      if (values.knowledge) setKnowledge(world, values.knowledge);
+      if (values.checkpoints === "on" || values.checkpoints === "off") settings(world).checkpoints = values.checkpoints === "on";
       save();
       const st = settings(world);
       console.log(box("SETTINGS", [`Play style: ${st.playStyle}`,
         st.playStyle === "story" ? "You describe what you want and judge the result. The guild handles the rest." :
         st.playStyle === "adventurer" ? "You approve victory conditions and plans, and accept or swap the party." :
-        "Every stage is yours to edit.", "Change: fcrpg settings --play-style story|adventurer|tactician"]));
+        "Every stage is yours to edit.",
+        knowledgeBanner(knowledgeOf(st)),
+        `Save-point checkpoints: ${st.checkpoints ? "on" : "off"}`,
+        "Change: fcrpg settings --play-style story|adventurer|tactician --knowledge beginner|…|hardcore --checkpoints on|off"]));
+      return;
+    }
+    case "knowledge": {
+      if (rest[0]) setKnowledge(world, rest[0]);
+      save();
+      console.log(box("KNOWLEDGE", [knowledgeBanner(knowledgeOf(world.settings)), `Levels: ${KNOWLEDGE_LEVELS.join(", ")}`, "Switch: fcrpg knowledge beginner"]));
+      return;
+    }
+    case "gear": {
+      const hero = rest[0] ? world.party.find((c) => c.id === rest[0] || c.name.toLowerCase() === rest[0].toLowerCase()) : undefined;
+      const lines: string[] = [];
+      const who = hero ? [hero] : world.party;
+      for (const c of who) {
+        lines.push(`${c.name}: ⚔ ${c.gear?.weapon ?? "—"} · 🛡 ${c.gear?.armor ?? "—"} · ✦ ${c.gear?.accessory ?? "—"}`);
+      }
+      lines.push("", "Inventory:");
+      for (const g of gearCatalog(world)) {
+        lines.push(`  ${g.id.padEnd(22)} ${g.slot.padEnd(10)} ${g.name} — ${explainGear(knowledgeOf(world.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id })}`);
+      }
+      if ((world.relics ?? []).length) lines.push("", "Relics:", ...world.relics!.map((r) => `  ${r.item.id} · ${r.item.name} (from ${r.quest})`));
+      console.log(box("GEAR", lines.length ? lines : ["Nobody in the guild yet."]));
+      return;
+    }
+    case "equip": {
+      const c = world.party.find((x) => x.id === rest[0] || x.name.toLowerCase() === String(rest[0] ?? "").toLowerCase());
+      if (!c || !rest[1]) throw new Error("Usage: equip <hero> <item-id>");
+      const item = equip(world, c, rest[1]);
+      save();
+      console.log(`${c.name} equips ${item.name} (${item.slot}).`);
+      return;
+    }
+    case "unequip": {
+      const c = world.party.find((x) => x.id === rest[0] || x.name.toLowerCase() === String(rest[0] ?? "").toLowerCase());
+      const slot = rest[1] as GearSlot;
+      if (!c || !["weapon", "armor", "accessory"].includes(slot)) throw new Error("Usage: unequip <hero> <weapon|armor|accessory>");
+      unequip(c, slot);
+      save();
+      console.log(`${c.name} unequips ${slot}.`);
+      return;
+    }
+    case "relics": {
+      const rows = world.relics ?? [];
+      console.log(box("RELICS", rows.length ? rows.map((r) => `${r.item.name} · ${r.item.id} · from ${r.quest}`) : ["No relics yet. Tough quests and bosses drop them."]));
+      return;
+    }
+    case "checkpoint": {
+      const book = new CheckpointBook(store.chronicleDir);
+      if (!rest[0]) {
+        const waiting = book.waiting();
+        if (!waiting.length) { console.log("No save-point command is waiting."); return; }
+        for (const c of waiting) console.log(`⏸ ${c.id} · battle ${c.battle} · ${c.commands.join(", ")}\n    fcrpg checkpoint ${c.id} continue|libra|guard|phoenix|esuna|tag-in [hero]`);
+        return;
+      }
+      const decision = (rest[1] ?? "continue") as BattleCommand;
+      book.decide(rest[0], decision, { to: rest[2], files: rest[2] && decision === "guard" ? rest.slice(2) : undefined });
+      console.log(`▶ ${decision}`);
       return;
     }
     case "battle": {
@@ -371,6 +450,8 @@ async function main(): Promise<void> {
         // Judging stays on "auto": up to three judges from other AI companies, chosen at the end.
         console.log(`Recommended party: ${plan.members.map((m) => `${m.name} (${m.role})`).join(", ")}`);
         if (plan.leadDecision?.seat === "you") console.log(`? The Council isn't sure who should lead yet, so it's going with its best guess. Choose yourself with --party.`);
+        const fighters = partyIds.map((id) => world.party.find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c);
+        for (const m of eligibleCombos(fighters)) console.log(`  ⚡ Combo ready: ${m.combo.name} (${m.first.name} + ${m.second.name})`);
       } else if (foe) {
         const picks: Array<{ id: string; role: Role }> = partyIds.map((id, i) => ({ id, role: i === 0 ? "lead" : "support" }));
         if (j !== "auto" && j !== "tests") picks.push({ id: j, role: "judge" });
@@ -387,7 +468,14 @@ async function main(): Promise<void> {
       const formation: Formation | undefined = values.formation === "pincer" || values.formation === "siege" || values.formation === "relay" ? values.formation
         : foe?.parts && foe.parts.length >= 2 ? "siege" : undefined;
       if (formation === "siege" && !values.formation) console.log(`🏰 ${foe!.name} is split into ${foe!.parts!.length} parts, so it's fought as a Siege (--formation relay to fight it as one).`);
-      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, onEvent: (l) => console.log(l) });
+      if (foe) {
+        attachAffinities(foe, cwd);
+        const level = knowledgeOf(world.settings);
+        for (const a of foe.affinities ?? []) console.log(`  ${a.label} — ${explainAffinity(level, a.id, a.vars)}`);
+        console.log(`  ⚡ Overdrive ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
+      }
+      const interactive = !!(values.interactive || settings(world).checkpoints);
+      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!values.overdrive, onEvent: (l) => console.log(l) });
       save();
       console.log(reportScreen(world, r));
       return;
@@ -594,7 +682,7 @@ function statusline(): void {
     return `${c.name} Lv${c.level} ${title(c)} REL${reliability(recordFor(c)).toFixed(2)}${mp}`;
   });
   const foes = w.enemies.filter((e) => isOpenEnemy(e.status)).length;
-  console.log(`💾 ${hud.join(" │ ")} │ 💰${(w.treasury.gold - w.treasury.spent).toFixed(2)}G │ 👾${foes}${store.isPaused() ? " │ ⏸ PAUSED" : ""}`);
+  console.log(`💾 ${hud.join(" │ ")} │ 💰${(w.treasury.gold - w.treasury.spent).toFixed(2)}G │ 👾${foes} │ ⚡${overdriveOf(w)}% │ ${knowledgeOf(w.settings)}${store.isPaused() ? " │ ⏸ PAUSED" : ""}`);
 }
 
 /** The browser game. With --demo, a simulated party fights a few quests in a scratch project so there is something to watch. */
@@ -606,7 +694,14 @@ async function play(): Promise<void> {
     const { execFileSync } = await import("node:child_process");
     try {
       const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=Fantasy Code RPG", "-c", "user.email=fcrpg@localhost", ...a], { cwd: dir, stdio: "ignore" });
-      g("init", "-q"); writeFileSync(join(dir, "README.md"), "# Demo project\n"); g("add", "-A"); g("commit", "-q", "-m", "Demo project");
+      g("init", "-q"); writeFileSync(join(dir, "README.md"), "# Demo project\n");
+      const { mkdirSync } = await import("node:fs");
+      mkdirSync(join(dir, "src"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
+      writeFileSync(join(dir, "src", "login.ts"), "export interface Login { email: string }\nexport function login(x: Login) { return x.email; }\n");
+      writeFileSync(join(dir, "src", "app.ts"), "import { login } from './login.ts';\nexport const boot = () => login({ email: '' });\n");
+      writeFileSync(join(dir, "src", "session.ts"), "import { login } from './login.ts';\nexport const s = login;\n");
+      writeFileSync(join(dir, "test", "login.test.ts"), "import { login } from '../src/login.ts';\nif (!login({ email: 'a' })) throw new Error('fail');\n");
+      g("add", "-A"); g("commit", "-q", "-m", "Demo project");
     } catch { /* no git: the demo runs in place */ }
     const s = new Store(dir);
     s.init();
@@ -631,6 +726,8 @@ async function play(): Promise<void> {
         criteria: [{ id: "works", description: "It works", proof: "judge", met: false }, { id: "tests", description: "Tests cover it", proof: "judge", met: false },
           { id: "looks", description: "It looks right to you", proof: "human", met: false }] });
     }
+    w.settings = { playStyle: "tactician", knowledge: "adventurer", checkpoints: true };
+    w.overdrive = 40;
     s.save(w);
   } else if (!store.exists()) throw new Error("No world here. Run `fcrpg init` first, or try `fcrpg play --demo`.");
   const { startPlay } = await import("./play.ts");

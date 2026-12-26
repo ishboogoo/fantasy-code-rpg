@@ -132,6 +132,13 @@
     parent.innerHTML = '';
     var head = el('div', 'h1'); head.textContent = q.name; parent.appendChild(head);
     var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
+    if (q.affinities && q.affinities.length) {
+      parent.appendChild(el('div', 'label', 'Affinities'));
+      q.affinities.forEach(function (a) {
+        parent.appendChild(el('div', 'gold', a.label));
+        var tx = el('div', 'quiet'); tx.style.cssText = 'font-size:13px;line-height:18px'; tx.textContent = a.text || ''; parent.appendChild(tx);
+      });
+    }
     parent.appendChild(el('div', 'label', t('conditions')));
     q.conditions.forEach(function (k) {
       var d = el('div'); d.textContent = (k.met ? '✔ ' : '• ') + k.text; parent.appendChild(d);
@@ -213,6 +220,7 @@
       p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
       p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
+      (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', a.label)); });
       p.addEventListener('mouseenter', function () { select(i); });
       p.addEventListener('click', function () { openQuest(q); });
       G.sceneEl.appendChild(p); return p;
@@ -296,6 +304,12 @@
     }
     right.appendChild(fBtns); right.appendChild(fHelp);
     right.appendChild(el('div', 'quiet', t('judge'))); var jn = el('div', '', t('judgeAuto')); jn.style.fontSize = '13px'; jn.style.lineHeight = '18px'; right.appendChild(jn);
+    var comboBox = el('div'); comboBox.style.cssText = 'margin-top:6px;font-size:13px;line-height:18px'; right.appendChild(comboBox);
+    function paintCombos() {
+      var ids = [picks.lead, picks.support].filter(Boolean);
+      var hits = (G.state.combos || []).filter(function (m) { return ids.indexOf(m.first) >= 0 && ids.indexOf(m.second) >= 0; });
+      comboBox.innerHTML = hits.length ? hits.map(function (m) { return '<div class="gold">⚡ ' + m.name + '</div><div class="quiet">' + (m.text || '') + '</div>'; }).join('') : '';
+    }
     var warn = el('div', 'warn'); warn.style.cssText = 'font-size:13px;line-height:18px;margin-top:8px'; right.appendChild(warn);
     var note = el('div', 'quiet', t('clickToSwap')); note.style.cssText = 'font-size:13px;line-height:18px;margin-top:6px'; right.appendChild(note);
 
@@ -315,14 +329,14 @@
       ids = ids.filter(function (id) { return id === null || id !== other; });
       var i = ids.indexOf(picks[role]);
       picks[role] = ids[(i + 1) % ids.length];
-      drawSlot(role); check(); paintF();
+      drawSlot(role); check(); paintF(); paintCombos();
     }
     function check() {
       var list = [];
       if (picks.lead) list.push({ id: picks.lead, role: 'lead' });
       if (picks.support) list.push({ id: picks.support, role: 'support' });
       G.cmd('check', { id: q.id, picks: list }).then(function (r) {
-        warn.textContent = r.warnings.filter(function (w) { return !/No judge/.test(w); }).map(function (w) { return '⚠ ' + window.tEngine(w); }).join('\n');
+        warn.textContent = r.warnings.filter(function (w) { return !/No judge|Combo ready/.test(w); }).map(function (w) { return '⚠ ' + window.tEngine(w); }).join('\n');
         warn.style.whiteSpace = 'pre-wrap';
       }).catch(function () {});
     }
@@ -330,7 +344,7 @@
       r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.role === 'support' && !picks.support) picks.support = m.id; });
       drawSlot('lead'); drawSlot('support'); paintF();
       if (!r.councilSure) note.textContent = t('councilUnsure') + ' ' + t('clickToSwap');
-      check();
+      check(); paintCombos();
     }).catch(function () { drawSlot('lead'); drawSlot('support'); });
 
     var items = [];
@@ -348,7 +362,7 @@
     items.push({ label: t('depart'), disabled: !q.approved || q.questions.length > 0 || !!s.fighting, action: function () {
       var party = [picks.lead, picks.support].filter(Boolean);
       if (formation === 'pincer' && party.length < 2) { G.toast(t('pincerNeedsTwo'), true); return; }
-      G.cmd('battle', { id: q.id, party: party, formation: formation }).then(function () { G.go('battle'); });
+      G.cmd('battle', { id: q.id, party: party, formation: formation, interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')), overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) }).then(function () { G.go('battle'); });
     } });
     items.push({ label: t('closeQuest'), disabled: !!s.fighting, action: function () {
       // Finished some other way (for example, you kept a retreat's work), or no longer wanted.
@@ -500,6 +514,8 @@
       row.appendChild(b);
       var d = el('div');
       d.appendChild(el('div', '', t('mayNow') + ' ' + (c.may || []).map(function (k) { return t(may[k] || k); }).join(', ')));
+      var gear = c.gear || {};
+      d.appendChild(el('div', 'quiet', t('weapon') + ' ' + (gear.weapon || '—') + ' · ' + t('armor') + ' ' + (gear.armor || '—') + ' · ' + t('accessory') + ' ' + (gear.accessory || '—')));
       if (c.next) {
         var n = c.next, h = n.have;
         var need = [];
@@ -518,7 +534,7 @@
     function sel(i) { if (!rows.length) return; cur = (i + rows.length) % rows.length; rows.forEach(function (r, j) { r.classList.toggle('sel', j === cur); }); rows[cur].scrollIntoView({ block: 'nearest' }); }
     sel(0);
     var foot = G.win(12, 596, 1128, null);
-    G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
+    G.menu(foot, [{ label: t('gear'), action: function () { G.go('gear', { from: 'party' }); } }, { label: t('back'), action: back }], { row: true, small: true });
     G.onKey(function (e) {
       if (e.key === 'ArrowDown') { sel(cur + 1); return true; }
       if (e.key === 'ArrowUp') { sel(cur - 1); return true; }
@@ -563,6 +579,45 @@
     if (c.art) items.push({ label: t('removeArt'), action: function () { G.cmd('setArt', { id: c.id, off: true }).then(function () { G.go('card', { id: c.id }); }); } });
     items.push({ label: t('back'), action: function () { G.go('tavern'); } });
     G.menu(acts, items, { small: true });
+  };
+
+  S.gear = function (params) {
+    var back = function () { G.go(params.from && params.from !== 'gear' ? params.from : 'party', {}); };
+    var left = G.win(12, 36, 560, 560, 'scroll');
+    left.appendChild(el('div', 'h1', t('gear')));
+    left.appendChild(el('div', 'quiet', t('overdrive') + ' ' + (G.state.overdrive || 0) + '%'));
+    var pickHero = G.state.party[0];
+    G.state.party.forEach(function (c) {
+      var row = el('div', 'slot');
+      row.appendChild(G.portraitCanvas(c));
+      var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
+      d.children[0].textContent = c.name;
+      var g = c.gear || {};
+      d.children[1].textContent = t('weapon') + ' ' + (g.weapon || '—') + ' · ' + t('armor') + ' ' + (g.armor || '—') + ' · ' + t('accessory') + ' ' + (g.accessory || '—');
+      row.appendChild(d);
+      row.addEventListener('click', function () { pickHero = c; paintInv(); });
+      left.appendChild(row);
+    });
+    var right = G.win(584, 36, 556, 560, 'scroll');
+    function paintInv() {
+      right.innerHTML = '';
+      right.appendChild(el('div', 'h1', t('equip') + (pickHero ? ' · ' + pickHero.name : '')));
+      (G.state.inventory || []).forEach(function (item) {
+        var line = el('div', 'slot');
+        line.appendChild(el('div', 'gold', item.name + ' · ' + item.slot));
+        var tx = el('div', 'quiet'); tx.style.fontSize = '13px'; tx.textContent = item.text || item.plain; line.appendChild(tx);
+        line.addEventListener('click', function () {
+          if (!pickHero) return;
+          G.cmd('equip', { hero: pickHero.id, item: item.id }).then(function (r) { G.toast(r.message); G.go('gear', params); });
+        });
+        right.appendChild(line);
+      });
+      right.appendChild(el('div', 'label', t('relics')));
+      if (!(G.state.relics || []).length) right.appendChild(el('div', 'quiet', '—'));
+      (G.state.relics || []).forEach(function (r) { right.appendChild(el('div', '', '💎 ' + r.item.name)); });
+    }
+    paintInv();
+    var foot = G.win(12, 604, 1128); G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
   };
 
   // ---------------- Inn (MP) ----------------
@@ -632,6 +687,10 @@
       function (v) { G.cmd('settings', { language: v }).then(function () { G.go('settings', params); }); });
     row(t('playStyle'), [{ label: t('story'), value: 'story' }, { label: t('adventurer'), value: 'adventurer' }, { label: t('tactician'), value: 'tactician' }], st.playStyle,
       function (v) { G.cmd('settings', { playStyle: v }).then(function () { G.go('settings', params); }); }, t(st.playStyle + 'Help'));
+    row(t('knowledge'), ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].map(function (k) { return { label: t(k), value: k }; }), G.state.knowledge || 'adventurer',
+      function (v) { G.cmd('knowledge', { level: v }).then(function () { G.go('settings', params); }); }, G.state.knowledgeBanner);
+    row(t('checkpoints'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], st.checkpoints ? 'on' : 'off',
+      function (v) { G.cmd('settings', { checkpoints: v === 'on' }).then(function () { G.go('settings', params); }); }, t('checkpointsHelp'));
     var seats = [{ label: t('none'), value: '' }].concat(G.state.party.map(function (c) { return { label: c.name, value: c.id }; }));
     row(t('seerSeat'), seats, st.seer || '', function (v) { G.cmd('settings', { seer: v }).then(function () { G.go('settings', params); }); }, t('seerHelp'));
     row(t('windowStyle'), [{ label: t('code'), value: 'code' }, { label: t('classic'), value: 'classic' }], G.pref('window') || 'code',
