@@ -250,7 +250,7 @@ test("no word in the Library's list is defined twice, where the second would qui
   const text = readFileSync(join(root, "src/web/i18n.js"), "utf8"), lists = [...text.matchAll(/\n    lib: \{([\s\S]*?)\n    \},/g)];
   assert.equal(lists.length, 2);
   for (const [, list] of lists) {
-    const keys = [...list.replace(/'(?:\\.|[^'\\])*'/g, "''").replace(/(light|note): \{[^}]*\}/g, "").matchAll(/(\w+):/g)].map((m) => m[1]);
+    const keys = [...list.replace(/'(?:\\.|[^'\\])*'/g, "''").replace(/(light|note|greek|problem): \{[^}]*\}/g, "").matchAll(/(\w+):/g)].map((m) => m[1]);
     assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
   }
 });
