@@ -88,6 +88,11 @@ assert.equal(await home.eval("document.getElementById('need-git').dataset.is"), 
 assert.equal(await home.eval("document.getElementById('need-claude').dataset.is"), "ready");
 assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\.")));
 
+step("The Sign in button's window opens and runs its command where the player can see it");
+execFileSync(process.execPath, ["-e", `require(${JSON.stringify(join(here, "..", "..", "src", "tools.js"))}).openWindow("login", { env: process.env, cwd: process.cwd() })`], { env: { ...process.env, ...env } });
+const windowPid = await until("the window", () => Number(powershell("Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object { $_.CommandLine -like '*/k claude auth login*' -and $_.CommandLine -notlike '*start*' } | Select-Object -First 1 -ExpandProperty ProcessId")), 20_000);
+execFileSync("taskkill", ["/F", "/T", "/PID", String(windowPid)]);
+
 step("Practice guild");
 await home.click("#practice");
 let game = await app.game();
@@ -97,6 +102,7 @@ assert.equal(await game.eval("typeof window.desk + typeof require + typeof proce
 assert.match(await game.eval("navigator.clipboard.readText().then(() => 'read', () => 'refused')", true), /refused/);
 const call = (g, body) => g.eval(`fetch('/api/cmd', { method: 'POST', headers: { 'content-type': 'application/json', 'x-fcrpg-token': new URL(location.href).searchParams.get('t') }, body: ${JSON.stringify(JSON.stringify(body))} }).then((r) => r.json())`);
 const fighting = (g) => g.eval("fetch('/api/state', { headers: { 'x-fcrpg-token': new URL(location.href).searchParams.get('t') } }).then((r) => r.json()).then((s) => s.fighting)");
+await call(game, { cmd: "settings", playStyle: "story", checkpoints: false }); // no waiting for the player at save points
 console.log(await call(game, { cmd: "battle", id: "q1", interactive: false }));
 await until("the practice battle to end", async () => !(await fighting(game)), 90_000);
 console.log("practice battle finished");
