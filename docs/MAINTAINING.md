@@ -13,7 +13,7 @@ How contributions are checked, merged and released, and what keeps faulty or mal
 | Merge | Alex |
 | Release | Automatic, when a merged pull request bumps the version |
 
-A scheduled check runs twice a day (08:33 and 17:33 Japan time). It finds new pull requests, design submissions and bug reports, posts a friendly reply, and sends Alex a verdict and the next step. It only comments; it never merges, closes or labels.
+Alex can switch on a scheduled check that finds new pull requests, design submissions and bug reports, posts a friendly reply, and sends Alex a verdict and the next step. It only comments; it never merges, closes or labels. It isn't always on, so a first reply can take a few days.
 
 ## A code contribution, step by step
 
@@ -45,6 +45,16 @@ A scheduled check runs twice a day (08:33 and 17:33 Japan time). It finds new pu
 - No runtime dependencies, so nothing can arrive through a third-party package.
 - Shared hero files are parsed strictly, their text is shown to heroes as suggestions, and the Gatekeeper limits what any hero can do whatever its prompt says.
 - Security reports arrive privately (Security → Report a vulnerability); answer within 7 days.
+
+## Keeping the docs true
+
+A pull request that adds, removes or changes something players notice also updates, in the same pull request:
+
+- `docs/DECISIONS.md`: a new row at the top with the reason, and what it replaces. Old rows stay.
+- `ROADMAP.md`: tick what's done, and say what part is still open.
+- `docs/ART_GUIDE.md` and the design issue templates, when the look or the sprite rules change.
+
+This goes for pull requests written by AI agents too.
 
 ## Releasing
 

@@ -3,6 +3,8 @@
 > Every task runs the same seven-stage quest loop, and every stage gets its own scene. The game's map is the work's map.
 >
 > This file is the repo copy of the living design doc. Decisions and their history are in [DECISIONS.md](DECISIONS.md). Status markers: ✅ built · 🔨 next · ⏳ later.
+>
+> **Status checked 2026-12-27** against `main`. Where this plan and the decision log differ, the decision log wins.
 
 ## 1. The quest loop
 
@@ -26,7 +28,7 @@ You decide at Request (what "done" means), Plan, and Review. In Story mode, only
 | 4 Form party | War Room | Recommended lead, supports, judge, formation, tactics; swap anyone | Puts each AI on work it has a record at; keeps the judge independent | ✅ recommendation + warnings, lead chosen by the Council |
 | 5 Battle | Battlefield | Heroes work in a private copy; a save point after each turn | Nothing breaks your project; any step can be undone | ✅ instances + save points |
 | 6 Review | Treasure Vault | Proof per condition, cross-company judge, Keep / Undo | Evidence, not claims | ✅ Keep / Undo, fair cross-company vote per condition, your conditions settled at Keep, Pincer side-by-side |
-| 7 Debrief | Library | Lessons to the Chronicle; outcomes marked on every Council decision | How the guild adapts to you | ✅ Council outcomes · 🔨 lessons |
+| 7 Debrief | Library | Lessons to the Chronicle; outcomes marked on every Council decision | How the guild adapts to you | ✅ Council outcomes · ✅ lessons and house rules |
 
 ## 2. Quest types
 
@@ -43,7 +45,7 @@ Defined in `src/quests.ts`.
 
 ## 3. Parties
 
-- **Roles:** Lead (main work; must be trusted for what the quest needs), Support, Scout (read-only; how Novices earn trust), Judge (never the worker; preferably another company). Max 4.
+- **Roles:** Lead (main work; must be trusted for what the quest needs), Support, Scout (read-only; how Novices earn trust), Judge (never the worker; preferably another company). Up to eight heroes in a battle (four until 2026-12-27).
 - **Formations:** Solo · Relay (default) · Pincer (✅ built: two approaches in two copies, checks then an order-swapped cross-company vote; ~2×) · Siege (✅ built: the quest split into up to four parts, each fought at once in its own copy, then joined; a part that clashes is set aside for the next battle). All must fit the quest's one budget.
 - **Tactics:** Careful · Balanced (default) · Bold · Frugal.
 - **Recommendation:** can they do it → have they won this kind before (the Ledger) → available → independent judge → cost. Your swaps teach it (✅).
@@ -60,7 +62,7 @@ Defined in `src/quests.ts`.
 | Dungeon instance | A git worktree per battle | Automatic |
 | MP / Gold | Subscription quota / pay-per-use spend | Inn, Treasury |
 | Status ailments | Waiting, rate-limited, overspending, looping, off-goal | Status |
-| Kingdoms / regions | Projects / folders | World Map |
+| Kingdoms / regions | Projects / folders (planned). Today's map grows from monsters, quests and forged art instead | World Map |
 | Patrols | Scheduled recurring quests | Quest Board |
 | Messenger | Letters to your phone when needed | Mailbox |
 | Badges | Project safety setup that raises the autonomy cap | Guild Hall |
@@ -78,7 +80,7 @@ New players start in Story; after three quests the game offers Adventurer (soone
 
 ## 6. Scenes
 
-20 scenes; 11 in the launch slice.
+20 scenes were planned, 11 of them in the launch slice, and all 11 are built. Since then: ✅ World Map (a first version, see the table), ✅ Guild Setup, ✅ Art Forge, ✅ Trophy Hall, ✅ Raid Board, and ✅ hero cards and the party screen.
 
 | Scene | Stage | Main commands | Phase |
 |---|---|---|---|
@@ -95,17 +97,17 @@ New players start in Story; after three quests the game offers Adventurer (soone
 | Inn | Economy | MP, Rest timers, Wake early with Gold | Launch |
 | Scouts' Lodge | Scout | Reports, Send scouts | Next |
 | Treasury | Economy | Budgets, Ledger, Alerts | Next |
-| Armory | Equipment | Equip tools per hero, Loadouts | Next |
+| Armory | Equipment | Equip tools per hero, Loadouts | ✅ equipment slots, without a building of their own; Next: loadouts |
 | Guild Hall | Trust | Ranks, Promotion trials, Trust record, Badges, Spellbook, Council chamber | Next |
 | Training Grounds | Trust | Practice quests, Promotion trials | Next |
 | Bestiary | Debrief | Monster lore, Who wins against what | Next |
 | Mailbox | Away | Letters, Answer from your phone | Next |
-| World Map | Explore | Kingdoms, Regions, Fog | Later |
-| Atelier | Art | Approve generated art | Later |
+| World Map | Explore | Kingdoms, Regions, Fog | ✅ territories and fog from play; Later: your project's own folders |
+| Atelier | Art | Approve generated art | ✅ making and sharing art (Art Forge); Later: approval |
 
 **Field menu (Esc):** Party · Quests · Items · Spells · Tactics · Chronicle · Settings · Save.
 
-**Guild Town:** a walled citadel at night under falling green code. The main street follows the loop: Guild Counter at the gate → Quest Board plaza → War Room in the keep → Battle Gate (a ring of runes; each active battle is a pillar of light beyond it) → Treasure Vault → Library. Side streets: Tavern and Inn; Armory and Training Grounds; Treasury by the keep; Guild Hall on the hill; Atelier tower. A building glows green when something waits there; locked buildings are wireframe outlines with their unlock condition; the rain speeds up when many heroes work.
+**Guild Town** (first design, kept for history; the town is now a painted map you walk through, see the 2026-12-27 rows in [DECISIONS.md](DECISIONS.md))**:** a walled citadel at night under falling green code. The main street follows the loop: Guild Counter at the gate → Quest Board plaza → War Room in the keep → Battle Gate (a ring of runes; each active battle is a pillar of light beyond it) → Treasure Vault → Library. Side streets: Tavern and Inn; Armory and Training Grounds; Treasury by the keep; Guild Hall on the hill; Atelier tower. A building glows green when something waits there; locked buildings are wireframe outlines with their unlock condition; the rain speeds up when many heroes work.
 
 **First run:** New Game (name, language, play style) → Clerk welcome → Tavern: connect your first AI (installed CLIs detected first) → suggested second hero from another company as judge → Training Grounds practice quest → first real quest → unlocks shown.
 
@@ -137,9 +139,9 @@ Every decision is answered by the cheapest seat that is sure enough, written to 
 
 | Seat | Decides | Cost | Passes up when | Status |
 |---|---|---|---|---|
-| 1 Law | Risky actions, budget, loops, "it has a test: run it", quest type by keywords, lead when only one hero qualifies | Free | No rule applies | ✅ quest type, lead · 🔨 loop detection |
+| 1 Law | Risky actions, budget, loops, "it has a test: run it", quest type by keywords, lead when only one hero qualifies | Free | No rule applies | ✅ quest type, lead, risk, stuck |
 | 2 Ledger | Lead by win record per quest type × hero (Thompson sampling) | Free | Too little data, or no clear best | ✅ |
-| 3 Seer | Quest type, clarity, risk, stuck; asked 3×, unanimous only | < 1 s, fractions of a cent (estimate) | Answers disagree, or under the bar | ✅ quest type (any hero you seat) · 🔨 risk, stuck; outside services |
+| 3 Seer | Quest type, clarity, risk, stuck; asked 3×, unanimous only | < 1 s, fractions of a cent (estimate) | Answers disagree, or under the bar | ✅ quest type, risk, stuck (any hero you seat) · ⏳ outside services |
 | 4 Trial | Proof of victory; which of two solutions. Run checks first; then up to 3 judges from different companies, authors hidden, order rotated, unanimous vote per condition | Seconds–minutes, ~3¢ (estimate) | Split, tests vs judges | ✅ proof vote · ✅ comparing two solutions (Pincer) |
 | 5 You | Irreversible actions, splits, unclear requests | Your time | — | ✅ (suggestion shown) |
 
@@ -181,4 +183,7 @@ Outside tools are optional adapters, earn their seat on our own records, and fai
 10. ✅ **Real install check, Claude Code** (2.1.309): a novice asks to write → you allow → victory; you deny → retreat, not a loss; a Tier 1 hero writes without asking. Fixes from this run: heroes ask for one rank up only, desk jobs never ask, read-only commands count as reading, no free judge means you decide, lessons stay about the project. Codex and Gemini CLI still need the same check on real installs.
 11. ✅ **Siege**: the Scout suggests parts (each covering some victory conditions) or you set them with `fcrpg split`; each hero takes a part, all at once, each in their own copy; the parts are joined in order, and one that clashes is set aside. Each hero answers only for their own part, and the stop gate only holds them to their part's checks. A split quest is fought as a Siege by default. Verified with two real Claude Code heroes.
 12. ✅ **Risk and "stuck" decisions through the Council.** Risk: after the plan, the Law reads the quest for costly words (database changes, deleting, money, security, secrets, production, rewriting history) and remembers quests that beat a party before; the Seer settles unclear cases, and unsure counts as risky. A risky quest waits for your nod in every play style and the War Room suggests a Pincer. Stuck: between Relay turns the Law reads progress (files changed, checks newly passing), idle turns and the budget; the Seer settles unclear cases; when nobody is sure, the party carries on. The calls are carry on, retreat, or call a stronger hero who takes the next turn. When every condition is proven by a check and all pass, the rest of the party stands down; heroes who never got a turn share neither reward nor blame.
-13. ✅ **Public release prep**: renamed the command to `fcrpg` and the package to `fantasy-code-rpg` (the npm name `savepoint` is taken by another agent tool), a build to plain JavaScript for the published package, the font bundled under its own licence, CI that installs the packed release, a tag-driven release workflow, a changelog and `docs/RELEASING.md`. Left for the maintainer: the official trademark search, filling in the GitHub owner and a conduct contact, and the first publish.
+13. ✅ **Public release prep**: renamed the command to `fcrpg` and the package to `fantasy-code-rpg` (the npm name `savepoint` is taken by another agent tool), a build to plain JavaScript for the published package, the font bundled under its own licence, CI that installs the packed release, a tag-driven release workflow, a changelog and `docs/RELEASING.md`. Published since 2026-10-23. Left for the maintainer: the official trademark search.
+14. ✅ **Safer, clearer battles** (0.3.0): battlefields, the Stop spell, enemy states read from the ledger, `fcrpg scan`, Guild Setup, tactical battles and five knowledge levels.
+15. ✅ **The guild becomes a place** (after 0.3.0): the indigo and gold look, a painted town and title, the World Map, Art Forge, Trophy Hall, Raid Board and changing bosses.
+16. 🔨 **What the open milestones still need:** real battles on Codex and Gemini CLI installs ([#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3), [#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4)), the Chronicle MCP server so heroes share notes mid-battle, and the first community-made art.

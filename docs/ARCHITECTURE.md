@@ -56,7 +56,7 @@ flowchart LR
 | `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. | checks run on stop |
 | `src/importers.ts` | GitHub Issues → quests through `gh`. | `gh` |
 | `src/play.ts` | The browser game's server: 127.0.0.1 + one-time key, secret-free state snapshot, live events over SSE, every in-game command through the engine's own functions (serialized; one battle at a time). | http |
-| `src/web/` | The browser game: `i18n.js` (English/Japanese), `ui.js` (stage, rain, API, events, sprites, menus), `town.js` (Guild Town painted from state), `scenes.js` (Title, Town, Counter, Board, War Room, Vault, Tavern, Inn, Library, Settings), `battle.js`. No framework, no build step. | browser |
+| `src/web/` | The browser game: `i18n.js` (English/Japanese), `ui.js` (stage, API, events, sprites, menus), `title.js`, `town.js` and `walk.js` (the painted town and walking in it), `scenes.js` (Counter, Board, War Room, Vault, Tavern, Inn, Library, Settings), `battle.js` with `camera.js`, `formation.js` and `juice.js`, `world-map.js`, `raids.js`, `trophies.js`, `forge.js`, `card.js`, `sfx.js` and `bgm.js`. No framework, no build step. | browser |
 | `src/asks.ts` | Wait mode: questions from paused heroes as atomic files in `chronicle/asks/`, answered from the browser or the CLI; no answer in time means no. | files |
 | `src/roster.ts` | Recruiting heroes (shared by the CLI and the browser). | no |
 | `src/stages.ts` | Guild Counter (the Clerk), War Room (Scout, Planner), play-style settings. Desk jobs run read-only. | via adapters |
@@ -69,6 +69,12 @@ flowchart LR
 | `src/gear.ts` | Weapons, armor, accessories and earned relics. | no — pure |
 | `src/commands.ts` | Mid-battle save-point checkpoints (Tag-In, Guard, Phoenix Down, Libra, Esuna). | files |
 | `src/tactics.ts` | Libra scouting, Guard locks, diff stats. | git, files |
+| `src/threat.ts` | Enemy strength from task size, fleets, and boss moments (next form, heal, enrage, reinforcements). | no — pure |
+| `src/world-map.ts` | The World Map: territories opened by monsters, quests and forged art. | `.fcrpg/world-map.json` |
+| `src/raids.ts` | Raid Board: shared bosses, invite codes, optional GitHub issue sync. | `.fcrpg/raids.json`, `gh` |
+| `src/achievements.ts` | Trophies, read from the guild's records. | `.fcrpg/achievements.json` |
+| `src/forge/` | Art Forge: AI or offline art, fitted to the game's sizes and palette; share codes. | network (AI mode), `.fcrpg/custom-art/` |
+| `src/heroes.ts` | Hero cards and heroes who travel between guilds. | files |
 | `src/instance.ts` | A git worktree per battle (one per approach in a Pincer, one per part in a Siege), save point commits, joining Siege parts, Keep (merge) and Undo (discard). | git |
 | `src/battle.ts` | Instance → turns with save points (Relay, Pincer or Siege) → judge → rewards → Treasure Vault → Debrief. | via the above |
 | `src/render.ts` | Terminal windows and bars. | no |

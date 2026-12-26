@@ -26,7 +26,7 @@ body:
     id: look
     attributes:
       label: What does it look like?
-      description: Shape, colours from the palette, size (32, 48, 64 or 96 px), idle animation. It faces left, toward the party.
+      description: Shape, colours from the palette, size (32, 48, 64 or 96 px), idle animation. It faces right, toward the heroes.
     validations: { required: true }
   - type: textarea
     id: art
