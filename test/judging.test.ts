@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ADAPTERS } from "../src/adapters/index.ts";
+import { battle } from "../src/battle.ts";
+import { fitDiff, reasonsFor } from "../src/judging.ts";
+import { Store } from "../src/store.ts";
+
+const file = (name: string, lines: number) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n${Array.from({ length: lines }, (_, i) => `+line ${i} of ${name}`).join("\n")}\n`;
+
+test("a change that fits is shown as it is", () => {
+  const d = file("a.ts", 3);
+  assert.deepEqual(fitDiff(d, 1000), { text: d, cut: [] });
+});
+
+test("a change too long to show names every file, shares the room, and says what is missing", () => {
+  const d = file("big.ts", 2000) + file("small.ts", 4) + file("last.ts", 2000);
+  const { text, cut } = fitDiff(d, 10_000, " Open it.");
+  assert.deepEqual(cut, ["big.ts", "last.ts"]);
+  assert.match(text, /^\[These changes are too long to show whole\. Cut short: big\.ts, last\.ts\.\]/);
+  assert.match(text, /line 3 of small\.ts/, "a small file is whole");
+  assert.match(text, /line 100 of last\.ts/, "the last file isn't squeezed out by the first");
+  const m = /\[CUT HERE: (\d+) more line\(s\) of big\.ts are not shown\. Open it\.\]/.exec(text)!;
+  const shown = text.match(/^\+line \d+ of big\.ts$/gm)!.length;
+  assert.equal(shown + Number(m[1]), 2000, "shown and missing add up");
+  assert.ok(text.length < 10_500);
+  const many = fitDiff(Array.from({ length: 300 }, (_, i) => file(`f${i}.ts`, 50)).join(""), 10_000);
+  for (const i of [0, 150, 299]) assert.match(many.text, new RegExp(`f${i}\\.ts`), "even with no room, the file is named");
+});
+
+test("reasons for a no are kept to one line each, and anything odd is ignored", () => {
+  assert.equal(reasonsFor({ a: "src/x.ts:12 no\n empty case.", b: "ignored: it passed", c: 4 }, ["a", "c"]), " a: src/x.ts:12 no empty case.");
+  assert.equal(reasonsFor("text", ["a"]), "");
+  assert.equal(reasonsFor(undefined, ["a"]), "");
+});
+
+test("the judge is told the changes were cut, and its reason for a no reaches the verdict", { skip: process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-judging-"));
+  process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-judging-i-"));
+  const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: dir });
+  git("init", "-q", "-b", "main"); writeFileSync(join(dir, "README.md"), "x\n"); git("add", "-A"); git("commit", "-q", "-m", "init");
+  const store = new Store(dir); store.init();
+  const w = store.load();
+  const hero = { job: "fighter" as const, tier: 2 as const, level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" };
+  w.party.push({ ...hero, id: "smith", name: "Smith", adapter: "shell", adapterConfig: { command: "seq 1 9000 > big.txt" } }, { ...hero, id: "jude", name: "Jude", adapter: "mock", job: "cleric" });
+  w.enemies.push({ id: "q1", name: "x", kind: "orc", level: 2, description: "", status: "lurking", approved: true, budget: { gold: 2 }, criteria: [{ id: "neat", description: "it is neat", met: false }] });
+  store.save(w);
+  const mock = ADAPTERS.mock, real = mock.run;
+  let seen = "";
+  mock.run = async (req) => { if (!req.prompt.includes("[JUDGE]")) return real.call(mock, req); seen = req.prompt; return { output: '{"verdicts":{"neat":false},"why":{"neat":"big.txt:1 only numbers"},"quality":0.2,"notes":"No."}', costGold: 0, costMp: 0, turns: 1 }; };
+  try {
+    const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "character", id: "jude" }, cwd: dir });
+    assert.match(seen, /CUT HERE: \d+ more line\(s\) of big\.txt/);
+    assert.match(seen, /Never pass a condition on work you haven't seen/);
+    assert.match(r.verdict.notes, /neat: big\.txt:1 only numbers\./);
+    assert.notEqual(r.verdict.outcome, "victory");
+  } finally { mock.run = real; }
+});
