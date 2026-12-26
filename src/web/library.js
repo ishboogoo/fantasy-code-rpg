@@ -196,7 +196,7 @@
       if (s.open) items.push({ label: t('lib.share'), action: function () {
         G.cmd('shareSpell', { spell: id }).then(function (x) { G.go('library', { page: 'share', code: x.code, spell: id }); });
       } });
-      if (s.open) items.push({ label: t(s.yours ? 'lib.edit' : 'lib.version'), action: function () {
+      if (s.open) items.push({ label: t(s.yours ? 'lib.edit' : 'lib.own'), action: function () {
         var mine = s.yours ? { edit: id } : { from: id };
         // Another spell half-written? Ask before it goes.
         if (work && (work.edit || work.from) !== id && work.step !== 'wish') { G.go('library', { page: 'make', then: mine, text: r.spell }); return; }
@@ -275,7 +275,7 @@
       right.appendChild(el('div', 'gold', titleOf(s))); right.appendChild(el('div', '', plainOf(s)));
       if (w.why) right.appendChild(el('div', 'lib-gist', w.why));
       items = [{ label: t('lib.read'), disabled: !!w.busy, action: function () { G.go('library', { spell: s.id }); } },
-        { label: t('lib.version'), disabled: !!w.busy, action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { var said = w.wish; work = newWork({ from: s.id }, r.spell); work.wish = said; G.go('library', { page: 'make' }); }); } },
+        { label: t('lib.own'), disabled: !!w.busy, action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { var said = w.wish; work = newWork({ from: s.id }, r.spell); work.wish = said; G.go('library', { page: 'make' }); }); } },
         wizardButton('lib.another', function () { return { fresh: true }; })];
     } else {
       var d = w.draft;
