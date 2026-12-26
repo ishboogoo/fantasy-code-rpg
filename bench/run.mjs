@@ -8,14 +8,15 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { baseline, grade, layOut } from "./lib/grade.mjs";
-import { claude, notReady, readLogs, unfair } from "./lib/claude.mjs";
+import { OWN, claude, claudeBin, claudeState, planUse, readLogs, rulesHold, setUpGuard, signIn, unfair } from "./lib/claude.mjs";
 import { alone, game, loreOf } from "./lib/sides.mjs";
 import { copyTree, git, loadTasks, run, wipe } from "./lib/tools.mjs";
+import { whatItCost } from "./lib/cost.mjs";
 import { writeReport } from "./lib/report.mjs";
 
 const { values: o } = parseArgs({ options: {
   try: { type: "boolean" }, only: { type: "string" }, repeat: { type: "string", default: "1" }, model: { type: "string", default: "claude-sonnet-5-6" },
-  minutes: { type: "string", default: "30" }, trained: { type: "boolean" }, game: { type: "string", default: "main" }, work: { type: "string", default: join(homedir(), "fcrpg-comparison") }, "no-review": { type: "boolean" }, "no-lessons": { type: "boolean" },
+  minutes: { type: "string", default: "30" }, trained: { type: "boolean" }, game: { type: "string", default: "main" }, work: { type: "string" }, "no-review": { type: "boolean" }, "no-lessons": { type: "boolean" },
 } });
 const REPO = "https://github.com/ishboogoo/fantasy-code-rpg.git";
 const stop = (why) => { console.log(`\n${why}\n`); process.exit(1); };
@@ -23,9 +24,21 @@ const [major, minor] = process.versions.node.split(".").map(Number);
 
 if (major < 22 || (major === 22 && minor < 18)) stop(`This needs Node 22.18 or newer. You have ${process.versions.node}.`);
 if ((await run("git", ["--version"])).code !== 0) stop("Git isn't installed on this computer. The game needs it too.");
-const why = await notReady();
-if (why) stop(why);
+setUpGuard();
+let state = await claudeState();
+if (state === "missing") stop("Claude Code wasn't found on this computer. It comes with the Claude desktop app: open the app, open its Code tab once, let it finish loading, then start this again.");
+if (state === "signed out") {
+  console.log("This test uses its own Claude Code sign-in, kept apart from your everyday one.\nPress Enter and your web browser opens. Sign in with the Claude account whose plan the test may use.\nIf the page shows you a code, copy it, click this window, right-click to paste, and press Enter.\n");
+  if (!process.stdin.isTTY) stop("This window can't take a sign-in. Start the test by double-clicking its Start or Try file.");
+  await new Promise((r) => process.stdin.once("data", r)); process.stdin.pause();
+  await signIn();
+  state = await claudeState();
+  if (state !== "ready") stop("The sign-in didn't finish. Start this again to try once more.");
+}
 
+// A trial has its own folder, so it never counts and never ties the real test to a version of the game.
+o.work ??= join(homedir(), o.try ? "fcrpg-comparison-trial" : "fcrpg-comparison");
+if (o.try) wipe(o.work);
 mkdirSync(o.work, { recursive: true });
 const work = realpathSync(resolve(o.work));
 // Kept away from the work, because its history holds the real answers to six of the tasks.
@@ -40,7 +53,7 @@ else {
   await git(gameDir, "fetch", "-q", "origin");
   await git(gameDir, "checkout", "-q", "--detach", kept ?? (o.game === "main" ? "origin/main" : o.game));
 }
-const setup = { model: o.model, minutes: Number(o.minutes), game: await git(gameDir, "rev-parse", "HEAD"), claude: (await claude(["--version"], { timeoutMs: 20_000 })).out.trim(), node: process.versions.node, system: process.platform };
+const setup = { model: o.model, minutes: Number(o.minutes), game: await git(gameDir, "rev-parse", "HEAD"), claude: (await claude(["--version"], { timeoutMs: 30_000 })).out.trim(), claudeFrom: (await claudeBin()).from, node: process.versions.node, system: process.platform };
 const file = join(work, "results.json");
 const book = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { setup, runs: [], reviews: [] };
 for (const k of ["model", "minutes", "game"]) if (book.setup[k] !== setup[k]) stop(`The results in ${work} used ${k} ${book.setup[k]}, and this run would use ${setup[k]}. Mixing them wouldn't be fair. Use --work with a new folder.`);
@@ -51,11 +64,17 @@ const tasks = loadTasks(o.try ? ["08"] : o.only?.split(","));
 const times = o.try ? 1 : Math.max(1, Number(o.repeat));
 const ALL = { alone: "Claude Code alone", game: "the game", trained: "the game, trained heroes", lessons: "the game, with lessons from earlier tasks" };
 const sides = ["alone", "game", ...(o.trained ? ["trained"] : [])];
-console.log(`${tasks.length} task(s), ${sides.length} sides, model ${o.model}. Claude works in ${work} and may run commands there without asking.\nThis uses your Claude plan. Press Ctrl+C to stop; it carries on from there next time.\n`);
+console.log(`${tasks.length} task(s), ${sides.length} sides, model ${o.model}. Claude works in ${work}. There it may run node, npm test and git without asking, and nothing else.\nThis uses your Claude plan. Press Ctrl+C to stop; it carries on from there next time.\n`);
 
 // The lessons side comes last, so stopping early still leaves a whole main comparison. It needs earlier tasks in the
 // same project to learn from, so it plays the game's own tasks from the second one on.
 const own = tasks.filter((t) => t.source === "game");
+process.stdout.write("Checking that Claude Code follows the test's rules on this computer … ");
+const held = await rulesHold(o.model, join(work, "rules-check"));
+if (held.error) stop(`Claude Code couldn't work: ${held.error}`);
+if (!held.ok) stop("A command that should be refused was not refused, so nothing was run. Please send this message back.");
+console.log("yes.\n");
+const use = [o.try ? held.use ?? await planUse(o.model) : null];
 const rounds = [{ list: tasks, sides }, ...(o["no-lessons"] || own.length < 2 ? [] : [{ list: own.slice(1), sides: ["lessons"] }])];
 for (const round of rounds) for (let turn = 1; turn <= times; turn++) for (const [i, task] of round.list.entries()) {
   const sides = round.sides, place = join(work, "runs", `${task.id}-${turn}`), start = join(place, "start");
@@ -75,6 +94,7 @@ for (const round of rounds) for (let turn = 1; turn <= times; turn++) for (const
     const ms = Date.now() - t0, log = readLogs(home, t0), bad = unfair(log.errors);
     if (bad || (!log.replies && !did.timedOut)) stop(`Claude Code couldn't work: ${bad ?? (did.note || "it never answered")}.\nThis run isn't counted. Start again later and the test carries on from here.`);
     if (log.peeked) { console.log("opened the hidden checks, so this run isn't counted. It will be done again next time."); continue; }
+    if (o.try) use.push(await planUse(o.model));
     const g = await grade(task, dir, start, before, join(place, "scoring"));
     await git(dir, "add", "-A"); writeFileSync(join(home, "changes.diff"), await git(dir, "diff", "--cached", base));
     const steps = did.steps.allowed + did.steps.answered + did.steps.approved;
@@ -101,5 +121,7 @@ if (!o["no-review"] && !o.try) for (const task of tasks) for (let turn = 1; turn
   book.reviews.push({ task: task.id, turn, prefers: x.side === y.side ? x.side : "tie", why: [x.why, y.why] });
   save();
 }
+if (o.try) { book.cost = whatItCost(book.runs, use); save(); }
 const v = writeReport(book, work);
-console.log(`\n${v.name}. ${v.score}\nThe full report: ${join(work, "report.html")}`);
+if (o.try) console.log(`\nThe trial works. It is one small task, so it says nothing about who is better.\n\n${book.cost.join("\n")}\n\nThe details: ${join(work, "report.html")}`);
+else console.log(`\n${v.name}. ${v.score}\nThe full report: ${join(work, "report.html")}`);

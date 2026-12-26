@@ -1,16 +1,16 @@
 // The two sides. Each gets a project folder and the request, works, and leaves its result in the folder.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ANSWER, TOOLS, claude, cleanEnv } from "./claude.mjs";
+import { ANSWER, TOOLS, claude, cleanEnv, limits } from "./claude.mjs";
 import { git, run } from "./tools.mjs";
 
 const changed = async (dir) => (await git(dir, "status", "--porcelain")) !== "";
 
 /** Claude Code alone. */
-export async function alone({ dir, prompt, model, minutes }) {
+export async function alone({ dir, home, prompt, model, minutes }) {
   const end = Date.now() + minutes * 60_000;
   const flags = ["--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", TOOLS, "--model", model];
-  const go = (text, more = []) => claude(["-p", text, ...flags, ...more], { cwd: dir, timeoutMs: Math.max(1000, end - Date.now()) });
+  const go = (text, more = []) => claude(["-p", text, ...flags, ...more], { cwd: dir, env: limits(home), timeoutMs: Math.max(1000, end - Date.now()) });
   let r = await go(prompt), steps = 0, reply = {};
   const read = () => { try { reply = JSON.parse(r.out); } catch { reply = {}; } };
   read();
@@ -24,8 +24,9 @@ export const loreOf = (dir) => join(dir, ".fcrpg", "chronicle", "lore.md");
 /** The game, played from its own commands by a stand-in for the player. */
 export async function game({ dir, prompt, model, minutes, gameDir, home, trained, lore }) {
   const end = Date.now() + minutes * 60_000;
-  const env = cleanEnv({ FCRPG_INSTANCES: join(home, "copies") });
-  for (const k of Object.keys(env)) if (k.startsWith("FCRPG_") && k !== "FCRPG_INSTANCES") delete env[k];
+  const env = cleanEnv(limits(home, gameDir));
+  for (const k of Object.keys(env)) if (k.startsWith("FCRPG_")) delete env[k];
+  Object.assign(env, { FCRPG_INSTANCES: join(home, "copies"), FCRPG_CONFIG: join(home, "game-config") });
   mkdirSync(join(home, "copies"), { recursive: true });
   const say = [];
   const cmd = async (...a) => { const r = await run(process.execPath, [join(gameDir, "src", "cli.ts"), ...a], { cwd: dir, env, timeoutMs: Math.max(1000, end - Date.now()) }); say.push(`$ fcrpg ${a[0]}\n${r.out}${r.err}`); return r; };

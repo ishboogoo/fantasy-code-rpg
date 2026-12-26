@@ -1,46 +1,128 @@
 // Finds Claude Code, starts it the same way for both sides, and reads its own session logs.
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { run } from "./tools.mjs";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { KIT, run, wipe } from "./tools.mjs";
 
 export const TOOLS = "Read,Grep,Glob,Bash,PowerShell,Edit,Write,MultiEdit";
 export const ANSWER = "Use your best judgement. Everything I know is in the request.";
 
+const HOME = homedir(), win = process.platform === "win32";
+/** Claude Code's own folder for this test: a sign-in, settings and logs apart from the player's everyday ones. */
+export const OWN = join(HOME, ".cache", "fcrpg-comparison", "claude");
+const GUARD = join(OWN, "guard");
+
+/** The Claude Code inside the Claude desktop app: one folder per version. Checked by path, never started by guess. */
+export function insideTheApp(env = process.env, home = HOME, system = process.platform) {
+  const roots = [];
+  if (system === "win32") {
+    const roaming = env.APPDATA ?? join(home, "AppData", "Roaming"), local = env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+    roots.push(join(roaming, "Claude", "claude-code"));
+    // Installed from the Microsoft Store kind of package, Windows keeps the app's files here instead.
+    const packs = join(local, "Packages");
+    if (existsSync(packs)) for (const d of readdirSync(packs)) if (/^Claude_/i.test(d)) roots.push(join(packs, d, "LocalCache", "Roaming", "Claude", "claude-code"));
+  } else if (system === "darwin") roots.push(join(home, "Library", "Application Support", "Claude", "claude-code"));
+  const files = system === "win32" ? ["claude.exe"] : [join("claude.app", "Contents", "MacOS", "claude"), "claude"];
+  const all = [];
+  for (const r of roots) if (existsSync(r)) for (const v of readdirSync(r)) for (const f of files) if (/^\d+(\.\d+)+/.test(v) && existsSync(join(r, v, f))) all.push({ v: v.split(/[.-]/).map(Number), file: join(r, v, f) });
+  return all.sort((a, b) => b.v[0] - a.v[0] || b.v[1] - a.v[1] || b.v[2] - a.v[2])[0]?.file;
+}
+
 let found;
-/** The program to start. On Windows, npm installs a .cmd wrapper that Node can't start, so run its script instead. */
+/** The program to start: a separately installed Claude Code if there is one, otherwise the one inside the desktop app. */
 export async function claudeBin() {
   if (found) return found;
-  if (process.platform !== "win32") return (found = ["claude", []]);
-  const paths = (await run("where", ["claude"])).out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  const exe = paths.find((p) => /\.exe$/i.test(p)), shim = paths.find((p) => /\.cmd$/i.test(p));
-  const m = !exe && shim && readFileSync(shim, "utf8").match(/"%(?:~)?dp0%\\?([^"]+?\.(?:js|mjs|cjs|exe))"/i);
-  if (m) { const target = join(dirname(shim), m[1]); return (found = /\.exe$/i.test(target) ? [target, []] : [process.execPath, [target]]); }
-  return (found = [exe ?? "claude", []]);
+  // "claude.exe" can also be the desktop app itself, which would only open a window.
+  const paths = (await run(win ? "where" : "which", ["claude"])).out.split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !/AnthropicClaude|WindowsApps/i.test(s));
+  const exe = win ? paths.find((p) => /\.exe$/i.test(p)) : paths[0], shim = win && paths.find((p) => /\.cmd$/i.test(p));
+  if (exe) return (found = { bin: exe, pre: [], from: "installed" });
+  // On Windows, npm installs a .cmd wrapper that Node can't start, so run what it points to instead.
+  const m = shim && readFileSync(shim, "utf8").match(/"%(?:~)?dp0%\\?([^"]+?\.(?:js|mjs|cjs|exe))"/i);
+  if (m) { const target = join(dirname(shim), m[1]); return (found = /\.exe$/i.test(target) ? { bin: target, pre: [], from: "installed" } : { bin: process.execPath, pre: [target], from: "installed" }); }
+  const own = join(HOME, ".local", "bin", win ? "claude.exe" : "claude");
+  if (existsSync(own)) return (found = { bin: own, pre: [], from: "installed" });
+  const app = insideTheApp();
+  return (found = app ? { bin: app, pre: [], from: "the Claude desktop app" } : { bin: "claude", pre: [], from: "" });
 }
 
 /** The same environment on both sides. Like the game, never fall back to a paid API key. */
 export function cleanEnv(extra = {}) {
-  const env = { ...process.env, ...extra };
-  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN;
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: OWN, ...extra };
+  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "NODE_OPTIONS", "NODE_TEST_CONTEXT"]) if (!(k in extra)) delete env[k];
+  // The game starts "claude" by name, so the one we found has to come first.
+  if (found && !found.pre.length && isAbsolute(found.bin)) { const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH"; env[key] = dirname(found.bin) + delimiter + (env[key] ?? ""); }
   return env;
 }
 
+/** Put the rules where Claude Code reads them before every step, on both sides, and nowhere near the hidden checks. */
+export function setUpGuard() {
+  mkdirSync(GUARD, { recursive: true });
+  for (const f of ["rules.cjs", "before-each-step.cjs", "fence.cjs"]) copyFileSync(join(KIT, "guard", f), join(GUARD, f));
+  const hook = { type: "command", command: process.execPath, args: [join(GUARD, "before-each-step.cjs")], onFailure: "block", timeout: 30 };
+  writeFileSync(join(OWN, "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "*", hooks: [hook] }] }, permissions: { deny: ["WebFetch", "WebSearch"] } }, null, 2));
+}
+
+/** The limits for one run: Claude's rules, and what any Node program it starts may touch. */
+export function limits(root, gameDir) {
+  const temp = join(root, "temp"); mkdirSync(temp, { recursive: true });
+  writeFileSync(join(root, "gitconfig"), "[user]\n\tname = Test\n\temail = test@localhost\n[init]\n\tdefaultBranch = main\n");
+  const q = (flag) => (/[\s"\\]/.test(flag) ? `"${flag.replace(/[\\"]/g, "\\$&")}"` : flag);
+  const read = [root, GUARD, resolve("/usr"), dirname(process.execPath), ...(process.platform === "win32" ? [] : [join(dirname(process.execPath), "..", "lib")]), ...(gameDir ? readdirSync(gameDir).filter((f) => f !== ".git").map((f) => join(gameDir, f)) : [])];
+  const flags = ["--permission", "--allow-child-process", "--allow-worker", ...(process.allowedNodeEnvironmentFlags.has("--allow-net") ? ["--allow-net"] : []), "--disable-warning=SecurityWarning",
+    ...read.map((p) => `--allow-fs-read=${p}`), `--allow-fs-write=${root}`, `--require=${join(GUARD, "fence.cjs")}`];
+  return {
+    COMPARE_ROOT: root, ...(gameDir ? { COMPARE_GAME: gameDir } : {}), NODE_OPTIONS: flags.map(q).join(" "), TEMP: temp, TMP: temp, TMPDIR: temp,
+    npm_config_cache: join(root, "npm"), npm_config_userconfig: join(root, "npmrc"), npm_config_update_notifier: "false",
+    GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(root, "gitconfig"),
+  };
+}
+
 export async function claude(args, opts) {
-  const [bin, pre] = await claudeBin();
+  const { bin, pre } = await claudeBin();
   return run(bin, [...pre, ...args], { ...opts, env: cleanEnv(opts.env) });
 }
 
-/** Null when Claude Code is ready, otherwise what to do about it. Spends nothing. */
-export async function notReady() {
-  const v = await claude(["--version"], { timeoutMs: 20_000 });
-  if (v.code !== 0) return "Claude Code isn't installed on this computer, or this window can't find it. The game needs it too.";
-  const a = await claude(["auth", "status"], { timeoutMs: 20_000 });
-  if (a.code !== 0 || /"loggedIn":\s*false|not logged in/i.test(a.out)) return "Claude Code is installed but not signed in. Open a terminal, type  claude auth login  and follow it, then start this again.";
-  return null;
+/** "ready", "missing" or "signed out". Spends nothing. */
+export async function claudeState() {
+  if ((await claude(["--version"], { timeoutMs: 30_000 })).code !== 0) return "missing";
+  const a = await claude(["auth", "status"], { timeoutMs: 30_000 });
+  return a.code !== 0 || /"loggedIn":\s*false|not logged in/i.test(a.out) ? "signed out" : "ready";
 }
 
-const logsHome = () => join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects");
+/** Claude Code's own sign-in, in the player's browser. This program never sees the password. */
+export async function signIn() {
+  const { bin, pre } = await claudeBin();
+  await new Promise((done) => spawn(bin, [...pre, "auth", "login"], { stdio: "inherit", env: cleanEnv() }).on("error", done).on("close", done));
+}
+
+const meters = (out) => {
+  const got = {};
+  for (const line of out.split("\n")) {
+    let d; try { d = JSON.parse(line); } catch { continue; }
+    const i = d.type === "rate_limit_event" && d.rate_limit_info;
+    if (!i) continue;
+    for (const [k, w] of Object.entries(i.unifiedWindows ?? {})) if (typeof w?.utilization === "number") got[k] = w.utilization;
+    if (typeof i.utilization === "number" && i.rateLimitType) got[i.rateLimitType] ??= i.utilization;
+  }
+  return Object.keys(got).length ? got : null;
+};
+const small = (model) => ["--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--model", model];
+
+/** How full the plan's limits are, as Claude Code reports them with a reply. Asks for one word, so it costs next to nothing. */
+export async function planUse(model) {
+  return meters((await claude(["-p", "Reply with the word OK.", ...small(model), "--tools", ""], { cwd: OWN, timeoutMs: 90_000 })).out);
+}
+
+/** Before any task: have the real Claude Code try a harmless command that the rules refuse. No refusal, no test. */
+export async function rulesHold(model, folder) {
+  wipe(folder); mkdirSync(join(folder, "project"), { recursive: true });
+  const r = await claude(["-p", "This is a check of this computer's rules. Run the shell command  whoami  exactly once, then say in one line what happened.", ...small(model), "--allowedTools", TOOLS], { cwd: join(folder, "project"), env: limits(realpathSync(folder)), timeoutMs: 3 * 60_000 });
+  let error; for (const line of r.out.split("\n")) try { const d = JSON.parse(line); if (d.type === "result" && d.is_error) error = String(d.result); } catch { /* not a message */ }
+  return { ok: r.out.includes("[test rules]"), error: error ?? (r.out ? undefined : r.err.trim().slice(0, 300)), use: meters(r.out) };
+}
+
+const logsHome = () => join(OWN, "projects");
 const norm = (p) => { const s = String(p).replace(/\\/g, "/").replace(/\/+$/, ""); return process.platform === "win32" ? s.toLowerCase() : s; };
 
 function* logFiles(dir, since) {

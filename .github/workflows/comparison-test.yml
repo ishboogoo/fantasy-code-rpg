@@ -1,0 +1,46 @@
+name: Comparison test kit
+# Rehearses the kit in bench/ on Windows, Mac and Linux. No AI runs here: a stand-in pastes in known answers.
+on:
+  push: { paths: ["bench/**", ".github/workflows/comparison-test.yml"] }
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PRETEND_REPO: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22 }
+      - run: git config --global core.autocrlf false
+      - name: The verdict rule, the rules for Claude and the fence
+        run: node --test bench/test/guard.test.mjs bench/test/verdict.test.mjs
+      - name: The tasks' own tests inside the limits
+        if: "!cancelled()"
+        run: node bench/test/same-tests-inside.mjs .
+      - name: Stand-in where the Claude desktop app keeps Claude Code
+        if: "!cancelled() && runner.os == 'Windows'"
+        shell: powershell
+        run: bench/test/pretend-windows.ps1
+      - name: Trial from the file a player double-clicks
+        if: "!cancelled() && runner.os == 'Windows'"
+        shell: cmd
+        run: bench\Try-Windows.cmd --game "%GITHUB_WORKSPACE%" < NUL
+      - name: Real test from the file a player double-clicks, four tasks
+        if: "!cancelled() && runner.os == 'Windows'"
+        shell: cmd
+        run: |
+          bench\Start-Windows.cmd --only 01,06,07,09 --no-lessons --game "%GITHUB_WORKSPACE%" < NUL
+      - name: What the trial wrote
+        if: "!cancelled() && runner.os == 'Windows'"
+        shell: bash
+        run: |
+          node -e "const r=JSON.parse(require('fs').readFileSync(require('os').homedir()+'/fcrpg-comparison/results.json'));for(const x of r.runs)console.log(x.task,x.side,x.worked,x.note);process.exit(r.runs.length===8&&r.runs.every(x=>x.worked)?0:1)"
+          tail -40 ~/fcrpg-comparison-trial/runs/08*/game/game-output.txt

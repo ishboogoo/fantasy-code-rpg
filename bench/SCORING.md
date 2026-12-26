@@ -16,7 +16,8 @@ Does Fantasy Code RPG finish real coding tasks better than Claude Code does alon
 | Model | The same model on both sides, for every call | The same |
 | Starting code | The same files, one commit, no history | The same |
 | Request | The same words, byte for byte | The same |
-| Tools | Read, search, edit, run commands. No web | The same list, narrowed by each hero's rank |
+| Tools | Read, search and edit files in the run's folder; run `node`, `npm test`, `npm run`, `git` and look-around commands there. No web | The same list and limits, narrowed further by each hero's rank |
+| Settings | Claude Code's defaults: none of the player's own settings, skills, memory or connected apps | The same |
 | Time | 30 minutes a task | 30 minutes a task, all heroes together |
 | Attempts | One | One |
 
@@ -27,6 +28,8 @@ An optional third side, `--trained`, repeats the game with heroes who already ho
 It never counts toward the verdict. It shows how much of any gap comes from new heroes' low rank.
 
 A **lessons** side plays tasks 02 to 06 once more after the main comparison. In the main comparison every guild is new, so no hero ever reads a lesson from an earlier battle. On the lessons side, each guild starts with the project notes the earlier tasks left behind. It shows whether the notes help or only cost more, and it never counts toward the verdict. (Added before any run, on the same day.)
+
+The limits on commands were added before any run, on the same day, so that the test is safe on an everyday computer. A refused command is part of the run: Claude is told why and carries on. They are the same on both sides.
 
 Every run in one test uses one fixed commit of the game. The first start picks it, and the report names it.
 
