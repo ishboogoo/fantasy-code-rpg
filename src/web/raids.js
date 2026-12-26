@@ -251,17 +251,4 @@
 
     reload();
   };
-
-  // Top nav: a Raid Board chip on the knowledge bar, on every screen but the title.
-  var origGo = G.go;
-  G.go = function (name, params) {
-    return origGo(name, params).then(function () {
-      var bar = document.getElementById('kbar');
-      if (!bar || name === 'title' || document.getElementById('raidnav')) return;
-      var b = G.el('button', name === 'raids' ? 'sel' : '', G.t('raidBoard'));
-      b.type = 'button'; b.id = 'raidnav';
-      b.addEventListener('click', function () { G.go('raids'); });
-      bar.appendChild(b);
-    });
-  };
 })();

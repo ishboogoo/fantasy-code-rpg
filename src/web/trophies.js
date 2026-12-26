@@ -337,35 +337,6 @@
     });
   };
 
-  // Town plate and top-nav entry, without rewriting the town painter.
-  var town = G.scenes.town;
-  if (town) {
-    G.scenes.town = function (params) {
-      town(params);
-      var hud = document.querySelector('.town-hud');
-      if (!hud) return;
-      var hall = G.el('div', 'win town-trophy');
-      hud.appendChild(hall);
-      hall.style.cursor = 'pointer';
-      hall.setAttribute('aria-label', t('trophyHall'));
-      hall.appendChild(el('div', 'label', t('trophyHall')));
-      var n = (G.state && G.state.achievements) ? G.state.achievements : { unlocked: 0, total: 0 };
-      hall.appendChild(el('div', 'quiet', t('trophiesCount', { n: n.unlocked || 0, total: n.total || 0, p: n.percent || 0 })));
-      hall.addEventListener('click', function () { G.playSfx('door'); G.go('trophies'); });
-    };
-  }
-
-  var draw = G.drawKnowledge;
-  G.drawKnowledge = function () {
-    draw();
-    var bar = document.getElementById('kbar');
-    if (!bar || G.current() === 'title') return;
-    var b = el('button', G.current() === 'trophies' ? 'sel' : '', t('trophyHall'));
-    b.type = 'button';
-    b.addEventListener('click', function () { G.go('trophies'); });
-    bar.appendChild(b);
-  };
-
   var refresh = G.refresh;
   G.refresh = function () {
     return refresh().then(function (s) {
