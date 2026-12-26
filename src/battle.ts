@@ -856,7 +856,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       refillMp(helper);
       party.splice(party.indexOf(c) + 1, 0, helper); // the helper takes the very next turn
       say(`  📯 The Council calls for help: ${verdictCall.why}. ${helper.name} the ${title(helper)} joins.`);
-      emit({ type: "rally", hero: helper.id, why: verdictCall.why }); // the fight runs longer: the enemy rallies
+      emit({ type: "rally", hero: helper.id, why: verdictCall.why }); // the fight runs longer: the enemy gets a second wind
       store.writeScroll(enemy.id, "The Council", `${helper.name} joins after turn ${turnNo}: ${verdictCall.why}. Read the notes above.`);
     }
   }
