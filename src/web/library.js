@@ -42,6 +42,11 @@
     });
     // Candles on their brackets, beside the window.
     [[199, 40], [284, 40]].forEach(function (k) { rect(k[0] - 1, k[1], k[0] + 2, k[1] + 12, '#fff6d0'); rect(k[0], k[1] - 4, k[0] + 1, k[1] - 1, '#ffe090'); px(k[0], k[1] - 5, '#ff9a70'); rect(k[0] - 3, k[1] + 13, k[0] + 4, k[1] + 14, '#9a7018'); });
+  };
+  function backdrop() {
+    var cv = el('canvas', 'px'); cv.width = 384; cv.height = 216; cv.setAttribute('aria-hidden', 'true');
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
+    G.paintStudy(cv.getContext('2d')); G.sceneEl.appendChild(cv);
   }
 
   /** A hero's button that has the keyboard answers Enter and Space itself. */
@@ -90,7 +95,7 @@
     var img = el('img', 'px lib-portrait'); img.src = '/sprites/npcs/npc-wizard.png'; img.alt = ''; left.appendChild(img);
     left.appendChild(el('div', 'h1', t('lib.wizard')));
     left.appendChild(el('div', 'lib-says', line));
-    left.appendChild(el('div', 'label', t('lib.pupil') + (G.state.party.length > 1 ? ' ◀ ▶' : '')));
+    left.appendChild(el('div', 'label', t('lib.pupil') + (G.state.party.length > 1 ? ' ← →' : '')));
     if (!G.state.party.length) left.appendChild(el('div', 'quiet', t('noHeroes')));
     G.state.party.forEach(function (c) {
       var k = spellsOf(c), b = el('button', 'slot lib-hero' + (hero() && hero().id === c.id ? ' sel' : ''));
