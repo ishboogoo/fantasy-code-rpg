@@ -324,6 +324,8 @@
     if (asked) return step(2, 'answer', 'counter', { id: asked.id }, asked);
     if (unread) return step(3, 'approve', 'warroom', { id: unread.id }, unread);
     if (ready) return step(3, 'depart', 'warroom', { id: ready.id }, ready);
+    // A check that failed on GitHub, and isn't a quest yet.
+    if ((s.failedChecks || []).some(function (id) { return !s.quests.some(function (q) { return q.id === id; }); })) return step(2, 'checks', 'home', { from: 'town' });
     return step(2, 'ask', 'counter');
   };
   /** Nobody has finished a quest here yet, so the next step is also a first step. */

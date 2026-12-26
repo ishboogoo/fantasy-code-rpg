@@ -26,6 +26,7 @@ import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER
 import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { isTrusted, projectSetup, setTrust } from "./trust.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
+import { checkQuestId, lookAtChecks, readFailure, sendBack, whoseWork, type Checks } from "./checks.ts";
 import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
@@ -107,7 +108,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       might: scaled.might ?? null, atk: scaled.atk ?? e.atk ?? null, def: e.def ?? 1, rage: !!e.rage,
       fleet: (scaled.fleet ?? []).map((m) => m.role === "boss" ? { ...m, stage: Math.max(m.stage, enemyStage(w, e.id), e.stage ?? 0) as 0 | 1 | 2 } : m),
       hp: enemyHp(e), maxHp: enemyMaxHp(e), approved: e.approved !== false,
-      questions: e.questions ?? [], source: e.source, request: e.request ?? e.description,
+      questions: e.questions ?? [], source: e.source, request: e.request ?? e.description, outside: e.outside ?? null, sentBackTo: e.sentBackTo ?? null,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,
       affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
       conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null })),
@@ -179,6 +180,26 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   const store = new Store(projectDir);
   /** Signing in to GitHub, one at a time. The page asks how it goes. */
   let signing: ReturnType<typeof signIn> | undefined;
+  /** What GitHub's checks said last. Followed for a while after an upload, because they take minutes. */
+  let checks: Checks | undefined, following: ReturnType<typeof setTimeout> | undefined;
+  const look = async (url: string): Promise<Checks> => { checks = await lookAtChecks(projectDir, url); return checks; };
+  const follow = (url: string, tries = 30): void => {
+    clearTimeout(following);
+    if (tries < 1) return;
+    following = setTimeout(() => {
+      look(url).then((c) => {
+        if (c.state === "failed") store.event({ type: "checks", failed: c.failed.length });
+        // GitHub needs a moment to start them, so "none" is asked again a few times.
+        else if (c.state === "running" || (c.state === "none" && tries > 27)) follow(url, tries - 1);
+      }).catch(() => follow(url, tries - 1));
+    }, 60_000);
+    following.unref();
+  };
+  const homeUrl = (): string => {
+    const home = settings(store.load()).home;
+    if (home?.on !== "github" || !home.url) throw new Error("This project has no home on GitHub that the game made.");
+    return home.url;
+  };
   const council = new Council(store.chronicleDir);
   const token = randomBytes(16).toString("hex");
   let fighting: string | null = null; // one battle at a time from the browser
@@ -454,12 +475,28 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "homeMake": {
         const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
         if (r.state === "made") await change(async (w) => { settings(w).home = { on: "github", url: r.url }; });
+        if (r.state === "made" && r.url) follow(r.url);
         return { ...r };
       }
       case "homeSend": {
-        const home = settings(store.load()).home;
-        if (home?.on !== "github" || !home.url) throw new Error("This project has no home on GitHub that the game made.");
-        return { ...await sendHome(projectDir, home.url, b.looked === true) };
+        const url = homeUrl(), r = await sendHome(projectDir, url, b.looked === true);
+        if (r.state === "sent") { checks = undefined; follow(url); }
+        return { ...r };
+      }
+      case "homeChecks": {
+        const c = await look(homeUrl()), w = store.load();
+        const by = c.state === "failed" && c.commit ? await whoseWork(w, projectDir, c.commit) : undefined;
+        return { state: c.state, passed: c.passed, running: c.running,
+          failed: c.failed.map((f) => ({ id: f.id, name: f.name, url: f.url, quest: w.enemies.some((e) => e.id === checkQuestId(f.id)) ? checkQuestId(f.id) : null })),
+          hero: by ? { id: by.hero.id, name: by.hero.name, quest: by.quest } : null };
+      }
+      case "checkSendBack": {
+        const failure = await readFailure(projectDir, homeUrl(), Number(b.id));
+        return change(async (w) => {
+          const by = await whoseWork(w, projectDir, failure.commit), q = await sendBack(w, failure, by?.hero);
+          store.log({ type: "check-sent-back", quest: q.id, hero: by?.hero.id });
+          return { message: "It's on the Quest Board. Nothing starts until you approve it.", quest: q.id };
+        });
       }
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
@@ -508,7 +545,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!file.startsWith(dir) || !existsSync(file)) return send(404, "text/plain", "Not found");
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
       }
-      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting })));
+      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] })));
       if (url.pathname === "/api/world-map") {
         const w = store.load();
         return send(200, "application/json", JSON.stringify(worldMapView(syncWorldMap(store.root, w))));
@@ -617,7 +654,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     server.listen(port, "127.0.0.1", () => {
       const addr = server.address();
       const p = typeof addr === "object" && addr ? addr.port : port;
-      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { signing?.stop(); server.close(); } });
+      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { signing?.stop(); clearTimeout(following); server.close(); } });
     });
   });
 }

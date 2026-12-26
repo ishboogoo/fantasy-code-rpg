@@ -54,7 +54,7 @@ export function shouldAskHome(dir: string, chosen: unknown, battles: number): bo
   try { return !/^\s*\[remote "/m.test(readFileSync(join(root, ".git", "config"), "utf8")); } catch { return false; }
 }
 
-const quiet = (): NodeJS.ProcessEnv => ({ ...withoutSavedKeys(process.env), GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0" });
+export const quiet = (): NodeJS.ProcessEnv => ({ ...withoutSavedKeys(process.env), GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0" });
 
 export async function homeStatus(dir: string, run: Run = runProcess): Promise<HomeStatus> {
   const cwd = resolve(dir), at = { cwd, timeoutMs: 20_000, env: quiet() };
@@ -76,6 +76,16 @@ export async function homeStatus(dir: string, run: Run = runProcess): Promise<Ho
 
 const KEY_FILES = /(^|\/)(\.env(\.(?!example$|sample$|template$|dist$)[^/]*)?|secrets\.env|\.npmrc|\.pypirc|\.netrc|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx|keystore|jks)|credentials(\.json)?|service[-_]?account[^/]*\.json)$/i;
 const KEY_TEXT = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-(ant-|proj-)?[A-Za-z0-9_-]{24,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}|\bxox[abprs]-[A-Za-z0-9-]{20,}|\bnpm_[A-Za-z0-9]{36}\b|\b[sr]k_live_[A-Za-z0-9]{20,}/;
+
+/** Take anything shaped like a key out of a text that is about to be shown or handed on. */
+export function hideKeys(text: string): string {
+  return text.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[hidden]")
+    .replace(new RegExp(KEY_TEXT.source, "g"), "[hidden]")
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g, "[hidden]")
+    .replace(/(:\/\/)[^\s/:@]+:[^\s/@]+@/g, "$1[hidden]@")
+    .replace(/\b(authorization:\s*(?:bearer|basic|token)\s+)\S+/gi, "$1[hidden]")
+    .replace(/((?:api[_-]?key|token|secret|passw(?:or)?d)["']?\s*[=:]\s*["']?)[^\s"',;]{8,}/gi, "$1[hidden]");
+}
 
 /** Which of these files look like they hold a key or are too big for GitHub. A guess by name and by the shape of the text. */
 export function heldBack(dir: string, files: string[]): { keys: string[]; big: string[] } {

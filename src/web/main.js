@@ -15,6 +15,11 @@
         if (G.current() === 'town' && !(talk && talk.style.display !== 'none')) G.go('town');
         else G.refresh().then(function () { G.drawBar(); });
       }
+      if (e.type === 'checks') {
+        G.toast(G.t('checksFailedToast'), true);
+        var menuOpen = document.querySelector('.talk-box');
+        if (G.current() === 'town' && !(menuOpen && menuOpen.style.display !== 'none')) G.go('town'); else G.refresh();
+      }
       if (e.type === 'ask') G.refresh().then(function (s) { G.showAsk(s.asks.filter(function (a) { return a.id === e.ask; })[0]); });
       if (e.type === 'answer') G.closeAsk(e.ask);
       if (e.type === 'checkpoint') G.refresh().then(function (s) { if (G.showCheckpoint) G.showCheckpoint((s.checkpoints || []).filter(function (c) { return c.id === e.id; })[0] || e); });

@@ -24,7 +24,7 @@
     var alive = true, busy = false;
     G.cleanup(function () { alive = false; G.cmd('homeSignInStop').catch(function () {}); });
     var w = G.win(216, 40, 720, 420, 'scroll');
-    w.appendChild(el('div', 'h1', t('homeTitle')));
+    var head = el('div', 'h1', t('homeTitle')); w.appendChild(head);
     var body = el('div'); w.appendChild(body);
     var note = el('div', 'quiet home-note'); note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite'); note.style.margin = '10px 0';
     function leave() { G.go(params.from === 'settings' ? 'settings' : 'town', params.from === 'settings' ? { from: 'town' } : {}); }
@@ -75,8 +75,34 @@
       }).catch(function (e) { if (alive) say(e.message); });
     }
 
+    /** What GitHub's own checks say. Each failure can go back to the hero who did the work, one press each. */
+    function checks() {
+      if (busy) return;
+      busy = true; say(t('homeWorking'));
+      G.cmd('homeChecks').then(function (r) {
+        busy = false; if (!alive) return;
+        clear(); head.textContent = t('homeChecks'); say(t('checks.' + r.state, { n: r.failed.length, passed: r.passed, running: r.running }));
+        var items = [];
+        if (r.state === 'failed') {
+          body.appendChild(el('div', 'quiet', r.hero ? t('checksWhose', { hero: r.hero.name, quest: r.hero.quest }) : t('checksNobody')));
+          r.failed.slice(0, 4).forEach(function (f) {
+            var row = el('div'); row.style.margin = '6px 0'; row.appendChild(el('span', '', '✖ ' + f.name + '  '));
+            if (f.url) row.appendChild(link(f.url, t('checksSee')));
+            body.appendChild(row);
+            items.push(f.quest ? { label: t('checksOnBoard', { name: f.name }), action: function () { G.go('warroom', { id: f.quest }); } }
+              : { label: r.hero ? t('checksSend', { name: f.name, hero: r.hero.name }) : t('checksQuest', { name: f.name }), action: function () {
+                run('checkSendBack', { id: f.id }, function (x) { G.toast(window.tEngine(x.message)); G.go('warroom', { id: x.quest }); });
+              } });
+          });
+          body.appendChild(el('div', 'quiet', t('checksCost')));
+        } else items.push({ label: t('homeAgain'), action: checks });
+        items.push({ label: params.from === 'settings' ? t('back') : t('enterTown'), action: leave });
+        menu(items, { small: r.failed.length > 1 });
+      }).catch(function (e) { busy = false; if (alive) say(e.message); });
+    }
+
     function paint(s) {
-      clear();
+      clear(); head.textContent = t('homeTitle');
       var mine = G.state.settings && G.state.settings.home;
       if (s.step === 'has-home') {
         say(t('homeStep.' + s.step));
@@ -86,8 +112,10 @@
           body.appendChild(el('div', 'quiet', t('homeSendHelp')));
           items.push({ label: t('homeSend'), action: function () { run('homeSend', {}, function (r) { paint(s); say(r.message); }); } });
         }
+        if (mine && mine.on === 'github') items.push({ label: t('homeChecks'), action: checks });
         items.push({ label: params.from === 'settings' ? t('back') : t('enterTown'), action: leave });
         menu(items, {});
+        if (params.checks || (G.state.failedChecks || []).length) checks();
         return;
       }
       body.insertBefore(el('div', '', t('homeWhy')), note);

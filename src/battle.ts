@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { join } from "node:path";
-import { proofOf, questTypeOf } from "./quests.ts";
+import { outsideWords, proofOf, questTypeOf } from "./quests.ts";
 import { debrief, lastJson, stuckCall, type StuckCall } from "./stages.ts";
 import { addProof } from "./heroes.ts";
 import { QUEST_TYPES } from "./quests.ts";
@@ -104,6 +104,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""
     `# Quest: ${enemy.name}`,
     enemy.description,
     "",
+    ...outsideWords(enemy),
     "## Acceptance criteria",
     ...enemy.criteria.map((k) => `- [${k.id}] ${k.description}${k.met ? " (already met)" : ""}`),
     "",
@@ -250,6 +251,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
         "[JUDGE] You are an impartial reviewer. Do not trust claims; verify them against the work and the changes.",
         "You don't know who did this work. Judge each condition on its own.",
         `Quest: ${enemy.name}\n${enemy.description}`,
+        ...outsideWords(enemy),
         "Conditions:", ...order.map((k) => `* ${k.id}: ${k.description}`),
         "Evidence:", evidence,
         ...(shown.cut.length ? ["Some changes above are cut short. Before you say a condition is met, open the cut files it depends on. Never pass a condition on work you haven't seen."] : []),
