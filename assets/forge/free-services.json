@@ -2,7 +2,7 @@
   "about": "Free online painters for the Art Forge. The game reads this file when a player asks for a free picture. It can change the order, switch a service off or name another model. It cannot add a service: the game only knows the addresses in src/forge/free.ts.",
   "checked": "2026-12-27",
   "services": [
-    { "id": "cloudflare", "on": true, "model": "@cf/black-forest-labs/flux-1-schnell" },
+    { "id": "cloudflare", "on": true, "model": "@cf/black-forest-labs/flux-2-klein-4b" },
     { "id": "pollinations", "on": true, "model": "" },
     { "id": "horde", "on": true, "model": "" }
   ]

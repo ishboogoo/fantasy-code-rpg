@@ -254,8 +254,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const q = quest(w);
         const heal = healEnemy(q);
         store.save(w);
-        store.event({ type: "enemy_heal", quest: q.id, name: q.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Cura" });
-        return { message: `${q.name} casts Cura.`, ...heal };
+        store.event({ type: "enemy_heal", quest: q.id, name: q.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Mend" });
+        return { message: `${q.name} casts Mend.`, ...heal };
       }
       case "enrage": {
         const w = store.load();
@@ -437,7 +437,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           name: b.name ? String(b.name).slice(0, 40) : undefined, note: "", stop: new AbortController(),
         };
         painting = job;
-        void paintFree(job.kind, description, { signal: job.stop.signal, say: (text) => { job.note = text; } }).then((r) => { job.result = r; });
+        void paintFree(job.kind, description, { signal: job.stop.signal, horde: b.horde === true, say: (text) => { job.note = text; } }).then((r) => { job.result = r; });
         return { job: job.id };
       }
       case "freeStatus": {

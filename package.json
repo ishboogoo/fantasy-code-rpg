@@ -40,6 +40,7 @@
     "dist",
     "src/web",
     "assets/generators",
+    "assets/look",
     "assets/cards",
     "assets/brand/rain.png",
     "assets/brand/cover.png",

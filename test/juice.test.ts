@@ -36,7 +36,7 @@ test("battle popups use crisp pixel RPG labels", () => {
   assert.equal(Juice.popupDamage(24), "-24");
   assert.equal(Juice.popupHeal(18), "+18");
   assert.equal(Juice.popupCombo(), "COMBO!");
-  assert.equal(Juice.popupOverdrive(), "OVERDRIVE!");
+  assert.equal(Juice.popupOverdrive(), "RALLY!");
   assert.equal(Juice.popupCleanse(), "CLEANSED!");
 });
 
@@ -64,7 +64,7 @@ test("Reduce Motion keeps static battle updates and drops shakes, flashes and po
   assert.equal(comboQuiet.flash, null);
 
   const od = Juice.plan({ type: "overdrive", spent: true, live: true }, false);
-  assert.equal(od.pops[0]?.text, "OVERDRIVE!");
+  assert.equal(od.pops[0]?.text, "RALLY!");
   const heal = Juice.plan({ type: "esuna", live: true }, false);
   assert.equal(heal.pops[0]?.text, "CLEANSED!");
   const healQuiet = Juice.plan({ type: "progress", change: 18, live: true }, true);

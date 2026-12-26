@@ -27,7 +27,7 @@
     // A wired hero picks best. With none, the player's own words do.
     var mode = params.mode === 'ai' || params.mode === 'free' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
     var preview = null, picked = 0;
-    var savedId = params.id || null;
+    var savedId = params.id || null, horde = false;
 
     function field(parent, label, input) {
       var l = el('label'); l.style.cssText = 'display:grid;grid-template-columns:120px 1fr;align-items:center;margin:8px 0;gap:8px';
@@ -43,6 +43,19 @@
     var how = el('div', 'quiet'); how.id = 'forge-how'; left.appendChild(how);
     var keyBox = el('div'); left.appendChild(keyBox);
 
+    /** Using a service means accepting its terms, so they are one press away. AI Horde publishes what it gets, so it waits for a tick. */
+    function drawTerms() {
+      var row = el('div', 'quiet', t('forgeTerms') + ' ');
+      [['Pollinations', 'https://pollinations.ai/terms'], ['AI Horde', 'https://aihorde.net/terms'], ['Cloudflare', 'https://www.cloudflare.com/terms/']].forEach(function (s, i) {
+        if (i) row.appendChild(document.createTextNode(' · '));
+        var a = el('a', '', s[0]); a.href = s[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.style.color = 'var(--gold)'; row.appendChild(a);
+      });
+      keyBox.appendChild(row);
+      var ask = el('label', 'quiet'); ask.style.cssText = 'display:flex;gap:8px;align-items:flex-start;margin:8px 0';
+      var tick = el('input'); tick.type = 'checkbox'; tick.id = 'forge-horde'; tick.checked = horde;
+      tick.addEventListener('change', function () { horde = tick.checked; });
+      ask.appendChild(tick); ask.appendChild(el('span', '', t('forgeHorde'))); keyBox.appendChild(ask);
+    }
     /** Cloudflare's own free account makes free pictures far more reliable. Optional, and never asked twice. */
     function drawFreeKey() {
       if (G.state.forgeFreeKey) { keyBox.appendChild(el('div', 'quiet', t('forgeFreeKeyOn'))); return; }
@@ -75,7 +88,7 @@
       how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp').replace('{hero}', helper) : t('forgeGuidedNone'))
         : mode === 'free' ? t('forgeFreeHelp') : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
       keyBox.innerHTML = '';
-      if (mode === 'free') drawFreeKey();
+      if (mode === 'free') { drawTerms(); drawFreeKey(); }
     }
     refreshToggles();
 
@@ -167,7 +180,7 @@
 
     var job = null;
     function paintFree() {
-      return G.cmd('freePaint', { kind: kind, description: desc.value, name: name.value }).then(function (r) {
+      return G.cmd('freePaint', { kind: kind, description: desc.value, name: name.value, horde: horde }).then(function (r) {
         job = r.job;
         function look() {
           // Leaving the forge gives the place in the queue back.

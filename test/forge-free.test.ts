@@ -79,7 +79,7 @@ test("your own Cloudflare account goes first, and its key goes nowhere else", as
   const r = await paintFree("enemy", "a golem", { env: KEYS, fetch: net.fetch, wait });
   assert.equal(r.service, "cloudflare");
   const call = net.calls.find((c) => c.url.includes("cloudflare"))!;
-  assert.equal(call.url, `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/black-forest-labs/flux-1-schnell`);
+  assert.equal(call.url, `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`);
   assert.equal(call.headers.authorization, "Bearer cf-secret-token");
   assert.ok(net.calls.filter((c) => c !== call).every((c) => !JSON.stringify(c).includes("cf-secret-token")));
 
@@ -87,18 +87,30 @@ test("your own Cloudflare account goes first, and its key goes nowhere else", as
   forgetFreeList();
   const form = web([["raw", () => json({ services: [{ id: "cloudflare", model: "@cf/black-forest-labs/flux-2-klein-4b" }] })], ["api.cloudflare.com", () => json({ result: { image: WEBP.toString("base64") } })]]);
   assert.equal((await paintFree("enemy", "a golem", { env: KEYS, fetch: form.fetch, wait })).picture!.mime, "image/webp");
-  assert.ok(form.calls[1]!.body instanceof FormData);
+  const body = form.calls[1]!.body as FormData;
+  assert.ok(body instanceof FormData);
+  // It is the one free service that takes examples, so the monsters' sheet goes along.
+  assert.equal((body.get("input_image_0") as File).size, readFileSync(new URL("../assets/look/monsters.png", import.meta.url)).length);
+  assert.match(String(body.get("prompt")), /never copy one from the sheet/);
+  forgetFreeList();
+  const plain = web([["raw", () => json({ services: [{ id: "cloudflare", model: "@cf/black-forest-labs/flux-1-schnell" }] })], ["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  await paintFree("enemy", "a golem", { env: KEYS, fetch: plain.fetch, wait });
+  assert.doesNotMatch(String(plain.calls[1]!.body), /sheet/, "a model without examples isn't told about a sheet it can't see");
 });
 
 test("one service after another, each miss in plain words, and never a paid one", async () => {
   const leak = "error: key cf-secret-token is bad";
   const net = web([["api.cloudflare.com", () => json({ errors: [leak] }, 401)], ["pollinations", () => new Response("busy", { status: 503 })], ["aihorde", () => json({}, 429)]]);
   const env = { ...KEYS, OPENAI_API_KEY: "sk-paid", GEMINI_API_KEY: "g-paid" } as NodeJS.ProcessEnv;
-  const r = await paintFree("hero", "an elf", { env, fetch: net.fetch, wait });
+  const r = await paintFree("hero", "an elf", { env, fetch: net.fetch, wait, horde: true });
   assert.equal(r.picture, undefined);
   assert.equal(r.message, "Cloudflare didn't accept the key. Pollinations isn't answering (503). AI Horde is out of free pictures for now.");
   assert.deepEqual(hosts(net.calls), ["raw.githubusercontent.com", "api.cloudflare.com", "image.pollinations.ai", "aihorde.net"]);
-  assert.equal((await paintFree("hero", "an elf", { env: {}, fetch: web([]).fetch, wait })).message, "Pollinations couldn't be reached. AI Horde couldn't be reached.");
+  assert.equal((await paintFree("hero", "an elf", { env: {}, fetch: web([]).fetch, wait, horde: true })).message, "Pollinations couldn't be reached. AI Horde couldn't be reached.");
+  // AI Horde publishes what it gets, so without the player's word it is never asked.
+  const quiet = web([["pollinations", () => new Response("busy", { status: 503 })]]);
+  assert.equal((await paintFree("hero", "an elf", { env: {}, fetch: quiet.fetch, wait })).message, "Pollinations isn't answering (503).");
+  assert.ok(!hosts(quiet.calls).includes("aihorde.net"));
 });
 
 test("the volunteers' queue: progress in words, a dropped request, a link, and giving the place back", async () => {
@@ -108,11 +120,11 @@ test("the volunteers' queue: progress in words, a dropped request, a link, and g
     ["/generate/check/", (n) => json(checks[Math.min(n, checks.length) - 1])], ["/generate/status/", last],
   ]);
   const ok = queue(() => json({ generations: [{ img: WEBP.toString("base64") }] }), [{ done: false, wait_time: 200 }, { done: true }]);
-  const r = await paintFree("enemy", "a slime", { env: {}, fetch: ok.fetch, wait, say: (s) => said.push(s) });
+  const r = await paintFree("enemy", "a slime", { env: {}, fetch: ok.fetch, wait, horde: true, say: (s) => said.push(s) });
   assert.equal(r.service, "horde");
   assert.ok(said.some((s) => /About 4 minutes left/.test(s)));
   const asked = JSON.parse(String(ok.calls.find((c) => c.url.endsWith("/async"))!.body)) as Record<string, unknown>;
-  assert.deepEqual([asked.nsfw, asked.censor_nsfw, asked.r2, asked.shared], [false, true, false, false]);
+  assert.deepEqual([asked.nsfw, asked.censor_nsfw, asked.r2, asked.shared], [false, true, false, true]);
 
   for (const [checks, img, why] of [
     [[{ faulted: true, done: true }], "", /dropped the request/], [[{ is_possible: false }], "", /no volunteer/],
@@ -120,14 +132,14 @@ test("the volunteers' queue: progress in words, a dropped request, a link, and g
   ] as const) {
     forgetFreeList();
     const net = queue(() => json({ generations: [{ img }] }), checks as unknown as Array<Record<string, unknown>>);
-    assert.match((await paintFree("enemy", "a slime", { env: {}, fetch: net.fetch, wait })).message, why);
+    assert.match((await paintFree("enemy", "a slime", { env: {}, fetch: net.fetch, wait, horde: true })).message, why);
     assert.ok(net.calls.every((c) => !c.url.includes("somewhere.example")));
   }
 
   forgetFreeList();
   const stop = new AbortController();
   const slow = queue(() => json({}), [{ done: false }]);
-  const out = await paintFree("enemy", "a slime", { env: {}, fetch: slow.fetch, signal: stop.signal, wait: async () => { stop.abort(); } });
+  const out = await paintFree("enemy", "a slime", { env: {}, fetch: slow.fetch, horde: true, signal: stop.signal, wait: async () => { stop.abort(); } });
   assert.match(out.message, /Stopped/);
   assert.equal(slow.calls.at(-1)!.method, "DELETE");
 });

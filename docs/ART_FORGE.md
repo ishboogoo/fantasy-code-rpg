@@ -17,6 +17,14 @@ If a way fails, the game says why and uses the next free one. It never moves to 
 
 **Ready-made** is a shelf of 24 heroes and 24 monsters that ship with the game (`src/forge/shelf.ts`). They are recipes, not pictures, so they cost a few kilobytes and always match the current art.
 
+## The look, in pictures
+
+Alex picked eight pieces that define the look on 27 December 2026: the silver-haired elf mage, the red-haired bard, the dwarf in a helmet, the automaton with a lute, the nine-tailed fox, the purple dragon, the umbrella monster, and the town map.
+
+The first seven are on two small sheets, `assets/look/heroes.png` and `assets/look/monsters.png`. The matching sheet goes with the description to every image AI that takes examples, with the instruction to match the style and never copy a character. The town (`assets/scenes/town-map.png`) is the example for places, which the Art Forge doesn't make yet.
+
+A new pick replaces a sheet: keep it under 512 by 512 pixels, on plain magenta, with whole-number scaling.
+
 ## The parts
 
 - **Heroes:** 8 races, 5 jobs, 2 builds, 11 colours each for outfit and cape, and 8 companions. The face is the closest finished portrait, and the body follows its hair and skin. Hair on a portrait is only recoloured when someone chose a colour *and* that portrait's hair shares no shade with its skin or clothes.
@@ -40,9 +48,9 @@ Only the player's description is sent, only when they press the button, and only
 
 | Order | Service | Needs | Good to know (checked 27 December 2026) |
 | --- | --- | --- | --- |
-| 1 | Cloudflare Workers AI | The player's own free account | 10,000 "neurons" free a day. A 1024 px picture from `flux-1-schnell` uses about 58, so about 170 a day; one from `flux-2-klein-4b` about 104, so about 95. On a paid Workers plan, use above the free amount is billed. |
-| 2 | Pollinations | Nothing | The older address still answers without a key; the newer one doesn't. It may stop at any time. Sent with `private` and `safe` on. |
-| 3 | AI Horde | Nothing | Run by volunteers. Minutes of waiting are normal, and a request is dropped after ten. |
+| 1 | Cloudflare Workers AI | The player's own free account | 10,000 "neurons" free a day. `flux-2-klein-4b` uses about 107 for a picture with our example sheet, so about 90 a day. It is the only free one here that takes examples. `flux-1-schnell` is cheaper, about 170 a day, but takes none. On a paid Workers plan, use above the free amount is billed. |
+| 2 | Pollinations | Nothing | The older address still answered without a key when last checked; the newer one doesn't. It may stop at any time. Sent with `private` and `safe` on. Its [terms](https://pollinations.ai/terms) of 25 December 2026 allow other apps to use it. They don't mention use without a key either way. |
+| 3 | AI Horde | A tick from the player | Run by volunteers. Minutes of waiting are normal, and a request is dropped after ten. Its [terms](https://aihorde.net/terms) say that keyless requests, words and picture, are always given to a public research dataset (LAION), so the game asks it only when the player ticks the box. For ages 13 and up. |
 
 The Cloudflare account is saved as `CLOUDFLARE_ART_KEY`, a name of its own, so a Cloudflare key you already use for other work is never picked up by accident.
 

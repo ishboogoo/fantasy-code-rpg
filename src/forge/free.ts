@@ -5,6 +5,7 @@
 // switch one off or name a newer model without a release, but it can never add an address, a header or code.
 
 import type { ForgeKind } from "./ai.ts";
+import { LOOK_WORDS, lookSheet } from "./look.ts";
 
 export type FreeId = "cloudflare" | "pollinations" | "horde";
 
@@ -17,7 +18,7 @@ export interface FreeEntry {
 
 /** Used when the online list can't be read, so the game never depends on it. Kept equal to assets/forge/free-services.json by a test. */
 export const BUILT_IN_LIST: FreeEntry[] = [
-  { id: "cloudflare", on: true, model: "@cf/black-forest-labs/flux-1-schnell" },
+  { id: "cloudflare", on: true, model: "@cf/black-forest-labs/flux-2-klein-4b" },
   { id: "pollinations", on: true, model: "" },
   { id: "horde", on: true, model: "" },
 ];
@@ -89,6 +90,8 @@ export interface FreeContext {
   env: NodeJS.ProcessEnv;
   fetch: typeof fetch;
   signal: AbortSignal;
+  /** AI Horde gives every keyless request, words and picture, to a public research dataset. So it is only asked when the player says so. */
+  horde: boolean;
   /** Tell the player what is going on, in plain words. */
   say(text: string): void;
   wait(ms: number): Promise<void>;
@@ -115,16 +118,19 @@ function refused(status: number): Error {
 }
 
 const PAINTERS: Record<FreeId, (prompt: string, model: string, kind: ForgeKind, ctx: FreeContext) => Promise<FreePicture>> = {
-  async cloudflare(prompt, model, _kind, ctx) {
+  async cloudflare(prompt, model, kind, ctx) {
     const keys = cloudflareKeys(ctx.env);
     if (!keys) throw new Error("needs your own free account first");
     const url = `https://api.cloudflare.com/client/v4/accounts/${keys.account}/ai/run/${model || BUILT_IN_LIST[0]!.model}`;
     const headers: Record<string, string> = { authorization: `Bearer ${keys.token}` };
     let body: string | FormData;
-    // The FLUX.2 models take a form; the others take JSON (Cloudflare's docs, December 2026).
+    // The FLUX.2 models take a form, with example pictures smaller than 512 by 512; the others take JSON and no examples
+    // (Cloudflare's docs, December 2026).
     if (model.includes("flux-2")) {
+      const look = lookSheet(kind);
       body = new FormData();
-      body.append("prompt", prompt); body.append("width", "768"); body.append("height", "768");
+      body.append("prompt", look ? `${prompt} ${LOOK_WORDS}` : prompt); body.append("width", "768"); body.append("height", "768");
+      if (look) body.append("input_image_0", new Blob([new Uint8Array(look)], { type: "image/png" }), "look.png");
     } else { headers["content-type"] = "application/json"; body = JSON.stringify({ prompt }); }
     const res = await ctx.fetch(url, { method: "POST", headers, body, signal: within(ctx.signal, 60_000) });
     if (!res.ok) throw refused(res.status);
@@ -145,7 +151,7 @@ const PAINTERS: Record<FreeId, (prompt: string, model: string, kind: ForgeKind, 
     const headers = { "content-type": "application/json", apikey: "0000000000", "client-agent": "fantasy-code-rpg:1:github.com/ishboogoo/fantasy-code-rpg" };
     const start = await ctx.fetch(`${base}/async`, {
       method: "POST", headers, signal: within(ctx.signal, 20_000),
-      body: JSON.stringify({ prompt, params: { width: 512, height: 512, steps: 20, n: 1 }, nsfw: false, censor_nsfw: true, shared: false, r2: false, ...(model ? { models: [model] } : {}) }),
+      body: JSON.stringify({ prompt, params: { width: 512, height: 512, steps: 20, n: 1 }, nsfw: false, censor_nsfw: true, /* always so without an account; say it plainly */ shared: true, r2: false, ...(model ? { models: [model] } : {}) }),
     });
     if (!start.ok) throw refused(start.status);
     const id = String((await start.json() as { id?: string }).id ?? "");
@@ -187,12 +193,12 @@ export interface FreeResult { picture?: FreePicture; service?: FreeId; message: 
 export async function paintFree(kind: ForgeKind, description: string, opts: Partial<FreeContext> = {}): Promise<FreeResult> {
   const signal = opts.signal ?? new AbortController().signal;
   const ctx: FreeContext = {
-    env: opts.env ?? process.env, fetch: opts.fetch ?? fetch, signal, say: opts.say ?? (() => undefined),
+    env: opts.env ?? process.env, fetch: opts.fetch ?? fetch, signal, horde: opts.horde === true, say: opts.say ?? (() => undefined),
     // Stopping ends the wait at once, so the place in the queue goes back straight away.
     wait: opts.wait ?? ((ms) => new Promise((done) => { const timer = setTimeout(done, ms); signal.addEventListener("abort", () => { clearTimeout(timer); done(); }, { once: true }); })),
   };
   const missed: string[] = [];
-  const list = (await freeList(ctx.fetch)).filter((e) => e.on && (e.id !== "cloudflare" || cloudflareKeys(ctx.env)));
+  const list = (await freeList(ctx.fetch)).filter((e) => e.on && (e.id !== "cloudflare" || cloudflareKeys(ctx.env)) && (e.id !== "horde" || ctx.horde));
   for (const entry of list) {
     if (ctx.signal.aborted) break;
     ctx.say(`Asking ${FREE_NAMES[entry.id]}…`);
@@ -207,5 +213,5 @@ export async function paintFree(kind: ForgeKind, description: string, opts: Part
     }
   }
   if (ctx.signal.aborted) return { message: "Stopped. Nothing was made." };
-  return { message: missed.join(" ") || "Every free service is switched off right now." };
+  return { message: missed.join(" ") || "No free service is switched on right now." };
 }
