@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
-import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
@@ -82,14 +82,14 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   For show, in the practice guild only (real bosses change by themselves):
   fcrpg reinforce <quest>                  Call reinforcements onto a quest's enemy fleet
   fcrpg evolve <quest>                     Reveal the enemy's next form (stage 0 → 1 → 2)
-  fcrpg heal-boss <quest>                  The enemy casts Cura and refills HP
+  fcrpg heal-boss <quest>                  The enemy casts Mend and refills HP
   fcrpg enrage <quest>                     Power-up: glowing aura and ATK/DEF buff
 
   fcrpg battle <enemy-id> [--party a,b] [--judge tests|auto|<character>]  (no --party = use the recommendation)
                      [--in-place]  run in your folder instead of a private copy (no undo)
                      [--formation pincer|siege]  pincer: two heroes each try their own approach; siege: the quest's parts are fought at once
-                     [--interactive]  pause at each save point for Tag-In, Guard, Phoenix Down, Libra, Esuna
-                     [--overdrive]  spend a full Overdrive gauge on 3-API Council Pincer (bosses / high-level)
+                     [--interactive]  pause at each save point for Tag-In, Guard, Rewind, Foresight, Clean Sweep
+                     [--rally]  spend a full Rally gauge on 3-API Council Pincer (bosses / high-level)
   fcrpg trust [--off]                      Let this project's own setup for AI apps run. Off until you say so
   fcrpg keep <battle-id> [--other]         Treasure Vault: bring a battle's changes into your project (--other: the Pincer's other approach)
   fcrpg undo <battle-id> [--why "..."]      Treasure Vault: throw a battle's changes away (counts as a loss); your reason becomes a house rule
@@ -136,7 +136,7 @@ const { values, positionals } = parseArgs({
     part: { type: "string", multiple: true }, from: { type: "string" }, yes: { type: "boolean" },
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
     json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
-    knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" },
+    knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" }, rally: { type: "boolean" },
     hp: { type: "string" }, bounty: { type: "string" }, by: { type: "string" }, note: { type: "string" },
     pr: { type: "string" }, damage: { type: "string" }, stage: { type: "string" }, desc: { type: "string" }, creator: { type: "string" },
     mode: { type: "string" },
@@ -455,12 +455,12 @@ async function main(): Promise<void> {
       if (!rest[0]) {
         const waiting = book.waiting();
         if (!waiting.length) { console.log("No save-point command is waiting."); return; }
-        for (const c of waiting) console.log(`⏸ ${c.id} · battle ${c.battle} · ${c.commands.join(", ")}\n    fcrpg checkpoint ${c.id} continue|libra|guard|phoenix|esuna|tag-in [hero]`);
+        for (const c of waiting) console.log(`⏸ ${c.id} · battle ${c.battle} · ${c.commands.map(commandWord).join(", ")}\n    fcrpg checkpoint ${c.id} continue|foresight|guard|rewind|sweep|tag-in [hero]`);
         return;
       }
-      const decision = (rest[1] ?? "continue") as BattleCommand;
+      const decision = commandFrom(rest[1] ?? "continue");
       book.decide(rest[0], decision, { to: rest[2], files: rest[2] && decision === "guard" ? rest.slice(2) : undefined });
-      console.log(`▶ ${decision}`);
+      console.log(`▶ ${commandWord(decision)}`);
       return;
     }
     case "reinforce": {
@@ -490,7 +490,7 @@ async function main(): Promise<void> {
       const { healEnemy } = await import("./threat.ts");
       const heal = healEnemy(foe);
       save();
-      console.log(`${foe.name} casts Cura and recovers ${heal.healed} HP (${heal.hp}/${heal.maxHp}).`);
+      console.log(`${foe.name} casts Mend and recovers ${heal.healed} HP (${heal.hp}/${heal.maxHp}).`);
       return;
     }
     case "enrage": {
@@ -553,10 +553,10 @@ async function main(): Promise<void> {
         attachAffinities(foe, cwd);
         const level = knowledgeOf(world.settings);
         for (const a of foe.affinities ?? []) console.log(`  ${a.label} — ${explainAffinity(level, a.id, a.vars)}`);
-        console.log(`  ⚡ Overdrive ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
+        console.log(`  ⚡ Rally ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
       }
       const interactive = !!(values.interactive || settings(world).checkpoints);
-      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!values.overdrive, onEvent: (l) => console.log(l) });
+      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!(values.rally || values.overdrive), onEvent: (l) => console.log(l) });
       save();
       console.log(reportScreen(world, r));
       return;

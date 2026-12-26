@@ -7,6 +7,16 @@ import { randomUUID } from "node:crypto";
 
 export type BattleCommand = "continue" | "tag-in" | "guard" | "phoenix" | "libra" | "esuna" | "overdrive";
 
+/** What players type and read. The ids above stay as they are, so saved battles still load; the ids work when typed, too. */
+const WORDS: Partial<Record<BattleCommand, string>> = { phoenix: "rewind", libra: "foresight", esuna: "sweep", overdrive: "rally" };
+
+export function commandWord(id: BattleCommand): string { return WORDS[id] ?? id; }
+
+export function commandFrom(typed: string): BattleCommand {
+  const hit = (Object.keys(WORDS) as BattleCommand[]).find((id) => WORDS[id] === typed.toLowerCase());
+  return hit ?? typed as BattleCommand;
+}
+
 export interface Checkpoint {
   id: string;
   battle: string;
@@ -62,7 +72,7 @@ export class CheckpointBook {
     const c = this.get(id);
     if (!c) throw new Error(`No checkpoint ${id}.`);
     if (c.status !== "waiting") throw new Error("That checkpoint was already answered.");
-    if (!c.commands.includes(decision)) throw new Error(`Command ${decision} is not available here.`);
+    if (!c.commands.includes(decision)) throw new Error(`Command ${commandWord(decision)} is not available here.`);
     if (decision === "tag-in" && !extra.to) throw new Error("Tag-In needs a hero to bring in.");
     const done: Checkpoint = { ...c, status: "decided", decision, to: extra.to, files: extra.files, decidedAt: new Date().toISOString() };
     this.write(done);
