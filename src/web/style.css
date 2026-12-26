@@ -333,3 +333,10 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .raid-dot { width: 10px; height: 10px; border-radius: 2px; margin-top: 8px; flex: none; }
 .inn-mp { display: flex; flex-direction: column; gap: 3px; }
 .inn-mp .bar { height: 6px; max-width: 180px; }
+
+/* ---- Treasure Vault: a picture of the page a battle made ---- */
+.page-look { display: flex; gap: 14px; align-items: flex-start; margin: 8px 0; }
+.page-look > div { min-width: 0; font-size: 14px; line-height: 20px; }
+.page-look img { width: 288px; height: 180px; flex: none; object-fit: cover; object-position: top; border: 3px solid var(--gold2); border-radius: 3px; background: var(--night0); cursor: zoom-in; }
+.page-look img.big { width: 720px; height: 450px; cursor: zoom-out; }
+.page-look:has(img.big) { flex-wrap: wrap; }

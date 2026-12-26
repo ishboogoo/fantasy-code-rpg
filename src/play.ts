@@ -111,7 +111,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null })),
     }; }),
     battles: w.battles.slice(-30).map((b) => ({
-      id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, formation: b.formation ?? "relay",
+      id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
       promotions: b.promotions, curses: b.curses,
     })),
@@ -457,7 +457,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const send = (code: number, type: string, data: string | Buffer) => {
       res.writeHead(code, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff",
-        "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'" });
+        "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'" });
       res.end(data);
     };
     const authed = url.searchParams.get("t") === token || req.headers["x-fcrpg-token"] === token;
@@ -483,6 +483,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const dir = join(store.root, "art"), file = normalize(join(dir, url.pathname.slice(9)));
         if (!file.startsWith(dir) || !existsSync(file)) return send(404, "text/plain", "Not found");
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
+      }
+      // Pictures of the web pages a battle made, while they wait at the Treasure Vault.
+      if (url.pathname.startsWith("/api/pages/")) {
+        const name = url.pathname.slice(11), file = join(store.root, "pages", name);
+        if (!/^[\w-]+\.jpg$/.test(name) || !existsSync(file)) return send(404, "text/plain", "Not found");
+        return send(200, TYPES[".jpg"], readFileSync(file));
       }
       if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting })));
       if (url.pathname === "/api/world-map") {

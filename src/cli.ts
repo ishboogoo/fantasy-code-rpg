@@ -27,7 +27,7 @@ import { JOB_TITLES } from "./rules.ts";
 import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
-import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
+import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, pageGate, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
 import { movedGround } from "./check-ground.ts";
 import type { Battlefield, GateDecision } from "./gate.ts";
 import { readRoots, type ReadScope } from "./reads.ts";
@@ -873,7 +873,9 @@ async function stopGateCmd(): Promise<void> {
   if (!quest || !hero || hero.tier + 1 < tierFor("write")) { console.log("{}"); return; }
   const event = JSON.parse(raw || "{}") as { cwd?: string };
   const only = process.env.FCRPG_CRITERIA ? process.env.FCRPG_CRITERIA.split(",") : undefined;
-  const r = await stopGate({ home, quest, characterId: id, cwd: event.cwd ?? process.cwd(), only });
+  const cwd = event.cwd ?? process.cwd();
+  let r = await stopGate({ home, quest, characterId: id, cwd, only });
+  if (!r.keepGoing) r = await pageGate({ home, quest, characterId: id, cwd, online: permissionsFor(hero.tier).network });
   console.log(r.keepGoing ? keepGoingOutput(cli, r.reason) : "{}");
 }
 

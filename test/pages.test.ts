@@ -1,0 +1,195 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { battle, undoBattle } from "../src/battle.ts";
+import { pageGate } from "../src/hooks.ts";
+import { browserArgs, describeLook, dropPictures, findBrowser, lookAtPages, needsBuild, openInternet, pagesFor, servable, servePages, serveWayOut } from "../src/pages.ts";
+import { startPlay } from "../src/play.ts";
+import { Store } from "../src/store.ts";
+import type { BattleReport, Enemy, PageLook } from "../src/types.ts";
+import { chromeBin, waitFor, withGame } from "./support/browser.ts";
+
+/** A 16×10 picture. */
+const TINY = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAKABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDJooorUR//2Q==";
+
+function site(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), "sp-pages-"));
+  for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
+  return dir;
+}
+
+test("the game finds the browser a player already has, on every system, and takes no for an answer", () => {
+  const has = (...p: string[]) => (x: string) => p.includes(x);
+  const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+  const win = { PROGRAMFILES: "C:\\Program Files", "PROGRAMFILES(X86)": "C:\\Program Files (x86)", LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" };
+  assert.equal(findBrowser(win, "win32", has(edge)), edge);
+  const chrome = "C:\\Users\\a\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
+  assert.equal(findBrowser(win, "win32", has(edge, chrome)), chrome);
+  assert.equal(findBrowser({ HOME: "/Users/a" }, "darwin", has("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+  assert.equal(findBrowser({}, "linux", has("/snap/bin/chromium")), "/snap/bin/chromium");
+  assert.equal(findBrowser({}, "linux", () => false), null);
+  assert.equal(findBrowser({ FCRPG_BROWSER: "off" }, "linux", () => true), null);
+  assert.equal(findBrowser({ FCRPG_BROWSER: "/opt/mine" }, "linux", has("/opt/mine")), "/opt/mine");
+});
+
+test("the pages behind a change: the pages themselves, or the one that uses the changed style", () => {
+  const dir = site({ "index.html": "", "about.html": "", "css/site.css": "", "docs/guide/index.html": "", "docs/guide/img/a.png": "", "node_modules/x/index.html": "", ".hidden/index.html": "", "src/a.ts": "" });
+  assert.deepEqual(pagesFor(dir, ["about.html", "index.html", "docs/guide/index.html"]), ["index.html", "about.html"], "two at most, the front page first");
+  assert.deepEqual(pagesFor(dir, ["css/site.css"]), ["index.html"]);
+  assert.deepEqual(pagesFor(dir, ["docs/guide/img/a.png"]), ["docs/guide/index.html"]);
+  assert.deepEqual(pagesFor(dir, ["src/a.ts", "node_modules/x/index.html", ".hidden/index.html", "gone.html"]), []);
+  assert.equal(needsBuild('<script type="module" src="/src/main.tsx"></script>'), true);
+  assert.equal(needsBuild('<script src="app.js"></script><p>main.tsx</p>'), false);
+});
+
+test("the page's small server hands out page files from this folder and nothing else", async () => {
+  const outside = site({ "secret.txt": "key" });
+  const dir = site({ "index.html": "<p>hi</p>", "sub/a b.css": "p{}", ".env": "KEY=1", ".git/config": "x", "keys.pem": "x", "app.ts": "x" });
+  if (process.platform !== "win32") symlinkSync(join(outside, "secret.txt"), join(dir, "link.txt"));
+  assert.ok(servable(dir, "/")?.endsWith("index.html"));
+  assert.ok(servable(dir, "/sub/a%20b.css"));
+  for (const p of ["/.env", "/.git/config", "/keys.pem", "/app.ts", "/link.txt", "/../secret.txt", "/%2e%2e/secret.txt", "/sub/..%2f..%2fsecret.txt", "/a%00.html", "/%", "/none.html", "/sub"]) assert.equal(servable(dir, p), null, p);
+  const s = await servePages(dir, false);
+  try {
+    const ok = await fetch(`http://127.0.0.1:${s.port}/`);
+    assert.equal(await ok.text(), "<p>hi</p>");
+    assert.match(ok.headers.get("content-security-policy")!, /connect-src 'self' data: blob:;/);
+    assert.equal((await fetch(`http://127.0.0.1:${s.port}/.env`)).status, 404);
+    assert.equal((await fetch(`http://localhost:${s.port}/`).catch(() => ({ status: 403 }))).status, 403, "only by its own address");
+    assert.equal((await fetch(`http://127.0.0.1:${s.port}/`, { method: "POST" })).status, 403);
+  } finally { s.close(); }
+  const offline = browserArgs("/p", 5).join(" "), online = browserArgs("/p", 5, 77).join(" ");
+  assert.match(offline, /--proxy-server=http:\/\/127\.0\.0\.1:9 --proxy-bypass-list=<-loopback>;127\.0\.0\.1:5/);
+  assert.match(online, /--proxy-server=http:\/\/127\.0\.0\.1:77 /);
+  for (const a of [offline, online]) assert.doesNotMatch(a, /no-sandbox|remote-debugging-port/, "the browser keeps its own protections");
+});
+
+test("a page that may use the internet still can't reach this computer or the home network", async () => {
+  for (const ip of ["127.0.0.1", "10.0.0.5", "192.168.1.1", "172.20.0.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "::", "fe80::1", "fd00::1", "::ffff:192.168.1.1", "::ffff:c0a8:101", "not an address"]) assert.equal(openInternet(ip), false, ip);
+  for (const ip of ["93.184.215.14", "2606:4700::1111", "::ffff:8.8.8.8"]) assert.equal(openInternet(ip), true, ip);
+  const inside = await servePages(site({ "index.html": "private" }), false), out = await serveWayOut();
+  try {
+    for (const to of [`127.0.0.1:${inside.port}`, "127.0.0.1:443", "localhost:443", "[::1]:443"]) {
+      const answer = await new Promise<string>((ok, no) => { const s = connect(out.port, "127.0.0.1", () => s.write(`CONNECT ${to} HTTP/1.1\r\nHost: ${to}\r\n\r\n`)); s.once("data", (d) => { ok(String(d)); s.destroy(); }); s.once("error", no); });
+      assert.match(answer, /^HTTP\/1\.1 403/, to);
+    }
+    assert.equal((await fetch(`http://127.0.0.1:${out.port}/`)).status, 403);
+  } finally { inside.close(); out.close(); }
+});
+
+test("without a browser, or when it fails, the battle goes on and the reason is kept", async () => {
+  const dir = site({ "index.html": "<p>hi</p>", "app/index.html": '<script src="/src/main.tsx"></script>' }), into = join(dir, "out");
+  const opts = { dir, files: ["index.html", "app/index.html"], into, name: "b1", online: false };
+  assert.deepEqual((await lookAtPages({ ...opts, browser: null })).map((l) => l.skipped), ["no-browser", "no-browser"]);
+  assert.deepEqual((await lookAtPages({ ...opts, browser: join(dir, "nope") })).map((l) => l.skipped), ["failed", "needs-build"]);
+  assert.deepEqual((await lookAtPages({ ...opts, browser: process.execPath })).map((l) => l.skipped), ["failed", "needs-build"], "a program that isn't a browser");
+  assert.deepEqual(await lookAtPages({ ...opts, files: ["readme.md"], browser: null }), []);
+  assert.equal(existsSync(into), false);
+});
+
+test("a hero is shown its page once, after its checks pass, and only when there is something to learn", async () => {
+  const dir = site({ "index.html": "<p>hi</p>" }), home = mkdtempSync(join(tmpdir(), "sp-pages-home-"));
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  const quest = { id: "q1" } as Enemy, base = { home, quest, characterId: "aria", cwd: dir, online: false };
+  const seen: string[][] = [];
+  const saying = (looks: PageLook[]) => async (o: { files: string[] }) => { seen.push(o.files); return looks; };
+  assert.equal((await pageGate({ ...base, look: saying([]) })).keepGoing, false);
+  assert.equal((await pageGate({ ...base, look: saying([{ page: "index.html", problems: [], skipped: "no-browser" }]) })).keepGoing, false);
+  assert.equal((await pageGate({ ...base, look: saying([{ page: "index.html", picture: "x.jpg", problems: [], outside: ["cdn.example"] }]) })).keepGoing, false, "a page without its styles says nothing about the hero");
+  const r = await pageGate({ ...base, look: saying([{ page: "index.html", picture: "look-q1-aria-1.jpg", problems: [{ kind: "wide", detail: "table.prices" }, { kind: "error", detail: "x is not defined" }] }]) });
+  assert.equal(r.keepGoing, true);
+  assert.match(r.reason, /on a phone it runs off the side.*“table\.prices”.*reports an error: “x is not defined”/);
+  assert.ok(r.reason.includes(join(home, "pages", "look-q1-aria-1.jpg")));
+  assert.deepEqual(seen.at(-1), ["index.html"]);
+  assert.equal((await pageGate({ ...base, look: saying([{ page: "index.html", picture: "x.jpg", problems: [] }]) })).keepGoing, false, "once per quest");
+});
+
+test("pictures leave when the result is settled, and nothing else can be deleted by name", () => {
+  const dir = site({ "b1-1.jpg": "x", "keep.txt": "x" });
+  dropPictures(dir, [{ page: "a", picture: "b1-1.jpg", problems: [] }, { page: "b", picture: "../keep.txt", problems: [] }, { page: "c", problems: [] }]);
+  assert.deepEqual(readdirSync(dir), ["keep.txt"]);
+});
+
+test("a real browser sees what a player would: errors, missing files, an empty page and a page too wide for a phone", { skip: !chromeBin }, async () => {
+  const dir = site({
+    "index.html": '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="gone.css"><h1>Prices</h1><table class="prices" style="width:900px"><tr><td>1</td></tr></table><script>nope()</script>',
+    "fine.html": '<!doctype html><meta name="viewport" content="width=device-width"><h1>Hello</h1>',
+    "empty.html": "<!doctype html><div id=root></div>",
+    "cdn.html": '<!doctype html><h1>Hi</h1><script src="https://cdn.example.com/x.js"></script><script>Lib.start()</script>',
+    "steal.html": '<!doctype html><h1>Hi</h1><img src=".env"><script>fetch(".env").then(r=>document.title=r.status);alert(1)</script>', ".env": "KEY=1",
+  });
+  const into = join(dir, "out"), at = (file: string) => lookAtPages({ dir, files: [file], into, name: file.replace(/\W/g, "-"), online: false, browser: chromeBin }).then((l) => l[0]);
+  const bad = await at("index.html");
+  assert.equal(bad.skipped, undefined, "it opened");
+  assert.deepEqual(bad.problems.map((p) => p.kind).sort(), ["error", "missing", "wide"]);
+  assert.match(describeLook(bad), /table\.prices/);
+  assert.match(describeLook(bad), /gone\.css/);
+  const jpg = readFileSync(join(into, bad.picture!));
+  assert.deepEqual([jpg[0], jpg[1]], [0xff, 0xd8], "a real picture");
+  assert.deepEqual((await at("fine.html")).problems, []);
+  assert.deepEqual((await at("empty.html")).problems.map((p) => p.kind), ["blank"]);
+  const cdn = await at("cdn.html");
+  assert.deepEqual([cdn.outside, cdn.problems], [["cdn.example.com"], []], "offline, a missing library is our doing");
+  assert.ok((await at("steal.html")).problems.some((p) => p.kind === "missing" && p.detail === "/.env"));
+  assert.deepEqual(readdirSync(tmpdir()).filter((f) => f.startsWith("fcrpg-page-")), [], "the throwaway profile is gone");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a battle that makes a page keeps its picture at the Treasure Vault until you decide", async () => {
+  const dir = site({ "readme.md": "x" }), git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+  git("init", "-q"); git("add", "-A"); git("commit", "-qm", "start");
+  const store = new Store(dir); store.init();
+  const w = store.load();
+  const make = `node -e "require('fs').writeFileSync('index.html','<!doctype html><h1>Hello</h1>')"`;
+  w.party.push({ id: "aria", name: "Aria", adapter: "shell", adapterConfig: { command: make }, job: "fighter", tier: 2, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  w.enemies.push({ id: "q1", name: "Make a page", kind: "goblin", level: 1, description: "Make a page", status: "lurking", approved: true, budget: { gold: 1, maxTurns: 2 },
+    criteria: [{ id: "c1", description: "the page exists", met: false, check: `node -e "require('fs').accessSync('index.html')"` }] });
+  const before = process.env.FCRPG_BROWSER, home = process.env.FCRPG_INSTANCES;
+  process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-pages-inst-"));
+  if (!chromeBin) process.env.FCRPG_BROWSER = "off";
+  try {
+    const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir, trustSetup: true } as Parameters<typeof battle>[0]);
+    assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+    assert.equal(r.pages?.[0].page, "index.html");
+    if (!chromeBin) { assert.equal(r.pages![0].skipped, "no-browser"); return; }
+    const picture = join(store.root, "pages", r.pages![0].picture!);
+    assert.ok(existsSync(picture));
+    await undoBattle(w, store, r.id, dir);
+    assert.equal(existsSync(picture), false);
+  } finally {
+    if (before === undefined) delete process.env.FCRPG_BROWSER; else process.env.FCRPG_BROWSER = before;
+    if (home === undefined) delete process.env.FCRPG_INSTANCES; else process.env.FCRPG_INSTANCES = home;
+  }
+});
+
+test("the Treasure Vault shows the picture and what the browser noticed, in both languages", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = site({}), store = new Store(dir);
+  store.init();
+  mkdirSync(join(store.root, "pages"), { recursive: true });
+  writeFileSync(join(store.root, "pages", "b1-1.jpg"), Buffer.from(TINY, "base64"));
+  const w = store.load();
+  w.enemies.push({ id: "q1", name: "Make a page", kind: "goblin", level: 1, description: "", status: "review", approved: true, budget: { gold: 1, maxTurns: 2 }, criteria: [{ id: "c1", description: "it works", met: true }] });
+  w.battles.push({ id: "b1", enemyId: "q1", review: "pending", party: [], costGold: 0, costMp: 0, turns: 1, xpAwarded: {}, promotions: [], curses: [], at: new Date().toISOString(),
+    verdict: { outcome: "victory", correctness: 1, quality: 1, notes: "", judgedBy: "tests" },
+    pages: [{ page: "index.html", picture: "b1-1.jpg", problems: [{ kind: "wide", detail: "table" }, { kind: "error", detail: "<b>x</b> is not defined" }] }, { page: "b.html", problems: [], skipped: "needs-build" }] } as unknown as BattleReport);
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      for (const language of ["en", "ja"]) {
+        await evalPage(`G.cmd('settings', { language: '${language}' })`);
+        await evalPage("G.go('vault')");
+        await waitFor(async () => Boolean(await evalPage("(document.querySelector('.page-look img') || {}).naturalWidth > 0")), 5000, "the picture");
+        const text = String(await evalPage("document.querySelector('#scene .win').innerText"));
+        assert.match(text, language === "en" ? /runs off the side/ : /はみ出します/);
+        assert.ok(text.includes("<b>x</b> is not defined"), "a page's words stay words");
+        assert.equal(await evalPage("(() => { const w = document.querySelector('#scene .win').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return w.bottom <= s.bottom + 1 && w.right <= s.right + 1; })()"), true);
+      }
+    });
+    assert.equal((await fetch(`${server.url.split("?")[0]}api/pages/b1-1.jpg`)).status, 403, "pictures need the key");
+  } finally { server.close(); }
+});

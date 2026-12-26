@@ -9,7 +9,7 @@ import {
   JOB_ROLE, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
 } from "./rules.ts";
 import type { Store } from "./store.ts";
-import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
+import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, PageLook, SiegePart, Verdict, World } from "./types.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
 import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ, rollback } from "./instance.ts";
 import { onBattlefield } from "./gate.ts";
@@ -34,15 +34,17 @@ import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gea
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
+import { describeLook, dropPictures, lookAtPages } from "./pages.ts";
 import { canCastEsuna, detectSmells, esunaPrompt, type Smell } from "./status.ts";
 import { heroChecks } from "./hooks.ts";
 import { chronicleSummary, diffStats, enforceLocks, failingCheck, filesSince, libraScout, lockFiles, type LockState } from "./tactics.ts";
 
-/** Each battle gets a fresh allowance of "the enemy still stands" pushes, and of check runs. */
+/** Each battle gets a fresh allowance of "the enemy still stands" pushes and check runs, and one fresh look at its pages. */
 function resetStopCounters(home: string, questId: string): void {
-  const dir = join(home, "hooks");
-  if (!existsSync(dir)) return;
-  for (const f of readdirSync(dir)) if (f.startsWith(`stop-${questId}-`) || f.startsWith(`check-${questId}-`)) rmSync(join(dir, f), { force: true });
+  for (const dir of [join(home, "hooks"), join(home, "pages")]) {
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir)) if (f.startsWith(`stop-${questId}-`) || f.startsWith(`check-${questId}-`) || f.startsWith(`look-${questId}-`)) rmSync(join(dir, f), { force: true });
+  }
 }
 
 export type JudgeSpec = { kind: "tests" } | { kind: "character"; id: string } | { kind: "auto" };
@@ -229,7 +231,7 @@ export function chooseJudges(world: World, fighters: Character[], spec: JudgeSpe
   return picked;
 }
 
-async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Character[], cwd: string, inst?: InstanceInfo): Promise<Verdict & { costGold: number; awaitingYou: string[] }> {
+async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Character[], cwd: string, inst?: InstanceInfo, pages: PageLook[] = []): Promise<Verdict & { costGold: number; awaitingYou: string[] }> {
   const { world, store, judge, council } = opts;
   // 1. Run it: checks decide whatever they can, before any judge is asked.
   const met = await runChecks(enemy, cwd, inst?.base);
@@ -246,7 +248,8 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
   if (forJudges.length && !judges.length) { awaitingYou.push(...forJudges.map((k) => k.id)); notes += ` No judge is free (heroes never grade their own work), so you decide ${forJudges.map((k) => k.id).join(", ")}.`; }
   if (judges.length) {
     const diff = inst ? (await runProcess("git", ["diff", `${inst.base}..HEAD`], { cwd, timeoutMs: 60_000 })).stdout : "";
-    const evidence = anonymize([store.scroll(enemy.id), diff ? `\n## Changes\n\n${diff.slice(0, 20_000)}` : ""].join(""), fighters);
+    const seen = pages.filter((l) => !l.skipped);
+    const evidence = anonymize([store.scroll(enemy.id), seen.length ? `\n## What a browser showed\n\n${seen.map((l) => `- ${describeLook(l)}`).join("\n")}` : "", diff ? `\n## Changes\n\n${diff.slice(0, 20_000)}` : ""].join(""), fighters);
     const votes = new Map<string, boolean[]>(forJudges.map((k) => [k.id, []]));
     for (const [i, j] of judges.entries()) {
       // Each judge sees the conditions in a different order, so position can't sway the vote.
@@ -902,7 +905,11 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       smells = [];
     }
   }
-  const verdict = await judgeBattle(opts, enemy, party, fightDir, inst);
+  resetStopCounters(store.root, enemy.id); // the pictures a hero was shown have done their work
+  // Web pages are opened in the player's own browser: a picture for the Treasure Vault, and plain facts for the judges.
+  const pages = inst?.savePoints.length ? await lookAtPages({ dir: fightDir, files: (await changes(inst)).files, into: join(store.root, "pages"), name: battleId, online: party.every((c) => permissionsFor(c.tier).network) }) : [];
+  for (const l of pages) say(`  🖼 ${l.skipped === "no-browser" ? `No picture of ${l.page}: this computer has no Chrome, Edge, Chromium or Brave.` : l.skipped === "needs-build" ? `No picture of ${l.page}: it only works after its own build step.` : l.skipped ? `No picture of ${l.page}: it couldn't be opened.` : describeLook(l)}`);
+  const verdict = await judgeBattle(opts, enemy, party, fightDir, inst, pages);
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 
   if (!critical && enemy.guard) {
@@ -1013,9 +1020,11 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     at: new Date().toISOString(),
     combos: comboLog.length ? comboLog.map((c) => ({ id: c.id, name: c.name, ok: c.ok, detail: c.detail })) : undefined,
     statuses: smells.map((s) => s.id),
+    pages: pages.length ? pages : undefined,
     overdrive: { before: odBefore, after: overdriveOf(world), spent: spentOverdrive || undefined },
     knowledge: knowledgeOf(world.settings),
   };
+  if (review !== "pending") dropPictures(join(store.root, "pages"), pages);
   world.battles.push(report);
   const storedEnd = store.load().enemies.find((e) => e.id === enemy.id);
   if (storedEnd) absorbPhase(enemy, storedEnd);
@@ -1054,6 +1063,7 @@ export async function keepBattle(world: World, store: Store, battleId: string, c
   const changed = !!b.instance?.savePoints.length;
   const msg = changed ? await keep(cwd, b.instance!) : "Confirmed.";
   b.review = "kept";
+  dropPictures(join(store.root, "pages"), b.pages);
   // Proof for the hero cards: the commit this battle's work landed in, on everyone who fought.
   if (changed) {
     const head = (await runProcess("git", ["rev-parse", "HEAD"], { cwd, timeoutMs: 30_000 })).stdout.trim();
@@ -1084,6 +1094,7 @@ export async function undoBattle(world: World, store: Store, battleId: string, c
   if (b.instance?.savePoints.length) await discard(cwd, b.instance);
   if (b.alternate) { await discard(cwd, b.alternate); b.alternate = undefined; }
   b.review = "undone";
+  dropPictures(join(store.root, "pages"), b.pages);
   store.event({ type: "review", battle: battleId, decision: "undone" });
   const enemy = world.enemies.find((e) => e.id === b.enemyId);
   if (enemy) {
