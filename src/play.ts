@@ -47,6 +47,14 @@ const ASSETS: Record<string, string> = {
   "/gen/foe.js": join(ROOT, "assets", "generators", "foe.cjs"),
   "/brand/rain.png": join(ROOT, "assets", "brand", "rain.png"),
   "/brand/cover.png": join(ROOT, "assets", "brand", "cover.png"),
+  "/scenes/title-vista.png": join(ROOT, "assets", "scenes", "title-vista.png"),
+  "/scenes/town-map.png": join(ROOT, "assets", "scenes", "town-map.png"),
+  "/sprites/npcs/npc-barkeep.png": join(ROOT, "assets", "sprites", "npcs", "npc-barkeep.png"),
+  "/sprites/npcs/npc-blacksmith.png": join(ROOT, "assets", "sprites", "npcs", "npc-blacksmith.png"),
+  "/sprites/npcs/npc-captain.png": join(ROOT, "assets", "sprites", "npcs", "npc-captain.png"),
+  "/sprites/npcs/npc-archivist.png": join(ROOT, "assets", "sprites", "npcs", "npc-archivist.png"),
+  "/sprites/npcs/npc-crier.png": join(ROOT, "assets", "sprites", "npcs", "npc-crier.png"),
+  "/sprites/npcs/npc-bard.png": join(ROOT, "assets", "sprites", "npcs", "npc-bard.png"),
 };
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".cjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };

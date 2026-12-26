@@ -148,7 +148,7 @@
     });
     G.sceneEl.appendChild(lang);
 
-    var w = G.win(396, 392, 360);
+    var w = G.win(396, 430, 360);
     w.classList.add('title-menu');
     var hasGame = G.state.party.length > 0;
     var items = [
@@ -160,6 +160,7 @@
       { label: t('trophyHall'), action: function () { G.go('trophies'); } },
       { label: t('raidBoard'), action: function () { G.go('raids'); } },
       { label: t('guildSetup'), action: function () { G.go('setup', { from: 'title' }); } },
+      { label: t('settings'), action: function () { G.go('settings', { from: 'title' }); } },
     );
     G.menu(w, items, { memory: 'title' });
     var f = el('div', 'title-foot', t('titleFoot'));
@@ -211,16 +212,18 @@
       if (!spriteCache[k]) spriteCache[k] = G.heroWalkSprite(c, dir, frame);
       return spriteCache[k];
     }
+    var cur = Math.max(0, +(G.pref('cur.town') || 0));
     var district = Town.districtAt(walk.x, walk.y);
     var toastUntil = 0;
-    function showDistrict(id) {
+    function showDistrict(id, announce) {
       badge.children[0].textContent = t('town');
       badge.children[1].textContent = t('district.' + id);
+      if (!announce) return;
       toast.textContent = t('district.' + id);
       toast.style.display = 'block';
       toastUntil = performance.now() + 2200;
     }
-    showDistrict(district);
+    showDistrict(district, false);
 
     var targets = {
       tavern: 'tavern', forge: 'forge', board: 'board', gate: 'battle',
@@ -246,6 +249,7 @@
         { label: t('vault'), action: function () { G.go('vault'); } },
         { label: t('library'), action: function () { G.go('library'); } },
         { label: t('guildSetup'), action: function () { G.go('setup', { from: 'town' }); } },
+        { label: t('settings'), action: function () { G.go('settings', { from: 'town' }); } },
         { label: t('back'), action: function () { talk.style.display = 'none'; G.setMenu(null); } },
       ], { small: true });
     }
@@ -330,9 +334,12 @@
       });
       folk.push({ sprite: spriteOf(party[0], walk.face, reduce ? 0 : walk.frame), x: walk.x, y: walk.y });
       cam = Town.paint(cv, { x: walk.x, y: walk.y, tick: tick++, actors: folk });
-      if (miniOn) Town.paintMinimap(mini, walk);
+      var talking = talk.style.display === 'block';
+      mini.style.display = (!talking && miniOn) ? 'block' : 'none';
+      travel.style.display = talking ? 'none' : 'block';
+      if (miniOn && !talking) Town.paintMinimap(mini, walk);
       var nowDistrict = Town.districtAt(walk.x, walk.y);
-      if (nowDistrict !== district) { district = nowDistrict; showDistrict(district); }
+      if (nowDistrict !== district) { district = nowDistrict; showDistrict(district, true); }
       if (performance.now() > toastUntil) toast.style.display = 'none';
       var npc = Town.nearNpc(walk.x, walk.y, 22);
       var door = Walk.doorNear(walk.map, walk.x, walk.y, Walk.DOOR_REACH + 2);
@@ -355,7 +362,7 @@
       var dt = (now - last) / 1000; last = now;
       if (talk.style.display !== 'block') Walk.tick(walk, dt, { left: keys.left, right: keys.right, up: keys.up, down: keys.down });
       if (walk.moving) G.playSfx('step');
-      if (walk.enter) walk.enter = null;
+      if (walk.enter) { var entered = walk.enter; walk.enter = null; enterBuilding(entered); return; }
       if (walk.thenTalk && !walk.path) {
         var nid = walk.thenTalk; walk.thenTalk = null;
         if (Town.nearNpc(walk.x, walk.y, 24)) interact();
@@ -398,6 +405,18 @@
         miniOn = !miniOn; mini.style.display = miniOn ? 'block' : 'none';
         G.pref('town.minimap', miniOn ? 'on' : 'off');
         return true;
+      }
+      if (reduce) {
+        var dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], A: [-1, 0], d: [1, 0], D: [1, 0], w: [0, -1], W: [0, -1], s: [0, 1], S: [0, 1] }[e.key];
+        if (dir) {
+          var from = Town.buildings[cur] ? Town.buildings[cur].id : Town.buildings[0].id;
+          var next = Walk.nearestDoorInDir(walk.map, from, dir[0], dir[1]);
+          cur = Town.buildings.map(function (b) { return b.id; }).indexOf(next.id);
+          G.pref('cur.town', cur);
+          Walk.jumpToDoor(walk, next.id);
+          e.preventDefault();
+          return true;
+        }
       }
       if (setDir(e, true)) { e.preventDefault(); return true; }
       return false;

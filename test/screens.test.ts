@@ -165,7 +165,7 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       })()`);
       assert.ok(Number(painted) > 1000, "Guild Town draws its map");
 
-      assert.equal(await evalPage("Town.W >= 900 && Town.H >= 500 && Town.VW === 384"), true, "Guild Town is a large scrollable map");
+      assert.equal(await evalPage("Town.W >= 900 && Town.H >= 500 && Town.VW === 480 && Town.VH === 270"), true, "Guild Town is a large scrollable map");
       await evalPage("G.go('party', { from: 'town' })");
       await waitFor(async () => /Aria/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "party", 8000, "the party screen");
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
