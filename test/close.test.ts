@@ -18,7 +18,8 @@ test("a quest finished another way can be closed, or dropped", () => {
   assert.match(run(dir, "close", "q1"), /marked done/);
   assert.match(run(dir, "close", "q2", "--drop"), /dropped/);
   const after = new Store(dir).load();
-  assert.deepEqual(after.enemies.map((e) => e.status), ["defeated", "fled"]);
+  assert.deepEqual(after.enemies.map((e) => e.status), ["defeated", "escaped"]);
+  assert.deepEqual(after.enemies.map((e) => e.closed), ["done", "dropped"]);
   assert.deepEqual(Object.keys(after.party), [], "nobody's record changes");
   assert.throws(() => run(dir, "battle", "q2", "--party", "nobody"), /dropped/, "a dropped quest can't be fought");
 });

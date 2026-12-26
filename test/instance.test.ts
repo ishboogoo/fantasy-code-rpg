@@ -41,11 +41,13 @@ test("a battle works in its own copy; your folder is untouched until you keep it
   const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council });
   assert.equal(r.verdict.outcome, "victory");
   assert.equal(r.review, "pending");
+  assert.equal(world.enemies[0].status, "review", "a victory waits at the Treasure Vault before it counts as done");
   assert.equal(r.instance?.savePoints.length, 1, "one save point after the hero's turn");
   assert.ok(!existsSync(join(dir, "out.txt")), "nothing lands in your folder before you keep it");
   await keepBattle(world, store, r.id, dir);
   assert.ok(existsSync(join(dir, "out.txt")), "keep brings the change in");
   assert.equal(r.review, "kept");
+  assert.equal(world.enemies[0].status, "defeated");
 });
 
 test("undo throws the work away, reopens the quest and counts as a loss", async () => {
@@ -55,7 +57,7 @@ test("undo throws the work away, reopens the quest and counts as a loss", async 
   const before = { ...smith.records.fighter! };
   await undoBattle(world, store, r.id, dir, council);
   assert.ok(!existsSync(join(dir, "out.txt")));
-  assert.equal(world.enemies[0].status, "lurking");
+  assert.equal(world.enemies[0].status, "enraged");
   assert.equal(world.enemies[0].criteria[0].met, false);
   assert.equal(smith.records.fighter!.successes, before.successes - 1);
   assert.equal(smith.records.fighter!.failures, before.failures + 1);
@@ -66,6 +68,7 @@ test("a battle that changes nothing leaves nothing to review", async () => {
   const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir });
   assert.equal(r.review, "nothing");
   assert.equal(r.verdict.outcome, "defeat");
+  assert.equal(world.enemies[0].status, "enraged");
 });
 
 test("edits outside the battlefield are a critical failure and never land", async () => {

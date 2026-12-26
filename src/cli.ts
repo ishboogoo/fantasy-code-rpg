@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
+import { isOpenEnemy, syncEnemy } from "./enemies.ts";
 import { Council } from "./council.ts";
 import { QUEST_TYPES, classifyByRules, proofOf, questTypeOf } from "./quests.ts";
 import { adventurerOffer, answer, needsApproval, parsePart, request, setPlayStyle, settings, warRoom } from "./stages.ts";
@@ -320,7 +321,8 @@ async function main(): Promise<void> {
       const q = world.enemies.find((e) => e.id === rest[0]);
       if (!q) throw new Error("Usage: close <quest> [--drop]   (marks a quest done, or drops it with --drop)");
       if (world.battles.some((x) => x.enemyId === q.id && x.review === "pending")) throw new Error(`A battle for ${q.name} still waits at the Treasure Vault: fcrpg keep or fcrpg undo first.`);
-      q.status = values.drop ? "fled" : "defeated";
+      q.closed = values.drop ? "dropped" : "done";
+      syncEnemy(world, q);
       save();
       console.log(values.drop ? `🏃 ${q.name} was dropped. It leaves the Quest Board.` : `✅ ${q.name} is marked done. No battle, so nobody gains or loses trust.`);
       return;
@@ -591,7 +593,7 @@ function statusline(): void {
     const mp = c.mp ? ` MP${c.mp.current}/${c.mp.max}` : "";
     return `${c.name} Lv${c.level} ${title(c)} REL${reliability(recordFor(c)).toFixed(2)}${mp}`;
   });
-  const foes = w.enemies.filter((e) => e.status !== "defeated" && e.status !== "fled").length;
+  const foes = w.enemies.filter((e) => isOpenEnemy(e.status)).length;
   console.log(`💾 ${hud.join(" │ ")} │ 💰${(w.treasury.gold - w.treasury.spent).toFixed(2)}G │ 👾${foes}${store.isPaused() ? " │ ⏸ PAUSED" : ""}`);
 }
 

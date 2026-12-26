@@ -5,6 +5,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ## [Unreleased]
 
 ### Added
+- **Enemy states.** A quest now moves lurking → engaged → review → defeated, or enraged when a fight can be retried, or escaped after you drop it or after three settled failures. The state is read from the battle ledger and the Treasure Vault, so a victory stays in review until you Keep it, and an undo counts as a retry.
 - **Battlefield.** A quest can name the file globs a battle may change (`fcrpg spawn … --battlefield "src/**,test/**"`). The Gatekeeper blocks writes outside them, and a battle whose diff leaves the field is a critical failure. Quests without a battlefield still allow the whole project, as before. The check reads Git names without quoting, ignores the harness folder, and in an `--in-place` battle only counts files that changed after the fight started.
 - Battle log lines in `.fcrpg/chronicle/log.jsonl` now record the model, tokens and duration of each fight, when the adapter knows them. Unknown values are left out.
 - Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.

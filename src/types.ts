@@ -88,7 +88,13 @@ export interface Enemy {
   battlefield?: string[];
   /** What the quest needs a hero to be allowed to do. Defaults to "write". Drives party recommendations. */
   needs?: "read" | "write" | "exec";
-  status: "lurking" | "engaged" | "defeated" | "fled";
+  /**
+   * Where the enemy stands. Derived from battles, the Treasure Vault, retries and closes
+   * (see src/enemies.ts). `fled` is the old name for a dropped quest; it now reads as escaped.
+   */
+  status: EnemyStatus | "fled";
+  /** You closed the quest without a winning battle: done, or dropped. */
+  closed?: "done" | "dropped";
   /** The request in your own words, as given at the Guild Counter. */
   request?: string;
   /** Where the quest came from, such as a GitHub issue URL. */
@@ -107,6 +113,9 @@ export interface Enemy {
   /** Siege: the quest split into parts fought at the same time, each in its own copy. */
   parts?: SiegePart[];
 }
+
+/** lurking → engaged → review → defeated, or enraged (retrying) / escaped. */
+export type EnemyStatus = "lurking" | "engaged" | "review" | "defeated" | "enraged" | "escaped";
 
 export type Outcome = "victory" | "retreat" | "defeat" | "critical";
 
