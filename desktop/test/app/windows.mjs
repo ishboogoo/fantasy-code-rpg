@@ -89,7 +89,8 @@ assert.equal(await home.eval("document.getElementById('need-claude').dataset.is"
 assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\.")));
 
 step("The Sign in button's window opens and runs its command where the player can see it");
-execFileSync(process.execPath, ["-e", `require(${JSON.stringify(join(here, "..", "..", "src", "tools.js"))}).openWindow("login", { env: process.env, cwd: process.cwd() })`], { env: { ...process.env, ...env } });
+execFileSync(process.execPath, ["-e", `require(${JSON.stringify(join(here, "..", "..", "src", "tools.js"))}).openWindow("login", { env: process.env, cwd: process.cwd() }); setTimeout(() => {}, 4000)`], { env: { ...process.env, ...env } });
+console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | ForEach-Object { $_.CommandLine }"));
 const windowPid = await until("the window", () => Number(powershell("Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object { $_.CommandLine -like '*/k claude auth login*' -and $_.CommandLine -notlike '*start*' } | Select-Object -First 1 -ExpandProperty ProcessId")), 20_000);
 execFileSync("taskkill", ["/F", "/T", "/PID", String(windowPid)]);
 
