@@ -5,8 +5,12 @@
 // great first contribution: check it against the CLI's current --help and
 // add a test. See ROADMAP.md → "Good first quests".
 
-import type { Adapter, AdapterRequest, AdapterResult } from "./adapter.ts";
-import { runProcess, runShell } from "./adapter.ts";
+import type { Adapter, AdapterRequest, AdapterResult, ProcResult } from "./adapter.ts";
+import { adapterTimeoutMs, runProcess, runShell } from "./adapter.ts";
+import {
+  asNumber, asRecord, asString, classifyCliFailure, looksLikeJsonl, parseJsonl,
+  redactSecrets, stripAnsi, tokensOf, type CliKind,
+} from "./stream.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { permissionsFor } from "../rules.ts";
 import type { Tier } from "../types.ts";
@@ -48,14 +52,15 @@ function billing(req: AdapterRequest): "subscription" | "api" {
 export const CLAUDE_CODE_FLAGS = ["-p", "--output-format", "--max-turns", "--permission-mode", "--allowedTools", "--model", "--settings"] as const;
 
 /** Flags and sandbox values the Codex adapter passes. The contract test checks these against `codex exec --help`. */
-export const CODEX_FLAGS = ["exec", "--sandbox", "-c", "--model"] as const;
+export const CODEX_FLAGS = ["exec", "--json", "--sandbox", "--skip-git-repo-check", "-c", "--model"] as const;
 export const CODEX_SANDBOX_MODES = ["read-only", "workspace-write"] as const;
 /** Config override that turns network on inside the workspace-write sandbox. */
 export const CODEX_NETWORK_CONFIG = "sandbox_workspace_write.network_access=true";
 
 /** Flags and approval modes the Gemini CLI adapter passes. The contract test checks these against `gemini --help`. */
-export const GEMINI_FLAGS = ["-p", "--approval-mode", "--sandbox", "--model"] as const;
+export const GEMINI_FLAGS = ["-p", "--output-format", "--approval-mode", "--sandbox", "--model"] as const;
 export const GEMINI_APPROVAL_MODES = ["default", "auto_edit", "yolo"] as const;
+export const GEMINI_OUTPUT_FORMAT = "stream-json";
 
 /** Claude Code's error in plain words, so you know whether to retry, wait or split the quest. */
 export function claudeError(subtype: string | undefined, result: string | undefined, maxTurns: number): string {
@@ -116,26 +121,180 @@ export const claudeCode: Adapter = {
   },
 };
 
+export interface ParsedCliRun {
+  output: string;
+  turns: number;
+  error?: string;
+  model?: string;
+  tokens?: { input: number; output: number };
+  durationMs?: number;
+}
+
+/** Read a Codex `exec --json` transcript: agent text, turns, tokens, and stream errors. */
+export function parseCodexTranscript(stdout: string, stderr = ""): ParsedCliRun {
+  const parsed = parseJsonl(stdout);
+  const events = parsed.events.length ? parsed.events : parseJsonl(stderr).events;
+  if (!events.length) {
+    const text = stripAnsi(stdout).trim() || stripAnsi(stderr).trim();
+    return { output: text, turns: 1 };
+  }
+  const messages: string[] = [];
+  let turns = 0;
+  let tokens: { input: number; output: number } | undefined;
+  let error: string | undefined;
+  let model: string | undefined;
+  for (const ev of events) {
+    const type = asString(ev.type) ?? "";
+    if (type === "thread.started") model = asString(ev.model) ?? model;
+    if (type === "turn.started") turns++;
+    if (type === "turn.completed") {
+      const usage = asRecord(ev.usage);
+      tokens = tokensOf(usage?.input_tokens, usage?.output_tokens) ?? tokens;
+    }
+    if (type === "turn.failed") {
+      const err = asRecord(ev.error);
+      error = asString(err?.message) ?? asString(ev.message) ?? "Codex turn failed";
+    }
+    if (type === "error") error = asString(ev.message) ?? error ?? "Codex reported an error";
+    if (type === "item.completed" || type === "item.updated") {
+      const item = asRecord(ev.item);
+      const itemType = asString(item?.type) ?? asString(item?.item_type);
+      if (itemType === "agent_message" || itemType === "assistant_message") {
+        const text = asString(item?.text) ?? asString(item?.content);
+        if (text) messages.push(text);
+      }
+      if (itemType === "error") error = asString(item?.message) ?? error;
+    }
+  }
+  const output = messages.at(-1) ?? messages.join("\n") ?? "";
+  return {
+    output: output || parsed.leftover,
+    turns: Math.max(1, turns || 1),
+    ...(error ? { error: redactSecrets(error) } : {}),
+    ...(model ? { model } : {}),
+    ...(tokens ? { tokens } : {}),
+  };
+}
+
+/** Read a Gemini CLI `--output-format stream-json` transcript, including tool calls and the final result. */
+export function parseGeminiTranscript(stdout: string, stderr = ""): ParsedCliRun {
+  const clean = stripAnsi(stdout);
+  const parsed = parseJsonl(clean);
+  if (!parsed.events.length) {
+    try {
+      const j = JSON.parse(clean.trim()) as Record<string, unknown>;
+      return geminiFromJsonObject(j, stderr);
+    } catch {
+      const text = clean.trim() || stripAnsi(stderr).trim();
+      return { output: text, turns: 1 };
+    }
+  }
+  let model: string | undefined;
+  let full = "";
+  let deltas = "";
+  let turns = 0;
+  let error: string | undefined;
+  let tokens: { input: number; output: number } | undefined;
+  let durationMs: number | undefined;
+  for (const ev of parsed.events) {
+    const type = asString(ev.type) ?? "";
+    if (type === "init") model = asString(ev.model) ?? model;
+    if (type === "tool_use") turns++;
+    if (type === "message" && asString(ev.role) === "assistant") {
+      const content = asString(ev.content) ?? "";
+      if (ev.delta === true) deltas += content;
+      else if (content) full = content;
+    }
+    if (type === "error" && (asString(ev.severity) ?? "error") === "error") {
+      error = asString(ev.message) ?? error;
+    }
+    if (type === "result") {
+      if (asString(ev.status) === "error") {
+        const err = asRecord(ev.error);
+        error = asString(err?.message) ?? asString(ev.error) ?? error ?? "Gemini CLI reported an error";
+      }
+      const stats = asRecord(ev.stats);
+      tokens = tokensOf(stats?.input_tokens, stats?.output_tokens) ?? tokens;
+      durationMs = asNumber(stats?.duration_ms) ?? durationMs;
+      const models = asRecord(stats?.models);
+      if (!model && models) model = Object.keys(models)[0];
+    }
+  }
+  const output = (full || deltas || parsed.leftover).trim();
+  return {
+    output,
+    turns: Math.max(1, turns || 1),
+    ...(error ? { error: redactSecrets(error) } : {}),
+    ...(model ? { model } : {}),
+    ...(tokens ? { tokens } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+  };
+}
+
+function geminiFromJsonObject(j: Record<string, unknown>, stderr: string): ParsedCliRun {
+  const stats = asRecord(j.stats);
+  const err = asRecord(j.error);
+  const tokens = tokensOf(stats?.input_tokens ?? stats?.prompt_tokens, stats?.output_tokens ?? stats?.candidates_tokens);
+  const durationMs = asNumber(stats?.duration_ms);
+  const error = asString(err?.message) ?? asString(j.error);
+  return {
+    output: asString(j.response) ?? stripAnsi(stderr).trim(),
+    turns: 1,
+    ...(error ? { error: redactSecrets(error) } : {}),
+    ...(asString(j.model) ? { model: asString(j.model) } : {}),
+    ...(tokens ? { tokens } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+  };
+}
+
+function cliResult(kind: CliKind, r: ProcResult, parsed: ParsedCliRun, fallbackModel?: string, timeoutMs = 0): AdapterResult {
+  const blob = `${r.stderr}\n${r.stdout}\n${parsed.error ?? ""}`;
+  if (r.timedOut || r.aborted) {
+    return fail(classifyCliFailure(kind, blob, r.code, true, timeoutMs));
+  }
+  if (r.code === 127) return fail(classifyCliFailure(kind, blob, 127));
+  if (r.code !== 0 || parsed.error) {
+    const classified = classifyCliFailure(kind, blob, r.code);
+    const extra = parsed.error && !classified.includes(parsed.error) ? ` ${redactSecrets(parsed.error)}` : "";
+    return { output: "", costGold: 0, costMp: 0, turns: 0, error: redactSecrets(`${classified}${extra}`.trim()), ...(parsed.model || fallbackModel ? { model: parsed.model ?? fallbackModel } : {}) };
+  }
+  return {
+    output: redactSecrets(parsed.output),
+    costGold: 0,
+    costMp: 1,
+    turns: parsed.turns,
+    ...(parsed.model || fallbackModel ? { model: parsed.model ?? fallbackModel } : {}),
+    ...(parsed.tokens ? { tokens: parsed.tokens } : {}),
+    ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
+  };
+}
+
 /** OpenAI Codex CLI, non-interactive. */
 export const codex: Adapter = {
   kind: "codex",
   enforcement: "T0 read-only sandbox · T1–T2 workspace-write sandbox · T3+ workspace-write + network (coarse: T1 can still run commands)",
   async run(req) {
     const p = req.permissions;
-    // Checked against Codex CLI 0.179.0: `codex exec --help` lists --sandbox read-only|workspace-write, -c, and --model.
-    // `--strict-config` accepts sandbox_workspace_write.network_access and rejects an unknown sibling key.
+    // Checked against Codex CLI 0.180.0: `codex exec --help` lists --json, --sandbox read-only|workspace-write, -c, and --model.
+    // `--json` prints JSONL (thread.started, item.*, turn.completed with usage). `--strict-config` accepts
+    // sandbox_workspace_write.network_access and rejects an unknown sibling key.
+    // `codex exec` defaults to approval never; the sandbox is the permission wall.
     const sandbox = p.write ? "workspace-write" : "read-only";
-    const args = ["exec", "--sandbox", sandbox];
+    // Battle copies are git worktrees, but a folder with no git still has to run. The Gatekeeper remains the second wall.
+    const args = ["exec", "--json", "--sandbox", sandbox, "--skip-git-repo-check"];
     if (p.network) args.push("-c", CODEX_NETWORK_CONFIG);
     if (req.character.model) args.push("--model", req.character.model);
     // Second wall: the same rulebook through Codex hooks. VERIFY: Codex may require hooks to be
     // reviewed once with /hooks before they run; the sandbox above is the first wall either way.
     if (req.home) args.push(...codexHookArgs(COMMANDS));
     args.push(req.prompt);
-    const r = await runProcess("codex", args, { cwd: req.cwd, env: hookEnv(req) });
-    if (r.code !== 0) return fail(`codex exited ${r.code}: ${r.stderr.slice(0, 400)}`);
-    // Codex doesn't report cost here; count one MP per call. Better estimators welcome.
-    return { output: r.stdout, costGold: 0, costMp: 1, turns: 1, ...(req.character.model ? { model: req.character.model } : {}) };
+    const timeoutMs = adapterTimeoutMs();
+    const started = Date.now();
+    const r = await runProcess("codex", args, { cwd: req.cwd, env: hookEnv(req), timeoutMs });
+    const parsed = parseCodexTranscript(r.stdout, r.stderr);
+    if (!parsed.output && !looksLikeJsonl(r.stdout) && r.stdout.trim()) parsed.output = stripAnsi(r.stdout).trim();
+    const result = cliResult("codex", r, parsed, req.character.model, timeoutMs);
+    return { ...result, durationMs: result.durationMs ?? Math.max(0, Date.now() - started) };
   },
 };
 
@@ -145,18 +304,22 @@ export const geminiCli: Adapter = {
   enforcement: "T0 default approval (tools denied headless) · T1 auto_edit · T2+ yolo inside --sandbox",
   async run(req) {
     const p = req.permissions;
-    // Checked against Gemini CLI 0.74.1: `gemini --help` lists -p, --approval-mode default|auto_edit|yolo, --sandbox, and --model.
+    // Checked against Gemini CLI 0.74.1: `gemini --help` lists -p, --output-format stream-json, --approval-mode default|auto_edit|yolo, --sandbox, and --model.
+    // `--output-format stream-json` emits init / message / tool_use / tool_result / error / result events.
     const mode = p.exec ? "yolo" : p.write ? "auto_edit" : "default";
-    const args = ["-p", req.prompt, "--approval-mode", mode];
+    const args = ["-p", req.prompt, "--output-format", GEMINI_OUTPUT_FORMAT, "--approval-mode", mode];
     if (p.exec) args.push("--sandbox");
     if (req.character.model) args.push("--model", req.character.model);
     // Second wall: the same rulebook through Gemini CLI hooks, passed as an extra settings layer.
     // Checked against Gemini CLI 0.74.1: the installed bundle reads GEMINI_CLI_SYSTEM_SETTINGS_PATH.
     const env = hookEnv(req);
     if (req.home) env.GEMINI_CLI_SYSTEM_SETTINGS_PATH = hookSettings(req.home, "gemini-settings.json", geminiHooks(COMMANDS));
-    const r = await runProcess("gemini", args, { cwd: req.cwd, env });
-    if (r.code !== 0) return fail(`gemini exited ${r.code}: ${r.stderr.slice(0, 400)}`);
-    return { output: r.stdout, costGold: 0, costMp: 1, turns: 1, ...(req.character.model ? { model: req.character.model } : {}) };
+    const timeoutMs = adapterTimeoutMs();
+    const started = Date.now();
+    const r = await runProcess("gemini", args, { cwd: req.cwd, env, timeoutMs });
+    const parsed = parseGeminiTranscript(r.stdout, r.stderr);
+    const result = cliResult("gemini", r, parsed, req.character.model, timeoutMs);
+    return { ...result, durationMs: result.durationMs ?? Math.max(0, Date.now() - started) };
   },
 };
 

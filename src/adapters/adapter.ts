@@ -56,11 +56,26 @@ export interface Adapter {
   run(req: AdapterRequest): Promise<AdapterResult>;
 }
 
-export interface ProcResult { code: number; stdout: string; stderr: string }
+export interface ProcResult { code: number; stdout: string; stderr: string; timedOut?: boolean; aborted?: boolean }
+
+export interface ProcOpts {
+  cwd: string;
+  input?: string;
+  timeoutMs?: number;
+  env?: NodeJS.ProcessEnv;
+  /** When this fires, the child is stopped the same way a timeout stops it. */
+  signal?: AbortSignal;
+}
+
+/** Default adapter timeout: 15 minutes, or `FCRPG_TIMEOUT_MS` when that is a positive number. */
+export function adapterTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.FCRPG_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : 15 * 60_000;
+}
 
 /** Run a process without a shell (no injection via prompts), with a timeout. */
 export async function runProcess(
-  cmd: string, args: string[], opts: { cwd: string; input?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv },
+  cmd: string, args: string[], opts: ProcOpts,
 ): Promise<ProcResult> {
   const [bin, pre] = process.platform === "win32" ? await resolveWindows(cmd) : [cmd, [] as string[]];
   return spawnAndCollect(bin, [...pre, ...args], opts, false);
@@ -70,7 +85,7 @@ export async function runProcess(
  * Run a command line through the system shell: /bin/sh on macOS and Linux, cmd.exe on Windows.
  * Only for commands the player wrote (victory-condition checks, guards), never for prompts.
  */
-export function runShell(command: string, opts: { cwd: string; input?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv }): Promise<ProcResult> {
+export function runShell(command: string, opts: ProcOpts): Promise<ProcResult> {
   return spawnAndCollect(command, [], opts, true);
 }
 
@@ -114,19 +129,68 @@ async function resolveWindows(cmd: string): Promise<[string, string[]]> {
   return out;
 }
 
+function killChild(child: ReturnType<typeof spawn>, signal: NodeJS.Signals): void {
+  if (!child.pid) {
+    try { child.kill(signal); } catch { /* already gone */ }
+    return;
+  }
+  try {
+    // POSIX: the child is its own process group, so grandchildren die with it.
+    if (process.platform !== "win32") process.kill(-child.pid, signal);
+    else child.kill(signal);
+  } catch {
+    try { child.kill(signal); } catch { /* already gone */ }
+  }
+}
+
 function spawnAndCollect(
-  cmd: string, args: string[], opts: { cwd: string; input?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv }, shell: boolean,
+  cmd: string, args: string[], opts: ProcOpts, shell: boolean,
 ): Promise<ProcResult> {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd: opts.cwd, env: opts.env ?? process.env, stdio: ["pipe", "pipe", "pipe"], shell, windowsHide: true });
+    const timeoutMs = opts.timeoutMs ?? adapterTimeoutMs(opts.env ?? process.env);
+    const child = spawn(cmd, args, {
+      cwd: opts.cwd, env: opts.env ?? process.env,
+      // Codex waits for extra stdin when it is a pipe. Ignore stdin unless the caller is sending a prompt.
+      stdio: [opts.input ? "pipe" : "ignore", "pipe", "pipe"],
+      shell, windowsHide: true,
+      detached: process.platform !== "win32" && !shell,
+    });
     let stdout = "", stderr = "";
-    const timer = setTimeout(() => child.kill("SIGTERM"), opts.timeoutMs ?? 15 * 60_000);
-    child.stdout.on("data", (d) => (stdout += d));
-    child.stderr.on("data", (d) => (stderr += d));
-    child.on("error", (e) => { clearTimeout(timer); resolve({ code: 127, stdout, stderr: String(e) }); });
-    child.on("close", (code) => { clearTimeout(timer); resolve({ code: code ?? 1, stdout, stderr }); });
-    child.stdin.on("error", () => {}); // the child may exit without reading stdin (EPIPE)
-    if (opts.input) child.stdin.write(opts.input);
-    child.stdin.end();
+    let settled = false;
+    let timedOut = false;
+    let aborted = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: ProcResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
+      opts.signal?.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+    const stop = (why: "timeout" | "abort") => {
+      if (why === "timeout") timedOut = true;
+      else aborted = true;
+      killChild(child, "SIGTERM");
+      killTimer = setTimeout(() => {
+        killChild(child, "SIGKILL");
+        finish({ code: 1, stdout, stderr, timedOut, aborted });
+      }, 1500);
+    };
+    const onAbort = () => stop("abort");
+    const timer = setTimeout(() => stop("timeout"), timeoutMs);
+    if (opts.signal?.aborted) onAbort();
+    else opts.signal?.addEventListener("abort", onAbort, { once: true });
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (d: string) => { stdout += d; });
+    child.stderr?.on("data", (d: string) => { stderr += d; });
+    child.on("error", (e) => { finish({ code: 127, stdout, stderr: stderr || String(e), timedOut, aborted }); });
+    child.on("close", (code) => { finish({ code: code ?? 1, stdout, stderr, timedOut, aborted }); });
+    if (opts.input) {
+      child.stdin?.on("error", () => {}); // the child may exit without reading stdin (EPIPE)
+      child.stdin?.write(opts.input);
+      child.stdin?.end();
+    }
   });
 }
