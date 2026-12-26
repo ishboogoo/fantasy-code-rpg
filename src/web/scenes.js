@@ -151,7 +151,7 @@
     w.classList.add('title-menu');
     var hasGame = G.state.party.length > 0;
     var items = [
-      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go('town'); } },
+      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go(G.state.askHome ? 'home' : 'town'); } },
     ];
     items.push(
       { label: t('worldMap'), action: function () { G.go('worldmap', { from: 'title' }); } },
@@ -1084,6 +1084,7 @@
     G.menu(w, [
       { label: t('artForge'), action: function () { G.go('forge', { from: 'settings' }); } },
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
+      { label: t('homeButton'), action: function () { G.go('home', { from: 'settings' }); } },
       { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
     ], { small: true, row: true });
   };
