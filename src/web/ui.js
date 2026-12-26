@@ -213,6 +213,7 @@
     }
     return foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id });
   };
+  // Built-in foes leave foe2 already facing right. Custom Art Forge enemies use the same convention.
   G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), G.foeSprite(q), k || 3, false); };
   G.kind = function (x) { var d = G.t('kindsMon'); return (d && d[x]) || x; };
 

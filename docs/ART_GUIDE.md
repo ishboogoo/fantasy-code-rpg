@@ -43,7 +43,7 @@ Every task is an enemy, and a good monster *feels* like the problem it stands fo
 | Phoenix | Something that keeps crashing and restarting | Idea |
 | Sphinx | Nobody said exactly what is wanted: only you can answer | Idea (already the name for a quest with open questions) |
 
-Monsters face **left**, toward the party. Sizes: 32, 48, 64 or 96 px (a boss may be larger).
+Monsters face **right**, toward the heroes. Sizes: 32, 48, 64 or 96 px (a boss may be larger).
 
 ## Heroes
 

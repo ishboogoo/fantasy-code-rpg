@@ -5,6 +5,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ## [Unreleased]
 
 ### Changed
+- **Battle facing and diagonal echelons.** Every left-facing enemy sprite is mirrored so the fleet on the left looks right toward the heroes, while front-facing slime, golem, nurikabe, wisp, and phoenix stay unflipped. Heroes keep facing left. Parties and fleets stand in classic diagonal ranks so sprites and nameplates no longer stack in vertical columns, and the full-bleed camera still zooms out from those new bounds.
 - **Title screen and Guild Town rebuilt from scratch.** The opening uses a full-bleed 16-bit vista painting with live sparkles and crystal motes, a gold/ivory title, and a lower-center command window (`NEW QUEST / ENTER GUILD TOWN`, Continue, World Map, Trophy Hall, Raid Board, Guild Setup, Settings) with EN/JA. Guild Town is a 960×540 scrollable JRPG map painting with camera follow, click-to-walk, sprite NPCs, district banners, dialogue, a mini-map, and landmarks for the Tavern, Art Forge, Guild Hall, Boss Gate, Trophy Hall, and Airship Wharf.
 
 ### Added
