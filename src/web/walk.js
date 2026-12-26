@@ -274,11 +274,12 @@
       return state;
     }
 
+    var pathDist = 0;
     if (state.path && state.path.length) {
       var tgt = state.path[Math.min(state.pathI, state.path.length - 1)];
       var ox = tgt.x - state.x, oy = tgt.y - state.y;
-      var dist = hypot(ox, oy);
-      if (dist < 1.2) {
+      pathDist = hypot(ox, oy);
+      if (pathDist < 1.2) {
         state.pathI++;
         if (state.pathI >= state.path.length) {
           state.path = null;
@@ -289,7 +290,7 @@
           }
         }
       } else {
-        dx = ox / dist; dy = oy / dist;
+        dx = ox / pathDist; dy = oy / pathDist;
       }
     }
 
@@ -297,6 +298,7 @@
     if (moving) {
       var len = hypot(dx, dy) || 1;
       var step = SPEED * dt;
+      if (pathDist > 0) step = Math.min(step, pathDist);
       var slid = slide(state.map, state.x, state.y, dx / len * step, dy / len * step);
       if (slid.moved) {
         state.face = facingOf(slid.x - state.x, slid.y - state.y, state.face);
@@ -310,7 +312,7 @@
     }
     state.moving = moving && true;
 
-    if (state.ignoreDoor <= 0) {
+    if (state.ignoreDoor <= 0 && !state.thenEnter && !state.path && !state.enter) {
       var door = doorNear(state.map, state.x, state.y);
       // Enter only when walking into the doorway, not when passing it on the street.
       if (door && moving) {

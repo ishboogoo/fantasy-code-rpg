@@ -86,6 +86,27 @@ test("click pathing goes around buildings instead of through them", () => {
   toInn.forEach((p) => assert.equal(Walk.blocked(map, p.x, p.y), false));
 });
 
+test("click pathing reaches the destination without oscillating or entering the wrong door", () => {
+  const Walk = loadWalk();
+  const state = Walk.create({ buildings, W: 384, H: 216, partySize: 1, x: 192, y: 140 });
+  state.ignoreDoor = 0;
+  Walk.walkTo(state, 100, 140, false);
+  for (let i = 0; i < 400 && state.path; i++) Walk.tick(state, 0.05, {});
+  assert.equal(state.path, null, "the click path finishes");
+  assert.ok(Math.hypot(state.x - 100, state.y - 140) < 3, "the leader arrives at the click");
+
+  const vault = Walk.doorsOf(buildings).find((d) => d.id === "vault")!;
+  const toVault = Walk.create({ buildings, W: 384, H: 216, partySize: 1, x: 192, y: 140 });
+  toVault.ignoreDoor = 0;
+  Walk.walkTo(toVault, vault.x, vault.y - 4, "vault");
+  let entered: string | null = null;
+  for (let i = 0; i < 800 && !entered; i++) {
+    Walk.tick(toVault, 0.05, {});
+    entered = toVault.enter;
+  }
+  assert.equal(entered, "vault", "clicking the vault does not enter the library on the way");
+});
+
 test("followers trail the leader with spacing and facing", () => {
   const Walk = loadWalk();
   const state = Walk.create({ buildings, W: 384, H: 216, partySize: 3, x: 160, y: 140 });
