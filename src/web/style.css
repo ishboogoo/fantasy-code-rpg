@@ -233,7 +233,7 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
 .title-logo-glint { position: absolute; inset: 0; pointer-events: none;
                     background: linear-gradient(118deg, transparent 38%, rgba(255,246,208,.0) 44%, rgba(255,246,208,.72) 50%, rgba(255,246,208,.0) 56%, transparent 62%);
                     background-size: 240% 100%; background-position: 120% 0;
-                    -webkit-mask-image: url('/scenes/title-logo.png'); mask-image: url('/scenes/title-logo.png');
+                    -webkit-mask-image: url('/scenes/title-logo.webp'); mask-image: url('/scenes/title-logo.webp');
                     -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
                     -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
                     mix-blend-mode: screen; animation: title-logo-glint 6.4s ease-in-out infinite; }
