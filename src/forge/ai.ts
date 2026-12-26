@@ -106,6 +106,16 @@ async function geminiImage(prompt: string, key: string, fetchFn: typeof fetch): 
   throw new Error("Gemini returned no image.");
 }
 
+/** Turn a painted PNG into game art, or say in plain words why it doesn't fit. */
+export function fitPicture(kind: ForgeKind, image: Buffer, painter: string): AiResult {
+  if (!isPng(image)) throw new Error("The image API did not return a PNG the Art Forge can convert.");
+  const art = convertImage(image, kind === "hero" ? "portrait" : "enemy");
+  const style = checkStyle(art, kind === "hero" ? "portrait" : "enemy");
+  if (!style.ok) return { ok: false, message: `The picture from ${painter} doesn't fit the game: ${style.reasons.join("; ")}.` };
+  const done = { ok: true, message: `Painted by ${painter}.` };
+  return kind === "hero" ? { ...done, portrait: art } : { ...done, sprite: art, stages: evolveEnemy(art) };
+}
+
 export async function generateAiArt(
   kind: ForgeKind,
   description: string,
@@ -122,13 +132,8 @@ export async function generateAiArt(
     let provider: "openai" | "gemini";
     if (keys.openai) { image = await openaiImage(prompt, keys.openai, fetchFn); provider = "openai"; }
     else { image = await geminiImage(prompt, keys.gemini!, fetchFn); provider = "gemini"; }
-    if (!isPng(image)) throw new Error("The image API did not return a PNG the Art Forge can convert.");
-    const art = convertImage(image, kind === "hero" ? "portrait" : "enemy");
-    const style = checkStyle(art, kind === "hero" ? "portrait" : "enemy");
     // A picture costs money, so a poor one is never quietly redone: say why, and let the player decide.
-    if (!style.ok) return { ok: false, provider, image, message: `The picture from ${NAMES[provider]} doesn't fit the game: ${style.reasons.join("; ")}.` };
-    const done = { ok: true, message: `Painted by ${NAMES[provider]}.`, provider, image };
-    return kind === "hero" ? { ...done, portrait: art } : { ...done, sprite: art, stages: evolveEnemy(art) };
+    return { ...fitPicture(kind, image, NAMES[provider]), provider, image };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }

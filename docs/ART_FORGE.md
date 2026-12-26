@@ -2,12 +2,13 @@
 
 The rule behind everything here: **a recipe before a picture**. A hero or monster is first described as a short list of the game's own parts, and the game draws it. Image AIs change every few months and draw in their own styles; the parts don't.
 
-## Three ways to make something
+## Four ways to make something
 
 | In the game | What happens | Cost |
 | --- | --- | --- |
 | **A hero picks** (`--mode guided`) | One of your own wired heroes reads the description and answers with parts. The hero works read-only, in an empty folder. | A little of that hero's plan or gold |
 | **My own words** (`--mode remix`) | Words in the description pick the parts, in English or Japanese. Works offline. | Free |
+| **Free online** (browser game only) | A free service paints a face or a monster. See below. | Free, but slow or busy at times |
 | **Painted by AI** (`--mode ai`) | Your own image key paints a face or a monster. Battle bodies stay the game's own, because converted bodies have failed every time (see [character-art-journey.md](character-art-journey.md)). | One picture per press, billed to your key |
 
 The first two give three versions to choose from. What you asked for is the same in all three; what you left open changes. **Save** keeps the version on screen, exactly.
@@ -32,6 +33,24 @@ Adding a part: add it to the list in `src/forge/remix.ts` or `src/forge/parts.ts
 5. The **style check** (`src/forge/style.ts`) looks for one clear figure, enough light, enough contrast and few stray pixels. Its limits are set so that all of the game's own art passes.
 
 A picture that fails is explained in plain words. It is not redone automatically, because each try costs the player money.
+
+## Free online services
+
+Only the player's description is sent, only when they press the button, and only to the service named on screen. The game's own server on the player's computer makes the request; the page still talks to nobody else.
+
+| Order | Service | Needs | Good to know (checked 27 December 2026) |
+| --- | --- | --- | --- |
+| 1 | Cloudflare Workers AI | The player's own free account | 10,000 "neurons" free a day. A 1024 px picture from `flux-1-schnell` uses about 58, so about 170 a day; one from `flux-2-klein-4b` about 104, so about 95. On a paid Workers plan, use above the free amount is billed. |
+| 2 | Pollinations | Nothing | The older address still answers without a key; the newer one doesn't. It may stop at any time. Sent with `private` and `safe` on. |
+| 3 | AI Horde | Nothing | Run by volunteers. Minutes of waiting are normal, and a request is dropped after ten. |
+
+The Cloudflare account is saved as `CLOUDFLARE_ART_KEY`, a name of its own, so a Cloudflare key you already use for other work is never picked up by accident.
+
+If one fails, the game says why and asks the next. If all fail, the versions come from the game's own parts. It never moves on to a paid service, and no shared key ships with the game.
+
+**Updating without a release:** `assets/forge/free-services.json` on `main` can change the order, switch a service off or name a newer model. The game reads it when a player asks for a free picture, at most every six hours, and works without it. It can't add a service or an address: those live in `src/forge/free.ts`, so a new service needs a reviewed change and a release.
+
+Services send JPEG or WebP. The browser turns the picture into a PNG and hands it to the converter, which is why this way isn't in the command line yet.
 
 ## What an AI's answer can and can't do
 

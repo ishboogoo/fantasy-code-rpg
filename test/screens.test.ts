@@ -166,6 +166,11 @@ test("the Art Forge shows three versions, keeps the one you pick, and opens the 
       await waitFor(async () => Number(await evalPage("document.querySelectorAll('.forge-takes button').length")) === 8, 8000, "the shelf");
       const overflow = await evalPage("(() => { const s = document.querySelector('#scene').getBoundingClientRect(); return [...document.querySelectorAll('.forge-takes button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right; }); })()");
       assert.equal(overflow, true, "the shelf stays inside the screen");
+
+      // Opening the free way sends nothing by itself; it only explains what would happen.
+      assert.equal(await press("FREE ONLINE"), true);
+      await waitFor(async () => /Your description is sent to them/.test(await text()), 5000, "the free online way");
+      assert.equal(await evalPage("document.querySelectorAll('#scene input[type=password]').length"), 1);
     });
   } finally {
     server.close();

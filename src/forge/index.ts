@@ -1,6 +1,6 @@
 // Art Forge: heroes and enemies from an image AI, a wired hero's picks or the player's words, persistence, sharing, and live-world install.
 
-import { generateAiArt, hasImageKey, type ForgeKind } from "./ai.ts";
+import { fitPicture, generateAiArt, hasImageKey, type AiResult, type ForgeKind } from "./ai.ts";
 import type { Sprite } from "./convert.ts";
 import {
   findArt, loadCatalog, makeId, saveEnemyArt, saveHeroArt, unlockFor,
@@ -98,16 +98,28 @@ function preview(kind: ForgeKind, mode: ForgeMode, description: string, takes: C
   };
 }
 
+/** Show a painted picture, or versions made from parts when there is none that fits. */
+function painted(kind: ForgeKind, description: string, ai: AiResult, opts: ForgeOptions): ForgePreview {
+  if (!ai.ok) return preview(kind, "remix", description, fromParts(kind, description, opts), `${ai.message} These were made from the game's own parts instead.`, true);
+  const art = kind === "hero"
+    ? heroArt(parseHeroRemix(description, opts.name, opts.seed), "ai", ai.portrait)
+    : enemyArt(parseEnemyRemix(description, opts.name, opts.seed), "ai", ai.stages);
+  return preview(kind, "ai", description, [art], ai.message);
+}
+
+/** The last step for a free online picture: the browser has turned it into a PNG, whatever the service sent. */
+export function previewPicture(kind: ForgeKind, description: string, png: Buffer | undefined, painter: string, opts: ForgeOptions = {}): ForgePreview {
+  let ai: AiResult;
+  try { ai = png ? fitPicture(kind, png, painter) : { ok: false, message: painter }; }
+  catch { ai = { ok: false, message: `The picture from ${painter} could not be read.` }; }
+  return painted(kind, description, ai, opts);
+}
+
 export async function previewForge(kind: ForgeKind, description: string, opts: ForgeOptions = {}): Promise<ForgePreview> {
   const env = opts.env ?? process.env;
   const mode = pickMode(opts.mode, env, opts.guide);
   if (mode === "ai") {
-    const ai = await generateAiArt(kind, description, { env, fetch: opts.fetch });
-    if (!ai.ok) return preview(kind, "remix", description, fromParts(kind, description, opts), `${ai.message} These were made from the game's own parts instead.`, true);
-    const art = kind === "hero"
-      ? heroArt(parseHeroRemix(description, opts.name, opts.seed), "ai", ai.portrait)
-      : enemyArt(parseEnemyRemix(description, opts.name, opts.seed), "ai", ai.stages);
-    return preview(kind, mode, description, [art], ai.message);
+    return painted(kind, description, await generateAiArt(kind, description, { env, fetch: opts.fetch }), opts);
   }
   if (mode === "guided") {
     let why = "No hero is wired to an AI yet.";
