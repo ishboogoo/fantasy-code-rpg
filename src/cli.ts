@@ -12,7 +12,7 @@ import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
-import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LEVELS } from "./knowledge.ts";
+import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LABELS } from "./knowledge.ts";
 import { overdriveBar, overdriveOf } from "./overdrive.ts";
 import { setKnowledge } from "./stages.ts";
 import { isOpenEnemy, syncEnemy } from "./enemies.ts";
@@ -53,8 +53,8 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg card <hero>                        Show a hero's card and save <hero>.hero.json to share
   fcrpg art <hero> <image.png>             Set the artwork on a hero's card (--off to remove)
   fcrpg party                              Show the party
-  fcrpg pause                              Stop spell: freeze battles and drop every hero to Tier 0
-  fcrpg resume                             Lift the Stop spell
+  fcrpg pause                              Pause the guild: no battles, and every hero only reads
+  fcrpg resume                             Let the guild carry on
   fcrpg scan <hero>                        Show the raw numbers behind a hero's rank
   fcrpg spawn <id> --name "…" --kind orc --level 4 --criteria "a: desc" --criteria "b: desc"
                      [--type build|fix|improve|explore|maintain|write]
@@ -71,8 +71,8 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg plan <quest>                       War Room: read-only scouting report and plan
   fcrpg approve <quest>                    Approve the victory conditions and plan (Adventurer, Tactician)
   fcrpg close <quest> [--drop]             Mark a quest done (you finished it another way), or drop it
-  fcrpg settings [--play-style story|adventurer|tactician] [--knowledge beginner|apprentice|adventurer|veteran|hardcore] [--checkpoints on|off]
-  fcrpg knowledge [beginner|apprentice|adventurer|veteran|hardcore]
+  fcrpg settings [--play-style story|adventurer|tactician] [--knowledge beginner|apprentice|engineer|veteran|hardcore] [--checkpoints on|off]
+  fcrpg knowledge [beginner|apprentice|engineer|veteran|hardcore]
   fcrpg gear [hero]                         Show equipment, inventory and relics
   fcrpg equip <hero> <item-id>              Equip a weapon, armor or accessory
   fcrpg unequip <hero> <weapon|armor|accessory>
@@ -270,13 +270,13 @@ async function main(): Promise<void> {
     case "party": console.log(partyScreen(world)); return;
     case "pause": {
       store.pause();
-      console.log(box("STOP SPELL", ["The guild is paused.", "Every hero is a Novice (read-only) until fcrpg resume.", "New battles will not start."]));
+      console.log(box("GUILD PAUSED", ["The guild is paused.", "Every hero is a Novice (read-only) until fcrpg resume.", "New battles will not start."]));
       return;
     }
     case "resume": {
       if (!store.isPaused()) { console.log("The guild is not paused."); return; }
       store.resume();
-      console.log(box("STOP SPELL LIFTED", ["Heroes have their ranks back.", "Battles can start again."]));
+      console.log(box("GUILD RESUMED", ["Heroes have their ranks back.", "Battles can start again."]));
       return;
     }
     case "scan": {
@@ -410,7 +410,7 @@ async function main(): Promise<void> {
     case "knowledge": {
       if (rest[0]) setKnowledge(world, rest[0]);
       save();
-      console.log(box("KNOWLEDGE", [knowledgeBanner(knowledgeOf(world.settings)), `Levels: ${KNOWLEDGE_LEVELS.join(", ")}`, "Switch: fcrpg knowledge beginner"]));
+      console.log(box("KNOWLEDGE LEVEL", [knowledgeBanner(knowledgeOf(world.settings)), `Levels: ${Object.values(KNOWLEDGE_LABELS).join(", ").toLowerCase()}`, "Switch: fcrpg knowledge beginner"]));
       return;
     }
     case "gear": {
@@ -506,7 +506,7 @@ async function main(): Promise<void> {
     case "battle": {
       const enemyId = rest[0];
       if (!enemyId) throw new Error("Usage: battle <enemy-id> [--party a,b] [--judge tests|auto|<id>]");
-      if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
+      if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
       const foe = world.enemies.find((e) => e.id === enemyId);
       if (foe?.questions?.length) throw new Error(`A Sphinx blocks the road: answer its questions first (fcrpg answer ${foe.id} "...").`);
       if (foe?.approved === false) throw new Error(`${foe.name} is waiting for your approval: fcrpg approve ${foe.id}`);
@@ -766,13 +766,13 @@ async function gate(): Promise<void> {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: true });
     return;
   }
-  // The Stop spell: no Wait mode, no asking. Reads still pass; everything else is denied.
+  // Paused: no Wait mode, no asking. Reads still pass; everything else is denied.
   // Forbidden and unknown tools still count as violations. A rank action denied only because of
   // the pause does not: the hero was frozen by the Guild Master, not acting above their rank.
   if (paused && c) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
     if (!decision.need && !decision.mild) s.recordViolation(id, tool, decision.reason);
-    console.log(denyOutput(cli, `The guild is paused (Stop spell). Every hero is a Novice until fcrpg resume. ${decision.reason}`));
+    console.log(denyOutput(cli, `The guild is paused. Every hero is a Novice until fcrpg resume. ${decision.reason}`));
     return;
   }
   // Above its rank (not forbidden): pause and ask the Guild Master. Forbidden actions are never asked about.
@@ -823,7 +823,7 @@ async function stopGateCmd(): Promise<void> {
   const raw = await readStdin();
   if (!id || !home || !questId || process.env.FCRPG_DESK === "1") { console.log("{}"); return; }
   const store = new Store(dirname(home));
-  // The Stop spell: the hero cannot finish the checks, so do not send them back.
+  // Paused: the hero cannot finish the checks, so do not send them back.
   if (store.isPaused()) { console.log("{}"); return; }
   const w = store.load();
   const quest = w.enemies.find((e) => e.id === questId);
@@ -847,7 +847,7 @@ function statusline(): void {
     return `${c.name} Lv${c.level} ${title(c)} REL${reliability(recordFor(c)).toFixed(2)}${mp}`;
   });
   const foes = w.enemies.filter((e) => isOpenEnemy(e.status)).length;
-  console.log(`💾 ${hud.join(" │ ")} │ 💰${(w.treasury.gold - w.treasury.spent).toFixed(2)}G │ 👾${foes} │ ⚡${overdriveOf(w)}% │ ${knowledgeOf(w.settings)}${store.isPaused() ? " │ ⏸ PAUSED" : ""}`);
+  console.log(`💾 ${hud.join(" │ ")} │ 💰${(w.treasury.gold - w.treasury.spent).toFixed(2)}G │ 👾${foes} │ ⚡${overdriveOf(w)}% │ ${KNOWLEDGE_LABELS[knowledgeOf(w.settings)].toLowerCase()}${store.isPaused() ? " │ ⏸ PAUSED" : ""}`);
 }
 
 /** The browser game. With --demo, a simulated party fights a few quests in a scratch project so there is something to watch. */

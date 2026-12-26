@@ -161,7 +161,7 @@
       { label: t('settings'), action: function () { G.go('settings', { from: 'title' }); } },
     );
     G.menu(w, items, { memory: 'title' });
-    var f = el('div', 'title-foot', t('titleFoot'));
+    var f = el('div', 'title-foot', t('titleFoot', { version: G.state.version }));
     G.sceneEl.appendChild(f);
   };
 
@@ -1030,7 +1030,7 @@
       function (v) { G.cmd('settings', { language: v }).then(function () { G.go('settings', params); }); });
     row(t('playStyle'), [{ label: t('story'), value: 'story' }, { label: t('adventurer'), value: 'adventurer' }, { label: t('tactician'), value: 'tactician' }], st.playStyle,
       function (v) { G.cmd('settings', { playStyle: v }).then(function () { G.go('settings', params); }); }, t(st.playStyle + 'Help'));
-    row(t('knowledge'), ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].map(function (k) { return { label: t(k), value: k }; }), G.state.knowledge || 'adventurer',
+    row(t('knowledge'), ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].map(function (k) { return { label: G.levelName(k), value: k }; }), G.state.knowledge || 'adventurer',
       function (v) { G.cmd('knowledge', { level: v }).then(function () { G.go('settings', params); }); }, G.knowledgeHelp());
     row(t('checkpoints'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], st.checkpoints ? 'on' : 'off',
       function (v) { G.cmd('settings', { checkpoints: v === 'on' }).then(function () { G.go('settings', params); }); }, t('checkpointsHelp'));
@@ -1083,7 +1083,7 @@
     left.appendChild(el('div', 'label', t('knowledge')));
     var know = el('div', 'setup-know');
     ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].forEach(function (lv) {
-      var b = el('button', (G.state.knowledge || 'adventurer') === lv ? 'sel' : '', t(lv));
+      var b = el('button', (G.state.knowledge || 'adventurer') === lv ? 'sel' : '', G.levelName(lv));
       b.type = 'button';
       b.addEventListener('click', function () {
         G.cmd('knowledge', { level: lv }).then(function () { G.go('setup', params); });

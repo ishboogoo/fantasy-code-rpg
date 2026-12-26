@@ -12,6 +12,7 @@ import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { guildNotYours } from "./trust.ts";
+import { knowledgeId } from "./knowledge.ts";
 import type { Store } from "./store.ts";
 import type { Character, Criterion, Enemy, EnemyKind, KnowledgeLevel, PlayStyle, QuestType, Settings, SiegePart, World } from "./types.ts";
 
@@ -45,11 +46,10 @@ export function setPlayStyle(world: World, style: string): PlayStyle {
 }
 
 export function setKnowledge(world: World, level: string): KnowledgeLevel {
-  if (!["beginner", "apprentice", "adventurer", "veteran", "hardcore"].includes(level)) {
-    throw new Error("Knowledge level must be beginner, apprentice, adventurer, veteran or hardcore.");
-  }
-  settings(world).knowledge = level as KnowledgeLevel;
-  return level as KnowledgeLevel;
+  const id = knowledgeId(level);
+  if (!id) throw new Error("Knowledge level must be beginner, apprentice, engineer, veteran or hardcore.");
+  settings(world).knowledge = id;
+  return id;
 }
 
 // ---------- Helpers ----------
