@@ -184,18 +184,37 @@
         }
       }
     });
+    if (state.marks) buildings.forEach(function (b) {
+      if (!state.marks[b.id]) return;
+      var a = MARK_AT[b.id] || { x: b.door.x, y: b.door.y - 60 };
+      drawMark(ctx, a.x - cam.x, a.y - cam.y - (((tick / 16) | 0) % 2));
+    });
     return cam;
   }
 
-  function paintMinimap(cv, hero) {
+  // Something waits behind this door: a gold "!" over it.
+  var MARK_AT = { guild: { x: 767, y: 194 }, board: { x: 705, y: 192 } };
+  var MARK = ['.kkkkk.', 'kgggggk', 'kghhhgk', 'kghhhgk', 'kgghggk', 'kgghggk', 'kgggggk', 'kgghggk', 'kgggggk', '.kkgkk.', '..kgk..', '...k...'];
+  function drawMark(ctx, x, y) {
+    MARK.forEach(function (row, yy) {
+      for (var xx = 0; xx < row.length; xx++) {
+        var c = row[xx]; if (c === '.') continue;
+        ctx.fillStyle = c === 'k' ? P.ink[0] : c === 'h' ? P.ember[0] : P.gold[2];
+        ctx.fillRect(Math.round(x) - 7 + xx * 2, Math.round(y) + yy * 2, 2, 2);
+      }
+    });
+  }
+
+  function paintMinimap(cv, hero, marks) {
     var ctx = cv.getContext('2d');
     var mw = cv.width, mh = cv.height;
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = P.ink[0]; ctx.fillRect(0, 0, mw, mh);
     if (mapImg.complete && mapImg.naturalWidth) ctx.drawImage(mapImg, 0, 0, W, H, 0, 0, mw, mh);
     buildings.forEach(function (b) {
-      ctx.fillStyle = P.gold[2];
-      ctx.fillRect(Math.round(b.door.x / W * mw), Math.round(b.door.y / H * mh), 2, 2);
+      var on = marks && marks[b.id];
+      ctx.fillStyle = on ? P.ember[2] : P.gold[2];
+      ctx.fillRect(Math.round(b.door.x / W * mw) - (on ? 1 : 0), Math.round(b.door.y / H * mh) - (on ? 1 : 0), on ? 4 : 2, on ? 4 : 2);
     });
     ctx.fillStyle = P.ember[2];
     ctx.fillRect(Math.round(hero.x / W * mw) - 1, Math.round(hero.y / H * mh) - 1, 3, 3);

@@ -201,6 +201,9 @@ body.battle-fast .spark { animation-duration: .28s; }
         background: linear-gradient(180deg, #15204a 0%, #0a1026 100%); border-bottom: 2px solid #c8a45c; }
 .kbar button { font: inherit; font-size: 13px; background: rgba(10,16,38,.75); color: var(--silver); border: 2px solid #c8a45c; border-radius: 3px; cursor: pointer; padding: 2px 6px; }
 .kbar button.sel { color: var(--gold); border-color: var(--gold); background: rgba(21,32,74,.95); }
+.kbar button.waits { color: var(--gold); }
+.kbar button.aside { border-color: #4a5a8a; }
+.kbar button:not(.aside) + .aside { margin-left: 14px; }
 .battle-hint { position: absolute; left: 0; bottom: 4px; width: 1152px; height: 20px; text-align: center; font-size: 13px; line-height: 20px;
                color: var(--silver); text-shadow: 2px 2px 0 #090d1a; pointer-events: none; z-index: 20; }
 .blink { animation: blink .6s steps(2) 2; }
@@ -257,12 +260,11 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
                background: rgba(10,17,72,.82); border: 2px solid #e0b040; border-radius: 3px; padding: 3px 8px; cursor: pointer; }
 .talk-box { left: 96px; bottom: 12px; width: 960px; min-height: 120px; z-index: 16; }
 .talk-box .menu { margin-top: 8px; }
-.town-hud { position: absolute; left: 12px; top: 8px; width: 1128px; display: flex; align-items: stretch; gap: 8px; z-index: 12; }
-.town-hud .win { position: relative; left: auto; top: auto; }
-.town-hud .town-loc { width: 220px; flex: none; }
-.town-hud .town-info { flex: 1; min-width: 0; }
-.town-hud .town-gold { width: 110px; flex: none; }
-.town-hud .town-trophy { width: 230px; flex: none; }
+.town-next { left: 12px; bottom: 12px; width: 760px; z-index: 12; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 14px;
+             font: inherit; text-align: left; color: var(--white); cursor: pointer; }
+.town-next .next-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.town-next .next-text::before { content: '▶ '; color: var(--gold); }
+.town-next:hover .next-text { color: var(--gold); }
 .heroes-field .hero { pointer-events: none; }
 
 #snap { position: absolute; right: 12px; top: 40px; z-index: 50; font-size: 14px; line-height: 1; padding: 3px 6px; cursor: pointer;
@@ -276,7 +278,7 @@ body.kbar-on #snap { top: 4px; right: 8px; }
 .setup-know button { font: inherit; font-size: 13px; background: rgba(10,16,38,.75); color: var(--silver); border: 2px solid var(--gold2); border-radius: 3px; cursor: pointer; padding: 2px 6px; }
 .setup-know button.sel { color: var(--gold); border-color: var(--gold); }
 #snap:hover, #snap:focus-visible { opacity: 1; }
-.map-banner { left: 50%; top: 72px; transform: translateX(-50%); z-index: 45; max-width: 720px; text-align: center;
+.map-banner { left: 50%; top: 96px; transform: translateX(-50%); z-index: 45; max-width: 720px; text-align: center;
               color: var(--gold); font-size: 20px; line-height: 28px; white-space: normal; overflow-wrap: anywhere; }
 .world-detail .h1 { overflow-wrap: anywhere; }
 .world-detail { overflow-x: hidden; }
@@ -329,6 +331,5 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .raid-hero, .raid-strike { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; min-width: 0; }
 .raid-hero > div, .raid-strike > div { min-width: 0; flex: 1; }
 .raid-dot { width: 10px; height: 10px; border-radius: 2px; margin-top: 8px; flex: none; }
-#raidnav { margin-left: 10px; }
 .inn-mp { display: flex; flex-direction: column; gap: 3px; }
 .inn-mp .bar { height: 6px; max-width: 180px; }
