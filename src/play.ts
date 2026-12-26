@@ -48,6 +48,7 @@ const ASSETS: Record<string, string> = {
   "/brand/rain.png": join(ROOT, "assets", "brand", "rain.png"),
   "/brand/cover.png": join(ROOT, "assets", "brand", "cover.png"),
   "/scenes/title-vista.png": join(ROOT, "assets", "scenes", "title-vista.png"),
+  "/scenes/title-logo.png": join(ROOT, "assets", "scenes", "title-logo.png"),
   "/scenes/town-map.png": join(ROOT, "assets", "scenes", "town-map.png"),
   "/sprites/npcs/npc-barkeep.png": join(ROOT, "assets", "sprites", "npcs", "npc-barkeep.png"),
   "/sprites/npcs/npc-blacksmith.png": join(ROOT, "assets", "sprites", "npcs", "npc-blacksmith.png"),
