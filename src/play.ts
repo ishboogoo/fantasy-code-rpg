@@ -30,7 +30,11 @@ import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
-import { applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, previewForge, readArtShare } from "./forge/index.ts";
+import {
+  applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, installArt, previewForge, readArtShare, shelf, styleNote,
+  type CustomArt, type ForgePreview,
+} from "./forge/index.ts";
+import { artGuide, artHelper } from "./forge/guide.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
@@ -127,6 +131,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
     customArt: catalogForClient(store.root),
     forgeKeys: { openai: !!process.env.OPENAI_API_KEY, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_API_KEY) },
+    forgeHelper: artHelper(w)?.name ?? null,
     ...achievementSlice(store, w),
   };
 }
@@ -184,6 +189,14 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     store.save(w);
     return out;
   });
+
+  /** Art shown in the forge since the game started, so SAVE keeps the very piece you picked. */
+  const forged = new Map<string, CustomArt>();
+  const keepArt = (art: CustomArt) => {
+    forged.delete(art.id); forged.set(art.id, art);
+    if (forged.size > 60) forged.delete(forged.keys().next().value!);
+  };
+  const remember = (p: ForgePreview): ForgePreview => { p.takes.forEach(keepArt); return p; };
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = String(b.id ?? "");
@@ -395,10 +408,29 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       });
       case "forgePreview": {
         const kind = b.kind === "enemy" ? "enemy" : "hero";
-        const preview = await previewForge(kind, String(b.description ?? ""), { mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name) : undefined });
-        return { preview, message: preview.message };
+        const opts = { mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name).slice(0, 40) : undefined };
+        const description = String(b.description ?? "").slice(0, 600);
+        // Asking a hero spends its mana, so that one runs as a change to the world.
+        const preview = opts.mode === "guided"
+          ? await change((w) => previewForge(kind, description, { ...opts, guide: artGuide(w, store) }))
+          : await previewForge(kind, description, opts);
+        return { preview: remember(preview), message: preview.message };
+      }
+      case "forgeShelf": {
+        const w = store.load();
+        const out = shelf(b.kind === "enemy" ? "enemy" : "hero", Number(b.page ?? 0), settings(w).language === "ja" ? "ja" : "en");
+        for (const art of out.arts) keepArt(art);
+        return { ...out };
       }
       case "forgeSave": return change(async (w) => {
+        // Save exactly what was on screen. Making it again would give different art, and pay twice for a painted one.
+        const seen = b.id ? forged.get(String(b.id)) : undefined;
+        if (b.id && !seen) throw new Error("That preview is gone. Forge it again, then save it.");
+        if (seen) {
+          installArt(store.root, seen, w);
+          applyCustomArt(w, store.root);
+          return { message: `${seen.name} is in the guild.`, id: seen.id, art: seen };
+        }
         const kind = b.kind === "enemy" ? "enemy" : "hero";
         const preview = await forgeAndSave(store.root, kind, String(b.description ?? ""), {
           mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name) : undefined, world: w,
@@ -416,7 +448,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const art = typeof b.code === "string" && (b.code.startsWith("FCRPG-") || b.code.trim().startsWith("{"))
           ? readArtShare(String(b.code))
           : decodeShareCode(String(b.code ?? ""));
-        return { art, message: `${art.name} is ready to preview.` };
+        const rough = styleNote(art);
+        return { art, message: rough ? `${art.name} is ready to preview, but it may look out of place: ${rough}.` : `${art.name} is ready to preview.` };
       }
       case "forgeImport": return change(async (w) => {
         const raw = String(b.code ?? b.data ?? "");

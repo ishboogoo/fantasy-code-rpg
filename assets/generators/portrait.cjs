@@ -543,4 +543,5 @@ function portrait(pr) {
   if (baked) return { W: baked.W, H: baked.H, grid: baked.grid, race: pr.race };
   return portraitDrawn(pr);
 }
+portrait.looks = Object.keys(BAKED_LOOKS);
 if (typeof module !== 'undefined') module.exports = portrait;

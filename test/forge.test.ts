@@ -25,6 +25,20 @@ function blobPng(w: number, h: number, bg: [number, number, number], fill: [numb
   return encodePng({ w, h, data });
 }
 
+/** A plain figure on magenta: a head on a body, lit from the top left, the way a usable AI picture looks. */
+function figurePng(size = 256, dim = 1): Buffer {
+  const data = new Uint8Array(size * size * 4);
+  const put = (x: number, y: number, c: number[]) => data.set([...c, 255], (y * size + x) * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size - 0.5, v = y / size;
+    const head = (u * u + (v - 0.3) ** 2) < 0.03, body = v > 0.42 && v < 0.95 && Math.abs(u) < 0.12 + (v - 0.42) * 0.45;
+    if (!head && !body) { put(x, y, [255, 0, 255]); continue; }
+    const light = (u < -0.05 ? 1.25 : u > 0.12 ? 0.45 : 0.9) * dim;
+    put(x, y, (head ? [225, 170, 130] : [70, 120, 200]).map((k) => Math.min(255, k * light)));
+  }
+  return encodePng({ w: size, h: size, data });
+}
+
 function assertNative(sprite: Sprite, kind: "hero" | "portrait" | "enemy"): void {
   const size = NATIVE[kind];
   assert.equal(sprite.W, size.w);
@@ -114,7 +128,7 @@ test("AI forge falls back with a clear message when no image key is set", async 
 });
 
 test("mocked OpenAI image generation is converted into native pixel art", async () => {
-  const png = blobPng(64, 64, [255, 0, 255], [80, 90, 200]);
+  const png = figurePng();
   const fetchFn: typeof fetch = async (url) => {
     assert.match(String(url), /openai\.com/);
     return {
@@ -241,7 +255,7 @@ test("a share code that unpacks to far too much is refused", () => {
 });
 
 test("AI mode asks each provider for a PNG from a current image model", async () => {
-  const png = blobPng(64, 64, [255, 0, 255], [80, 90, 200]).toString("base64");
+  const png = figurePng().toString("base64");
   const calls: Array<{ url: string; headers: Record<string, string>; body: Record<string, any> }> = [];
   const reply = (json: unknown): typeof fetch => async (url, init) => {
     calls.push({ url: String(url), headers: init!.headers as Record<string, string>, body: JSON.parse(String(init!.body)) });
@@ -250,6 +264,7 @@ test("AI mode asks each provider for a PNG from a current image model", async ()
   const a = await generateAiArt("hero", "elf", { keys: { openai: "sk-test" }, fetch: reply({ data: [{ b64_json: png }] }) });
   const b = await generateAiArt("hero", "elf", { keys: { gemini: "g-test" }, fetch: reply({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: png } }] } }] }) });
   assert.ok(a.ok && b.ok);
+  assert.ok(a.portrait && !a.sprite, "a picture gives a hero a face; the battle body stays the game's own");
   assert.equal(calls[0]!.body.model, OPENAI_IMAGE_MODEL);
   assert.equal(calls[0]!.body.output_format, "png");
   assert.ok(calls[1]!.url.endsWith(`/${GEMINI_IMAGE_MODEL}:generateContent`), "the key is not in the address");

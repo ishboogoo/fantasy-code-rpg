@@ -61,7 +61,8 @@ export function pickHelper(world: World, prefer: Character["job"][], exclude: Se
   return ok.sort((a, b) => rank(a) - rank(b))[0];
 }
 
-async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
+/** Put one question to a hero, read-only, and pay for it. */
+export async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
   const r = await ADAPTERS[c.adapter].run({ character: c, prompt, cwd, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
   spend(world, c, r.costGold, r.costMp);
   // A cut-off or failed desk job is not a finished report, even if Claude Code left partial text.

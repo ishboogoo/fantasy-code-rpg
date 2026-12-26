@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
@@ -136,6 +136,36 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
         };
       })()`) as { battle: string; stage2: string; k: number };
       assert.equal(battleStage.battle, battleStage.stage2, "the battle screen draws the evolved slime");
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("the Art Forge shows three versions, keeps the one you pick, and opens the ready-made shelf", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-forge-"));
+  const store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("((document.body && document.body.innerText) || '')"));
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      await evalPage("G.go('forge')");
+      await waitFor(async () => /ART FORGE/.test(await text()), 5000, "the Art Forge");
+      assert.match(await text(), /Free, and works offline/, "with no wired hero, your own words are the first choice");
+      await evalPage("document.querySelector('#scene textarea').value = 'elf mage with a purple robe and an owl'");
+      assert.equal(await press("FORGE"), true);
+      await waitFor(async () => Number(await evalPage("document.querySelectorAll('.forge-takes button').length")) === 3, 8000, "three versions");
+      await evalPage("document.querySelectorAll('.forge-takes button')[2].click()");
+      assert.deepEqual(await evalPage("[...document.querySelectorAll('.forge-takes button')].map((b) => b.getAttribute('aria-pressed'))"), ["false", "false", "true"]);
+      assert.equal(await press("SAVE TO GUILD"), true);
+      await waitFor(async () => existsSync(join(store.root, "custom-art", "heroes")), 8000, "the saved hero");
+      assert.equal(readdirSync(join(store.root, "custom-art", "heroes")).length, 1);
+      assert.equal(await press("READY-MADE"), true);
+      await waitFor(async () => Number(await evalPage("document.querySelectorAll('.forge-takes button').length")) === 8, 8000, "the shelf");
+      const overflow = await evalPage("(() => { const s = document.querySelector('#scene').getBoundingClientRect(); return [...document.querySelectorAll('.forge-takes button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right; }); })()");
+      assert.equal(overflow, true, "the shelf stays inside the screen");
     });
   } finally {
     server.close();
