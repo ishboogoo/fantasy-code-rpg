@@ -28,7 +28,7 @@
     root.appendChild(field);
     var QUEST_TOP = 36, QUEST_H = 104, FOE_TOP = 152, PARTY_TOP = 396, FOE_GAP = 8;
     var foeHolder = el('div', 'foe-holder'); foeHolder.style.cssText = 'position:absolute;left:96px;top:' + FOE_TOP + 'px'; root.appendChild(foeHolder);
-    var heroes = el('div'); heroes.style.cssText = 'position:absolute;right:36px;top:212px;display:flex;gap:10px;align-items:flex-end'; root.appendChild(heroes);
+    var heroes = el('div'); heroes.style.cssText = 'position:absolute;right:36px;top:198px;display:flex;gap:10px;align-items:flex-end'; root.appendChild(heroes);
     var quest = G.win(12, QUEST_TOP, 500, QUEST_H); quest.classList.add('battle-quest');
     quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap"></div><div class="aff"></div><div class="st"></div>';
     var gold = G.win(1012, QUEST_TOP, 128); gold.innerHTML = '<span class="gold"></span> G'; gold.firstChild.textContent = G.state.treasury.gold;

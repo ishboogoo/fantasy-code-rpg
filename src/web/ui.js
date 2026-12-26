@@ -169,11 +169,10 @@
   // Baked battle sprites do not share one native facing. Heroes stand on the right, so battle
   // flips only the poses that would otherwise look away from the enemy on the left.
   // true = native art already faces left; false = native art faces right and must be mirrored.
-  // Idle poses are set so every hero on the battle line faces the enemy.
   var NATIVE_FACE_LEFT = {
-    fighter: { idle: false, attack: false, victory: false },
-    thief: { idle: true, attack: true, victory: true },
-    mage: { idle: true, attack: true, victory: true },
+    fighter: { idle: true, attack: false, victory: false },
+    thief: { idle: false, attack: false, victory: false },
+    mage: { idle: false, attack: false, victory: false },
     cleric: { idle: true, attack: false, victory: true },
     bard: { idle: true, attack: false, victory: false },
   };

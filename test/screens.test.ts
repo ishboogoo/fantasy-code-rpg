@@ -271,9 +271,9 @@ test("four-hero battle HUD, Japanese settings, and battle facing stay inside the
         }) && br.bottom <= hr.top - 4;
       })()`);
       assert.equal(idleFit, true, "four heroes fit inside the party box above the hint bar");
-      assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'idle')"), true);
-      assert.equal(await evalPage("G.battleFlip(G.hero('rook'), 'idle')"), false);
-      assert.equal(await evalPage("G.battleFlip(G.hero('mira'), 'idle')"), false);
+      assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'idle')"), false);
+      assert.equal(await evalPage("G.battleFlip(G.hero('rook'), 'idle')"), true);
+      assert.equal(await evalPage("G.battleFlip(G.hero('mira'), 'idle')"), true);
       assert.equal(await evalPage("G.battleFlip(G.hero('cass'), 'idle')"), false);
       assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'attack')"), true);
       assert.equal(await evalPage("G.battleFlip(G.hero('cass'), 'attack')"), true);
@@ -317,6 +317,12 @@ test("battle enemies keep headroom under the Quest box and above the party panel
       assert.ok(gaps.head >= 4, "enemy sprite sits below the Quest box with clear headroom");
       assert.ok(gaps.foot >= 4, "enemy sprite stays above the party panel");
       assert.equal(gaps.heroes, 4);
+      const namesClear = await evalPage(`(() => {
+        const party = document.querySelector('.battle-party').getBoundingClientRect();
+        const tags = [...document.querySelectorAll('.hero .tag')];
+        return tags.length === 4 && tags.every((n) => n.getBoundingClientRect().bottom <= party.top - 4);
+      })()`);
+      assert.equal(namesClear, true, "hero nameplates sit fully above the party panel");
 
       const dragonGaps = await evalPage(`(() => {
         const q = { id: 'd1', kind: 'dragon', stage: 0 };
