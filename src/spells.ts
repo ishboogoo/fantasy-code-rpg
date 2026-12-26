@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLine } from "./heroes.ts";
 import { configDir } from "./trust.ts";
-import type { BattleReport, Character, Enemy, SpellUse, World } from "./types.ts";
+import type { BattleReport, Character, Enemy, SpellTrouble, SpellUse, World } from "./types.ts";
 
 /** Small sets did best in the studies we read (docs/DECISIONS.md), and every ready spell costs tokens each turn. */
 export const MAX_READY = 3;
@@ -404,10 +404,26 @@ export function spellTrial(home: string, enemy: Enemy, heroes: Character[]): Pic
   };
 }
 
+/** Only the last ones count, so a spell that starts failing dims. */
+export const RECENT = 20;
+
+/** How brightly a spell's star shines in this guild. It is never a rank and pays nothing: a reward would be farmed. */
+export type SpellLight = "unproven" | "dim" | "lit" | "bright" | "radiant";
+
 export interface SpellRecord {
   won: number; lost: number;
   /** The same kinds of quest, fought without this spell. */
   withoutWon: number; withoutLost: number;
+  light: SpellLight;
+}
+
+/** The brighter lights also ask for better results than without the spell, on at least five quests of the same kinds. */
+export function spellLight(r: Omit<SpellRecord, "light">): SpellLight {
+  const n = r.won + r.lost, m = r.withoutWon + r.withoutLost, rate = r.won / n;
+  if (n < 5) return "unproven";
+  if (rate < 0.6) return "dim";
+  const better = m >= 5 && rate > r.withoutWon / m;
+  return better && n >= 20 && rate >= 0.85 ? "radiant" : better && n >= 10 && rate >= 0.75 ? "bright" : "lit";
 }
 
 /** How a battle ended for good, or null while its result still waits or it was a draw. */
@@ -421,14 +437,44 @@ function settled(b: BattleReport): "won" | "lost" | null {
  * quest without it. It shows how things went; it can't prove the spell made the difference.
  */
 export function spellRecord(world: World, spell: Spell): SpellRecord {
-  const me = useOf(spell), out: SpellRecord = { won: 0, lost: 0, withoutWon: 0, withoutLost: 0 };
+  const me = useOf(spell);
   const fair = world.battles.filter((b) => b.fairTrial && settled(b));
   const had = (b: BattleReport): boolean => Object.values(b.spells ?? {}).flat().some((u) => same(u, me));
   const types = new Set(fair.filter(had).map((b) => b.questType));
-  for (const b of fair) {
-    const won = settled(b) === "won";
-    if (had(b)) { if (won) out.won++; else out.lost++; }
-    else if (types.has(b.questType)) { if (won) out.withoutWon++; else out.withoutLost++; }
-  }
-  return out;
+  const count = (all: Array<{ at: string; won: boolean }>): [number, number] => {
+    const last = all.slice(-RECENT), won = last.filter((x) => x.won).length;
+    return [won, last.length - won];
+  };
+  const as = (b: BattleReport): { at: string; won: boolean } => ({ at: b.at ?? "", won: settled(b) === "won" });
+  const trouble = troubleWith(world, spell).map((x) => ({ at: x.at, won: false }));
+  const [won, lost] = count([...fair.filter(had).map(as), ...trouble].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const [withoutWon, withoutLost] = count(fair.filter((b) => !had(b) && types.has(b.questType)).map(as));
+  const out = { won, lost, withoutWon, withoutLost };
+  return { ...out, light: spellLight(out) };
+}
+
+/** What the player said went wrong with this exact spell. */
+export function troubleWith(world: World, spell: Spell): SpellTrouble[] {
+  const me = useOf(spell);
+  return (world.spellTrouble ?? []).filter((x) => same(x, me));
+}
+
+/** "Caused trouble": counts as one lost battle for this exact spell. */
+export function reportTrouble(world: World, spell: Spell, why: string): void {
+  world.spellTrouble = [...(world.spellTrouble ?? []), { ...useOf(spell), at: new Date().toISOString(), why: cleanLine(why, 300) }].slice(-200);
+}
+
+// ---------- The constellation ----------
+
+/** How different two texts are, from 0 (the same words) to 1 (none in common). A distance on the map, not a verdict. */
+export function spellDistance(a: Spell, b: Spell): number {
+  const words = (s: Spell): Set<string> => new Set(s.body.toLowerCase().match(/[\p{L}\p{N}]{3,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2}/gu) ?? []);
+  const x = words(a), y = words(b), both = [...x].filter((w) => y.has(w)).length, all = x.size + y.size - both;
+  return all ? 1 - both / all : 0;
+}
+
+/** Where a version hangs: the shelf's copy of the spell it came from, how far away it is, and whether that one has changed since. */
+export function spellPlace(shelf: ShelfSpell[], s: ShelfSpell): { from?: string; far?: number; behind?: true } {
+  const parent = s.parent && shelf.find((x) => x.key === s.parent!.key);
+  return parent ? { from: parent.id, far: +spellDistance(s, parent).toFixed(2), ...(parent.version !== s.parent!.version ? { behind: true as const } : {}) } : {};
 }

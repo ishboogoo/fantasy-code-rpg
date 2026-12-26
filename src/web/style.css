@@ -348,6 +348,13 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .pill.lib-ready { color: var(--gold); }
 .pill.lib-known { color: var(--silver); border-color: var(--silver); }
 .pill.lib-sealed { color: var(--red); border-color: var(--red); }
+.lib-stars { color: #90d0ff; }
+.lib-link { font: inherit; background: none; border: 0; padding: 0; color: var(--cream); text-decoration: underline; cursor: pointer; }
+.sky { box-sizing: content-box; position: absolute; left: 340px; top: 8px; width: 782px; height: 360px; border: 9px solid #6c4028; box-shadow: inset 0 0 0 3px #4a2a18; }
+.sky canvas { display: block; width: 783px; height: 360px; image-rendering: pixelated; }
+.sky-star { position: absolute; transform: translate(-50%, -24px); min-width: 60px; padding: 46px 4px 2px; background: none; border: 0; font: inherit; font-size: 14px; line-height: 18px; color: #a8b8d8; text-shadow: 2px 2px 0 #08081c; cursor: pointer; white-space: nowrap; }
+.sky-star.yours { color: #c8e8a0; }
+.sky-star.sel, .sky-star:hover { color: var(--gold); }
 .lib-field { width: 100%; box-sizing: border-box; margin: 2px 0 8px; }
 .lib-body { font-size: 14px; line-height: 21px; overflow-wrap: anywhere; margin: 8px 0 0; padding: 10px 14px; border: 2px solid var(--gold2); border-radius: 3px; background: rgba(9,13,26,.55); }
 .lib-run { white-space: pre-wrap; }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { makeSpell } from "../src/spells.ts";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
 import { CheckpointBook } from "../src/commands.ts";
@@ -27,15 +28,16 @@ function fullGuild(prefix: string): { dir: string; store: Store } {
 }
 
 test("every screen keeps its windows, buttons and quest names in view, in both languages", { skip: !chromeBin || process.platform === "win32" }, async () => {
-  const { dir } = fullGuild("sp-screens-fit-");
+  const { dir, store } = fullGuild("sp-screens-fit-");
+  for (const word of ["pages", "tests", "words"]) makeSpell(store.root, { title: "", plain: "", body: `Only for ${word}.`, changes: `Only for ${word}` }, "feather-step");
   const server = await startPlay(dir, 0);
   try {
     await withGame(server.url, async (evalPage) => {
       for (const language of ["en", "ja"]) {
         await evalPage(`G.cmd('settings', { language: '${language}' })`);
-        for (const scene of ["title", "town", "counter", "board", "warroom", "vault", "tavern", "party", "card", "gear", "library", "library:records", "library:bring", "library:make", "library:share", "library:feather-step", "settings", "forge", "worldmap", "trophies", "raids", "battle"]) {
+        for (const scene of ["title", "town", "counter", "board", "warroom", "vault", "tavern", "party", "card", "gear", "library", "library:records", "library:bring", "library:make", "library:sky", "library:trouble", "library:share", "library:feather-step", "settings", "forge", "worldmap", "trophies", "raids", "battle"]) {
           const [name, part] = scene.split(":");
-          const params = { id: name === "card" ? "aria" : "", ...(part === "feather-step" ? { spell: part } : part ? { page: part, code: "x".repeat(900) } : {}) };
+          const params = { id: name === "card" ? "aria" : "", ...(part === "feather-step" ? { spell: part } : part ? { page: part, code: "x".repeat(900), spell: "feather-step" } : {}) };
           await evalPage(`G.go('${name}', ${JSON.stringify(params)})`);
           await waitFor(async () => Boolean(await evalPage(`G.current() === '${name}' && document.querySelector('#scene .win')`)), 5000, scene);
           await new Promise((r) => setTimeout(r, 250));
@@ -51,6 +53,9 @@ test("every screen keeps its windows, buttons and quest names in view, in both l
               const r = b.getBoundingClientRect(), w = b.closest('.win').getBoundingClientRect();
               if (r.bottom > w.bottom + 4 || r.right > w.right + 1) out.push('button out of its window: ' + b.textContent);
             }
+            const sky = document.querySelector('.sky'); // every name stays in the night window, on one line of its own
+            if (sky) { const s = sky.getBoundingClientRect(), names = [...sky.querySelectorAll('.sky-star')].map((n) => n.getBoundingClientRect());
+              if (names.length !== 4 || names.some((r) => r.left < s.left || r.right > s.right || r.top < s.top - 30 || r.bottom > s.bottom)) out.push('a star outside the window'); }
             for (const q of document.querySelectorAll('.poster .qname')) if (q.getBoundingClientRect().height < 10) out.push('hidden quest name: ' + q.textContent);
             return out;
           })()`) as string[];

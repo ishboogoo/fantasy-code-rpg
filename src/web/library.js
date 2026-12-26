@@ -71,7 +71,7 @@
   function recordLine(s) {
     var r = s.record || {}, n = (r.won || 0) + (r.lost || 0), m = (r.withoutWon || 0) + (r.withoutLost || 0);
     if (!n) return t('lib.untried');
-    return t('lib.record', { won: r.won, n: n }) + (m ? ' ' + t('lib.without', { won: r.withoutWon, n: m }) : '') + (n < 5 ? ' ' + t('lib.unproven') : '');
+    return (n >= 5 ? t('lib.light.' + r.light) + ' · ' : '') + t(n >= 20 ? 'lib.recordLast' : 'lib.record', { won: r.won, n: n }) + (m ? ' ' + t('lib.without', { won: r.withoutWon, n: m }) : '') + (n < 5 ? ' ' + t('lib.unproven') : '');
   }
   function creditLine(s) { return byWho(s, s.author) + (s.licence ? ' · ' + s.licence : ''); }
   /** The shelf names the person; where the work lives and its licence are on the spell's own page. */
@@ -112,21 +112,24 @@
   }
 
   function shelf() {
-    var c = hero(), spells = G.state.spells || [];
+    // One row for each family: the first spell stands for all its versions.
+    var c = hero(), all = G.state.spells || [], spells = all.filter(function (s) { return !s.from || !s.open; });
+    var versions = function (s) { return all.filter(function (x) { return x !== s && x.open && s.open && x.family === s.family && rootOf(x) === s; }); };
     wizard(t(c ? 'lib.hello' : 'lib.helloNobody'), {});
     // The shelf sits low, so the room shows above it.
     var right = G.win(340, 200, 800, 324, 'scroll');
     var rows = spells.map(function (s) {
-      var st = stateOf(s, c), row = el('div', 'slot lib-spell');
+      var more = versions(s), worn = more.filter(function (x) { return stateOf(x, c) === 'ready'; })[0], st = worn ? 'ready' : stateOf(s, c), row = el('div', 'slot lib-spell');
       row.setAttribute('role', 'button'); row.tabIndex = -1;
       var d = el('div', 'lib-text');
       var top = el('div', 'gold', titleOf(s));
       top.appendChild(el('span', 'quiet lib-small', '  ' + byLine(s) + ' · ' + recordLine(s)));
       d.appendChild(top);
+      if (more.length) top.appendChild(el('span', 'lib-small lib-stars', '  ✦ ' + t(more.length > 1 ? 'lib.versions' : 'lib.oneVersion', { n: more.length })));
       d.appendChild(el('div', '', plainOf(s)));
       row.appendChild(d);
-      if (st) row.appendChild(el('span', 'pill lib-' + st, t('lib.' + st)));
-      row.addEventListener('click', function () { G.playSfx('confirm'); G.go('library', { spell: s.id }); });
+      if (st) row.appendChild(el('span', 'pill lib-' + st, t('lib.' + st) + (worn ? ' ' + worn.mark : '')));
+      row.addEventListener('click', function () { G.playSfx('confirm'); G.go('library', more.length ? { page: 'sky', spell: (worn || s).id } : { spell: s.id }); });
       right.appendChild(row); return row;
     });
     var foot = G.win(340, 536, 800, null), inFoot = false, cur = Math.min(place, Math.max(0, spells.length - 1));
@@ -149,6 +152,61 @@
     });
   }
 
+  function find(id) { return (G.state.spells || []).filter(function (s) { return s.id === id; })[0]; }
+  /** The star a version's line leads back to, as far as this shelf knows. */
+  function rootOf(s) { for (var n = 0, up; n < 50 && s.from && (up = find(s.from)); n++) s = up; return s; }
+
+  /** One spell and everything that has grown from it. */
+  function night(params) {
+    var s = find(params.spell), c = hero();
+    if (!s) { G.go('library'); return; }
+    var top = rootOf(s), stars = (G.state.spells || []).filter(function (x) { return x.open && rootOf(x) === top; });
+    if (stars.indexOf(s) < 0) { G.go('library', { spell: s.id }); return; }
+    var go = function (x) { G.playSfx('blip'); G.go('library', { page: 'sky', spell: x.id }); };
+    wizard(t(stars.length > 1 ? 'lib.sayingSky' : 'lib.sayingOne', { spell: titleOf(top) }), { page: 'sky', spell: s.id });
+    var sky = G.sky(stars, s.id, function (x) { return x === top || !x.mark ? titleOf(x) : x.mark + (x.yours && x === s ? ' · ' + t('lib.yours') : ''); }, function (x) { if (x === s) read(); else go(x); });
+    G.sceneEl.appendChild(sky);
+    var card = G.win(340, 398, 800, 126, 'scroll'), from = s.from && find(s.from), st = stateOf(s, c), v = { name: c ? c.name : '', spell: titleOf(s) }, back = { page: 'sky', spell: s.id };
+    var head = el('div', 'gold', titleOf(s)); head.appendChild(el('span', 'quiet lib-small', '  ' + creditLine(s) + ' · ' + t('lib.version', { v: s.version }))); card.appendChild(head);
+    card.appendChild(el('div', '', s.changes && s.parent ? t('lib.differs', { what: changesOf(s) }) : plainOf(s)));
+    if (from) card.appendChild(el('div', 'lib-small', t('lib.grown', { spell: titleOf(from), who: byWho(from, from.author) }) + (s.behind ? ' ' + t('lib.behind') : '')));
+    card.appendChild(el('div', 'quiet lib-small', recordLine(s)));
+    function read() { G.go('library', { spell: s.id }); }
+    var items = [{ label: t('lib.read'), action: read }];
+    if (c && !st) items.push({ label: t('lib.teach', { name: c.name }), action: function () { act('teachSpell', { hero: c.id, spell: s.id }, function (x) { return t(x.ready ? 'lib.learned' : 'lib.learnedAway', v); }, back); } });
+    else if (c) items.push({ label: t(st === 'ready' ? 'lib.putAway' : 'lib.makeReady'), action: function () { act('readySpell', { hero: c.id, spell: s.id, on: st !== 'ready' }, t(st === 'ready' ? 'lib.wentAway' : 'lib.madeReady', v), back); } });
+    if (G.scenes.spar) items.push({ label: t('lib.sparWith'), action: function () { G.go('spar', from ? { spell: s.id, against: from.id, hero: c && c.id } : { spell: s.id, hero: c && c.id }); } });
+    items.push({ label: t('lib.own'), action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { startOn({ from: s.id }, r.spell); }); } });
+    items.push({ label: t('back'), action: function () { G.go('library'); } });
+    var menu = G.menu(G.win(340, 536, 800, null), items, { row: true, small: true }), inFoot = params.foot || stars.length < 2;
+    function mark() { menu.el.classList.toggle('idle', !inFoot); }
+    mark();
+    // The arrows walk from star to star. Below the lowest one are the buttons.
+    G.onKey(function (e) {
+      if (onHero(e)) return true;
+      if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') { G.playSfx('cancel'); G.go('library'); e.preventDefault(); return true; }
+      if (inFoot) { if (e.key === 'ArrowUp' && stars.length > 1) { inFoot = false; mark(); return true; } return false; }
+      if (/^Arrow/.test(e.key)) { var x = sky.next(e.key); e.preventDefault(); if (x) go(x); else if (e.key === 'ArrowDown') { inFoot = true; mark(); } return true; }
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') { G.playSfx('confirm'); read(); e.preventDefault(); return true; }
+      return false;
+    });
+  }
+
+  /** "Caused trouble": what went wrong, in the player's words. It counts as a lost battle for this spell. */
+  function trouble(params) {
+    var s = find(params.spell), back = function () { G.go('library', { spell: params.spell }); };
+    if (!s) { G.go('library'); return; }
+    wizard(t('lib.sayingTrouble'), params);
+    var right = G.win(340, 8, 800, 516, 'scroll');
+    right.appendChild(el('div', 'h1', titleOf(s))); right.appendChild(el('div', 'quiet', t('lib.troubleHelp')));
+    var why = el('textarea', 'lib-field'); why.rows = 5; why.maxLength = 300; why.setAttribute('aria-label', t('lib.whatHappened')); why.placeholder = t('lib.whatHappened'); right.appendChild(why);
+    G.menu(G.win(340, 536, 800, null), [
+      { label: t('lib.countIt'), action: function () { if (!why.value.trim()) { why.focus(); return; } act('spellTrouble', { spell: s.id, why: why.value }, t('lib.counted', { spell: titleOf(s) }), { spell: s.id }); } },
+      { label: t('back'), action: back },
+    ], { row: true, small: true });
+    pageKeys(back);
+  }
+
   /** The whole text, word for word, with its # lines drawn as headings. */
   function lesson(body) {
     var box = el('div', 'lib-body'), code = false, run = [];
@@ -169,7 +227,17 @@
     right.appendChild(el('div', 'quiet lib-small', creditLine(s) + ' · ' + t('lib.version', { v: s.version }) + ' · ' + t('lib.words', { n: s.words })));
     if (s.credits) right.appendChild(el('div', 'quiet lib-small', t('lib.credits', { who: s.credits })));
     if (s.changes) right.appendChild(el('div', 'quiet lib-small', t(s.parent ? 'lib.differs' : s.builtIn ? 'lib.changed' : 'lib.changes', { what: changesOf(s) })));
-    if (s.record) right.appendChild(el('div', 'quiet lib-small', recordLine(s)));
+    if (s.record) {
+      var how = el('div', 'quiet lib-small', recordLine(s) + ' ');
+      if (s.open && s.record) {
+        var bad = el('button', 'lib-link', t('lib.trouble')); bad.type = 'button';
+        bad.addEventListener('click', function () { G.go('library', { page: 'trouble', spell: s.id }); });
+        bad.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+        how.appendChild(bad);
+      }
+      right.appendChild(how);
+    }
+    if (s.behind) right.appendChild(el('div', 'warn lib-small', '⚠ ' + t('lib.behind')));
     (notes || []).forEach(function (n) { right.appendChild(el('div', 'warn lib-small', '⚠ ' + t('lib.note.' + n))); });
     // A lesson is written in one language. Say so, and give the gist; a stranger's gist is marked as theirs.
     var kana = /[\u3040-\u30ff]/.test(body);
@@ -186,7 +254,8 @@
     G.cmd('readSpell', { spell: id }).then(function (r) {
       if (G.current() !== 'library') return;
       var s = (G.state.spells || []).filter(function (x) { return x.id === id; })[0] || r.spell, st = stateOf(s, c), here = { spell: id }, v = { name: c ? c.name : '', spell: titleOf(s) };
-      wizard(t(!s.open ? 'lib.sayingSealed' : !c ? 'lib.helloNobody' : st === 'ready' ? 'lib.sayingReady' : st === 'known' ? 'lib.sayingKnown' : 'lib.sayingNew', { name: c ? c.name : '' }), here);
+      var dim = s.record && s.record.light === 'dim', out = function () { G.go('library', find(id) && (s.from || (G.state.spells || []).some(function (x) { return x.from === id && x.open; })) ? { page: 'sky', spell: id } : {}); };
+      wizard(t(!s.open ? 'lib.sayingSealed' : dim ? 'lib.sayingDim' : !c ? 'lib.helloNobody' : st === 'ready' ? 'lib.sayingReady' : st === 'known' ? 'lib.sayingKnown' : 'lib.sayingNew', { name: c ? c.name : '' }), here);
       var paper = page(s, r.spell.body, r.notes);
       var foot = G.win(340, 536, 800, null), items = [];
       if (!s.open) items.push({ label: t('lib.open'), action: function () { act('openSpell', { spell: id, hash: r.hash }, t('lib.opened', v), here); } });
@@ -196,16 +265,13 @@
       if (s.open) items.push({ label: t('lib.share'), action: function () {
         G.cmd('shareSpell', { spell: id }).then(function (x) { G.go('library', { page: 'share', code: x.code, spell: id }); });
       } });
-      if (s.open) items.push({ label: t(s.yours ? 'lib.edit' : 'lib.own'), action: function () {
-        var mine = s.yours ? { edit: id } : { from: id };
-        // Another spell half-written? Ask before it goes.
-        if (work && (work.edit || work.from) !== id && work.step !== 'wish') { G.go('library', { page: 'make', then: mine, text: r.spell }); return; }
-        work = newWork(mine, r.spell); G.go('library', { page: 'make' });
+      if (s.open) items.push({ label: t(dim ? 'lib.mend' : s.yours ? 'lib.edit' : 'lib.own'), action: function () {
+        startOn(s.yours && !dim ? { edit: id } : { from: id }, r.spell, dim ? s.trouble : null);
       } });
       if (!s.builtIn) items.push({ label: t('lib.remove'), action: function () { act('removeSpell', { spell: id }, t('lib.gone', v), {}); } });
-      items.push({ label: t('back'), action: function () { G.go('library'); } });
+      items.push({ label: t('back'), action: out });
       G.menu(foot, items, { row: true, small: true });
-      pageKeys(function () { G.go('library'); }, paper);
+      pageKeys(out, paper);
     }, function () { G.go('library'); });
   }
 
@@ -215,6 +281,13 @@
     of = of || {};
     var base = text && { title: titleOf(text), plain: plainOf(text) || '', body: text.body, changes: of.edit ? text.changes || '' : '' };
     return { step: of.edit ? 'draft' : 'wish', wish: '', talk: [], questions: [], from: of.from, edit: of.edit, name: base ? base.title : '', base: base, branch: !!(of.from || (text && text.parent)), draft: of.edit ? base : null };
+  }
+  /** Start writing. If another spell is half written, ask before it goes. `trouble` is what went wrong with the one it comes from. */
+  function startOn(of, text, trouble) {
+    var next = newWork(of, text);
+    if (trouble) next.wish = t('lib.itFails') + trouble.map(function (x) { return '\n- ' + x; }).join('');
+    if (work && (work.edit || work.from) !== (of.edit || of.from) && work.step !== 'wish') { G.go('library', { page: 'make', then: next }); return; }
+    work = next; G.go('library', { page: 'make' });
   }
   /** One question to the wizard is one run of the player's AI, and the button says so. */
   function ask(extra) {
@@ -239,7 +312,7 @@
       wizard(t('lib.sayingHalf'), {});
       G.menu(G.win(340, 536, 800, null), [
         { label: t('lib.goOn'), action: function () { G.go('library', { page: 'make' }); } },
-        { label: t('lib.startOver'), action: function () { work = newWork(params.then, params.text); G.go('library', { page: 'make' }); } },
+        { label: t('lib.startOver'), action: function () { work = params.then; G.go('library', { page: 'make' }); } },
         { label: t('back'), action: function () { G.go('library'); } },
       ], { row: true, small: true });
       pageKeys(function () { G.go('library'); }); return;
@@ -380,6 +453,8 @@
     backdrop();
     if (params.page === 'records') return records();
     if (params.page === 'bring') return bring(params);
+    if (params.page === 'sky') return night(params);
+    if (params.page === 'trouble') return trouble(params);
     if (params.page === 'make') return make(params);
     if (params.page === 'share') return share(params);
     if (params.spell) return spellPage(params.spell);

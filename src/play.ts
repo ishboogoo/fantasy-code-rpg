@@ -19,7 +19,7 @@ import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
 import {
   addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
-  editSpell, makeSpell, type Spell, type SpellDraft,
+  editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type Spell, type SpellDraft,
 } from "./spells.ts";
 import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
@@ -142,7 +142,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     wizardsVoice: wizardsVoice(w)?.name ?? null,
-    spells: spellShelf(store.root).map((s) => ({ ...spellCard(s), record: spellRecord(w, s) })),
+    spells: spellShelf(store.root).map((s, _i, shelf) => ({ ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), trouble: troubleWith(w, s).map((x) => x.why).slice(-3) })),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
     checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
@@ -461,6 +461,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const what: WizardAsk = { wish: String(a.wish ?? ""), talk, from: a.from ? String(a.from) : undefined, fresh: a.fresh === true, language: settings(w).language === "ja" ? "ja" : "en",
           ...(a.draft ? { draft: draftOf(a.draft), change: String(a.change ?? "") } : {}) };
         return { reply: await askWizard(w, store, projectDir, what), message: "The wizard has answered." };
+      });
+      case "spellTrouble": return change(async (w) => {
+        const s = findSpell(store.root, String(b.spell ?? "")), why = String(b.why ?? "").trim();
+        if (!why) throw new Error("Say what went wrong.");
+        reportTrouble(w, s, why);
+        return { message: `Counted as a lost battle for ${s.title}.` };
       });
       case "makeSpell": {
         const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft)) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
