@@ -1,4 +1,4 @@
-// Battle-side tactics: Libra scouting, Guard locks, diff stats, Esuna helpers.
+// Battle-side tactics: Foresight scouting, Guard locks, diff stats, Clean Sweep helpers.
 // Uses git and the filesystem; the pure rules live in the other tactic modules.
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";

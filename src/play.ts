@@ -237,8 +237,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const q = quest(w);
         const heal = healEnemy(q);
         store.save(w);
-        store.event({ type: "enemy_heal", quest: q.id, name: q.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Cura" });
-        return { message: `${q.name} casts Cura.`, ...heal };
+        store.event({ type: "enemy_heal", quest: q.id, name: q.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Mend" });
+        return { message: `${q.name} casts Mend.`, ...heal };
       }
       case "enrage": {
         const w = store.load();
