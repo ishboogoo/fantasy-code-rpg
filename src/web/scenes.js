@@ -1131,6 +1131,17 @@
           G.cmd('testProvider', { id: p.id }).then(function (r) { G.toast(r.message); G.go('setup', params); }).catch(function () {});
         });
         card.appendChild(test);
+        if (p.id === 'claude-code') {
+          var paneOn = !!G.state.pane, pane = el('div', 'panerow');
+          pane.appendChild(el('div', '', t('guildPane')));
+          pane.appendChild(el('div', 'quiet', t(paneOn ? 'guildPaneOn' : 'guildPaneHelp')));
+          var toggle = el('button', 'tinybtn', t(paneOn ? 'guildPaneRemove' : 'guildPaneAdd')); toggle.type = 'button';
+          toggle.addEventListener('click', function () {
+            G.cmd('pane', { on: !paneOn }).then(function () { G.toast(t(paneOn ? 'guildPaneRemoved' : 'guildPaneAdded')); G.go('setup', params); }).catch(function () {});
+          });
+          pane.appendChild(toggle);
+          card.appendChild(pane);
+        }
         left.appendChild(card);
       });
 

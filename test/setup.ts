@@ -4,3 +4,5 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.FCRPG_CONFIG ??= mkdtempSync(join(tmpdir(), "sp-config-"));
+// The guild pane goes into Claude Code's own folder; tests never touch the developer's.
+process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), "sp-claude-"));
