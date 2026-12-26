@@ -53,6 +53,9 @@
     var loc = G.win(12, 12, 250); loc.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
     loc.children[0].textContent = t('town');
     loc.children[1].textContent = s.quests.filter(function (q) { return q.status === 'defeated'; }).length + ' ' + t('chapterOf');
+    var forgeBtn = el('button', '', t('artForge')); forgeBtn.type = 'button'; forgeBtn.style.cssText = 'margin-top:8px';
+    forgeBtn.addEventListener('click', function () { G.go('forge', { from: 'town' }); });
+    loc.appendChild(forgeBtn);
     var gold = G.win(1012, 12, 128); gold.innerHTML = '<span class="gold"></span> ' + t('gold'); gold.firstChild.textContent = s.treasury.gold;
     if (s.party.length) {
       var pbox = G.win(12, 100, 250, null); pbox.style.cursor = 'pointer'; pbox.title = t('partyTitle') + ' (S)';
@@ -565,6 +568,7 @@
       } },
       { label: t('fromCard'), action: function () { pickFile('image/png,application/json,.json', importFromCard); } },
       { label: t('guildSetup'), action: function () { G.go('setup', { from: 'tavern' }); } },
+      { label: t('artForge'), action: function () { G.go('forge', { from: 'tavern' }); } },
       { label: t('toTown'), action: function () { G.go('town'); } },
     ], { row: true, small: true });
     drawPreview();
@@ -820,6 +824,7 @@
     row(t('musicVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('bgmVolume') || 'med',
       function (v) { G.pref('bgmVolume', v); G.applyBgm(); G.go('settings', params); });
     G.menu(w, [
+      { label: t('artForge'), action: function () { G.go('forge', { from: 'settings' }); } },
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
       { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
     ], { small: true, row: true });

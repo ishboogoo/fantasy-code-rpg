@@ -162,7 +162,13 @@
     }
     return canvas;
   };
+  G.customHero = function (c) {
+    var id = (c && (c.custom || (c.look && c.look.custom))) || '';
+    return id && G.state && G.state.customArt && G.state.customArt.heroes && G.state.customArt.heroes[id];
+  };
   G.heroCanvas = function (c, pose, k, flip) {
+    var custom = G.customHero(c);
+    if (custom && custom.sprite) return G.paint(G.el('canvas', 'px'), custom.sprite, k || 3, flip);
     var l = G.look(c);
     return G.paint(G.el('canvas', 'px'), hero2({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, pose: pose || 'idle', cursed: (c.status || []).indexOf('cursed') >= 0 }), k || 3, flip);
   };
@@ -191,12 +197,26 @@
   };
   G.reduceMotion = function () { return document.body.classList.contains('reduce'); };
   G.portraitCanvas = function (c) {
+    var custom = G.customHero(c);
+    if (custom && custom.portrait) {
+      var pc = G.paint(G.el('canvas', 'px portrait'), custom.portrait, 1);
+      pc.setAttribute('aria-label', c.name);
+      return pc;
+    }
     var l = G.look(c);
     var cv = G.paint(G.el('canvas', 'px portrait'), portrait({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, mood: 'determined', age: 'adult', turn: '-1', gaze: 'ahead', facial: 'none', gear: 'none' }), 1);
     cv.setAttribute('aria-label', c.name);
     return cv;
   };
-  G.foeSprite = function (q) { return foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id }); };
+  G.foeSprite = function (q) {
+    var id = q && q.custom;
+    var pack = id && G.state && G.state.customArt && G.state.customArt.enemies && G.state.customArt.enemies[id];
+    if (pack && pack.stages) {
+      var st = q && q.stage != null ? q.stage : 0;
+      return pack.stages[st] || pack.stages[0];
+    }
+    return foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id });
+  };
   G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), G.foeSprite(q), k || 3, false); };
   G.kind = function (x) { var d = G.t('kindsMon'); return (d && d[x]) || x; };
 
