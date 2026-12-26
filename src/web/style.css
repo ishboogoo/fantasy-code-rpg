@@ -3,9 +3,9 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--ink); color: var(--white); overflow: hidden; font-family: 'DotGothic16', ui-monospace, monospace; }
 #stage { position: absolute; left: 50%; top: 50%; width: 1152px; height: 648px; overflow: hidden; transform: translate(-50%, -50%);
-         background: linear-gradient(180deg, #020806 0%, #04140c 45%, #0a3a1e 78%, #145a2c 100%); }
+         background: linear-gradient(180deg, #08081c 0%, #0a1148 38%, #142070 68%, #1a1428 100%); }
 canvas.px, img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
-#rain { position: absolute; left: 0; top: 0; width: 1152px; height: 648px; opacity: .5; }
+#rain { position: absolute; left: 0; top: 0; width: 1152px; height: 648px; opacity: .38; }
 #scene { position: absolute; inset: 0; }
 body.kbar-on #scene { top: 32px; height: 592px; }
 .win { position: absolute; background: repeating-linear-gradient(0deg, rgba(125,255,154,.05) 0 1px, transparent 1px 4px),

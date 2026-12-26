@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Changed
+- Title screen, Guild Town, battle arena, and interior backdrops now use the same shaded 16-bit palette as the converted hero and monster sprites: night sky, cobblestone plaza, timber-and-stone guild buildings, and a moonlit courtyard.
+
 ## [0.3.0]
 
 ### Added

@@ -10,20 +10,81 @@
     field.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:432px';
     field.setAttribute('aria-hidden', 'true');
     (function (ctx) {
-      var W = 384, horizon = 96;
-      function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= 144) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
+      var W = 384, H = 144, horizon = 90;
+      var INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
+      var NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
+      var STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
+      var EARTH = ['#4a2a18', '#6c4028', '#a07848', '#c8a070'];
+      var UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
+      var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
+      var CODE = ['#0a3a1e', '#1f8a3c', '#7dff9a', '#e8ffe8'];
+      var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
+      var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+      function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
+      function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
+      // Night sky with a moon, stars, and faint code rain behind the ridge
+      for (var sy = 0; sy < horizon + 8; sy++) for (var sx = 0; sx < W; sx++) {
+        var sky = sy < 22 ? INK[0] : sy < 48 ? NIGHT[0] : NIGHT[1];
+        if (sy > 56 && dith(sx, sy, (sy - 56) / 28)) sky = NIGHT[2];
+        px(sx, sy, sky);
+      }
+      for (var my = 8; my <= 20; my++) for (var mx = 28; mx <= 40; mx++) {
+        var md = Math.hypot(mx - 34, my - 14);
+        if (md <= 6.2) px(mx, my, md > 5.2 ? STEEL[1] : (mx + my < 46 ? STEEL[3] : STEEL[2]));
+      }
+      [[12, 6], [52, 10], [70, 4], [96, 14], [140, 7], [188, 11], [230, 5], [268, 13], [310, 8], [350, 12], [368, 4]].forEach(function (st) { px(st[0], st[1], STEEL[3]); });
+      var RUNES = [[7, 5, 7], [2, 7, 2], [5, 2, 7], [7, 1, 3], [4, 6, 5]];
+      for (var col = 0; col < 28; col++) {
+        var rx = (col * 13 + 7) % (W - 4), head = (col * 17) % 70, len = 4 + (col % 6);
+        for (var k = 0; k < len; k++) {
+          var gy = head - k * 6; if (gy < 0 || gy > horizon - 4) continue;
+          var g = RUNES[col % RUNES.length];
+          var rc = k === 0 ? CODE[2] : k < 3 ? CODE[1] : CODE[0];
+          for (var r = 0; r < 3; r++) for (var b = 0; b < 3; b++) if (g[r] & (4 >> b) && dith(rx + b, gy + r, 0.45)) px(rx + b, gy + r, rc);
+        }
+      }
+      // Far mountains, nearer ridge, moonlit citadel
       for (var x = 0; x < W; x++) {
-        var hy = Math.round(78 + Math.sin(x * 0.04) * 6 + Math.sin(x * 0.11) * 2);
-        for (var y = hy; y < horizon; y++) px(x, y, ((x + y) % 5 === 0) ? '#145a2c' : '#0a3a1e');
-        px(x, hy, '#7dff9a');
+        var far = Math.round(52 + Math.sin(x * 0.02) * 7 + Math.sin(x * 0.07) * 3);
+        for (var y = far; y < horizon + 4; y++) px(x, y, dith(x, y, (y - far) / 22) ? NIGHT[0] : INK[0]);
+        px(x, far, NIGHT[2]);
+        var hy = Math.round(64 + Math.sin(x * 0.04) * 6 + Math.sin(x * 0.11) * 2);
+        for (var y2 = hy; y2 < horizon + 2; y2++) {
+          var hc = dith(x, y2, (y2 - hy) / 16) ? INK[2] : INK[1];
+          if (y2 - hy < 2) hc = STEEL[0];
+          px(x, y2, hc);
+        }
+        px(x, hy, STEEL[1]);
       }
-      for (var y2 = horizon; y2 < 144; y2++) for (var x2 = 0; x2 < W; x2++) {
-        var depth = (y2 - horizon) / 48;
-        var mortar = (x2 + (y2 % 8 < 4 ? 0 : 4)) % 8 === 0 || y2 % 6 === 0;
-        var lit = depth < 0.35;
-        px(x2, y2, mortar ? '#06140c' : lit ? '#1e3e2c' : (depth > 0.7 ? '#0a2416' : '#122a1e'));
+      ctx.fillStyle = INK[1]; ctx.fillRect(318, 48, 28, 22);
+      ctx.fillRect(322, 36, 6, 14); ctx.fillRect(332, 40, 6, 12); ctx.fillRect(340, 34, 5, 16);
+      px(324, 42, GOLD[2]); px(334, 46, GOLD[1]); px(342, 40, GOLD[2]); px(341, 32, CODE[2]);
+      // Weathered courtyard / bridge tiles with perspective depth and mossy cracks
+      for (var y3 = horizon; y3 < H; y3++) {
+        var depth = (y3 - horizon) / (H - horizon);
+        var tileH = 4 + Math.round(depth * 5);
+        var tileW = 8 + Math.round(depth * 10);
+        for (var x3 = 0; x3 < W; x3++) {
+          var row = Math.floor((y3 - horizon) / tileH);
+          var shift = (row % 2) * (tileW >> 1);
+          var colx = Math.floor((x3 + shift) / tileW);
+          var lx = (x3 + shift) % tileW, ly = (y3 - horizon) % tileH;
+          var mortar = lx === 0 || ly === 0;
+          var base = mortar ? INK[0] : (dith(x3, y3, 0.32 + depth * 0.18) ? STEEL[0] : INK[2]);
+          if (!mortar && depth > 0.45 && dith(x3 + 2, y3, 0.28)) base = UMBER[1];
+          if (!mortar && lx === 1 && ly > 0) base = STEEL[1];
+          if (!mortar && (x3 * 5 + y3 * 3 + colx) % 23 === 0) base = FOREST[0];
+          if (!mortar && (x3 + y3 * 7) % 31 === 0) base = FOREST[1];
+          if (depth > 0.72 && dith(x3, y3, (depth - 0.72) / 0.3)) base = mortar ? INK[0] : INK[1];
+          px(x3, y3, base);
+        }
       }
-      for (var x3 = 0; x3 < W; x3++) px(x3, horizon, '#7dff9a');
+      for (var x4 = 0; x4 < W; x4++) { px(x4, horizon, STEEL[1]); px(x4, horizon + 1, INK[2]); }
+      // Low parapet so the courtyard reads as a bridge without covering sprites
+      for (var px0 = 0; px0 < W; px0 += 12) {
+        ctx.fillStyle = INK[1]; ctx.fillRect(px0, horizon - 5, 7, 6);
+        px(px0, horizon - 5, STEEL[0]); px(px0 + 1, horizon - 4, STEEL[1]);
+      }
     })(field.getContext('2d'));
     root.appendChild(field);
     var QUEST_TOP = 36, QUEST_H = 104, FOE_TOP = 152, PARTY_TOP = 396, FOE_GAP = 8;
