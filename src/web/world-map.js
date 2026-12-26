@@ -256,7 +256,7 @@
           });
         } });
       }
-      items.push({ label: t('mapExpand'), action: function () {
+      if (G.state.practice) items.push({ label: t('mapExpand'), action: function () {
         G.api('/api/world-map/expand', { frontier: true }).then(function (next) {
           map = next; map.territories.forEach(function (n) { sprites[n.id] = spriteFor(n); });
           cam = fitCamera(map, cv);

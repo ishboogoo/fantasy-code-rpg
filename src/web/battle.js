@@ -133,7 +133,8 @@
     phaseBtn('callEvolve', 'evolve');
     phaseBtn('callHeal', 'healBoss');
     phaseBtn('callEnrage', 'enrage');
-    root.appendChild(phaseBar);
+    // Only the practice guild stages boss changes; real bosses change when the task grows or a check fails.
+    if (G.state.practice) root.appendChild(phaseBar);
     function viewport() { return { w: VIEW_W, h: SPRITE_H }; }
     function fleetOf(q) {
       if (!q) return [];
