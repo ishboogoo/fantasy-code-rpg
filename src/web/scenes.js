@@ -234,6 +234,8 @@
     }
     showDistrict(district, false);
 
+    // What each building is called, where its id and its name differ.
+    var PLACE = { forge: 'artForge', trophies: 'trophyHall', raids: 'raidBoard', guild: 'guildHall' };
     var targets = {
       tavern: 'tavern', forge: 'forge', board: 'board', gate: 'battle',
       trophies: 'trophies', airship: 'worldmap', raids: 'raids',
@@ -325,7 +327,7 @@
       talk.appendChild(el('div', 'label', t('fastTravel')));
       var box = el('div'); talk.appendChild(box);
       G.menu(box, Town.buildings.map(function (b) {
-        return { label: t('district.' + b.district), action: function () {
+        return { label: t(PLACE[b.id] || b.id), action: function () {
           talk.style.display = 'none'; G.setMenu(null);
           if (reduce) Walk.jumpToDoor(walk, b.id);
           else Walk.walkTo(walk, b.door.x, b.door.y + 4, false);
@@ -355,7 +357,7 @@
       var obj = Town.nearInspect(walk.x, walk.y, 18);
       var label = '';
       if (npc) label = t('talkPrompt', { name: t('npc.' + npc.id) });
-      else if (door) label = t('enterPrompt', { name: t(door.id === 'forge' ? 'artForge' : door.id === 'trophies' ? 'trophyHall' : door.id === 'airship' ? 'airship' : door.id === 'raids' ? 'raidBoard' : door.id === 'guild' ? 'guildHall' : door.id) });
+      else if (door) label = t('enterPrompt', { name: t(PLACE[door.id] || door.id) });
       else if (obj) label = t('lookPrompt', { name: t('inspect.' + obj.id) });
       if (label && talk.style.display !== 'block') {
         prompt.style.display = 'block';
@@ -774,11 +776,11 @@
     G.RACES.forEach(function (r) { var o = el('option', '', t('races.' + r)); o.value = r; race.appendChild(o); });
     var build = field(t('build'), el('select'));
     ['feminine', 'masculine'].forEach(function (b) { var o = el('option', '', t(b)); o.value = b; build.appendChild(o); });
-    var preview = el('div'); preview.style.cssText = 'display:flex;gap:16px;align-items:flex-end;justify-content:center;margin:10px 0;min-height:170px'; form.appendChild(preview);
+    var preview = el('div'); preview.style.cssText = 'display:flex;gap:16px;align-items:flex-end;justify-content:center;margin:6px 0;min-height:132px'; form.appendChild(preview);
     function drawPreview() {
       preview.innerHTML = '';
       var fake = { id: (name.value || 'hero').toLowerCase(), name: name.value || '?', job: job.value, tier: 0, adapter: conn.value || 'mock', status: [], look: { race: race.value, build: build.value } };
-      preview.appendChild(G.portraitCanvas(fake)); preview.appendChild(G.heroCanvas(fake, 'victory', 3, false));
+      preview.appendChild(G.portraitCanvas(fake)); preview.appendChild(G.heroCanvas(fake, 'victory', 2, false));
     }
     [name, job, race, build, conn].forEach(function (i) { i.addEventListener('input', drawPreview); i.addEventListener('change', drawPreview); });
     var labels = { 'claude-code': 'Claude Code', codex: 'Codex CLI', 'gemini-cli': 'Gemini CLI', 'anthropic-api': 'Anthropic API', 'openai-compatible': 'OpenAI-compatible API', mock: t('practice') };
@@ -843,7 +845,7 @@
     var back = function () { G.go(params.from && params.from !== 'party' ? params.from : 'town', params.fromParams || {}); };
     var head = G.win(12, 12, 1128, null); head.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
     head.children[0].textContent = t('partyTitle'); head.children[1].textContent = t('partyHelp');
-    var list = G.win(12, 96, 1128, 452, 'scroll'); list.style.display = 'flex'; list.style.flexDirection = 'column'; list.style.gap = '8px';
+    var list = G.win(12, 100, 1128, 440, 'scroll'); list.classList.add('party-list');
     var heroes = G.state.party;
     if (!heroes.length) list.appendChild(el('div', 'quiet', t('noHeroes')));
     var may = { read: 'mayRead', write: 'mayWrite', exec: 'mayExec', network: 'mayNetwork', openPr: 'mayPr', merge: 'mayMerge', recruit: 'mayRecruit' };
@@ -879,7 +881,7 @@
     var cur = 0;
     function sel(i) { if (!rows.length) return; cur = (i + rows.length) % rows.length; rows.forEach(function (r, j) { r.classList.toggle('sel', j === cur); }); rows[cur].scrollIntoView({ block: 'nearest' }); }
     sel(0);
-    var foot = G.win(12, 556, 1128, null);
+    var foot = G.win(12, 546, 1128, null);
     G.menu(foot, [{ label: t('gear'), action: function () { G.go('gear', { from: 'party' }); } }, { label: t('back'), action: back }], { row: true, small: true });
     G.onKey(function (e) {
       if (e.key === 'ArrowDown') { sel(cur + 1); return true; }
@@ -897,7 +899,7 @@
     var left = G.win(12, 8, 456, 576); left.style.display = 'flex'; left.style.alignItems = 'center'; left.style.justifyContent = 'center';
     left.appendChild(el('div', 'quiet', '…'));
     G.cardCanvas(c).then(function (cv) {
-      left.innerHTML = ''; cv.style.cssText = 'width:420px;height:588px;image-rendering:auto'; cv.setAttribute('aria-label', c.name); left.appendChild(cv);
+      left.innerHTML = ''; cv.style.cssText = 'width:386px;height:540px;image-rendering:auto'; cv.setAttribute('aria-label', c.name); left.appendChild(cv);
     });
     var right = G.win(480, 8, 660, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('heroCard') + ' · ' + c.name));
@@ -1169,8 +1171,8 @@
 
   // ---------------- Decision window (Wait mode) ----------------
   // Pops over whatever scene is open, because a hero is paused until you answer.
-  var askEl = null, askId = null;
-  G.closeAsk = function (id) { if (askEl && (!id || id === askId)) { askEl.remove(); askEl = null; askId = null; G.setMenu(null); } };
+  var askEl = null, askId = null, askMenu = null;
+  G.closeAsk = function (id) { if (askEl && (!id || id === askId)) { askEl.remove(); askEl = null; askId = null; G.closeModal(askMenu); } };
   G.showAsk = function (a) {
     if (!a || askId === a.id) return;
     G.closeAsk();
@@ -1193,7 +1195,7 @@
       items.push({ label: t('handTo', { name: hp.name }), help: t('handHelp', { name: hp.name }), action: function () { answer('handoff', hp.id); } });
     });
     if (!(a.helpers || []).length) items.push({ label: t('handTo', { name: '…' }), disabled: true, help: t('nobodyCan'), action: function () {} });
-    var m = G.menu(w, items);
+    var m = askMenu = G.modalMenu(w, items);
     // Show what the highlighted choice will do.
     function explain() { var i = [].indexOf.call(m.el.children, m.el.querySelector('.sel')); help.textContent = (items[i] || items[0]).help; }
     m.el.addEventListener('mousemove', explain); var k = m.key; m.key = function (e) { var r = k(e); explain(); return r; }; explain();
@@ -1203,6 +1205,5 @@
       G.cmd('decide', { id: a.id, decision: decision, to: to }).then(function (r) { G.toast(r.message); G.closeAsk(a.id); }).catch(function () { G.closeAsk(a.id); });
     }
     askEl = el('div'); askEl.appendChild(shade); askEl.appendChild(w); G.stage.appendChild(askEl); askId = a.id;
-    G.setMenu(m);
   };
 })();

@@ -208,13 +208,8 @@
     return y + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
   }
 
-  var toastTimer = 0, toasted = {};
-  G.showAchievementToast = function (trophy) {
-    if (!trophy) return;
-    if (trophy.id) {
-      if (toasted[trophy.id]) return;
-      toasted[trophy.id] = true;
-    }
+  var toastTimer = 0, toasted = {}, toastQueue = [], toastBusy = false;
+  function paintToast(trophy) {
     var old = document.getElementById('ach-toast');
     if (old) old.remove();
     var box = el('div', 'ach-toast win');
@@ -231,13 +226,31 @@
     G.stage.appendChild(box);
     G.playSfx('trophy');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { if (box.parentNode) box.remove(); }, 4200);
+    toastTimer = setTimeout(function () {
+      if (box.parentNode) box.remove();
+      toastBusy = false;
+      pumpToast();
+    }, 4200);
+  }
+  function pumpToast() {
+    if (toastBusy) return;
+    var next = toastQueue.shift();
+    if (!next) return;
+    toastBusy = true;
+    paintToast(next);
+  }
+  G.showAchievementToast = function (trophy) {
+    if (!trophy) return;
+    if (trophy.id) {
+      if (toasted[trophy.id]) return;
+      toasted[trophy.id] = true;
+    }
+    toastQueue.push(trophy);
+    pumpToast();
   };
 
   function toastNew(list) {
-    (list || []).forEach(function (tr, i) {
-      setTimeout(function () { G.showAchievementToast(tr); }, i * 700);
-    });
+    (list || []).forEach(function (tr) { G.showAchievementToast(tr); });
   }
 
   G.scenes.trophies = function () {
@@ -250,20 +263,20 @@
     var help = el('div', 'quiet trophy-help', t('trophyHelp'));
     head.appendChild(help);
 
-    var shelfWin = G.win(12, 102, 1128, 128);
+    var shelfWin = G.win(12, 102, 1128, 150);
     shelfWin.classList.add('trophy-shelf-win');
     shelfWin.appendChild(el('div', 'label', t('trophyShelf')));
     var shelf = el('div', 'trophy-shelf');
     shelfWin.appendChild(shelf);
 
-    var board = G.win(12, 236, 1128, 306, 'scroll');
+    var board = G.win(12, 258, 1128, 272, 'scroll');
     board.classList.add('trophy-board');
     var filters = el('div', 'trophy-filters');
     board.appendChild(filters);
     var grid = el('div', 'trophy-grid');
     board.appendChild(grid);
 
-    var back = G.win(12, 548, 240, 40);
+    var back = G.win(12, 538, 240);
     G.menu(back, [{ label: t('toTown'), action: function () { G.go('town'); } }], { small: true });
 
     var current = 'all';
