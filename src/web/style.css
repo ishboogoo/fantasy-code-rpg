@@ -90,7 +90,7 @@ textarea { width: 100%; resize: none; }
        animation: pop 1.4s ease-out forwards; pointer-events: none; }
 .pop.miss { color: var(--steel); font-size: 32px; }
 @keyframes pop { 0% { transform: translateY(0); opacity: 0 } 15% { opacity: 1 } 100% { transform: translateY(-60px); opacity: 0 } }
-.hero { position: absolute; transition: transform .2s; }
+.hero { position: absolute; transition: transform .2s; overflow: visible; }
 .hero.acting { transform: translateX(-36px); }
 .hero .tag { position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); font-size: 14px; color: var(--cream); text-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
 .hero.thinking { transform: translateX(-18px); }
@@ -172,7 +172,7 @@ textarea { width: 100%; resize: none; }
 .battle-result { left: 50% !important; top: 148px; transform: translateX(-50%); width: 560px; max-height: 250px; z-index: 18; overflow-x: hidden; overflow-y: auto; text-align: center; }
 .battle-result .h2 { font-size: 28px; line-height: 34px; }
 .battle-result .xp { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 6px; }
-.battle-banner { max-width: 720px; overflow: hidden; text-overflow: ellipsis; }
+.battle-banner { max-width: 720px; overflow: hidden; text-overflow: ellipsis; z-index: 14; }
 .poster .qname { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 18px; max-height: 36px; }
 body.battle-fast .hero.lunge { animation-duration: .26s; }
 body.battle-fast .hero.knock { animation-duration: .22s; }
@@ -217,11 +217,13 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
 .cmdrow code { flex: 1; font: inherit; font-size: 13px; color: var(--parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copybtn, .tinybtn, .forge-btn { font: inherit; font-size: 14px; background: none; border: 2px solid var(--gold2); color: var(--cream); border-radius: 3px; padding: 2px 8px; cursor: pointer; }
 .pcard input[type=password] { width: 100%; margin-top: 6px; }
-.heroes-field { position: absolute; right: 12px; top: 156px; width: 450px; height: 228px; pointer-events: none; }
-.battle-layer { position: absolute; left: 0; top: 0; width: 1152px; height: 388px; overflow: hidden; transform-origin: 42% 48%; transition: transform .28s steps(6); }
-.fleet-holder .foe { position: absolute; }
-.zoom-bar { position: absolute; left: 12px; right: 12px; top: 390px; height: 28px; z-index: 16; display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 6px; }
-.zoom-bar .tinybtn { font-size: 12px; padding: 2px 6px; background: rgba(10,16,38,.82); }
+.heroes-field { position: absolute; left: 0; top: 0; width: 1152px; height: 228px; pointer-events: none; }
+.battle-layer { position: absolute; left: 0; top: 148px; width: 1152px; height: 270px; overflow: hidden; }
+.battle-field { position: absolute; left: 0; top: 0; width: 1152px; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+.fleet-holder .foe { position: absolute; overflow: visible; }
+.fleet-holder .foe canvas, .heroes-field .hero canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+.phase-bar { position: absolute; left: 12px; right: 12px; top: 392px; height: 24px; z-index: 16; display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 6px; }
+.phase-bar .tinybtn { font-size: 12px; padding: 2px 6px; background: rgba(10,16,38,.82); }
 .town-hud { position: absolute; left: 12px; top: 8px; width: 1128px; display: flex; align-items: stretch; gap: 8px; z-index: 12; }
 .town-hud .win { position: relative; left: auto; top: auto; }
 .town-hud .town-loc { width: 220px; flex: none; }
