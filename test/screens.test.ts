@@ -125,7 +125,7 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
       await evalPage("G.go('battle')");
       await waitFor(async () => /stage 2/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 10000, "the stage 2 battle");
       const battlePrint = await evalPage(`(() => {
-        const cv = document.querySelector('.foe canvas');
+        const cv = document.querySelector('.fleet-boss canvas') || document.querySelector('.foe canvas');
         return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.join(',');
       })()`);
       const stage2Print = await evalPage(`G.foeCanvas(G.quest('s2'), 3).getContext('2d').getImageData(0, 0, G.foeCanvas(G.quest('s2'), 3).width, G.foeCanvas(G.quest('s2'), 3).height).data.join(',')`);
@@ -310,9 +310,11 @@ test("battle enemies keep headroom under the Quest box and above the party panel
       await waitFor(async () => Boolean(await evalPage("document.querySelector('.foe canvas')")) && Number(await evalPage("document.querySelectorAll('.hero').length")) === 4, 12000, "the four-hero goblin battle");
       const gaps = await evalPage(`(() => {
         const quest = document.querySelector('.battle-quest').getBoundingClientRect();
-        const foe = document.querySelector('.foe canvas').getBoundingClientRect();
+        const foes = [...document.querySelectorAll('.foe canvas')].map((cv) => cv.getBoundingClientRect());
+        const foe = foes[0];
         const party = document.querySelector('.battle-party').getBoundingClientRect();
-        return { head: foe.top - quest.bottom, foot: party.top - foe.bottom, heroes: document.querySelectorAll('.hero canvas').length };
+        const foot = Math.min(...foes.map((r) => party.top - r.bottom));
+        return { head: foe.top - quest.bottom, foot: foot, heroes: document.querySelectorAll('.hero canvas').length };
       })()`) as { head: number; foot: number; heroes: number };
       assert.ok(gaps.head >= 4, "enemy sprite sits below the Quest box with clear headroom");
       assert.ok(gaps.foot >= 4, "enemy sprite stays above the party panel");
@@ -327,7 +329,7 @@ test("battle enemies keep headroom under the Quest box and above the party panel
       const dragonGaps = await evalPage(`(() => {
         const q = { id: 'd1', kind: 'dragon', stage: 0 };
         const spr = G.foeSprite(q);
-        const room = 396 - 152 - 8;
+        const room = 396 - 154 - 8 - 4;
         let k = 3; while (k > 1 && spr.H * k > room) k--;
         return { h: spr.H * k, room: room, k: k };
       })()`) as { h: number; room: number; k: number };

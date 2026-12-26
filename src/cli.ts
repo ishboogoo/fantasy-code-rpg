@@ -75,6 +75,10 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg unequip <hero> <weapon|armor|accessory>
   fcrpg relics                              List earned relics
   fcrpg suggest <enemy-id>                 Recommended party for a quest, with reasons
+  fcrpg reinforce <quest>                  Call reinforcements onto a quest's enemy fleet
+  fcrpg evolve <quest>                     Reveal the enemy's next form (stage 0 → 1 → 2)
+  fcrpg heal-boss <quest>                  The enemy casts Cura and refills HP
+  fcrpg enrage <quest>                     Power-up: glowing aura and ATK/DEF buff
   fcrpg battle <enemy-id> [--party a,b] [--judge tests|auto|<character>]  (no --party = use the recommendation)
                      [--in-place]  run in your folder instead of a private copy (no undo)
                      [--formation pincer|siege]  pincer: two heroes each try their own approach; siege: the quest's parts are fought at once
@@ -301,6 +305,8 @@ async function main(): Promise<void> {
         attachAffinities(e, cwd);
         if (e.battlefield) e.battlefield = parseBattlefield(Array.isArray(e.battlefield) ? e.battlefield.join(",") : String(e.battlefield));
         if (!e.criteria.length) throw new Error(`${e.id} needs at least one --criteria (that's its HP).`);
+        const { scaleEnemy } = await import("./threat.ts");
+        scaleEnemy(e, { keepKind: !!values.kind });
         world.enemies.push(e);
       }
       save();
@@ -447,6 +453,42 @@ async function main(): Promise<void> {
       const decision = (rest[1] ?? "continue") as BattleCommand;
       book.decide(rest[0], decision, { to: rest[2], files: rest[2] && decision === "guard" ? rest.slice(2) : undefined });
       console.log(`▶ ${decision}`);
+      return;
+    }
+    case "reinforce": {
+      const foe = world.enemies.find((e) => e.id === rest[0]);
+      if (!foe) throw new Error("Usage: reinforce <quest>");
+      const { reinforceEnemy } = await import("./threat.ts");
+      const fleet = reinforceEnemy(foe);
+      save();
+      console.log(`Reinforcements appeared: ${fleet.map((m) => m.name).join(", ")}`);
+      return;
+    }
+    case "evolve": {
+      const foe = world.enemies.find((e) => e.id === rest[0]);
+      if (!foe) throw new Error("Usage: evolve <quest>");
+      const { evolveEnemy } = await import("./threat.ts");
+      const form = evolveEnemy(foe);
+      save();
+      console.log(form.to === form.from ? `${foe.name} is already in its final form.` : `THE ENEMY REVEALS ITS TRUE FORM! ${foe.name} is now stage ${form.to}.`);
+      return;
+    }
+    case "heal-boss": {
+      const foe = world.enemies.find((e) => e.id === rest[0]);
+      if (!foe) throw new Error("Usage: heal-boss <quest>");
+      const { healEnemy } = await import("./threat.ts");
+      const heal = healEnemy(foe);
+      save();
+      console.log(`${foe.name} casts Cura and recovers ${heal.healed} HP (${heal.hp}/${heal.maxHp}).`);
+      return;
+    }
+    case "enrage": {
+      const foe = world.enemies.find((e) => e.id === rest[0]);
+      if (!foe) throw new Error("Usage: enrage <quest>");
+      const { enrageEnemy } = await import("./threat.ts");
+      const buff = enrageEnemy(foe);
+      save();
+      console.log(`${foe.name} powers up! ATK ${buff.atk} · DEF ${buff.def}.`);
       return;
     }
     case "battle": {
@@ -846,9 +888,12 @@ async function play(): Promise<void> {
       ["q3", "Update the setup guide", "mimic", "write"],
     ];
     for (const [id, name, kind, questType] of demoQuests) {
-      w.enemies.push({ id, name, kind, questType, level: 2, description: name, request: name, status: "lurking", budget: { gold: 1, maxTurns: 6 }, approved: true,
-        criteria: [{ id: "works", description: "It works", proof: "judge", met: false }, { id: "tests", description: "Tests cover it", proof: "judge", met: false },
-          { id: "looks", description: "It looks right to you", proof: "human", met: false }] });
+      const foe = { id, name, kind, questType, level: 2, description: name, request: name, status: "lurking" as const, budget: { gold: 1, maxTurns: 6 }, approved: true,
+        criteria: [{ id: "works", description: "It works", proof: "judge" as const, met: false }, { id: "tests", description: "Tests cover it", proof: "judge" as const, met: false },
+          { id: "looks", description: "It looks right to you", proof: "human" as const, met: false }] };
+      const { scaleEnemy } = await import("./threat.ts");
+      scaleEnemy(foe, { keepKind: true });
+      w.enemies.push(foe);
     }
     w.settings = { playStyle: "tactician", knowledge: "adventurer", checkpoints: true };
     w.overdrive = 40;

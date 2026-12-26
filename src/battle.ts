@@ -32,6 +32,7 @@ import { CheckpointBook, type BattleCommand } from "./commands.ts";
 import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gear.ts";
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
+import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
 import { canCastEsuna, detectSmells, esunaPrompt, type Smell } from "./status.ts";
 import { chronicleSummary, diffStats, enforceLocks, failingCheck, filesSince, libraScout, lockFiles, type LockState } from "./tactics.ts";
 
@@ -390,8 +391,12 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const battleStartedMs = Date.now();
   const fights: FightLog[] = [];
   resetStopCounters(store.root, enemy.id);
-  const hpLeft = () => enemy.criteria.filter((k) => !k.met).length;
-  emit({ type: "battle_start", quest: { id: enemy.id, name: enemy.name, kind: enemy.kind, questType: questTypeOf(enemy), level: enemy.level, stage: enemyStage(world, enemy.id), hp: hpLeft(), maxHp: enemy.criteria.length },
+  const hpLeft = () => enemyHp(enemy);
+  scaleEnemy(enemy, { keepKind: true });
+  const startMight = enemy.might ?? 0;
+  const startStage = enemyStage(world, enemy.id);
+  for (const member of enemy.fleet ?? []) if (member.role === "boss") member.stage = Math.max(member.stage, startStage) as 0 | 1 | 2;
+  emit({ type: "battle_start", quest: { id: enemy.id, name: enemy.name, kind: enemy.kind, questType: questTypeOf(enemy), level: enemy.level, stage: startStage, hp: hpLeft(), maxHp: enemyMaxHp(enemy), atk: enemy.atk, def: enemy.def ?? 1, rage: !!enemy.rage, might: enemy.might, fleet: enemy.fleet },
     party: party.map((c) => c.id), isolated: !!inst });
   store.log({ type: "battle_start", battle: battleId, enemy: enemy.id, party: party.map((c) => c.id), base: inst?.base ?? null, workdir });
   say(`${enemy.name} appears! (Lv ${enemy.level}, ${enemy.criteria.filter((k) => !k.met).length} HP)`);
@@ -444,11 +449,14 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const lastHp = new Map<string, number>();
   const progress = async (where: string, heroId: string, copy: string, base?: string): Promise<Set<string>> => {
     const met = await runChecks(enemy, where, base);
-    const hp = enemy.criteria.filter((k) => !k.met && !met.has(k.id)).length;
+    const hp = enemy.criteria.filter((k) => !k.met && !met.has(k.id)).length + (enemy.bonusHp ?? 0);
     const prev = lastHp.get(copy) ?? hpLeft();
     lastHp.set(copy, hp);
-    emit({ type: "progress", hero: heroId, copy, hp, maxHp: enemy.criteria.length, change: hp - prev, passing: [...met] });
-    if (hp > prev) say(`  💚 ${enemy.name} recovers ${hp - prev} HP: a condition that passed fails again.`);
+    emit({ type: "progress", hero: heroId, copy, hp, maxHp: enemyMaxHp(enemy), change: hp - prev, passing: [...met] });
+    if (hp > prev) {
+      say(`  💚 ${enemy.name} recovers ${hp - prev} HP: a condition that passed fails again.`);
+      emit({ type: "enemy_heal", quest: enemy.id, name: enemy.name, hp, maxHp: enemyMaxHp(enemy), healed: hp - prev, spell: "Cura" });
+    }
     return met;
   };
 
@@ -597,6 +605,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const acted = new Set<string>();
 
   for (const c of spentOverdrive || opts.formation === "pincer" || opts.formation === "siege" ? [] : party) {
+    const stored = store.load().enemies.find((e) => e.id === enemy.id);
+    if (stored) absorbPhase(enemy, stored);
     if (store.isPaused()) { say("  ⏸ The Stop spell holds. The rest of the party stands down."); break; }
     const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
     const goldLimit = Math.min(budgetGold - costGold, perms.maxGoldPerBattle);
@@ -689,9 +699,32 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     }
     emit({ type: "overdrive", value: overdriveOf(world) });
     prevHero = c;
+    const grew = (enemy.might ?? 0) > startMight + 1 || (enemy.criteria.length + (enemy.parts?.length ?? 0)) > 3 && turnNo >= 2;
+    if (grew && (enemy.fleet?.length ?? 1) < 4 && !(enemy as Enemy & { reinforced?: boolean }).reinforced) {
+      (enemy as Enemy & { reinforced?: boolean }).reinforced = true;
+      const fleet = reinforceEnemy(enemy);
+      say(`  ⚔ Reinforcements join ${enemy.name}!`);
+      emit({ type: "reinforcements", quest: enemy.id, fleet, name: enemy.name });
+      if ((enemy.stage ?? 0) < 2) {
+        const form = evolveEnemy(enemy);
+        say(`  ✦ THE ENEMY REVEALS ITS TRUE FORM!`);
+        emit({ type: "evolution", quest: enemy.id, name: enemy.name, from: form.from, to: form.to, stage: form.to, kind: enemy.kind, fleet: enemy.fleet, atk: enemy.atk, might: enemy.might });
+      }
+    }
     const metNow = (changed || stats.files.length > 0) && withChecks.length ? await progress(fightDir, c.id, "main", inst?.base) : undefined;
+    if ((r.error || r.violation) && !enemy.rage) {
+      const buff = enrageEnemy(enemy);
+      say(`  🔥 ${enemy.name} powers up!`);
+      emit({ type: "enrage", quest: enemy.id, name: enemy.name, atk: buff.atk, def: buff.def, rage: true });
+    }
     if (r.violation) { critical = `${c.name} ${r.violation}`; say(`  ⚠️  ${critical}`); break; }
     if (r.error) say(`  ✖ ${r.error}`);
+    if (failHist.length >= 2 && !(enemy as Enemy & { healedOnce?: boolean }).healedOnce) {
+      (enemy as Enemy & { healedOnce?: boolean }).healedOnce = true;
+      const heal = healEnemy(enemy);
+      say(`  💚 ${enemy.name} casts Cura!`);
+      emit({ type: "enemy_heal", quest: enemy.id, name: enemy.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Cura" });
+    }
 
     if (interactive) {
       const book = new CheckpointBook(store.chronicleDir);
@@ -786,7 +819,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     for (const a of new AskBook(store.chronicleDir).all()) {
       if (a.hero !== c.id || a.quest !== enemy.id || a.decision !== "handoff" || !a.to || a.at < startedAt) continue;
       const next = world.party.find((x) => x.id === a.to);
-      if (next && !party.includes(next) && party.length < 4) {
+      if (next && !party.includes(next) && party.length < 8) {
         refillMp(next);
         party.push(next);
         say(`  🤝 ${c.name} hands the job to ${next.name}.`);
@@ -803,7 +836,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     if (allByChecks && passing === withChecks.length) { if (party.indexOf(c) < party.length - 1) say("  ✅ Every check passes, so the rest of the party stands down."); break; }
     const need = QUEST_TYPES[questTypeOf(enemy)].needs;
     const top = Math.max(...party.map((x) => x.tier));
-    const helper = party.length < 4 ? world.party
+    const helper = party.length < 8 ? world.party
       .filter((x) => !party.includes(x) && x.tier > top && permissionsFor(x.tier)[need] && !canAfford(world, x, 0.01, x.mp ? 1 : 0))
       .sort((a2, b2) => reliability(recordFor(b2)) - reliability(recordFor(a2)))[0] : undefined;
     const isLast = party.indexOf(c) === party.length - 1;
@@ -914,7 +947,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     if (change === "cursed") { curses.push(c.id); say(`  🩸 ${c.name} is cursed and falls to ${title(c)} (Tier ${c.tier}).`); }
   }
 
-  emit({ type: "verdict", outcome: verdict.outcome, correctness: verdict.correctness, hp: hpLeft(), maxHp: enemy.criteria.length,
+  emit({ type: "verdict", outcome: verdict.outcome, correctness: verdict.correctness, hp: hpLeft(), maxHp: enemyMaxHp(enemy),
     judgedBy: verdict.judgedBy, awaitingYou: verdict.awaitingYou });
   say(`  ${explainCouncil(know(), { outcome: verdict.outcome, correct: Math.round(verdict.correctness * 100), quality: Math.round(verdict.quality * 100), who: verdict.judgedBy, notes: verdict.notes })}`);
   if (verdict.outcome === "victory") chargeForWin(world, verdict.correctness >= 1 && !critical);
@@ -967,6 +1000,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     overdrive: { before: odBefore, after: overdriveOf(world), spent: spentOverdrive || undefined },
   };
   world.battles.push(report);
+  const storedEnd = store.load().enemies.find((e) => e.id === enemy.id);
+  if (storedEnd) absorbPhase(enemy, storedEnd);
   // Status follows the report just written: review, a kept-or-in-place victory, a retry, or an escape.
   syncEnemy(world, enemy);
   emit({ type: "battle_end", outcome: verdict.outcome, review, xp: xpAwarded, promotions, curses });

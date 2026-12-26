@@ -29,7 +29,6 @@
     var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
     var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
     var EMBER = ['#9a2a20', '#e05a38', '#ff9a70', '#ffd0b0'];
-    var CODE = ['#0a3a1e', '#1f8a3c', '#7dff9a', '#e8ffe8'];
     var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
     function px(x, y, c) { if (x < 0 || y < 0 || x >= 384 || y >= 216) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
     function rect(x0, y0, x1, y1, c) { ctx.fillStyle = c; ctx.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1); }
@@ -64,6 +63,7 @@
       rect(x - 1, y + 9, x + 2, y + 11, GOLD[2]);
       px(x, y + 8, GOLD[3]);
     }
+    G.paintBackdrop = paintBackdrop;
     if (kind === 'tavern') {
       sky();
       stoneWall(70, 150);
@@ -99,6 +99,16 @@
       rect(140, 118, 200, 140, GOLD[3]); rect(206, 120, 248, 138, STEEL[2]);
       lantern(48, 40); lantern(330, 40);
       rect(0, 148, 383, 152, STEEL[0]);
+    } else if (kind === 'forge') {
+      sky();
+      stoneWall(64, 156);
+      floorBoards(156, true);
+      rect(28, 108, 92, 156, EARTH[1]); rect(32, 112, 88, 152, UMBER[1]);
+      rect(150, 96, 234, 156, INK[1]); rect(156, 102, 228, 150, EARTH[0]);
+      rect(168, 88, 216, 102, STEEL[0]); rect(176, 80, 208, 90, EMBER[1]);
+      px(190, 76, GOLD[2]); px(192, 74, GOLD[3]);
+      rect(268, 118, 348, 156, EARTH[1]); rect(272, 122, 344, 152, UMBER[0]);
+      lantern(48, 72); lantern(330, 70);
     } else {
       sky();
       stoneWall(100, 160);
@@ -149,7 +159,7 @@
     loc.children[1].textContent = s.quests.filter(function (q) { return q.status === 'defeated'; }).length + ' ' + t('chapterOf');
     loc.style.cursor = 'pointer';
     loc.addEventListener('click', function () { G.go('worldmap', { from: 'town' }); });
-    var forgeBtn = el('button', '', t('artForge')); forgeBtn.type = 'button'; forgeBtn.style.cssText = 'margin-top:8px';
+    var forgeBtn = el('button', 'forge-btn', t('artForge')); forgeBtn.type = 'button'; forgeBtn.style.cssText = 'margin-top:8px';
     forgeBtn.addEventListener('click', function (ev) { ev.stopPropagation(); G.go('forge', { from: 'town' }); });
     loc.appendChild(forgeBtn);
     var gold = G.win(1012, 12, 128); gold.innerHTML = '<span class="gold"></span> ' + t('gold'); gold.firstChild.textContent = s.treasury.gold;
@@ -199,7 +209,7 @@
     var prompt = el('div', 'door-prompt'); prompt.setAttribute('role', 'status'); prompt.setAttribute('aria-live', 'polite');
     G.sceneEl.appendChild(prompt);
 
-    var party = s.party.length ? s.party.slice(0, 5) : [{ id: 'wanderer', name: 'Hero', job: 'fighter', tier: 0, adapter: 'mock', status: [] }];
+    var party = s.party.length ? s.party.slice(0, 8) : [{ id: 'wanderer', name: 'Hero', job: 'fighter', tier: 0, adapter: 'mock', status: [] }];
     var reduce = G.reduceMotion();
     var savedX = parseFloat(G.pref('town.x') || '');
     var savedY = parseFloat(G.pref('town.y') || '');
@@ -274,7 +284,7 @@
       Town.buildings.forEach(function (b) { plates[b.id].classList.toggle('door-near', !!(near && near.id === b.id) || Town.buildings[cur] === b); });
       if (near) {
         var d = near;
-        ox.fillStyle = '#7dff9a';
+        ox.fillStyle = '#f2c96b';
         ox.fillRect(Math.round(d.x) - 6, Math.round(d.y) - 1, 12, 2);
         prompt.style.display = 'block';
         prompt.textContent = t('doorPrompt', { name: t(d.id) });
@@ -475,18 +485,25 @@
     }
     showPlan(q);
 
-    // Party slots: Lead, Support; judges are chosen at the end.
-    var picks = { lead: null, support: null }, order = ['lead', 'support'];
+    // Party slots: Lead, Support, then extra allies so a guild can field 5–8 heroes.
+    var picks = { lead: null, support: null, extras: [] };
     var slotEls = {};
     right.appendChild(el('div', 'label', t('party')));
     var supportLabel;
-    order.forEach(function (role) {
+    ['lead', 'support'].forEach(function (role) {
       var sl = el('div', 'slot'); sl.setAttribute('role', 'button'); sl.tabIndex = 0;
       sl.addEventListener('click', function () { cycle(role); });
       sl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { cycle(role); e.preventDefault(); } });
       var lab = el('div', 'quiet', t(role)); if (role === 'support') supportLabel = lab;
       right.appendChild(lab); right.appendChild(sl); slotEls[role] = sl;
     });
+    var extraBox = el('div'); right.appendChild(extraBox);
+    var addHeroBtn = el('button', 'tinybtn', t('addHero')); addHeroBtn.type = 'button';
+    addHeroBtn.addEventListener('click', function () {
+      if (fighterIds().length >= Math.min(8, G.state.party.length)) return;
+      picks.extras.push(null); drawExtras();
+    });
+    right.appendChild(addHeroBtn);
     // Formation: Relay by default; Pincer (two approaches, the better one wins) costs about twice as much.
     var hasParts = q.parts && q.parts.length >= 2;
     var formations = hasParts ? ['relay', 'pincer', 'siege'] : ['relay', 'pincer'];
@@ -504,14 +521,14 @@
     });
     var fHelp = el('div', 'quiet'); fHelp.style.cssText = 'font-size:13px;line-height:18px';
     function paintF() {
-      [].forEach.call(fBtns.children, function (bt, i) { bt.style.color = formations[i] === formation ? '#ffffff' : '#3a8a5a'; });
+      [].forEach.call(fBtns.children, function (bt, i) { bt.style.color = formations[i] === formation ? '#f5efe0' : '#a8b8d8'; });
       fHelp.textContent = formation === 'pincer' ? t('pincerHelp') : formation === 'siege' ? t('siegeHelp') + '\n' + siegeLines() : (lostBefore ? t('pincerHint') : t('relayHelp'));
       fHelp.style.whiteSpace = 'pre-wrap';
       supportLabel.textContent = formation === 'pincer' ? t('secondLead') : t('support');
     }
     // Siege: parts go to the chosen heroes in turn, unless the part already names its hero.
     function siegeLines() {
-      var heroes = [picks.lead, picks.support].filter(Boolean);
+      var heroes = fighterIds();
       return q.parts.map(function (p, i) {
         var who = p.hero || heroes[i % Math.max(1, heroes.length)];
         var c = who && G.hero(who);
@@ -522,35 +539,59 @@
     right.appendChild(el('div', 'quiet', t('judge'))); var jn = el('div', '', t('judgeAuto')); jn.style.fontSize = '13px'; jn.style.lineHeight = '18px'; right.appendChild(jn);
     var comboBox = el('div'); comboBox.style.cssText = 'margin-top:6px;font-size:13px;line-height:18px'; right.appendChild(comboBox);
     function paintCombos() {
-      var ids = [picks.lead, picks.support].filter(Boolean);
+      var ids = fighterIds();
       var hits = (G.state.combos || []).filter(function (m) { return ids.indexOf(m.first) >= 0 && ids.indexOf(m.second) >= 0; });
       comboBox.innerHTML = hits.length ? hits.map(function (m) { return '<div class="gold">⚡ ' + m.name + '</div><div class="quiet">' + (m.text || '') + '</div>'; }).join('') : '';
     }
     var warn = el('div', 'warn'); warn.style.cssText = 'font-size:13px;line-height:18px;margin-top:8px'; right.appendChild(warn);
     var note = el('div', 'quiet', t('clickToSwap')); note.style.cssText = 'font-size:13px;line-height:18px;margin-top:6px'; right.appendChild(note);
 
-    function drawSlot(role) {
-      var sl = slotEls[role]; sl.innerHTML = '';
-      var c = picks[role] && G.hero(picks[role]);
+    function fighterIds() { return [picks.lead, picks.support].concat(picks.extras).filter(Boolean); }
+    function takenIds(except) {
+      return fighterIds().filter(function (id) { return id !== except; });
+    }
+    function paintSlot(sl, id) {
+      sl.innerHTML = '';
+      var c = id && G.hero(id);
       if (!c) { sl.appendChild(el('div', 'quiet', t('none'))); return; }
       sl.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div></div><div class="quiet" style="font-size:13px;line-height:18px"></div>';
       d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('poweredBy') + ' ' + c.company;
       sl.appendChild(d);
     }
+    function drawSlot(role) { paintSlot(slotEls[role], picks[role]); }
+    function drawExtras() {
+      extraBox.innerHTML = '';
+      picks.extras.forEach(function (id, idx) {
+        extraBox.appendChild(el('div', 'quiet', t('extraSupport') + ' ' + (idx + 2)));
+        var sl = el('div', 'slot'); sl.setAttribute('role', 'button'); sl.tabIndex = 0;
+        sl.addEventListener('click', function () { cycleExtra(idx); });
+        extraBox.appendChild(sl); paintSlot(sl, id);
+      });
+      addHeroBtn.style.display = fighterIds().length >= Math.min(8, G.state.party.length) ? 'none' : '';
+    }
     function cycle(role) {
       var ids = [null].concat(G.state.party.map(function (c) { return c.id; }));
       if (role === 'lead') ids = ids.slice(1);
-      var other = role === 'lead' ? picks.support : picks.lead;
-      ids = ids.filter(function (id) { return id === null || id !== other; });
+      var taken = takenIds(picks[role]);
+      ids = ids.filter(function (id) { return id === null || taken.indexOf(id) < 0; });
       var i = ids.indexOf(picks[role]);
       picks[role] = ids[(i + 1) % ids.length];
       drawSlot(role); check(); paintF(); paintCombos();
+    }
+    function cycleExtra(idx) {
+      var ids = [null].concat(G.state.party.map(function (c) { return c.id; }));
+      var taken = takenIds(picks.extras[idx]);
+      ids = ids.filter(function (id) { return id === null || taken.indexOf(id) < 0; });
+      var i = ids.indexOf(picks.extras[idx]);
+      picks.extras[idx] = ids[(i + 1) % ids.length];
+      drawExtras(); check(); paintF(); paintCombos();
     }
     function check() {
       var list = [];
       if (picks.lead) list.push({ id: picks.lead, role: 'lead' });
       if (picks.support) list.push({ id: picks.support, role: 'support' });
+      picks.extras.forEach(function (id) { if (id) list.push({ id: id, role: 'support' }); });
       G.cmd('check', { id: q.id, picks: list }).then(function (r) {
         warn.textContent = r.warnings.filter(function (w) { return !/No judge|Combo ready/.test(w); }).map(function (w) { return '⚠ ' + window.tEngine(w); }).join('\n');
         warn.style.whiteSpace = 'pre-wrap';
@@ -558,10 +599,10 @@
     }
     G.cmd('suggest', { id: q.id }).then(function (r) {
       r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.role === 'support' && !picks.support) picks.support = m.id; });
-      drawSlot('lead'); drawSlot('support'); paintF();
+      drawSlot('lead'); drawSlot('support'); drawExtras(); paintF();
       if (!r.councilSure) note.textContent = t('councilUnsure') + ' ' + t('clickToSwap');
       check(); paintCombos();
-    }).catch(function () { drawSlot('lead'); drawSlot('support'); });
+    }).catch(function () { drawSlot('lead'); drawSlot('support'); drawExtras(); });
 
     var items = [];
     items.push({ label: t('scoutPlan'), action: function () {
@@ -576,7 +617,7 @@
     } });
     if (!q.approved) items.push({ label: t('approve'), action: function () { G.cmd('approve', { id: q.id }).then(function () { G.go('warroom', { id: q.id }); }); } });
     items.push({ label: t('depart'), disabled: !q.approved || q.questions.length > 0 || !!s.fighting, action: function () {
-      var party = [picks.lead, picks.support].filter(Boolean);
+      var party = fighterIds();
       if (formation === 'pincer' && party.length < 2) { G.toast(t('pincerNeedsTwo'), true); return; }
       G.cmd('battle', { id: q.id, party: party, formation: formation, interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')), overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) }).then(function () { G.go('battle'); });
     } });
@@ -788,7 +829,7 @@
       right.appendChild(el('div', 'label', t('cardProof', { n: c.proofCount })));
       c.proof.forEach(function (p) {
         var line = el('div', 'quiet', p.quest + ' · ' + p.commit.slice(0, 7));
-        if (p.repo) { var a = el('a', '', ' ↗'); a.href = p.repo + '/commit/' + p.commit; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.style.color = 'var(--code3)'; line.appendChild(a); }
+        if (p.repo) { var a = el('a', '', ' ↗'); a.href = p.repo + '/commit/' + p.commit; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.style.color = 'var(--gold)'; line.appendChild(a); }
         right.appendChild(line);
       });
     }
@@ -856,7 +897,8 @@
       row.appendChild(n);
       var m = el('div');
       if (c.mp) {
-        m.innerHTML = '<div></div><div class="bar"><b></b></div><div class="quiet" style="font-size:13px"></div>';
+        m.className = 'inn-mp';
+        m.innerHTML = '<div></div><div class="bar mp"><b></b></div><div class="quiet" style="font-size:13px"></div>';
         m.children[0].textContent = t('mp') + ' ' + c.mp.current + ' / ' + c.mp.max;
         m.querySelector('b').style.width = (100 * c.mp.current / c.mp.max) + '%';
         var left = Math.max(0, c.mp.refillHours - (Date.now() - Date.parse(c.mp.lastRefill)) / 3.6e6);
@@ -903,7 +945,7 @@
       var line = el('div', 'settings-opts');
       options.forEach(function (o) {
         var b = el('button', '', o.label); b.type = 'button';
-        b.style.color = o.value === current ? '#ffffff' : '#3a8a5a';
+        b.style.color = o.value === current ? '#f5efe0' : '#a8b8d8';
         b.addEventListener('click', function () { G.playSfx('confirm'); onPick(o.value); });
         line.appendChild(b);
       });
@@ -1046,7 +1088,7 @@
     if (!a || askId === a.id) return;
     G.closeAsk();
     var c = G.hero(a.hero) || { id: a.hero, name: a.hero, job: 'fighter', tier: 0, adapter: 'mock', status: [] };
-    var shade = el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(2,8,6,.6);z-index:40';
+    var shade = el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(9,13,26,.62);z-index:40';
     var w = el('div', 'win'); w.style.cssText = 'left:216px;top:66px;width:720px;z-index:41;display:flex;flex-direction:column;gap:10px';
     w.setAttribute('role', 'alertdialog'); w.setAttribute('aria-label', t('asks', { who: c.name }));
     var head = el('div'); head.style.cssText = 'display:flex;gap:14px;align-items:center';

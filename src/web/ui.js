@@ -76,26 +76,22 @@
     return G.lang() === 'ja' ? who + m + ' ' + target : who + ' ' + m + ' ' + target;
   };
 
-  // ---- Code rain at native resolution ----
+  // ---- Starlight motes at native resolution: twilight sparks, never Matrix rain ----
   var rc = document.getElementById('rain'), rx = rc.getContext('2d');
-  var RUNES = [[7,5,7,4,7],[2,7,2,2,7],[5,2,7,2,5],[7,1,3,1,7],[4,6,5,4,4],[1,7,5,7,4],[6,5,6,5,6],[7,2,2,2,2],[5,5,7,1,1],[3,4,2,1,6]];
-  var cols = [];
-  for (var i = 0; i < 70; i++) {
-    var c = { x: Math.floor(Math.random() * 96) * 4, y: Math.random() * 260 - 40, v: .25 + Math.random() * .6, len: 4 + Math.floor(Math.random() * 14), g: [] };
-    for (var k = 0; k < 24; k++) c.g.push(RUNES[Math.floor(Math.random() * RUNES.length)]);
-    cols.push(c);
+  var motes = [];
+  for (var i = 0; i < 48; i++) {
+    motes.push({ x: Math.random() * 384, y: Math.random() * 216, v: .08 + Math.random() * .22, tw: Math.random() * 6, gold: Math.random() < .35 });
   }
   G.rainPace = 1;
   function rain() {
     rx.clearRect(0, 0, 384, 216);
-    cols.forEach(function (c) {
-      c.y += c.v * G.rainPace; if (c.y - c.len * 6 > 216) { c.y = -6; c.x = Math.floor(Math.random() * 96) * 4; }
-      for (var k = 0; k < c.len; k++) {
-        var gy = Math.floor(c.y) - k * 6; if (gy < -5 || gy > 216) continue;
-        rx.fillStyle = k === 0 ? '#e8ffe8' : k < 3 ? '#7dff9a' : k < c.len * .6 ? '#1f8a3c' : '#145a2c';
-        var g = c.g[k % c.g.length];
-        for (var r = 0; r < 5; r++) for (var b = 0; b < 3; b++) if (g[r] & (4 >> b)) rx.fillRect(c.x + b, gy + r, 1, 1);
-      }
+    motes.forEach(function (c) {
+      c.y += c.v * G.rainPace; c.tw += .04;
+      if (c.y > 218) { c.y = -2; c.x = Math.random() * 384; }
+      var pulse = (Math.sin(c.tw) + 1) / 2;
+      rx.fillStyle = c.gold ? (pulse > .55 ? '#f2c96b' : '#c8a45c') : (pulse > .55 ? '#e8dcc4' : '#a8b8d8');
+      rx.fillRect(c.x | 0, c.y | 0, 1, 1);
+      if (pulse > .82) { rx.fillStyle = '#fff6d0'; rx.fillRect((c.x | 0) + 1, c.y | 0, 1, 1); }
     });
     if (!document.body.classList.contains('reduce')) requestAnimationFrame(rain); else setTimeout(rain, 1000);
   }

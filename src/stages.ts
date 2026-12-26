@@ -164,6 +164,8 @@ export async function request(world: World, store: Store, council: Council, text
     status: "lurking",
   };
   if (!quest.questions!.length) delete quest.questions;
+  const { scaleEnemy } = await import("./threat.ts");
+  scaleEnemy(quest);
   world.enemies.push(quest);
   store.log({ type: "request", quest: qid, by: clerk?.id ?? "rules", text });
   return { quest, by: clerk ? clerk.name : "the house rules (no Clerk available)", dropped };

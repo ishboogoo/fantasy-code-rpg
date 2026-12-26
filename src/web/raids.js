@@ -113,7 +113,7 @@
   }
 
   function modal(title, build) {
-    var shade = el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(2,8,6,.62);z-index:40';
+    var shade = el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(9,13,26,.62);z-index:40';
     var w = el('div', 'win scroll'); w.style.cssText = 'left:216px;top:48px;width:720px;max-height:500px;z-index:41';
     w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title);
     w.appendChild(el('div', 'h1 gold', title));

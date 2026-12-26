@@ -16,7 +16,7 @@
     { name: 'bronze', a: '#6c4028', b: '#c8a070', c: '#2a160c' },
     { name: 'silver', a: '#6c7890', b: '#e0e8f0', c: '#1a1e28' },
     { name: 'gold', a: '#9a7018', b: '#ffe090', c: '#2a1e06' },
-    { name: 'mythic', a: '#1f8a3c', b: '#7dff9a', c: '#04140c' },
+    { name: 'mythic', a: '#5a38a0', b: '#d0a8ff', c: '#1a1428' },
   ];
   var JOB_SKY = { fighter: ['#0a1148', '#2a3c9c'], mage: ['#2a1e44', '#9a68e0'], cleric: ['#2458a8', '#d8f0ff'], thief: ['#2c5020', '#80b060'], bard: ['#9a2a20', '#ff9a70'] };
   var manifest = null;
@@ -46,7 +46,7 @@
   }
   function text(g, s, x, y, size, color, align) {
     g.font = size + 'px DotGothic16, monospace'; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic';
-    g.fillStyle = 'rgba(2,8,6,.85)'; g.fillText(s, x + 2, y + 2);
+    g.fillStyle = 'rgba(9,13,26,.85)'; g.fillText(s, x + 2, y + 2);
     g.fillStyle = color; g.fillText(s, x, y);
   }
   function fit(g, s, max, size) {
@@ -69,7 +69,7 @@
       return Promise.all([loadImage(bgSrc ? '/cards/' + bgSrc : null), loadImage(frSrc ? '/cards/' + frSrc : null)]).then(function (imgs) {
         var bg = imgs[0], frame = imgs[1];
         // Card body.
-        var grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, '#0e3a22'); grad.addColorStop(1, '#020a06');
+        var grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, '#15204a'); grad.addColorStop(1, '#0a1026');
         g.fillStyle = grad; g.fillRect(0, 0, W, H);
         // Art window: background, then art or sprite.
         g.save(); g.beginPath(); g.rect(ART.x, ART.y, ART.w, ART.h); g.clip();
@@ -77,15 +77,14 @@
         else {
           var sky = JOB_SKY[c.job] || JOB_SKY.fighter, sg = g.createLinearGradient(0, ART.y, 0, ART.y + ART.h);
           sg.addColorStop(0, sky[0]); sg.addColorStop(1, sky[1]); g.fillStyle = sg; g.fillRect(ART.x, ART.y, ART.w, ART.h);
-          // Falling code, the game's signature.
           var seed = 0; for (var i = 0; i < c.id.length; i++) seed = (seed * 31 + c.id.charCodeAt(i)) >>> 0;
-          g.font = '18px DotGothic16, monospace'; g.textAlign = 'left';
-          for (var col = 0; col < 24; col++) {
+          for (var col = 0; col < 28; col++) {
             seed = (seed * 1103515245 + 12345) >>> 0;
-            var x = ART.x + col * 23, len = 3 + seed % 8, y0 = ART.y + (seed >> 8) % ART.h;
-            for (var k = 0; k < len; k++) { g.fillStyle = 'rgba(125,255,154,' + (0.08 + 0.3 * k / len) + ')'; g.fillText('01アイウエオカキクケ'.charAt((seed >> k) % 10), x, y0 + k * 20 - 100); }
+            var x = ART.x + (seed % ART.w), y = ART.y + ((seed >> 8) % ART.h);
+            g.fillStyle = col % 3 ? 'rgba(232,220,196,.55)' : 'rgba(242,201,107,.7)';
+            g.fillRect(x, y, 2, 2);
           }
-          g.fillStyle = 'rgba(2,8,6,.35)'; g.fillRect(ART.x, ART.y + ART.h - 40, ART.w, 40);
+          g.fillStyle = 'rgba(9,13,26,.35)'; g.fillRect(ART.x, ART.y + ART.h - 40, ART.w, 40);
         }
         if (art) cover(g, art, ART);
         else {
@@ -108,22 +107,22 @@
         // Title, rank and trust under the art.
         var ty = ART.y + ART.h + 44;
         text(g, fit(g, G.title(c.title) + ' · ' + G.t('rank') + ' ' + tier + (best > tier ? ' (' + G.t('bestRank', { n: best }) + ')' : ''), 520, 26), 36, ty, 26, rank.b);
-        text(g, G.t('trust') + ' ' + G.stars(c.trust) + '  ' + Math.round(c.trust * 100) + '%', 36, ty + 40, 24, '#e8ffe8');
+        text(g, G.t('trust') + ' ' + G.stars(c.trust) + '  ' + Math.round(c.trust * 100) + '%', 36, ty + 40, 24, '#f5efe0');
         // Career.
         var k = c.career || { wins: 0, losses: 0, guilds: 1, byType: {} };
-        text(g, G.t('cardRecord', { won: k.wins, lost: k.losses, guilds: k.guilds }), 36, ty + 80, 22, '#e8ffe8');
+        text(g, G.t('cardRecord', { won: k.wins, lost: k.losses, guilds: k.guilds }), 36, ty + 80, 22, '#f5efe0');
         var types = Object.keys(k.byType || {}).map(function (t) { return [t, k.byType[t].won]; }).filter(function (p) { return p[1] > 0; })
           .sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3);
-        if (types.length) text(g, fit(g, types.map(function (p) { return G.type(p[0].charAt(0).toUpperCase() + p[0].slice(1)) + ' ×' + p[1]; }).join('   '), 528, 22), 36, ty + 116, 22, '#7dff9a');
+        if (types.length) text(g, fit(g, types.map(function (p) { return G.type(p[0].charAt(0).toUpperCase() + p[0].slice(1)) + ' ×' + p[1]; }).join('   '), 528, 22), 36, ty + 116, 22, '#a8b8d8');
         // Skills.
         var sy = ty + 160;
         text(g, G.t('cardSkills'), 36, sy, 20, '#ffe090');
-        (c.skills || []).slice(-3).reverse().forEach(function (s, i) { text(g, fit(g, '• ' + s, 528, 18), 36, sy + 30 + i * 26, 18, '#e8ffe8'); });
+        (c.skills || []).slice(-3).reverse().forEach(function (s, i) { text(g, fit(g, '• ' + s, 528, 18), 36, sy + 30 + i * 26, 18, '#f5efe0'); });
         if (!(c.skills || []).length) text(g, G.t('cardNoSkills'), 36, sy + 30, 18, '#748a7a');
         // Proof and credit.
         var proof = c.proofCount ? G.t('cardProof', { n: c.proofCount }) + (c.proof[0] && c.proof[0].repo ? ' · ' + c.proof[0].repo.replace(/^https:\/\//, '') : '') : G.t('cardNoProof');
         text(g, fit(g, proof, 528, 16), 36, H - 62, 16, '#a8b4c8');
-        text(g, '#fcrpg · npx fantasy-code-rpg', W - 36, H - 34, 16, '#7dff9a', 'right');
+        text(g, '#fcrpg · npx fantasy-code-rpg', W - 36, H - 34, 16, '#f2c96b', 'right');
         if (c.veteran) text(g, G.t('cardVeteran'), 36, H - 34, 16, '#ffe090');
         return cv;
       });

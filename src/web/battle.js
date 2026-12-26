@@ -17,12 +17,11 @@
       var EARTH = ['#4a2a18', '#6c4028', '#a07848', '#c8a070'];
       var UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
       var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
-      var CODE = ['#0a3a1e', '#1f8a3c', '#7dff9a', '#e8ffe8'];
       var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
       var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
       function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
       function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
-      // Night sky with a moon, stars, and faint code rain behind the ridge
+      // Night sky with a moon, stars, and faint starlight behind the ridge
       for (var sy = 0; sy < horizon + 8; sy++) for (var sx = 0; sx < W; sx++) {
         var sky = sy < 22 ? INK[0] : sy < 48 ? NIGHT[0] : NIGHT[1];
         if (sy > 56 && dith(sx, sy, (sy - 56) / 28)) sky = NIGHT[2];
@@ -33,15 +32,9 @@
         if (md <= 6.2) px(mx, my, md > 5.2 ? STEEL[1] : (mx + my < 46 ? STEEL[3] : STEEL[2]));
       }
       [[12, 6], [52, 10], [70, 4], [96, 14], [140, 7], [188, 11], [230, 5], [268, 13], [310, 8], [350, 12], [368, 4]].forEach(function (st) { px(st[0], st[1], STEEL[3]); });
-      var RUNES = [[7, 5, 7], [2, 7, 2], [5, 2, 7], [7, 1, 3], [4, 6, 5]];
-      for (var col = 0; col < 28; col++) {
-        var rx = (col * 13 + 7) % (W - 4), head = (col * 17) % 70, len = 4 + (col % 6);
-        for (var k = 0; k < len; k++) {
-          var gy = head - k * 6; if (gy < 0 || gy > horizon - 4) continue;
-          var g = RUNES[col % RUNES.length];
-          var rc = k === 0 ? CODE[2] : k < 3 ? CODE[1] : CODE[0];
-          for (var r = 0; r < 3; r++) for (var b = 0; b < 3; b++) if (g[r] & (4 >> b) && dith(rx + b, gy + r, 0.45)) px(rx + b, gy + r, rc);
-        }
+      for (var mote = 0; mote < 36; mote++) {
+        var mx2 = (mote * 29 + 11) % (W - 2), my2 = (mote * 17 + 5) % (horizon - 6);
+        px(mx2, my2, mote % 3 ? STEEL[2] : GOLD[2]);
       }
       // Far mountains, nearer ridge, moonlit citadel
       for (var x = 0; x < W; x++) {
@@ -58,7 +51,7 @@
       }
       ctx.fillStyle = INK[1]; ctx.fillRect(318, 48, 28, 22);
       ctx.fillRect(322, 36, 6, 14); ctx.fillRect(332, 40, 6, 12); ctx.fillRect(340, 34, 5, 16);
-      px(324, 42, GOLD[2]); px(334, 46, GOLD[1]); px(342, 40, GOLD[2]); px(341, 32, CODE[2]);
+      px(324, 42, GOLD[2]); px(334, 46, GOLD[1]); px(342, 40, GOLD[2]); px(341, 32, GOLD[3]);
       // Weathered courtyard / bridge tiles with perspective depth and mossy cracks
       for (var y3 = horizon; y3 < H; y3++) {
         var depth = (y3 - horizon) / (H - horizon);
@@ -86,10 +79,55 @@
         px(px0, horizon - 5, STEEL[0]); px(px0 + 1, horizon - 4, STEEL[1]);
       }
     })(field.getContext('2d'));
-    root.appendChild(field);
-    var QUEST_TOP = 36, QUEST_H = 104, FOE_TOP = 152, PARTY_TOP = 396, FOE_GAP = 8;
-    var foeHolder = el('div', 'foe-holder'); foeHolder.style.cssText = 'position:absolute;left:96px;top:' + FOE_TOP + 'px'; root.appendChild(foeHolder);
-    var heroes = el('div'); heroes.style.cssText = 'position:absolute;right:36px;top:198px;display:flex;gap:10px;align-items:flex-end'; root.appendChild(heroes);
+    var battleLayer = el('div', 'battle-layer');
+    battleLayer.appendChild(field);
+    root.appendChild(battleLayer);
+    var QUEST_TOP = 36, QUEST_H = 112, FOE_TOP = 154, PARTY_TOP = 396, FOE_GAP = 8;
+    var foeHolder = el('div', 'foe-holder fleet-holder'); foeHolder.style.cssText = 'position:absolute;left:24px;top:' + FOE_TOP + 'px;width:520px;height:230px'; battleLayer.appendChild(foeHolder);
+    var heroes = el('div', 'heroes-field'); battleLayer.appendChild(heroes);
+    var zoom = 1, autoZoom = true;
+    var zoomBar = el('div', 'zoom-bar');
+    [['zoomOut', 0.7], ['zoomFit', 0.82], ['zoomFull', 1]].forEach(function (pair) {
+      var btn = el('button', 'tinybtn', t(pair[0])); btn.type = 'button';
+      btn.addEventListener('click', function () { autoZoom = pair[0] === 'zoomFit'; applyZoom(pair[1]); });
+      zoomBar.appendChild(btn);
+    });
+    function questId() {
+      return (b && b.q && b.q.id) || (G.state.quests.filter(function (q) { return G.isOpen(q); })[0] || {}).id;
+    }
+    function phaseBtn(label, cmd) {
+      var btn = el('button', 'tinybtn', t(label)); btn.type = 'button';
+      btn.addEventListener('click', function () {
+        var qid = questId(); if (!qid) return;
+        G.cmd(cmd, { id: qid }).then(function () { return G.refresh(); }).then(function () {
+          if (!b) return;
+          var live = G.quest(b.q.id);
+          if (live) {
+            b.q = live; b.hp = live.hp; b.maxHp = live.maxHp;
+            drawQuest(b.q, b.hp, b.maxHp);
+          }
+        });
+      });
+      zoomBar.appendChild(btn);
+    }
+    phaseBtn('callReinforcements', 'reinforce');
+    phaseBtn('callEvolve', 'evolve');
+    phaseBtn('callHeal', 'healBoss');
+    phaseBtn('callEnrage', 'enrage');
+    root.appendChild(zoomBar);
+    function applyZoom(z) {
+      zoom = Math.max(0.55, Math.min(1.2, z));
+      battleLayer.style.transform = 'scale(' + zoom + ')';
+    }
+    function maybeAutoZoom() {
+      if (!autoZoom) return;
+      var partyN = (b && b.party && b.party.length) || 0;
+      var fleetN = (b && b.q && b.q.fleet && b.q.fleet.length) || 1;
+      applyZoom(partyN > 4 || fleetN > 1 ? 0.74 : 1);
+    }
+    battleLayer.addEventListener('wheel', function (e) {
+      e.preventDefault(); autoZoom = false; applyZoom(zoom + (e.deltaY > 0 ? -0.08 : 0.08));
+    }, { passive: false });
     var quest = G.win(12, QUEST_TOP, 500, QUEST_H); quest.classList.add('battle-quest');
     quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap"></div><div class="aff"></div><div class="st"></div>';
     var gold = G.win(1012, QUEST_TOP, 128); gold.innerHTML = '<span class="gold"></span> G'; gold.firstChild.textContent = G.state.treasury.gold;
@@ -99,7 +137,7 @@
     var hud = G.win(524, QUEST_TOP, 324, QUEST_H, 'scroll'); hud.classList.add('battle-hud');
     hud.innerHTML = '<div class="label"></div><div class="combo"></div><div class="tel quiet"></div>';
     hud.children[0].textContent = t('telegraph');
-    var banner = G.win(0, 148, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
+    var banner = G.win(0, 156, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
     banner.classList.add('battle-banner');
     var party = G.win(12, PARTY_TOP, 660, 176); party.classList.add('battle-party');
     var log = G.win(684, PARTY_TOP, 456, 176); log.classList.add('battle-log');
@@ -162,16 +200,16 @@
       var key = { contained: 'contained', 'high fan-in': 'highFanIn', 'fragile tests': 'fragileTests', 'large surface': 'largeSurface' }[risk];
       return key ? t('risks.' + key) : (risk || '');
     }
-    function foeScale(q) {
+    function foeScale(q, slotY) {
       var spr = G.foeSprite(q);
-      var room = PARTY_TOP - FOE_TOP - FOE_GAP;
+      var room = PARTY_TOP - FOE_TOP - (slotY || 0) - 4;
       var k = 3;
       while (k > 1 && spr.H * k > room) k--;
       return k;
     }
     function drawQuest(q, hp, maxHp) {
       quest.children[0].textContent = q ? q.name : t('noBattle');
-      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) : '';
+      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ATK ' + (q.atk || 1) + ' · DEF ' + (q.def || 1) + ' · ' + t('stage') + ' ' + (q.stage || 0) + (q.rage ? ' · ' + t('enragedBuff') : '') : '';
       var liveQ = q && G.quest(q.id);
       quest.children[3].innerHTML = ((liveQ && liveQ.affinities) || []).map(function (a) { return '<span class="badge" title="' + (a.text || '') + '">' + a.label + '</span>'; }).join('');
       drawHpBar(hp, maxHp);
@@ -179,27 +217,70 @@
       if (q) {
         var live = G.quest(q.id);
         if (live && live.stage != null) q.stage = live.stage;
-        foeEl = el('div', 'foe'); foeEl.appendChild(G.foeCanvas(q, foeScale(q))); foeHolder.appendChild(foeEl);
+        if (live && live.fleet) q.fleet = live.fleet;
+        var fleet = (q.fleet && q.fleet.length) ? q.fleet : [{ id: q.id, name: q.name, kind: q.kind, stage: q.stage || 0, role: 'boss' }];
+        fleet.forEach(function (m) { if ((m.role || 'boss') === 'boss') m.stage = Math.max(m.stage || 0, q.stage || 0); });
+        fleet.forEach(function (m, i) {
+          var foe = el('div', 'foe fleet-' + (m.role || 'boss'));
+          var slot = fleetSlot(m, i, fleet.length);
+          var scale = m.role === 'boss' ? foeScale(m, slot.y) : Math.max(1, foeScale(m, slot.y) - 1);
+          foe.appendChild(G.foeCanvas(m, scale));
+          foe.style.left = slot.x + 'px'; foe.style.top = slot.y + 'px';
+          if (q.rage) foe.classList.add('enraged');
+          foeHolder.appendChild(foe);
+          if ((m.role || 'boss') === 'boss') foeEl = foe;
+        });
+        maybeAutoZoom();
       }
+    }
+    function fleetSlot(m, i, n) {
+      if (n <= 1) return { x: 72, y: 8 };
+      if (m.role === 'boss') return { x: 28, y: 4 };
+      if (m.role === 'flanker') return { x: 168, y: 28 + (i % 2) * 12 };
+      return { x: 248 + (i % 2) * 28, y: 46 + (i % 3) * 14 };
     }
     function drawHpBar(hp, maxHp) {
       var bar = quest.children[2]; bar.innerHTML = '';
       for (var i = 0; i < (maxHp || 0); i++) { var s = el('i'); s.style.cssText = 'width:28px;height:12px;border:3px solid #020806;transition:background .4s;background:' + (i < hp ? '#ff9a70' : '#1a1428'); bar.appendChild(s); }
     }
     // Heroes on the field: one element each, so animations don't rebuild the scene.
-    var heroEls = {};
-    function drawHeroes(pose) {
-      heroes.innerHTML = ''; heroEls = {};
-      (b ? b.party : []).forEach(function (id) {
-        var c = G.hero(id); if (!c) return;
-        var w = el('div', 'hero');
-        var cv = G.battleHeroCanvas(c, pose || 'idle', 3); w.appendChild(cv);
-        var bubble = el('div', 'bubble'); w.appendChild(bubble);
-        w.appendChild(el('div', 'tag', c.name)); heroes.appendChild(w);
-        heroEls[id] = { w: w, cv: cv, bubble: bubble, c: c };
+    var heroEls = {}, heroScale = 3;
+    var FRONT_JOBS = { fighter: 1, thief: 1 };
+    function formationSlots(list) {
+      var ordered = list.slice().sort(function (a, b) {
+        return (FRONT_JOBS[b.job] ? 1 : 0) - (FRONT_JOBS[a.job] ? 1 : 0);
+      });
+      var n = ordered.length;
+      var cols = n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+      var rows = Math.ceil(n / cols) || 1;
+      heroScale = n > 3 ? 2 : 3;
+      var sprH = 54 * heroScale;
+      var stepY = rows <= 1 ? 0 : Math.max(72, Math.min(sprH - 8, Math.floor((196 - sprH) / Math.max(1, rows - 1))));
+      var colW = cols === 1 ? 0 : Math.floor(400 / cols);
+      return ordered.map(function (c, i) {
+        var col = Math.floor(i / rows);
+        var row = i % rows;
+        return {
+          c: c,
+          x: 8 + col * colW + (col % 2) * 12,
+          y: 2 + row * stepY + (col % 2) * 8,
+        };
       });
     }
-    function setPose(id, pose) { var h = heroEls[id]; if (!h) return; var cv = G.battleHeroCanvas(h.c, pose, 3); h.w.replaceChild(cv, h.cv); h.cv = cv; }
+    function drawHeroes(pose) {
+      heroes.innerHTML = ''; heroEls = {};
+      var list = (b ? b.party : []).map(function (id) { return G.hero(id); }).filter(Boolean);
+      formationSlots(list).forEach(function (slot) {
+        var c = slot.c;
+        var w = el('div', 'hero');
+        w.style.left = slot.x + 'px'; w.style.top = slot.y + 'px';
+        var cv = G.battleHeroCanvas(c, pose || 'idle', heroScale); w.appendChild(cv);
+        var bubble = el('div', 'bubble'); w.appendChild(bubble);
+        w.appendChild(el('div', 'tag', c.name)); heroes.appendChild(w);
+        heroEls[c.id] = { w: w, cv: cv, bubble: bubble, c: c };
+      });
+    }
+    function setPose(id, pose) { var h = heroEls[id]; if (!h) return; var cv = G.battleHeroCanvas(h.c, pose, heroScale); h.w.replaceChild(cv, h.cv); h.cv = cv; }
     function heroXY(id) { var h = heroEls[id]; if (!h) return [900, 260]; var r = h.w.getBoundingClientRect(), rr = root.getBoundingClientRect(), k = rr.width / 1152; return [(r.left - rr.left) / k + 20, (r.top - rr.top) / k + 10]; }
     function foeXY() { return [210 + Math.random() * 60, 230 + Math.random() * 60]; }
     function think(id, on, ask) { var h = heroEls[id]; if (!h) return; h.w.classList.toggle('thinking', !!on); h.w.classList.toggle('asking', !!ask); h.bubble.textContent = ask ? '?' : '…'; }
@@ -209,9 +290,10 @@
     function vit(id) { b.vit = b.vit || {}; return b.vit[id] = b.vit[id] || { hp: VIT_HP, mp: b.maxTurns || 20 }; }
     function drawParty() {
       party.innerHTML = ''; rows = {};
-      var raw = b ? b.party : G.state.party.slice(0, 4);
+      var raw = b ? b.party : G.state.party;
       var list = raw.map(function (x) { return typeof x === 'string' ? G.hero(x) : x; }).filter(Boolean);
-      party.classList.toggle('compact', list.length >= 3);
+      party.classList.toggle('compact', list.length >= 3 && list.length <= 4);
+      party.classList.toggle('many', list.length > 4);
       list.forEach(function (c) {
         var row = el('div', 'hero-row');
         row.appendChild(G.portraitCanvas(c));
@@ -221,7 +303,7 @@
         row.appendChild(n);
         var vitals = el('div', 'vitals');
         var hp = el('div'); hp.innerHTML = '<div class="quiet"></div><div class="bar hp"><b></b></div>'; vitals.appendChild(hp);
-        var mp = el('div'); mp.innerHTML = '<div class="quiet"></div><div class="bar"><b></b></div>'; vitals.appendChild(mp);
+        var mp = el('div'); mp.innerHTML = '<div class="quiet"></div><div class="bar mp"><b></b></div>'; vitals.appendChild(mp);
         row.appendChild(vitals);
         party.appendChild(row); rows[c.id] = { hp: hp, mp: mp, row: row };
         drawVitals(c.id);
@@ -244,7 +326,36 @@
       if (e.type === 'battle_start') {
         b = { id: e.battle, q: e.quest, party: e.party, hp: e.quest.hp, maxHp: e.quest.maxHp, copies: {}, vit: {} };
         G.refresh().then(function () { drawParty(); drawHeroes(); });
-        drawQuest(e.quest, e.quest.hp, e.quest.maxHp); drawHeroes(); if (live) { flash(t('appears', { name: e.quest.name })); anim(foeEl, 'enter', 700); }
+        drawQuest(e.quest, e.quest.hp, e.quest.maxHp); drawHeroes(); maybeAutoZoom(); if (live) { flash(t('appears', { name: e.quest.name })); anim(foeEl, 'enter', 700); }
+      } else if (e.type === 'reinforcements') {
+        if (b) {
+          b.q.fleet = e.fleet || b.q.fleet;
+          drawQuest(b.q, b.hp, b.maxHp);
+        }
+        if (live) { flash(t('reinforcements'), true); say(t('reinforcements'), 'gold'); }
+        maybeAutoZoom();
+      } else if (e.type === 'evolution') {
+        if (b) {
+          b.q.stage = e.stage != null ? e.stage : e.to;
+          if (e.fleet) b.q.fleet = e.fleet;
+          if (e.atk) b.q.atk = e.atk;
+          drawQuest(b.q, b.hp, b.maxHp);
+        }
+        if (live) { flash(t('trueForm'), true); say(t('trueForm'), 'gold'); anim(foeEl, 'evolve', 900); spark(280, 210); }
+      } else if (e.type === 'enemy_heal') {
+        if (b) { b.hp = e.hp; b.maxHp = e.maxHp; drawHpBar(e.hp, e.maxHp); }
+        if (live) {
+          flash(t('enemyCura', { name: (b && b.q && b.q.name) || e.name }), true);
+          pop(Juice.popupHeal(e.healed || 1), 'heal', 280, 210);
+          anim(foeEl, 'healing', 900);
+          spark(280, 210, 'heal');
+          sfx('heal');
+        }
+        say(t('enemyCura', { name: (b && b.q && b.q.name) || e.name }), 'label');
+      } else if (e.type === 'enrage') {
+        if (b) { b.q.rage = true; b.q.atk = e.atk || b.q.atk; b.q.def = e.def || b.q.def; drawQuest(b.q, b.hp, b.maxHp); }
+        if (live) { flash(t('enragePop'), true); anim(foeEl, 'rally', 1200); spark(280, 200); }
+        say(t('enragePop'), 'warn');
       } else if (e.type === 'overdrive') {
         drawOd(e.value);
         if (live && e.spent) {
@@ -343,7 +454,13 @@
     }, true);
     G.cleanup(off);
     // (registered with replay: the latest battle is redrawn when you walk in mid-fight)
-    G.onKey(function (e) { if (e.key === 'v' || e.key === 'V') { G.go('vault'); return true; } return false; });
+    G.onKey(function (e) {
+      if (e.key === 'v' || e.key === 'V') { G.go('vault'); return true; }
+      if (e.key === '-' || e.key === '_') { autoZoom = false; applyZoom(zoom - 0.1); return true; }
+      if (e.key === '+' || e.key === '=') { autoZoom = false; applyZoom(zoom + 0.1); return true; }
+      if (e.key === '0') { autoZoom = false; applyZoom(1); return true; }
+      return false;
+    });
   };
 
   var cpEl = null;
@@ -351,7 +468,7 @@
   G.showCheckpoint = function (cp) {
     if (!cp) return;
     G.closeCheckpoint();
-    var shade = G.el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(2,8,6,.55);z-index:40';
+    var shade = G.el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(9,13,26,.62);z-index:40';
     var w = G.el('div', 'win'); w.style.cssText = 'left:216px;top:80px;width:720px;z-index:41';
     w.appendChild(G.el('div', 'h1 gold', G.t('saveCommands')));
     w.appendChild(G.el('div', 'quiet', 'Save ' + (cp.sha || '') + ' · ' + (cp.commands || []).join(', ')));

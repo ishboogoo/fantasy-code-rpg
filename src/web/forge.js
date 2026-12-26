@@ -17,6 +17,7 @@
   S.forge = function (params) {
     params = params || {};
     var from = params.from || 'town';
+    if (G.paintBackdrop) G.paintBackdrop('forge');
     var left = G.win(12, 8, 430, 576, 'scroll');
     left.appendChild(el('div', 'h1', t('artForge')));
     left.appendChild(el('div', 'quiet', t('artForgeHelp')));
@@ -47,8 +48,8 @@
         { label: t('forgeAi'), action: function () { mode = 'ai'; refreshToggles(); } },
         { label: t('forgeRemix'), action: function () { mode = 'remix'; refreshToggles(); } },
       ], { row: true, small: true });
-      kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#ffffff' : '#3a8a5a'; });
-      modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? mode === 'ai' : mode === 'remix') ? '#ffffff' : '#3a8a5a'; });
+      kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#f5efe0' : '#a8b8d8'; });
+      modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? mode === 'ai' : mode === 'remix') ? '#f5efe0' : '#a8b8d8'; });
     }
     refreshToggles();
 
