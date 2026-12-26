@@ -21,6 +21,20 @@
   };
   G.applyPrefs();
 
+  // ---- Chiptune SFX: lazy AudioContext, mute and volume in localStorage ----
+  G.sfx = (window.Sfx && Sfx.create) ? Sfx.create({
+    muted: G.pref('sfx') === 'off',
+    volume: G.pref('sfxVol') || 'med',
+  }) : { play: function () { return false; }, unlock: function () { return false; }, setMuted: function () {}, setVolume: function () {}, muted: function () { return true; }, volume: function () { return 'med'; } };
+  G.applySfx = function () {
+    G.sfx.setMuted(G.pref('sfx') === 'off');
+    G.sfx.setVolume(G.pref('sfxVol') || 'med');
+  };
+  function unlockSfx() { if (G.sfx && G.sfx.unlock) G.sfx.unlock(); }
+  addEventListener('pointerdown', unlockSfx, { once: true });
+  addEventListener('keydown', unlockSfx, { once: true });
+  G.playSfx = function (name) { try { return G.sfx.play(name); } catch (e) { return false; } };
+
   // ---- Words ----
   G.lang = function () { return (G.state && G.state.settings && G.state.settings.language) || 'en'; };
   G.t = function (key, vars) {
@@ -161,21 +175,21 @@
     var buttons = items.map(function (it, i) {
       var b = G.el('button', '', it.label); b.type = 'button';
       if (it.disabled) b.disabled = true;
-      b.addEventListener('mousemove', function () { if (!it.disabled && cur !== i) select(i); });
-      b.addEventListener('click', function () { if (!it.disabled) { select(i); it.action(); } });
+      b.addEventListener('mousemove', function () { if (!it.disabled && cur !== i) select(i, true); });
+      b.addEventListener('click', function () { if (!it.disabled) { select(i); G.playSfx('confirm'); it.action(); } });
       box.appendChild(b); return b;
     });
     var cur = 0;
     if (opts.memory && G.pref('cur.' + opts.memory)) cur = Math.min(+G.pref('cur.' + opts.memory), items.length - 1);
     while (items[cur] && items[cur].disabled && cur < items.length - 1) cur++;
-    function select(i) { cur = i; buttons.forEach(function (b, j) { b.classList.toggle('sel', j === i); }); if (opts.memory) G.pref('cur.' + opts.memory, i); }
+    function select(i, blip) { cur = i; buttons.forEach(function (b, j) { b.classList.toggle('sel', j === i); }); if (opts.memory) G.pref('cur.' + opts.memory, i); if (blip) G.playSfx('blip'); }
     select(cur);
     var m = {
       el: box,
       key: function (e) {
         var next = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-        if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j); e.preventDefault(); return true; }
-        if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z') { if (!items[cur].disabled) items[cur].action(); e.preventDefault(); return true; }
+        if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j, true); e.preventDefault(); return true; }
+        if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z') { if (!items[cur].disabled) { G.playSfx('confirm'); items[cur].action(); } e.preventDefault(); return true; }
         return false;
       },
     };
@@ -195,7 +209,15 @@
     current = name; currentParams = params || {}; G.showRain(name !== 'title');
     document.body.classList.toggle('kbar-on', name !== 'title');
     G.pref('scene', name);
-    return G.refresh().then(function () { G.scenes[name](params || {}); G.drawKnowledge(); });
+    return G.refresh().then(function () {
+      G.scenes[name](params || {});
+      G.drawKnowledge();
+      if (!G.reduceMotion()) {
+        G.sceneEl.classList.remove('scene-in');
+        void G.sceneEl.offsetWidth;
+        G.sceneEl.classList.add('scene-in');
+      } else G.sceneEl.classList.remove('scene-in');
+    });
   };
   G.drawKnowledge = function () {
     var old = document.getElementById('kbar'); if (old) old.remove();
@@ -222,7 +244,7 @@
     if (document.querySelector('[role=alertdialog]')) { if (activeMenu) activeMenu.key(e); return; }
     if (sceneKey && sceneKey(e)) return;
     if (activeMenu && activeMenu.key(e)) return;
-    if ((e.key === 'Escape' || e.key === 'x' || e.key === 'X') && current !== 'title') { G.go(current === 'town' ? 'title' : 'town'); e.preventDefault(); }
+    if ((e.key === 'Escape' || e.key === 'x' || e.key === 'X') && current !== 'title') { G.playSfx('cancel'); G.go(current === 'town' ? 'title' : 'town'); e.preventDefault(); }
     if ((e.key === 'b' || e.key === 'B') && current !== 'battle') G.go('battle');
     if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey && current !== 'title' && current !== 'party' && current !== 'town' && G.state && G.state.party.length) G.go('party', { from: current, fromParams: currentParams });
   });
