@@ -144,7 +144,7 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 
 ## Status and safety
 
-**v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
+**v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 
