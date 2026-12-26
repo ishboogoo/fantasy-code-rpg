@@ -31,6 +31,7 @@ import { attachAffinities, scanRepo, telegraphFor } from "./affinities.ts";
 import { comboBanner, comboForTurn, comboPrompt, eligibleCombos, scoreAdversarialCleanse, scoreContractStrike, type ComboOutcome } from "./combos.ts";
 import { CheckpointBook, answerFrom, commandWord, type BattleCommand } from "./commands.ts";
 import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gear.ts";
+import { fitDiff, reasonsFor } from "./judging.ts";
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
@@ -246,7 +247,8 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
   if (forJudges.length && !judges.length) { awaitingYou.push(...forJudges.map((k) => k.id)); notes += ` No judge is free (heroes never grade their own work), so you decide ${forJudges.map((k) => k.id).join(", ")}.`; }
   if (judges.length) {
     const diff = inst ? (await runProcess("git", ["diff", `${inst.base}..HEAD`], { cwd, timeoutMs: 60_000 })).stdout : "";
-    const evidence = anonymize([store.scroll(enemy.id), diff ? `\n## Changes\n\n${diff.slice(0, 20_000)}` : ""].join(""), fighters);
+    const shown = fitDiff(diff, 20_000, " Open the file in the project to read the rest.");
+    const evidence = anonymize([store.scroll(enemy.id), diff ? `\n## Changes\n\n${shown.text}` : ""].join(""), fighters);
     const votes = new Map<string, boolean[]>(forJudges.map((k) => [k.id, []]));
     for (const [i, j] of judges.entries()) {
       // Each judge sees the conditions in a different order, so position can't sway the vote.
@@ -257,7 +259,9 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
         `Quest: ${enemy.name}\n${enemy.description}`,
         "Conditions:", ...order.map((k) => `* ${k.id}: ${k.description}`),
         "Evidence:", evidence,
-        'Reply with JSON only: {"verdicts": {"<condition id>": true or false}, "quality": 0..1, "notes": "..."}',
+        ...(shown.cut.length ? ["Some changes above are cut short. Before you say a condition is met, open the cut files it depends on. Never pass a condition on work you haven't seen."] : []),
+        'For every "false", say why in one line, with the file and line (src/a.ts:12) where the problem is or where the work should be.',
+        'Reply with JSON only: {"verdicts": {"<condition id>": true or false}, "why": {"<condition id you said false to>": "<file:line> what is wrong"}, "quality": 0..1, "notes": "..."}',
       ].join("\n");
       const r = await ADAPTERS[j.adapter].run({
         character: j, prompt, cwd, permissions: { ...permissionsFor(Math.min(j.tier, 1) as 0 | 1), write: false },
@@ -267,7 +271,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
       spend(world, j, r.costGold, r.costMp);
       judgedBy.push(j.id);
       if (r.error) { notes += ` Judge ${j.name} couldn't finish: ${r.error}.`; continue; }
-      const parsed = lastJson<{ verdicts?: Record<string, boolean>; met?: string[]; quality?: number; notes?: string }>(r.output);
+      const parsed = lastJson<{ verdicts?: Record<string, boolean>; met?: string[]; why?: unknown; quality?: number; notes?: string }>(r.output);
       if (!parsed) { notes += ` Judge ${j.name} returned unreadable output.`; continue; }
       for (const k of forJudges) {
         const v = parsed.verdicts ? parsed.verdicts[k.id] : parsed.met?.includes(k.id);
@@ -275,6 +279,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
       }
       if (typeof parsed.quality === "number") qualities.push(parsed.quality);
       if (parsed.notes) notes += ` ${parsed.notes}`;
+      notes += reasonsFor(parsed.why, forJudges.filter((k) => parsed.verdicts?.[k.id] === false).map((k) => k.id));
     }
     // 3. Each condition is a Council decision: only a unanimous vote counts; a split goes to you.
     for (const k of forJudges) {
@@ -308,7 +313,9 @@ async function comparePincer(opts: BattleOptions, enemy: Enemy, leads: Character
   Promise<{ winner: 0 | 1; sure: boolean; reason: string }> {
   const { world, store } = opts;
   const passed = await Promise.all(insts.map((i) => runChecks(enemy, i.path, i.base)));
-  const diffs = await Promise.all(insts.map(async (i) => (await runProcess("git", ["diff", `${i.base}..HEAD`], { cwd: i.path, timeoutMs: 60_000 })).stdout.slice(0, 15_000)));
+  const diffs = await Promise.all(insts.map(async (i) => (await runProcess("git", ["diff", `${i.base}..HEAD`], { cwd: i.path, timeoutMs: 60_000 })).stdout));
+  // Both approaches get the same room, and the judges are told what they can't see.
+  const shown = diffs.map((d) => fitDiff(d, 15_000).text);
   const law = (): SeatAnswer<0 | 1> | null => passed[0].size === passed[1].size ? null
     : { answer: passed[0].size > passed[1].size ? 0 : 1, confidence: 1, reasons: [`Approach ${passed[0].size > passed[1].size ? "A" : "B"} passes more checks (${Math.max(passed[0].size, passed[1].size)} vs ${Math.min(passed[0].size, passed[1].size)})`] };
   const votes: Array<0 | 1> = [];
@@ -319,8 +326,8 @@ async function comparePincer(opts: BattleOptions, enemy: Enemy, leads: Character
         const prompt = [
           "[COMPARE] You are an impartial reviewer. Two separate solutions to the same quest follow. You don't know who wrote them.",
           `Quest: ${enemy.name}\n${enemy.description}`, "Conditions:", ...enemy.criteria.map((k) => `* ${k.id}: ${k.description}`),
-          "Solution 1 (changes):", anonymize(diffs[first], leads) || "(no changes)",
-          "Solution 2 (changes):", anonymize(diffs[second], leads) || "(no changes)",
+          "Solution 1 (changes):", anonymize(shown[first], leads) || "(no changes)",
+          "Solution 2 (changes):", anonymize(shown[second], leads) || "(no changes)",
           'Which better meets the conditions with less risk? Reply with JSON only: {"better": "1" or "2" or "tie", "why": "..."}',
         ].join("\n");
         const r = await ADAPTERS[j.adapter].run({ character: j, prompt, cwd: insts[0].path, permissions: { ...permissionsFor(0) }, maxTurns: 5, goldLimit: 0.5, home: store.root, desk: true });
