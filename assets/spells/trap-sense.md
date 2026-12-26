@@ -19,7 +19,7 @@ Review the changes made in this battle for bugs, security vulnerabilities, and c
 ## Phase 1: Complete Input Gathering
 
 1. Get the FULL diff of this battle: `git diff` against the commit the battle started from (the `FCRPG_BASE` environment variable holds it)
-2. If output is truncated, read each changed file individually until you have seen every changed line
+2. If the output is truncated, or your rank doesn't let you run the command, read each changed file individually until you have seen every changed line
 3. List all files modified in this battle before proceeding
 
 ## Phase 2: Attack Surface Mapping
