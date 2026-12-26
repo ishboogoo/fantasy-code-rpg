@@ -215,6 +215,15 @@
   };
   // Built-in foes leave foe2 already facing right. Custom Art Forge enemies use the same convention.
   G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), G.foeSprite(q), k || 3, false); };
+  /** Which AI a hero runs on, as a name to read. */
+  G.company = function (c) { return c.company === 'Simulated' ? G.t('simulated') : c.company === 'A command' ? G.t('ownCommand') : c.company; };
+  /** What a hero wears in a slot, by its name instead of its id. */
+  G.worn = function (c, slot) {
+    var id = (c.gear || {})[slot];
+    if (!id) return '—';
+    var item = (G.state.inventory || []).concat((G.state.relics || []).map(function (r) { return r.item; })).filter(function (i) { return i.id === id; })[0];
+    return item ? gearWords(item).name : id;
+  };
   G.kind = function (x) { var d = G.t('kindsMon'); return (d && d[x]) || x; };
 
   // ---- DOM helpers ----
@@ -228,7 +237,7 @@
   };
   var toastTimer;
   G.toast = function (text, bad) {
-    var t = document.getElementById('toast'); t.textContent = text; t.style.color = bad ? 'var(--red)' : 'var(--white)'; t.style.display = 'block';
+    var t = document.getElementById('toast'); t.textContent = window.tEngine ? tEngine(text) : text; t.style.color = bad ? 'var(--red)' : 'var(--white)'; t.style.display = 'block';
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.style.display = 'none'; }, 3200);
   };
 
