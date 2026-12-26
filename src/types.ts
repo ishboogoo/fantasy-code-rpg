@@ -160,6 +160,20 @@ export interface InstanceInfo {
   savePoints: string[];
 }
 
+/** Something wrong with a page that a browser can see by itself. `detail` may hold the page's own words. */
+export interface PageProblem { kind: "error" | "missing" | "blank" | "wide" | "slow"; detail: string }
+
+export interface PageLook {
+  page: string;
+  /** File name in .fcrpg/pages, while the result waits at the Treasure Vault. */
+  picture?: string;
+  problems: PageProblem[];
+  /** Addresses on the internet the page wanted and didn't get. */
+  outside?: string[];
+  /** Why there is no picture. */
+  skipped?: "no-browser" | "needs-build" | "failed";
+}
+
 export interface BattleReport {
   id: string;
   enemyId: string;
@@ -194,6 +208,8 @@ export interface BattleReport {
   at: string;
   combos?: Array<{ id: string; name: string; ok: boolean; detail: string }>;
   statuses?: string[];
+  /** Web pages this battle made or changed, as a browser showed them. */
+  pages?: PageLook[];
   overdrive?: { before: number; after: number; spent?: boolean };
   /** Knowledge level when the battle report was written, so later setting changes cannot rewrite it. */
   knowledge?: KnowledgeLevel;

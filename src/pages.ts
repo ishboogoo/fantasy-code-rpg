@@ -1,0 +1,310 @@
+// Page checks: when a battle makes or changes a web page, the game opens it in the browser the player
+// already has (Chrome, Edge, Chromium or Brave), looks for trouble, and takes a picture for the Treasure Vault.
+//
+// A page is code a hero wrote, so it is opened with care: hidden, in a throwaway browser profile with none of
+// the player's sign-ins, from a small server that hands out only this battle's own files, for a few seconds.
+// It reaches the internet only when the hero's rank allows that.
+//
+// Optional by design: with no browser, the battle goes on and the player is told why there is no picture.
+// Nothing is installed, and nothing is downloaded.
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
+import type { Readable, Writable } from "node:stream";
+import { withoutSavedKeys } from "./keys.ts";
+import type { PageLook, PageProblem } from "./types.ts";
+
+/** Two pages tell the story; more would only make the player wait. */
+export const MAX_PAGES = 2;
+const LOAD_MS = 12_000, SETTLE_MS = 700, WHOLE_MS = 30_000;
+const DESKTOP = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 };
+
+// ---------- Which browser ----------
+
+/** The player's own browser, or null. FCRPG_BROWSER names another one, or "off" for none. */
+export function findBrowser(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, exists: (p: string) => boolean = existsSync): string | null {
+  const own = env.FCRPG_BROWSER?.trim();
+  if (own) return /^off$/i.test(own) || !exists(own) ? null : own;
+  if (platform === "win32") {
+    const roots = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((r): r is string => Boolean(r));
+    const tails = ["Google\\Chrome\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe", "BraveSoftware\\Brave-Browser\\Application\\brave.exe"];
+    return tails.flatMap((t) => roots.map((r) => `${r}\\${t}`)).find(exists) ?? null;
+  }
+  if (platform === "darwin") {
+    return ["Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"]
+      .flatMap((n) => ["/Applications", ...(env.HOME ? [`${env.HOME}/Applications`] : [])].map((d) => `${d}/${n}.app/Contents/MacOS/${n}`)).find(exists) ?? null;
+  }
+  return ["google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "chromium", "chromium-browser", "brave-browser"]
+    .flatMap((n) => ["/usr/bin", "/usr/local/bin", "/snap/bin"].map((d) => `${d}/${n}`)).find(exists) ?? null;
+}
+
+// ---------- Which pages ----------
+
+const posix = (p: string): string => p.split(sep).join("/");
+
+/** The pages behind these changed files: the pages themselves, or the nearest index.html to a changed style, script or picture. */
+export function pagesFor(dir: string, files: string[]): string[] {
+  const here = (f: string): boolean => { try { return statSync(join(dir, f)).isFile(); } catch { return false; } };
+  const ours = files.map(posix).filter((f) => !f.split("/").some((s) => s === "node_modules" || s.startsWith(".")));
+  const pages = ours.filter((f) => /\.html?$/i.test(f) && here(f));
+  if (!pages.length) {
+    for (const f of ours.filter((x) => /\.(css|m?js|svg|png|jpe?g|gif|webp)$/i.test(x))) {
+      for (let d = posix(dirname(f)); ; d = posix(dirname(d))) {
+        const page = d === "." ? "index.html" : `${d}/index.html`;
+        if (here(page)) { pages.push(page); break; }
+        if (d === ".") break;
+      }
+    }
+  }
+  // The front page first, then the shallowest.
+  const depth = (p: string): number => p.split("/").length * 2 - (/(^|\/)index\.html?$/i.test(p) ? 1 : 0);
+  return [...new Set(pages)].sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1)).slice(0, MAX_PAGES);
+}
+
+/** A page that only works after a build step or behind its own server (Vite and friends load .tsx straight from src/). */
+export function needsBuild(html: string): boolean {
+  return /<script\b[^>]*\bsrc\s*=\s*["']?[^"'\s>]+\.(tsx?|jsx|vue|svelte)\b/i.test(html);
+}
+
+// ---------- The small server ----------
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon",
+  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp4": "video/mp4", ".webm": "video/webm",
+  ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".csv": "text/csv; charset=utf-8", ".xml": "application/xml", ".webmanifest": "application/manifest+json",
+};
+
+/** The file a request may have: inside the folder with links followed, no hidden files or folders, and only kinds of file a page uses. */
+export function servable(dir: string, urlPath: string): string | null {
+  let path: string;
+  try { path = decodeURIComponent(urlPath); } catch { return null; }
+  if (path.includes("\0") || path.includes("\\") || path.split("/").some((s) => s.startsWith("."))) return null;
+  if (path.endsWith("/")) path += "index.html";
+  if (!TYPES[extname(path).toLowerCase()]) return null;
+  try {
+    const root = realpathSync.native(dir), at = realpathSync.native(join(root, path)), rel = relative(root, at);
+    if (isAbsolute(rel) || rel.split(sep).some((s) => s.startsWith("."))) return null;
+    return statSync(at).isFile() ? at : null;
+  } catch { return null; }
+}
+
+/** Where a page may load things from. Offline, the browser refuses everything but this server. */
+export function pagePolicy(online: boolean): string {
+  const from = `'self' data: blob:${online ? " https:" : ""}`;
+  return `default-src ${from} 'unsafe-inline' 'unsafe-eval'; connect-src ${from}; form-action 'none'; object-src 'none'`;
+}
+
+export async function servePages(dir: string, online: boolean): Promise<{ port: number; close: () => void }> {
+  let port = 0;
+  const server = createServer((req, res) => {
+    const end = (code: number, type = "text/plain", body: string | Buffer = "") => {
+      res.writeHead(code, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": pagePolicy(online) });
+      res.end(req.method === "HEAD" ? undefined : body);
+    };
+    if (req.headers.host !== `127.0.0.1:${port}` || (req.method !== "GET" && req.method !== "HEAD")) return end(403);
+    const file = servable(dir, (req.url ?? "/").split(/[?#]/)[0]);
+    if (!file) return end(404);
+    try { end(200, TYPES[extname(file).toLowerCase()], readFileSync(file)); } catch { end(404); }
+  });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  port = (server.address() as { port: number }).port;
+  return { port, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+// ---------- The browser ----------
+
+type Params = Record<string, unknown>;
+
+/** Chrome's remote control over a private pipe, so no other program on the computer can join in. */
+class Remote {
+  private next = 0;
+  private waiting = new Map<number, { ok: (r: Params) => void; no: (e: Error) => void }>();
+  private listeners: Array<(method: string, params: Params) => void> = [];
+  private out: Writable;
+
+  constructor(child: ChildProcess) {
+    this.out = child.stdio[3] as Writable;
+    const input = child.stdio[4] as Readable;
+    this.out.on("error", () => { /* the browser has gone; the exit below says so */ });
+    input.on("error", () => { /* same */ });
+    let parts: Buffer[] = [];
+    input.on("data", (chunk: Buffer) => {
+      for (let from = 0; ;) {
+        const at = chunk.indexOf(0, from);
+        if (at < 0) { parts.push(chunk.subarray(from)); return; }
+        parts.push(chunk.subarray(from, at));
+        const text = Buffer.concat(parts).toString("utf8");
+        parts = []; from = at + 1;
+        this.receive(text);
+      }
+    });
+    const gone = () => { for (const w of this.waiting.values()) w.no(new Error("the browser closed")); this.waiting.clear(); };
+    child.once("exit", gone);
+    child.once("error", gone);
+  }
+
+  private receive(text: string): void {
+    let m: { id?: number; method?: string; params?: Params; result?: Params; error?: { message?: string } };
+    try { m = JSON.parse(text); } catch { return; }
+    if (m.id !== undefined) {
+      const w = this.waiting.get(m.id);
+      this.waiting.delete(m.id);
+      if (m.error) w?.no(new Error(m.error.message ?? "the browser refused")); else w?.ok(m.result ?? {});
+    } else if (m.method) for (const l of this.listeners) l(m.method, m.params ?? {});
+  }
+
+  on(fn: (method: string, params: Params) => void): void { this.listeners.push(fn); }
+
+  send(method: string, params: Params = {}, sessionId?: string): Promise<Params> {
+    const id = ++this.next;
+    return new Promise((ok, no) => {
+      this.waiting.set(id, { ok, no });
+      this.out.write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0");
+    });
+  }
+}
+
+export function browserArgs(profile: string, port: number, online: boolean): string[] {
+  return [
+    "--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
+    "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--mute-audio", "--hide-scrollbars",
+    // Offline: every address but the small server's goes to a proxy that isn't there.
+    ...(online ? [] : ["--proxy-server=http://127.0.0.1:9", `--proxy-bypass-list=<-loopback>;127.0.0.1:${port}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]),
+    "about:blank",
+  ];
+}
+
+const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms).unref(); });
+/** One short line of what a page said, with nothing in it that could pass for formatting. */
+const said = (v: unknown): string => String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+
+/** What the page looks like, asked from inside it. */
+const FACTS = `(() => {
+  const b = document.body, seen = (n) => { const r = n.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(n).visibility !== 'hidden'; };
+  return { text: ((b && b.innerText) || '').trim().length, things: b ? [...b.querySelectorAll('img,svg,canvas,video,input,button')].filter(seen).length : 0 };
+})()`;
+const WIDEST = `(() => {
+  const w = document.documentElement.clientWidth, over = document.documentElement.scrollWidth - w;
+  if (over <= 4) return null;
+  let far = null, right = w + 4;
+  for (const n of document.querySelectorAll('body *')) { const r = n.getBoundingClientRect(); if (r.width && r.right > right) { right = r.right; far = n; } }
+  return { over, what: far ? far.tagName.toLowerCase() + (far.id ? '#' + far.id : far.classList[0] ? '.' + far.classList[0] : '') : 'the page' };
+})()`;
+
+/** Open one page and look. Only throws when the browser itself fails. */
+async function look(remote: Remote, file: string, origin: string): Promise<{ problems: PageProblem[]; outside: string[]; picture: Buffer }> {
+  const { targetId } = await remote.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await remote.send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
+  const send = (method: string, params: Params = {}): Promise<Params> => remote.send(method, params, sessionId);
+  const problems: PageProblem[] = [], outside = new Set<string>(), asked = new Map<string, string>();
+  const add = (kind: PageProblem["kind"], detail = ""): void => { if (problems.length < 8 && !problems.some((p) => p.kind === kind && p.detail === detail)) problems.push({ kind, detail }); };
+  const path = (url: string): string => { try { return said(decodeURIComponent(new URL(url).pathname)); } catch { return said(url); } };
+  let loaded = (): void => {};
+  const load = new Promise<boolean>((r) => { loaded = () => r(true); });
+  remote.on((method, p) => {
+    if (method === "Page.loadEventFired") loaded();
+    else if (method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
+    else if (method === "Runtime.exceptionThrown") {
+      const d = p.exceptionDetails as { text?: string; exception?: { description?: string } } | undefined;
+      add("error", said(d?.exception?.description?.split("\n")[0] ?? d?.text));
+    } else if (method === "Runtime.consoleAPICalled" && p.type === "error") {
+      add("error", said((p.args as Array<{ value?: unknown; description?: string }> | undefined)?.map((a) => a.value ?? a.description).join(" ")));
+    } else if (method === "Network.requestWillBeSent") {
+      const url = String((p.request as { url?: string } | undefined)?.url ?? "");
+      asked.set(String(p.requestId), url);
+    } else if (method === "Network.responseReceived") {
+      const r = p.response as { url: string; status: number };
+      if (r.status >= 400 && r.url.startsWith(origin) && !/\/favicon\.ico$/.test(r.url)) add("missing", path(r.url));
+    } else if (method === "Network.loadingFailed") {
+      const url = asked.get(String(p.requestId)) ?? "";
+      if (/^(https?|wss?):/.test(url) && !url.startsWith(origin)) try { outside.add(new URL(url).host); } catch { /* not an address */ }
+    }
+  });
+  await Promise.all([send("Page.enable"), send("Runtime.enable"), send("Network.enable")]);
+  await send("Emulation.setDeviceMetricsOverride", { ...DESKTOP, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${origin}/${file.split("/").map(encodeURIComponent).join("/")}` });
+  if (!await Promise.race([load, wait(LOAD_MS).then(() => false)])) add("slow");
+  await wait(SETTLE_MS);
+  const value = async <T>(expression: string): Promise<T | null> => {
+    const r = await Promise.race([send("Runtime.evaluate", { expression, returnByValue: true }), wait(4000).then(() => ({} as Params))]);
+    return ((r.result as { value?: T } | undefined)?.value) ?? null;
+  };
+  const facts = await value<{ text: number; things: number }>(FACTS);
+  if (facts && !facts.text && !facts.things) add("blank");
+  const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 82 });
+  await send("Emulation.setDeviceMetricsOverride", { ...PHONE, deviceScaleFactor: 1, mobile: true });
+  await wait(250);
+  const wide = await value<{ over: number; what: string }>(WIDEST);
+  if (wide) add("wide", said(wide.what));
+  await remote.send("Target.closeTarget", { targetId });
+  // A page that was refused its fonts, styles or libraries looks broken because of us, not because of the hero.
+  if (outside.size) for (let i = problems.length - 1; i >= 0; i--) if (problems[i].kind !== "missing") problems.splice(i, 1);
+  return { problems, outside: [...outside].map(said).sort().slice(0, 5), picture: Buffer.from(String(shot.data), "base64") };
+}
+
+/**
+ * Open the pages this battle made and take their pictures into `into`, as `<name>-1.jpg` and so on.
+ * Never throws: a page that couldn't be opened comes back with the reason.
+ */
+export async function lookAtPages(opts: { dir: string; files: string[]; into: string; name: string; online: boolean; browser?: string | null }): Promise<PageLook[]> {
+  const pages = pagesFor(opts.dir, opts.files);
+  if (!pages.length) return [];
+  const browser = opts.browser === undefined ? findBrowser() : opts.browser;
+  if (!browser) return pages.map((page) => ({ page, problems: [], skipped: "no-browser" as const }));
+  const plain = pages.filter((p) => { try { return !needsBuild(readFileSync(join(opts.dir, p), "utf8")); } catch { return false; } });
+  const looks = new Map<string, PageLook>(pages.map((page) => [page, { page, problems: [], skipped: plain.includes(page) ? "failed" : "needs-build" }]));
+  if (plain.length) {
+    const profile = mkdtempSync(join(tmpdir(), "fcrpg-page-"));
+    let child: ChildProcess | undefined, server: Awaited<ReturnType<typeof servePages>> | undefined;
+    try {
+      server = await servePages(opts.dir, opts.online);
+      child = spawn(browser, browserArgs(profile, server.port, opts.online), { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], windowsHide: true, env: withoutSavedKeys(process.env) });
+      const died = new Promise<never>((_, no) => { child!.once("error", no); child!.once("exit", () => no(new Error("the browser closed"))); });
+      died.catch(() => { /* seen by the race below */ });
+      const remote = new Remote(child), origin = `http://127.0.0.1:${server.port}`;
+      const work = (async () => {
+        for (const [i, page] of plain.entries()) {
+          const seen = await look(remote, page, origin);
+          const picture = `${opts.name}-${i + 1}.jpg`;
+          mkdirSync(opts.into, { recursive: true });
+          writeFileSync(join(opts.into, picture), seen.picture);
+          looks.set(page, { page, picture, problems: seen.problems, ...(seen.outside.length ? { outside: seen.outside } : {}) });
+        }
+      })();
+      work.catch(() => { /* seen by the race below */ });
+      await Promise.race([work, died, wait(WHOLE_MS).then(() => { throw new Error("the page took too long"); })]);
+    } catch { /* the pages not reached stay marked "failed" */ } finally {
+      server?.close();
+      await stop(child);
+      try { rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* the system clears its own temp folder */ }
+    }
+  }
+  return [...looks.values()];
+}
+
+async function stop(child: ChildProcess | undefined): Promise<void> {
+  if (!child || child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
+  const gone = new Promise<void>((r) => child.once("exit", () => r()));
+  child.kill();
+  await Promise.race([gone, wait(2000)]);
+  if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await Promise.race([gone, wait(1000)]); }
+}
+
+/** What a hero or a judge is told. The words in “” come from the page, so they are quoted. */
+export function describeLook(l: PageLook): string {
+  const said = l.problems.map((p) => ({
+    error: `it reports an error: “${p.detail}”`, missing: `it asks for a file that isn't there: “${p.detail}”`, blank: "it shows nothing at all",
+    wide: `on a phone it runs off the side of the screen (the widest part is “${p.detail}”)`, slow: `it didn't finish loading within ${LOAD_MS / 1000} seconds`,
+  })[p.kind]);
+  return `${l.page}: ${l.skipped ? "not opened" : said.length ? said.join("; ") : "it opened without errors"}`
+    + (l.outside?.length ? `. It also wants things from the internet that couldn't be loaded here (${l.outside.join(", ")}), so its looks can't be judged from this` : "") + ".";
+}
+
+/** Pictures are kept only while a result waits at the Treasure Vault. */
+export function dropPictures(dir: string, looks: PageLook[] | undefined): void {
+  for (const l of looks ?? []) if (l.picture && l.picture === basename(l.picture)) rmSync(join(dir, l.picture), { force: true });
+}

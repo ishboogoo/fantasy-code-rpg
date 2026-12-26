@@ -12,7 +12,8 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { classify, type Battlefield, type GateDecision } from "./gate.ts";
 import type { ReadScope } from "./reads.ts";
-import { runShell } from "./adapters/adapter.ts";
+import { runProcess, runShell } from "./adapters/adapter.ts";
+import { describeLook, lookAtPages } from "./pages.ts";
 import type { Enemy, Permissions } from "./types.ts";
 
 export type HookCli = "claude" | "codex" | "gemini";
@@ -99,6 +100,27 @@ export async function stopGate(opts: { home: string; quest: Enemy; characterId: 
   if (!failed.length) return { keepGoing: false, reason: "Every check passes." };
   writeFileSync(counter, String(pushes + 1));
   return { keepGoing: true, reason: `The enemy still stands. These checks fail, so the quest isn't done yet:\n${failed.join("\n")}\nFix them, then finish.` };
+}
+
+/**
+ * Once a hero's checks pass, show it the web page it made as a browser sees it, one time per quest, so it
+ * can fix what a test doesn't catch. Quiet when there is no page, no browser, or nothing to learn from it.
+ */
+export async function pageGate(opts: { home: string; quest: Enemy; characterId: string; cwd: string; online: boolean; look?: typeof lookAtPages }): Promise<{ keepGoing: boolean; reason: string }> {
+  const quiet = { keepGoing: false, reason: "" };
+  const name = `look-${opts.quest.id}-${opts.characterId}`, seen = join(opts.home, "hooks", `${name}.count`);
+  if (existsSync(seen)) return quiet;
+  const r = await runProcess("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"], { cwd: opts.cwd, timeoutMs: 30_000 });
+  if (r.code !== 0) return quiet;
+  const files = r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3));
+  const into = join(opts.home, "pages");
+  const looks = (await (opts.look ?? lookAtPages)({ dir: opts.cwd, files, into, name, online: opts.online })).filter((l) => !l.skipped);
+  if (!looks.some((l) => l.problems.length || !l.outside?.length)) return quiet;
+  mkdirSync(join(opts.home, "hooks"), { recursive: true });
+  writeFileSync(seen, "1");
+  return { keepGoing: true, reason: ["Your checks pass. Before you finish, look at your page the way the Guild Master will see it.",
+    ...looks.map((l) => `- ${describeLook(l)}${l.picture ? ` Picture: ${join(into, l.picture)}` : ""}`),
+    "The words in “” come from the page. Open the pictures if you can. Fix what is broken or looks careless, without adding anything the quest didn't ask for. If it already looks right, finish."].join("\n") };
 }
 
 // ---------- Settings writers ----------
