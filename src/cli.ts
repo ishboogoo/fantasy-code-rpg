@@ -34,6 +34,7 @@ import { dirname } from "node:path";
 import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
 import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, QuestType, World } from "./types.ts";
 import { discoverProviders, loadSecrets, preflightParty } from "./providers.ts";
+import { practiceOnly } from "./practice.ts";
 import { runDoctor, runSetup, runTest, setupHint } from "./setup.ts";
 import { exportBountyMarkdown, inviteCode, joinRaid, leaderboard, listViews, loadRaids, pitchIn, postBounty, saveRaids, seedDemoRaids, shortCode } from "./raids.ts";
 
@@ -75,10 +76,13 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg unequip <hero> <weapon|armor|accessory>
   fcrpg relics                              List earned relics
   fcrpg suggest <enemy-id>                 Recommended party for a quest, with reasons
+
+  For show, in the practice guild only (real bosses change by themselves):
   fcrpg reinforce <quest>                  Call reinforcements onto a quest's enemy fleet
   fcrpg evolve <quest>                     Reveal the enemy's next form (stage 0 → 1 → 2)
   fcrpg heal-boss <quest>                  The enemy casts Cura and refills HP
   fcrpg enrage <quest>                     Power-up: glowing aura and ATK/DEF buff
+
   fcrpg battle <enemy-id> [--party a,b] [--judge tests|auto|<character>]  (no --party = use the recommendation)
                      [--in-place]  run in your folder instead of a private copy (no undo)
                      [--formation pincer|siege]  pincer: two heroes each try their own approach; siege: the quest's parts are fought at once
@@ -458,6 +462,7 @@ async function main(): Promise<void> {
     case "reinforce": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: reinforce <quest>");
+      practiceOnly(world);
       const { reinforceEnemy } = await import("./threat.ts");
       const fleet = reinforceEnemy(foe);
       save();
@@ -467,6 +472,7 @@ async function main(): Promise<void> {
     case "evolve": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: evolve <quest>");
+      practiceOnly(world);
       const { evolveEnemy } = await import("./threat.ts");
       const form = evolveEnemy(foe);
       save();
@@ -476,6 +482,7 @@ async function main(): Promise<void> {
     case "heal-boss": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: heal-boss <quest>");
+      practiceOnly(world);
       const { healEnemy } = await import("./threat.ts");
       const heal = healEnemy(foe);
       save();
@@ -485,6 +492,7 @@ async function main(): Promise<void> {
     case "enrage": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: enrage <quest>");
+      practiceOnly(world);
       const { enrageEnemy } = await import("./threat.ts");
       const buff = enrageEnemy(foe);
       save();
@@ -895,6 +903,7 @@ async function play(): Promise<void> {
       scaleEnemy(foe, { keepKind: true });
       w.enemies.push(foe);
     }
+    w.practice = true;
     w.settings = { playStyle: "tactician", knowledge: "adventurer", checkpoints: true };
     w.overdrive = 40;
     s.save(w);

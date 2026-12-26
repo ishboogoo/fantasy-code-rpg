@@ -253,6 +253,8 @@ export interface Settings {
 
 export interface World {
   version: 1;
+  /** The practice guild of `fcrpg play --demo`, where bosses and lands can be changed for show. Never set in a real guild. */
+  practice?: boolean;
   settings?: Settings;
   party: Character[];
   enemies: Enemy[];

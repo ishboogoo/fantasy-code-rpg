@@ -35,6 +35,7 @@ import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
+import { isPractice, practiceOnly } from "./practice.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
@@ -117,6 +118,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       helpers: w.party.filter((c) => c.id !== a.hero && permissionsFor(c.tier)[a.need]).map((c) => ({ id: c.id, name: c.name })) })),
     lore: store.lore().split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).slice(-12),
     overdrive: overdriveOf(w),
+    practice: isPractice(w),
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     knowledge: knowledgeOf(w.settings),
@@ -211,6 +213,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "reinforce": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const fleet = reinforceEnemy(q);
         store.save(w);
@@ -219,6 +222,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "evolve": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const form = evolveEnemy(q);
         store.save(w);
@@ -227,6 +231,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "healBoss": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const heal = healEnemy(q);
         store.save(w);
@@ -235,6 +240,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "enrage": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const buff = enrageEnemy(q);
         store.save(w);
@@ -485,6 +491,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       if (url.pathname === "/api/world-map/expand" && req.method === "POST") {
         const b = await body(req);
         const w = store.load();
+        if (b.frontier) practiceOnly(w);
         return send(200, "application/json", JSON.stringify(worldMapView(expandWorldMap(store.root, w, { ack: !!b.ack, frontier: !!b.frontier }))));
       }
       if (url.pathname === "/api/achievements") {
