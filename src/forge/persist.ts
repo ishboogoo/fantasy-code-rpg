@@ -44,6 +44,16 @@ export function customArtDir(fcrpgRoot: string): string {
   return join(fcrpgRoot, "custom-art");
 }
 
+/** The only shape an art id may have. Ids become folder names, and share codes come from strangers. */
+export function isArtId(kind: "hero" | "enemy", id: unknown): id is string {
+  return typeof id === "string" && (kind === "hero" ? /^h-[a-z0-9-]{1,40}$/ : /^e-[a-z0-9-]{1,40}$/).test(id);
+}
+
+function artDir(fcrpgRoot: string, kind: "hero" | "enemy", id: string): string {
+  if (!isArtId(kind, id)) throw new Error("That art has an id the game doesn't allow.");
+  return join(customArtDir(fcrpgRoot), kind === "hero" ? "heroes" : "enemies", id);
+}
+
 function slug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "art";
 }
@@ -63,7 +73,7 @@ function readJson<T>(file: string): T {
 }
 
 export function saveHeroArt(fcrpgRoot: string, art: HeroArt): string {
-  const dir = join(customArtDir(fcrpgRoot), "heroes", art.id);
+  const dir = artDir(fcrpgRoot, "hero", art.id);
   mkdirSync(dir, { recursive: true });
   writeJson(join(dir, "meta.json"), { ...art, sprite: undefined, portrait: undefined, files: { sprite: "sprite.png", portrait: "portrait.png", grid: "sprite.json", portraitGrid: "portrait.json" } });
   writeJson(join(dir, "sprite.json"), art.sprite);
@@ -75,7 +85,7 @@ export function saveHeroArt(fcrpgRoot: string, art: HeroArt): string {
 }
 
 export function saveEnemyArt(fcrpgRoot: string, art: EnemyArt): string {
-  const dir = join(customArtDir(fcrpgRoot), "enemies", art.id);
+  const dir = artDir(fcrpgRoot, "enemy", art.id);
   mkdirSync(dir, { recursive: true });
   writeJson(join(dir, "meta.json"), { ...art, stages: undefined, files: { stage0: "stage0.png", stage1: "stage1.png", stage2: "stage2.png", grids: "stages.json" } });
   writeJson(join(dir, "stages.json"), art.stages);
@@ -91,7 +101,8 @@ function listDirs(dir: string): string[] {
 }
 
 export function loadHeroArt(fcrpgRoot: string, id: string): HeroArt | undefined {
-  const dir = join(customArtDir(fcrpgRoot), "heroes", id);
+  if (!isArtId("hero", id)) return undefined;
+  const dir = artDir(fcrpgRoot, "hero", id);
   const metaFile = join(dir, "meta.json");
   if (!existsSync(metaFile) || !existsSync(join(dir, "sprite.json"))) return undefined;
   const meta = readJson<HeroArt>(metaFile);
@@ -99,7 +110,8 @@ export function loadHeroArt(fcrpgRoot: string, id: string): HeroArt | undefined 
 }
 
 export function loadEnemyArt(fcrpgRoot: string, id: string): EnemyArt | undefined {
-  const dir = join(customArtDir(fcrpgRoot), "enemies", id);
+  if (!isArtId("enemy", id)) return undefined;
+  const dir = artDir(fcrpgRoot, "enemy", id);
   const metaFile = join(dir, "meta.json");
   if (!existsSync(metaFile) || !existsSync(join(dir, "stages.json"))) return undefined;
   const meta = readJson<EnemyArt>(metaFile);

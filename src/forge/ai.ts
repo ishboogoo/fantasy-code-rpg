@@ -5,6 +5,11 @@ import { convertImage, evolveEnemy, type Sprite } from "./convert.ts";
 import { loadPalette } from "./palette.ts";
 import { decodePng, isPng } from "./png.ts";
 
+// Image models get retired. When AI mode always falls back, check the providers' deprecation pages first:
+// https://developers.openai.com/api/docs/deprecations and https://ai.google.dev/gemini-api/docs/deprecations
+export const OPENAI_IMAGE_MODEL = "gpt-image-2.5-flare";
+export const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
+
 export type ForgeKind = "hero" | "enemy";
 
 export interface AiKeys {
@@ -62,7 +67,7 @@ async function openaiImage(prompt: string, key: string, fetchFn: typeof fetch): 
   const res = await fetchFn("https://api.openai.com/v1/images/generations", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: "gpt-image-1", prompt, size: "1024x1024", n: 1 }),
+    body: JSON.stringify({ model: OPENAI_IMAGE_MODEL, prompt, size: "1024x1024", output_format: "png", n: 1 }),
   });
   const json = await res.json() as { data?: Array<{ b64_json?: string; url?: string }>; error?: { message?: string } };
   if (!res.ok) throw new Error(json.error?.message || `OpenAI image API failed (${res.status}).`);
@@ -73,13 +78,14 @@ async function openaiImage(prompt: string, key: string, fetchFn: typeof fetch): 
 }
 
 async function geminiImage(prompt: string, key: string, fetchFn: typeof fetch): Promise<Buffer> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key=${encodeURIComponent(key)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_IMAGE_MODEL}:generateContent`;
   const res = await fetchFn(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+      // Without a type, Gemini returns opaque pictures as JPEG, which the converter can't read.
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"], responseFormat: { image: { mimeType: "IMAGE_PNG" } } },
     }),
   });
   const json = await res.json() as {

@@ -118,6 +118,8 @@ export interface Enemy {
   parts?: SiegePart[];
   /** Mechanical traits derived from repository signals (tests, coupling, types, size). */
   affinities?: Affinity[];
+  /** The level this quest was given. Scaling starts from it and XP is paid on it, so a harder-looking fight never pays more. */
+  baseLevel?: number;
   /** Task-size score used to scale species, level, ATK and fleet. */
   might?: number;
   /** Attack rating derived from task size. */
