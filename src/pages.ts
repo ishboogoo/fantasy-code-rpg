@@ -98,21 +98,23 @@ export function pagePolicy(online: boolean): string {
   return `default-src ${from} 'unsafe-inline' 'unsafe-eval'; connect-src ${from}; form-action 'none'; object-src 'none'`;
 }
 
-export async function servePages(dir: string, online: boolean): Promise<{ port: number; close: () => void }> {
+/** `misses` fills with the paths a page asked for in vain. The server keeps that list because a browser doesn't report every one. */
+export async function servePages(dir: string, online: boolean): Promise<{ port: number; misses: string[]; close: () => void }> {
   let port = 0;
+  const misses: string[] = [];
   const server = createServer((req, res) => {
     const end = (code: number, type = "text/plain", body: string | Buffer = "") => {
       res.writeHead(code, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": pagePolicy(online) });
       res.end(req.method === "HEAD" ? undefined : body);
     };
     if (req.headers.host !== `127.0.0.1:${port}` || (req.method !== "GET" && req.method !== "HEAD")) return end(403);
-    const file = servable(dir, (req.url ?? "/").split(/[?#]/)[0]);
-    if (!file) return end(404);
+    const path = (req.url ?? "/").split(/[?#]/)[0], file = servable(dir, path);
+    if (!file) { if (path !== "/favicon.ico" && misses.length < 50) misses.push(path); return end(404); }
     try { end(200, TYPES[extname(file).toLowerCase()], readFileSync(file)); } catch { end(404); }
   });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   port = (server.address() as { port: number }).port;
-  return { port, close: () => { server.closeAllConnections(); server.close(); } };
+  return { port, misses, close: () => { server.closeAllConnections(); server.close(); } };
 }
 
 // ---------- The browser ----------
@@ -196,13 +198,13 @@ const WIDEST = `(() => {
 })()`;
 
 /** Open one page and look. Only throws when the browser itself fails. */
-async function look(remote: Remote, file: string, origin: string): Promise<{ problems: PageProblem[]; outside: string[]; picture: Buffer }> {
+async function look(remote: Remote, file: string, origin: string, misses: string[]): Promise<{ problems: PageProblem[]; outside: string[]; picture: Buffer }> {
   const { targetId } = await remote.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await remote.send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
   const send = (method: string, params: Params = {}): Promise<Params> => remote.send(method, params, sessionId);
   const problems: PageProblem[] = [], outside = new Set<string>(), asked = new Map<string, string>();
   const add = (kind: PageProblem["kind"], detail = ""): void => { if (problems.length < 8 && !problems.some((p) => p.kind === kind && p.detail === detail)) problems.push({ kind, detail }); };
-  const path = (url: string): string => { try { return said(decodeURIComponent(new URL(url).pathname)); } catch { return said(url); } };
+  misses.length = 0;
   let loaded = (): void => {};
   const load = new Promise<boolean>((r) => { loaded = () => r(true); });
   remote.on((method, p) => {
@@ -216,9 +218,6 @@ async function look(remote: Remote, file: string, origin: string): Promise<{ pro
     } else if (method === "Network.requestWillBeSent") {
       const url = String((p.request as { url?: string } | undefined)?.url ?? "");
       asked.set(String(p.requestId), url);
-    } else if (method === "Network.responseReceived") {
-      const r = p.response as { url: string; status: number };
-      if (r.status >= 400 && r.url.startsWith(origin) && !/\/favicon\.ico$/.test(r.url)) add("missing", path(r.url));
     } else if (method === "Network.loadingFailed") {
       const url = asked.get(String(p.requestId)) ?? "";
       if (/^(https?|wss?):/.test(url) && !url.startsWith(origin)) try { outside.add(new URL(url).host); } catch { /* not an address */ }
@@ -235,6 +234,7 @@ async function look(remote: Remote, file: string, origin: string): Promise<{ pro
   };
   const facts = await value<{ text: number; things: number }>(FACTS);
   if (facts && !facts.text && !facts.things) add("blank");
+  for (const m of misses) { let path = m; try { path = decodeURIComponent(m); } catch { /* as it came */ } add("missing", said(path)); }
   const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 82 });
   await send("Emulation.setDeviceMetricsOverride", { ...PHONE, deviceScaleFactor: 1, mobile: true });
   await wait(250);
@@ -268,7 +268,7 @@ export async function lookAtPages(opts: { dir: string; files: string[]; into: st
       const remote = new Remote(child), origin = `http://127.0.0.1:${server.port}`;
       const work = (async () => {
         for (const [i, page] of plain.entries()) {
-          const seen = await look(remote, page, origin);
+          const seen = await look(remote, page, origin, server!.misses);
           const picture = `${opts.name}-${i + 1}.jpg`;
           mkdirSync(opts.into, { recursive: true });
           writeFileSync(join(opts.into, picture), seen.picture);
