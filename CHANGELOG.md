@@ -7,6 +7,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ### Added
 - **Achievement Board & Trophy Hall.** Persistent 16-bit trophies unlock from real play: quests, evolved monsters, territories, party tactics, and forged card art. Progress lives in `.fcrpg/achievements.json` and is served at `/api/achievements`. The Trophy Hall is reachable from Guild Town and the top bar, in English and Japanese, with an unlock banner when a new trophy is earned.
 
+### Changed
+- Title screen, Guild Town, battle arena, and interior backdrops now use the same shaded 16-bit palette as the converted hero and monster sprites: night sky, cobblestone plaza, timber-and-stone guild buildings, and a moonlit courtyard.
+
 ## [0.3.0]
 
 ### Added

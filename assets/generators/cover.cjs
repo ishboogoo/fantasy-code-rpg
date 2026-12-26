@@ -18,44 +18,104 @@ function tri(A, B, C, fn) {
 const poly = (pts, fn) => { for (let i = 1; i < pts.length - 1; i++) tri(pts[0], pts[i], pts[i + 1], fn); };
 const line = (a, b, c, t = 1) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2); for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; for (let k = 0; k < t; k++) cv.set(x + k * 0.5, y + k * 0.5, c); } };
 
-// ---------- Sky: deep violet → crimson → ember, with light rays behind the title ----------
-cv.gradient(0, 150, ['#020806', '#04140c', '#06200f', '#0a3a1e', '#145a2c', '#1f8a3c', '#4fd070']);
-const rc = [192, 46];
+// ---------- Sky: deep twilight night, moon, stars, faint emerald code-rain ----------
+const INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
+const NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
+const STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
+const CODE = ['#0a3a1e', '#1f8a3c', '#7dff9a', '#e8ffe8'];
+const EARTH = ['#4a2a18', '#6c4028', '#a07848', '#c8a070'];
+const UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
+const FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
+const GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
+cv.gradient(0, 156, [INK[0], NIGHT[0], NIGHT[1], '#1a2878', NIGHT[2], '#1a3a6a']);
+// Moon with a cool halo and a warm rim on the lower-right
+const mx = 58, my = 38, mr = 14;
+cv.circle(mx, my, mr + 10, (x, y, d) => {
+  if (d > mr && cv.dither(x, y, Math.max(0, 0.55 - (d - mr) / 12))) cv.set(x, y, NIGHT[2]);
+});
+cv.circle(mx, my, mr, (x, y, d) => {
+  const lit = (x - mx) + (y - my) * 0.4;
+  let c = d > mr - 1.4 ? STEEL[0] : lit < -4 ? STEEL[3] : lit < 2 ? STEEL[2] : STEEL[1];
+  if (d < mr - 3 && ((x + y * 3) % 11 === 0)) c = STEEL[0];
+  cv.set(x, y, c);
+});
+for (let i = 0; i < 90; i++) {
+  const x = Math.floor(rnd() * W), y = Math.floor(rnd() * 118);
+  if (Math.hypot(x - mx, y - my) < 22) continue;
+  cv.set(x, y, rnd() < 0.18 ? STEEL[3] : rnd() < 0.5 ? STEEL[2] : NIGHT[3]);
+}
+// Soft moon-rays, dithered so they stay pixel-art
 for (let y = 0; y < 150; y++) for (let x = 0; x < W; x++) {
-  const a = Math.atan2(y - rc[1], x - rc[0]);
-  const band = Math.sin(a * 14) > 0.55;
-  const d = Math.hypot(x - rc[0], y - rc[1]);
-  if (band && d > 20 && cv.dither(x, y, Math.max(0, 0.38 - d / 520))) cv.set(x, y, y < 60 ? '#0a3a1e' : '#1f8a3c');
+  const a = Math.atan2(y - my, x - mx);
+  const band = Math.sin(a * 11) > 0.62;
+  const d = Math.hypot(x - mx, y - my);
+  if (band && d > 22 && cv.dither(x, y, Math.max(0, 0.28 - d / 640))) {
+    const cur = cv.get(x, y);
+    if (cur === NIGHT[0] || cur === NIGHT[1] || cur === INK[0]) cv.set(x, y, NIGHT[2]);
+  }
 }
 // Digital rain: falling columns of rune glyphs, bright heads, fading tails
 const RUNES = [[7, 5, 7, 4, 7], [2, 7, 2, 2, 7], [5, 2, 7, 2, 5], [7, 1, 3, 1, 7], [4, 6, 5, 4, 4], [1, 7, 5, 7, 4], [6, 5, 6, 5, 6], [7, 2, 2, 2, 2], [5, 5, 7, 1, 1], [3, 4, 2, 1, 6]];
-for (let col = 0; col < 64; col++) {
-  const x = Math.floor(rnd() * (W / 4)) * 4, len = 4 + Math.floor(rnd() * 14), head = Math.floor(rnd() * 150);
+for (let col = 0; col < 48; col++) {
+  const x = Math.floor(rnd() * (W / 4)) * 4, len = 4 + Math.floor(rnd() * 12), head = Math.floor(rnd() * 140);
   for (let k = 0; k < len; k++) {
-    const gy = head - k * 6; if (gy < -5 || gy > 140) continue;
+    const gy = head - k * 6; if (gy < -5 || gy > 132) continue;
     const glyph = RUNES[Math.floor(rnd() * RUNES.length)];
-    const c = k === 0 ? '#e8ffe8' : k < 3 ? '#7dff9a' : k < len * 0.6 ? '#1f8a3c' : '#0a3a1e';
-    for (let r = 0; r < 5; r++) for (let b = 0; b < 3; b++) if (glyph[r] & (4 >> b)) cv.set(x + b, gy + r, c);
+    const c = k === 0 ? CODE[3] : k < 3 ? CODE[2] : k < len * 0.55 ? CODE[1] : CODE[0];
+    for (let r = 0; r < 5; r++) for (let b = 0; b < 3; b++) if (glyph[r] & (4 >> b)) {
+      if (cv.dither(x + b, gy + r, k === 0 ? 0.95 : 0.55)) cv.set(x + b, gy + r, c);
+    }
   }
 }
 
-// ---------- Distant mountains and the citadel ----------
-const ridgeTop = [];
+// ---------- Distant mountains: far ridge, nearer ridge, moonlit citadel ----------
+function ridge(base, amp, freq, phase, fill, shade, rim) {
+  const top = [];
+  for (let x = 0; x < W; x++) {
+    const t = Math.round(base - Math.sin(x * freq + phase) * amp - Math.sin(x * freq * 3.1 + phase) * (amp * 0.35));
+    top[x] = t;
+    for (let y = t; y < H; y++) {
+      const depth = y - t;
+      let c = fill;
+      if (depth > 8 && cv.dither(x, y, Math.min(0.7, depth / 40))) c = shade;
+      if (x > 2 && top[x - 1] > t && depth < 6) c = rim; // top-left key light on the slope
+      cv.set(x, y, c);
+    }
+    cv.set(x, t, rim);
+  }
+  return top;
+}
+ridge(128, 10, 0.018, 0.4, NIGHT[0], INK[0], NIGHT[2]);
+const ridgeTop = ridge(140, 8, 0.03, 1.1, INK[1], INK[0], STEEL[0]);
 for (let x = 0; x < W; x++) {
-  const t = Math.round(138 - Math.sin(x * 0.03 + 1) * 8 - Math.sin(x * 0.11) * 3);
-  ridgeTop[x] = t;
-  for (let y = t; y < H; y++) cv.set(x, y, '#04140c');
-  cv.set(x, t, '#7dff9a');
-  for (let y = t + 4; y < H; y += 5) if ((y - t) < 40) cv.set(x, y, (y - t) < 12 ? '#1f8a3c' : '#0a3a1e');
-  if (x % 12 === 0) for (let y = t; y < Math.min(H, t + 36); y++) cv.set(x + Math.round((y - t) * 0.15), y, '#145a2c');
+  const t = ridgeTop[x];
+  for (let y = t + 5; y < Math.min(H, t + 28); y += 4) {
+    if (cv.dither(x, y, 0.35)) cv.set(x, y, INK[2]);
+  }
+  if (x % 14 === 0) for (let y = t; y < Math.min(H, t + 32); y++) cv.set(x + Math.round((y - t) * 0.18), y, NIGHT[1]);
 }
 const cx0 = 340, by = 132;
-cv.rect(cx0 - 14, by - 6, cx0 + 14, by + 8, '#1a1428');
-for (const [tx, tw, th] of [[-12, 4, 18], [-3, 6, 28], [8, 4, 20]]) {
-  cv.rect(cx0 + tx, by - th, cx0 + tx + tw, by, '#1a1428');
-  for (let i = 0; i <= tw / 2; i++) cv.rect(cx0 + tx + i, by - th - (tw / 2 - i), cx0 + tx + tw - i, by - th - (tw / 2 - i), '#1a1428');
+function keep(x0, y0, x1, y1, lit) {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const row = Math.floor((y - y0) / 3), off = row % 2 ? 2 : 0;
+    const mortar = (y - y0) % 3 === 2 || ((x - x0 + off) % 5 === 4);
+    let c = mortar ? INK[0] : (x < (x0 + x1) / 2 ? INK[2] : INK[1]);
+    if (x === x0 || y === y0) c = lit;
+    cv.set(x, y, c);
+  }
 }
-for (const [wx, wy] of [[-10, -10], [0, -20], [1, -12], [10, -12], [-6, 0], [6, 2]]) cv.set(cx0 + wx, by + wy, '#7dff9a');
+keep(cx0 - 14, by - 6, cx0 + 14, by + 8, STEEL[0]);
+for (const [tx, tw, th] of [[-12, 4, 18], [-3, 6, 28], [8, 4, 20]]) {
+  keep(cx0 + tx, by - th, cx0 + tx + tw, by, STEEL[1]);
+  for (let i = 0; i <= tw / 2; i++) cv.rect(cx0 + tx + i, by - th - (tw / 2 - i), cx0 + tx + tw - i, by - th - (tw / 2 - i), INK[1]);
+  cv.set(cx0 + tx, by - th - Math.floor(tw / 2), GOLD[2]);
+}
+for (const [wx, wy] of [[-10, -10], [0, -20], [1, -12], [10, -12], [-6, 0], [6, 2]]) {
+  cv.set(cx0 + wx, by + wy, GOLD[2]);
+  cv.set(cx0 + wx, by + wy + 1, GOLD[1]);
+}
+cv.set(cx0 - 3, by - 30, CODE[2]);
+cv.rect(cx0 - 3, by - 28, cx0 - 3, by - 22, CODE[1]);
 
 // ---------- The Dragon (realistic pass: skeleton, volume, scales, backlit wings) ----------
 const DK = '#04100a', RIM = '#7dff9a', RIM2 = '#1f8a3c';
@@ -180,21 +240,43 @@ for (let i = 0; i < 46; i++) {
 // clash flare where fire meets magic
 for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, rr = k % 2 ? 7 : 12; line([112, 104], [112 + Math.cos(a) * rr, 104 + Math.sin(a) * rr], k % 2 ? '#d0a8ff' : '#ffffff'); }
 cv.rect(110, 102, 114, 106, '#ffffff');
-// ---------- Foreground crag with the party ----------
+// ---------- Foreground crag with the party: warm earth, cool stone, moss ----------
 const crag = [[0, 160], [30, 150], [70, 146], [120, 148], [168, 154], [214, 168], [240, 216], [0, 216]];
 poly(crag, (x, y) => {
-  const top = y < 158 + (x > 160 ? (x - 160) * 0.3 : 0);
+  const topLine = 156 + (x > 150 ? (x - 150) * 0.28 : 0) + Math.round(Math.sin(x * 0.21) * 1.4);
+  const top = y < topLine + 3;
   const bp = y + Math.round(2 * Math.sin(x * 0.13) + Math.sin(x * 0.37));
-  const band = Math.floor(bp / 7), inb = ((bp % 7) + 7) % 7;
-  let c = top ? '#4c8038' : (band % 2 ? '#5a5478' : '#4a4468');
-  if (!top && inb === 0) c = '#2a1e44';
-  if (!top && inb === 1) c = x < 120 ? '#a8b4c8' : '#6a6488';
-  if (!top && y > 196) c = cv.dither(x, y, (y - 196) / 20) ? '#1a1428' : c;
-  if (top && cv.dither(x, y, 0.3)) c = '#80b060';
+  const band = Math.floor(bp / 6), inb = ((bp % 6) + 6) % 6;
+  let c;
+  if (top) {
+    c = cv.dither(x, y, 0.35) ? FOREST[2] : FOREST[1];
+    if (y < topLine) c = FOREST[3];
+  } else {
+    const warm = x < 90 + (y - 150) * 0.4;
+    c = band % 2 ? (warm ? EARTH[2] : INK[2]) : (warm ? UMBER[1] : STEEL[0]);
+    if (inb === 0) c = warm ? EARTH[0] : INK[0];
+    if (inb === 1) c = x < 130 ? (warm ? UMBER[3] : STEEL[1]) : STEEL[0];
+    if ((x * 3 + y * 5) % 17 === 0) c = warm ? EARTH[1] : INK[1];
+    if (y > 196) c = cv.dither(x, y, (y - 196) / 20) ? INK[0] : c;
+  }
   cv.set(x, y, c);
 });
-// rim light from the sunset on the crag edge
-for (let x = 0; x < 214; x++) { for (let y = 140; y < 200; y++) { const c = cv.get(x, y); if (c === '#4c8038' || c === '#80b060') { cv.set(x, y, '#7dff9a'); break; } } }
+// Top-left key light along the mossy lip, cool shadow on the drop
+for (let x = 0; x < 214; x++) {
+  for (let y = 140; y < 200; y++) {
+    const c = cv.get(x, y);
+    if (c === FOREST[1] || c === FOREST[2] || c === FOREST[3]) {
+      cv.set(x, y, FOREST[3]);
+      if (cv.get(x, y + 1) && cv.get(x, y + 1) !== FOREST[3]) cv.set(x, y + 1, FOREST[2]);
+      break;
+    }
+  }
+}
+for (let x = 168; x < 230; x++) {
+  for (let y = 150; y < 216; y++) {
+    if (cv.get(x, y) && !cv.get(x + 1, y)) { cv.set(x, y, INK[0]); break; }
+  }
+}
 
 const party = [
   { job: 'mage', tier: 2, seed: 'mira', race: 'elf', build: 'feminine', adapter: 'anthropic-api', pose: 'attack', x: 6, gy: 150 },
@@ -209,8 +291,13 @@ for (const p of party) {
 // magic bolt from the mage toward the dragon
 for (let i = 0; i < 31; i++) { const x = 44 + i * 2.2, y = 112 - i * 0.27 + Math.sin(i * 0.8) * 1.5; cv.set(x, y, i % 3 ? '#d0a8ff' : '#ffffff'); if (i % 4 === 0) cv.set(x, y + 1, '#9a68e0'); }
 
-// embers drifting up
-for (let i = 0; i < 80; i++) { const x = Math.floor(rnd() * W), y = 60 + Math.floor(rnd() * 140); if (rnd() < 0.5) { cv.set(x, y, '#7dff9a'); cv.set(x, y + 1, '#1f8a3c'); } else { cv.set(x, y, '#e8ffe8'); } }
+// fireflies and code-sparks drifting over the night
+for (let i = 0; i < 70; i++) {
+  const x = Math.floor(rnd() * W), y = 50 + Math.floor(rnd() * 140);
+  if (rnd() < 0.45) { cv.set(x, y, CODE[2]); cv.set(x, y + 1, CODE[1]); }
+  else if (rnd() < 0.7) { cv.set(x, y, GOLD[2]); }
+  else { cv.set(x, y, STEEL[3]); }
+}
 
 // ---------- Rendered title: emblem + sword behind, beveled gold wordmark, ribbon ----------
 const GLYPHS = {
