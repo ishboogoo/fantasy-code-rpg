@@ -541,26 +541,40 @@
     });
   };
 
-  var cpEl = null;
-  G.closeCheckpoint = function () { if (cpEl) { cpEl.remove(); cpEl = null; } };
+  // ---- Save-point commands: a pause that floats over any scene until it's answered ----
+  var CP_LABEL = { continue: 'continueTurn', 'tag-in': 'tagIn', guard: 'guard', phoenix: 'phoenix', libra: 'libra', esuna: 'esuna' };
+  var cpEl = null, cpMenu = null;
+  G.closeCheckpoint = function () { if (cpEl) { cpEl.remove(); cpEl = null; G.closeModal(cpMenu); } };
   G.showCheckpoint = function (cp) {
     if (!cp) return;
     G.closeCheckpoint();
-    var shade = G.el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(9,13,26,.62);z-index:40';
-    var w = G.el('div', 'win'); w.style.cssText = 'left:216px;top:80px;width:720px;z-index:41';
-    w.appendChild(G.el('div', 'h1 gold', G.t('saveCommands')));
-    w.appendChild(G.el('div', 'quiet', 'Save ' + (cp.sha || '') + ' · ' + (cp.commands || []).join(', ')));
+    var t = G.t, el = G.el;
+    var shade = el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(9,13,26,.62);z-index:40';
+    var w = el('div', 'win'); w.style.cssText = 'left:216px;top:80px;width:720px;z-index:41';
+    w.setAttribute('role', 'alertdialog'); w.setAttribute('aria-label', t('saveCommands'));
+    w.appendChild(el('div', 'h1 gold', t('saveCommands')));
+    w.appendChild(el('div', 'quiet', t('savePoint') + ' ' + String(cp.sha || '').slice(0, 8) + ' · ' + t('checkpointAsk')));
+    var bench = cp.bench || [];
     var items = [];
+    function answer(cmd, extra) {
+      G.cmd('checkpoint', Object.assign({ id: cp.id, decision: cmd }, extra)).then(function () { G.closeCheckpoint(); }, function () { G.closeCheckpoint(); });
+    }
     (cp.commands || ['continue']).forEach(function (cmd) {
-      var label = { continue: G.t('continueTurn'), 'tag-in': G.t('tagIn'), guard: G.t('guard'), phoenix: G.t('phoenix'), libra: G.t('libra'), esuna: G.t('esuna') }[cmd] || cmd;
-      items.push({ label: label, action: function () {
-        var extra = { id: cp.id, decision: cmd };
-        if (cmd === 'tag-in' && cp.bench && cp.bench[0]) extra.to = cp.bench[0].id;
-        if (cmd === 'guard') extra.files = cp.lockable || [];
-        G.cmd('checkpoint', extra).then(function (r) { G.toast(r.message); G.closeCheckpoint(); });
-      } });
+      var label = CP_LABEL[cmd] ? t(CP_LABEL[cmd]) : cmd, help = t('checkpointHelp.' + cmd) || '';
+      if (cmd === 'tag-in') {
+        bench.slice(0, 4).forEach(function (h) {
+          items.push({ label: label + ' · ' + h.name, help: help, action: function () { answer(cmd, { to: h.id }); } });
+        });
+        return;
+      }
+      items.push({ label: label, help: help, action: function () { answer(cmd, cmd === 'guard' ? { files: cp.lockable || [] } : {}); } });
     });
-    G.menu(w, items, { small: true });
-    cpEl = G.el('div'); cpEl.appendChild(shade); cpEl.appendChild(w); G.stage.appendChild(cpEl);
+    var m = cpMenu = G.modalMenu(w, items, { small: true });
+    var help = el('div', 'quiet'); help.style.cssText = 'margin-top:8px;min-height:48px'; w.appendChild(help);
+    // Say what the highlighted command does before it's chosen.
+    function explain() { var i = [].indexOf.call(m.el.children, m.el.querySelector('.sel')); help.textContent = (items[i] || items[0]).help; }
+    var key = m.key; m.key = function (e) { var r = key(e); explain(); return r; };
+    m.el.addEventListener('mousemove', explain); explain();
+    cpEl = el('div'); cpEl.appendChild(shade); cpEl.appendChild(w); G.stage.appendChild(cpEl);
   };
 })();

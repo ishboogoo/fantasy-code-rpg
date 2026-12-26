@@ -15,6 +15,10 @@
       if (e.type === 'checkpoint_end' && G.closeCheckpoint) G.closeCheckpoint();
     });
     G.connect();
-    G.go('title').then(function () { if (G.state.asks && G.state.asks.length) G.showAsk(G.state.asks[0]); });
+    G.go('title').then(function () { 
+      // A page opened or reloaded mid-battle still shows what the battle is waiting for.
+      if (G.state.asks && G.state.asks.length) G.showAsk(G.state.asks[0]);
+      else if (G.state.checkpoints && G.state.checkpoints.length && G.showCheckpoint) G.showCheckpoint(G.state.checkpoints[0]);
+    });
   });
 })();
