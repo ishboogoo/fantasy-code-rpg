@@ -208,13 +208,8 @@
     return y + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
   }
 
-  var toastTimer = 0, toasted = {};
-  G.showAchievementToast = function (trophy) {
-    if (!trophy) return;
-    if (trophy.id) {
-      if (toasted[trophy.id]) return;
-      toasted[trophy.id] = true;
-    }
+  var toastTimer = 0, toasted = {}, toastQueue = [], toastBusy = false;
+  function paintToast(trophy) {
     var old = document.getElementById('ach-toast');
     if (old) old.remove();
     var box = el('div', 'ach-toast win');
@@ -231,13 +226,31 @@
     G.stage.appendChild(box);
     G.playSfx('trophy');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { if (box.parentNode) box.remove(); }, 4200);
+    toastTimer = setTimeout(function () {
+      if (box.parentNode) box.remove();
+      toastBusy = false;
+      pumpToast();
+    }, 4200);
+  }
+  function pumpToast() {
+    if (toastBusy) return;
+    var next = toastQueue.shift();
+    if (!next) return;
+    toastBusy = true;
+    paintToast(next);
+  }
+  G.showAchievementToast = function (trophy) {
+    if (!trophy) return;
+    if (trophy.id) {
+      if (toasted[trophy.id]) return;
+      toasted[trophy.id] = true;
+    }
+    toastQueue.push(trophy);
+    pumpToast();
   };
 
   function toastNew(list) {
-    (list || []).forEach(function (tr, i) {
-      setTimeout(function () { G.showAchievementToast(tr); }, i * 700);
-    });
+    (list || []).forEach(function (tr) { G.showAchievementToast(tr); });
   }
 
   G.scenes.trophies = function () {

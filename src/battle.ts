@@ -998,6 +998,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     combos: comboLog.length ? comboLog.map((c) => ({ id: c.id, name: c.name, ok: c.ok, detail: c.detail })) : undefined,
     statuses: smells.map((s) => s.id),
     overdrive: { before: odBefore, after: overdriveOf(world), spent: spentOverdrive || undefined },
+    knowledge: knowledgeOf(world.settings),
   };
   world.battles.push(report);
   const storedEnd = store.load().enemies.find((e) => e.id === enemy.id);

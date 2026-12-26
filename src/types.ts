@@ -195,6 +195,8 @@ export interface BattleReport {
   combos?: Array<{ id: string; name: string; ok: boolean; detail: string }>;
   statuses?: string[];
   overdrive?: { before: number; after: number; spent?: boolean };
+  /** Knowledge level when the battle report was written, so later setting changes cannot rewrite it. */
+  knowledge?: KnowledgeLevel;
 }
 
 export type PlayStyle = "story" | "adventurer" | "tactician";

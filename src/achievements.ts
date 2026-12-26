@@ -249,7 +249,8 @@ function forgedCount(root?: string): { heroes: number; enemies: number } {
 function stampKnowledge(world: World, save: AchievementSave): void {
   const now = knowledgeOf(world.settings);
   for (const b of world.battles) {
-    if (!save.battleKnowledge[b.id]) save.battleKnowledge[b.id] = now;
+    if (b.knowledge) save.battleKnowledge[b.id] = b.knowledge;
+    else if (!save.battleKnowledge[b.id]) save.battleKnowledge[b.id] = now;
   }
 }
 
