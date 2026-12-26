@@ -10,7 +10,7 @@ import {
 } from "./rules.ts";
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
-import { battleBlocked, syncEnemy } from "./enemies.ts";
+import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
 import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ } from "./instance.ts";
 import { onBattlefield } from "./gate.ts";
 import { createHash } from "node:crypto";
@@ -372,7 +372,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const fights: FightLog[] = [];
   resetStopCounters(store.root, enemy.id);
   const hpLeft = () => enemy.criteria.filter((k) => !k.met).length;
-  emit({ type: "battle_start", quest: { id: enemy.id, name: enemy.name, kind: enemy.kind, questType: questTypeOf(enemy), level: enemy.level, hp: hpLeft(), maxHp: enemy.criteria.length },
+  emit({ type: "battle_start", quest: { id: enemy.id, name: enemy.name, kind: enemy.kind, questType: questTypeOf(enemy), level: enemy.level, stage: enemyStage(world, enemy.id), hp: hpLeft(), maxHp: enemy.criteria.length },
     party: party.map((c) => c.id), isolated: !!inst });
   store.log({ type: "battle_start", battle: battleId, enemy: enemy.id, party: party.map((c) => c.id), base: inst?.base ?? null, workdir });
   say(`${enemy.name} appears! (Lv ${enemy.level}, ${enemy.criteria.filter((k) => !k.met).length} HP)`);

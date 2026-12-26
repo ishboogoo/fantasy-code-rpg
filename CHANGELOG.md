@@ -6,6 +6,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 - **Enemy states.** A quest now moves lurking → engaged → review → defeated, or enraged when a fight can be retried, or escaped after you drop it or after three settled failures. The state is read from the battle ledger and the Treasure Vault, so a victory stays in review until you Keep it, and an undo counts as a retry.
+- **Enemy evolution stages.** The quest board and the battle screen show stage 0, 1, or 2 from the same settled failures: none, one, or two. A result still at the Treasure Vault does not advance the stage.
 - **Battlefield.** A quest can name the file globs a battle may change (`fcrpg spawn … --battlefield "src/**,test/**"`). The Gatekeeper blocks writes outside them, and a battle whose diff leaves the field is a critical failure. Quests without a battlefield still allow the whole project, as before. The check reads Git names without quoting, ignores the harness folder, and in an `--in-place` battle only counts files that changed after the fight started.
 - Battle log lines in `.fcrpg/chronicle/log.jsonl` now record the model, tokens and duration of each fight, when the adapter knows them. Unknown values are left out.
 - Japanese README (`README.ja.md`) covering install, the first quest, safety and how to contribute. Both READMEs link to each other.
@@ -15,7 +16,8 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - Contract tests check that every Codex sandbox flag and Gemini CLI approval-mode flag the adapters pass still appears in those CLIs' `--help`, and skip when the CLI isn't installed.
 
 ### Changed
-- Party portraits for the demo heroes and for many other exact looks, plus every monster including the nurikabe wall, are pixel art converted from original drawings, closer to early-2000s RPG characters. Evolved monsters keep that art. Battle heroes stay the first rebuild, which still reads better at battle size. A portrait look that was not drawn still uses the earlier drawing. How the art was made is in `docs/character-art-journey.md`.
+- Party portraits for the demo heroes and for many other exact looks, plus every monster including the nurikabe wall, are pixel art converted from original drawings, closer to early-2000s RPG characters. Battle heroes, hero cards, the tavern recruit preview, and the title cover party use the same converted style. Idle, attack, and victory share one pixel scale. How the art was made is in `docs/character-art-journey.md`.
+- Evolved monsters are easier to tell apart from a distance: stage 1 has an ember horn and spikes, and stage 2 has two gold horns and spikes. Slime stages change silhouette, height, and body color: stage 1 is a spiked olive slime, and stage 2 is a crowned teal slime. The nurikabe stages differ by moss, cracks, and damage. Portraits that had no exact converted look, including dwarf women clerics and bards, now use a converted portrait of the same race, build, and job. How the art was judged is in `docs/character-art-journey.md`.
 - **Diminishing XP for repeat Slimes**: fighting a Slime of the same quest type again within 24 hours pays half each time (1, ½, ¼, ...), but grinding never cuts an award below 1 XP. Other monsters pay full.
 - Guild Town shows filled hills, a lit street and a glowing Battle Gate. The battle screen stands on a stone floor with a ridge behind it, instead of an empty grid.
 
