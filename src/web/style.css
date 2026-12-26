@@ -105,15 +105,18 @@ textarea { width: 100%; resize: none; }
 .pop.cleanse { color: #7dff9a; font-size: 28px; }
 .pop.crit { color: #ffe090; font-size: 52px; }
 .pop { z-index: 12; }
-.settings-win { overflow-x: hidden; overflow-y: auto; }
-.settings-win .h2 { font-size: 28px; line-height: 34px; }
-.settings-row { display: grid; grid-template-columns: 248px 1fr; align-items: start; margin: 4px 0; }
-.settings-row .h1 { font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.settings-opts { display: flex; gap: 14px; flex-wrap: wrap; }
-.settings-opts button { font: inherit; font-size: 20px; line-height: 26px; background: none; border: 0; cursor: pointer; text-shadow: 3px 3px 0 #020806; }
-.settings-row .quiet { font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
-.battle-quest { overflow: hidden; }
-.battle-quest .h1 { font-size: 20px; line-height: 26px; overflow-wrap: anywhere; }
+.settings-win { overflow-x: hidden; overflow-y: auto; padding: 6px 14px; }
+.settings-win .h2 { font-size: 24px; line-height: 28px; }
+.settings-row { display: grid; grid-template-columns: 248px 1fr; align-items: start; margin: 1px 0; }
+.settings-row .h1 { font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-opts { display: flex; gap: 12px; flex-wrap: wrap; }
+.settings-opts button { font: inherit; font-size: 18px; line-height: 24px; background: none; border: 0; cursor: pointer; text-shadow: 3px 3px 0 #020806; }
+.settings-row .quiet { font-size: 12px; line-height: 15px; overflow-wrap: anywhere; }
+.settings-win .menu.small button { font-size: 16px; line-height: 22px; }
+.battle-quest { overflow: hidden; padding: 6px 12px; }
+.battle-quest .h1 { font-size: 18px; line-height: 22px; overflow-wrap: anywhere; }
+.battle-quest .quiet { font-size: 13px; line-height: 16px; }
+.foe-holder { position: absolute; left: 96px; }
 .battle-quest .aff, .battle-quest .st { display: flex; flex-wrap: wrap; gap: 2px; max-width: 100%; }
 .battle-hud { overflow-x: hidden; overflow-y: auto; }
 .battle-hud .tel { white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 18px; }

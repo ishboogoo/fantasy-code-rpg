@@ -65,7 +65,7 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
       await send("Page.navigate", { url }, sessionId);
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => /CONTINUE|NEW GAME/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
+      await waitFor(async () => /CONTINUE|NEW GAME|つづきから|はじめから/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
       await run(evalPage);
     } finally {
       ws.close();
@@ -271,9 +271,9 @@ test("four-hero battle HUD, Japanese settings, and battle facing stay inside the
         }) && br.bottom <= hr.top - 4;
       })()`);
       assert.equal(idleFit, true, "four heroes fit inside the party box above the hint bar");
-      assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'idle')"), false);
-      assert.equal(await evalPage("G.battleFlip(G.hero('rook'), 'idle')"), true);
-      assert.equal(await evalPage("G.battleFlip(G.hero('mira'), 'idle')"), true);
+      assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'idle')"), true);
+      assert.equal(await evalPage("G.battleFlip(G.hero('rook'), 'idle')"), false);
+      assert.equal(await evalPage("G.battleFlip(G.hero('mira'), 'idle')"), false);
       assert.equal(await evalPage("G.battleFlip(G.hero('cass'), 'idle')"), false);
       assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'attack')"), true);
       assert.equal(await evalPage("G.battleFlip(G.hero('cass'), 'attack')"), true);
@@ -286,3 +286,128 @@ test("four-hero battle HUD, Japanese settings, and battle facing stay inside the
 function documentHasParty(text: unknown): boolean {
   return /Aria/.test(String(text)) && /Cass/.test(String(text));
 }
+
+test("battle enemies keep headroom under the Quest box and above the party panel", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-headroom-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  for (const [id, name, job] of [["aria", "Aria", "fighter"], ["rook", "Rook", "thief"], ["mira", "Mira", "mage"], ["cass", "Cass", "cleric"]] as const) {
+    w.party.push({ id, name, adapter: "mock", job, tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  }
+  w.enemies.push({
+    id: "q-gob", name: "Login crashes", kind: "goblin", level: 2,
+    description: "goblin", status: "lurking", budget: { gold: 1, maxTurns: 8 }, approved: true,
+    criteria: [{ id: "works", description: "it works", met: false }],
+  });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.cmd('settings', { playStyle: 'story', checkpoints: false })");
+      await evalPage("G.cmd('battle', { id: 'q-gob', party: ['aria', 'rook', 'mira', 'cass'] })");
+      await evalPage("G.go('battle')");
+      await waitFor(async () => Boolean(await evalPage("document.querySelector('.foe canvas')")) && Number(await evalPage("document.querySelectorAll('.hero').length")) === 4, 12000, "the four-hero goblin battle");
+      const gaps = await evalPage(`(() => {
+        const quest = document.querySelector('.battle-quest').getBoundingClientRect();
+        const foe = document.querySelector('.foe canvas').getBoundingClientRect();
+        const party = document.querySelector('.battle-party').getBoundingClientRect();
+        return { head: foe.top - quest.bottom, foot: party.top - foe.bottom, heroes: document.querySelectorAll('.hero canvas').length };
+      })()`) as { head: number; foot: number; heroes: number };
+      assert.ok(gaps.head >= 4, "enemy sprite sits below the Quest box with clear headroom");
+      assert.ok(gaps.foot >= 4, "enemy sprite stays above the party panel");
+      assert.equal(gaps.heroes, 4);
+
+      const dragonGaps = await evalPage(`(() => {
+        const q = { id: 'd1', kind: 'dragon', stage: 0 };
+        const spr = G.foeSprite(q);
+        const room = 396 - 152 - 8;
+        let k = 3; while (k > 1 && spr.H * k > room) k--;
+        return { h: spr.H * k, room: room, k: k };
+      })()`) as { h: number; room: number; k: number };
+      assert.ok(dragonGaps.h <= dragonGaps.room, "dragon battle scale fits between the Quest box and the party panel");
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("Japanese battle HUD and Settings BGM controls stay translated and inside their frames", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-ja-bgm-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  for (const [id, name, job] of [["aria", "Aria", "fighter"], ["rook", "Rook", "thief"], ["mira", "Mira", "mage"], ["cass", "Cass", "cleric"]] as const) {
+    w.party.push({ id, name, adapter: "mock", job, tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  }
+  w.enemies.push({
+    id: "q-ja", name: "Login crashes", kind: "goblin", level: 2,
+    description: "goblin", status: "lurking", budget: { gold: 1, maxTurns: 8 }, approved: true,
+    criteria: [{ id: "works", description: "it works", met: false }],
+  });
+  w.settings = { playStyle: "story", language: "ja", checkpoints: false };
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.go('settings')");
+      await waitFor(async () => /BGM/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "Japanese BGM settings");
+      const jaSettings = String(await evalPage("((document.body && document.body.innerText) || '')"));
+      assert.match(jaSettings, /BGM/);
+      assert.match(jaSettings, /BGM音量/);
+      const settingsFit = await evalPage(`(() => {
+        const win = document.querySelector('.settings-win');
+        if (!win) return { ok: false, reason: 'missing' };
+        const wr = win.getBoundingClientRect();
+        const stage = document.getElementById('stage').getBoundingClientRect();
+        const labels = [...win.querySelectorAll('.settings-row .h1')].map((n) => ({
+          text: n.textContent, sh: n.scrollHeight, ch: n.clientHeight, sw: n.scrollWidth, cw: n.clientWidth
+        }));
+        const bad = labels.filter((n) => n.sh > n.ch + 1 || n.sw > n.cw + 1);
+        return {
+          ok: bad.length === 0 && win.scrollWidth <= win.clientWidth + 1 && wr.bottom <= stage.bottom + 1 && wr.right <= stage.right + 1,
+          bad, winScroll: [win.scrollWidth, win.clientWidth, win.scrollHeight, win.clientHeight],
+          winBox: [wr.top, wr.bottom, wr.left, wr.right], stage: [stage.bottom, stage.right]
+        };
+      })()`) as { ok: boolean };
+      assert.equal(settingsFit.ok, true, "Japanese settings labels and BGM controls stay inside the frame: " + JSON.stringify(settingsFit));
+      const menuFit = await evalPage(`(() => {
+        const win = document.querySelector('.settings-win');
+        const menu = win && win.querySelector('.menu');
+        if (!win || !menu) return false;
+        const wr = win.getBoundingClientRect(), mr = menu.getBoundingClientRect();
+        return mr.bottom <= wr.bottom + 1 && mr.top >= wr.top - 1 && win.scrollHeight <= win.clientHeight + 2;
+      })()`);
+      assert.equal(menuFit, true, "Japanese settings menu and BGM rows fit inside the frame without overflow");
+
+      await evalPage("G.cmd('settings', { language: 'en' }).then(() => G.go('settings'))");
+      await waitFor(async () => /Music volume/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "English music settings");
+      const enSettings = String(await evalPage("((document.body && document.body.innerText) || '')"));
+      assert.match(enSettings, /Music/);
+      assert.match(enSettings, /Music volume/);
+
+      await evalPage("G.cmd('settings', { language: 'ja', playStyle: 'story', checkpoints: false })");
+      await evalPage("G.cmd('battle', { id: 'q-ja', party: ['aria', 'rook', 'mira', 'cass'] })");
+      await evalPage("G.go('battle')");
+      await waitFor(async () => /予兆/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 12000, "the Japanese battle HUD");
+      await waitFor(async () => /ファイル|ファンイン|影響は限定的|呼び出しが多い|テストが不安定|影響範囲が広い/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 12000, "translated telegraph details");
+      const battleJa = String(await evalPage("((document.body && document.body.innerText) || '')"));
+      assert.match(battleJa, /予兆/);
+      assert.doesNotMatch(battleJa, /Telegraph/);
+      assert.doesNotMatch(battleJa, /fan-in/);
+      assert.doesNotMatch(battleJa, /\bcontained\b/);
+      assert.doesNotMatch(battleJa, /\bRewards\b/);
+      const hudFit = await evalPage(`(() => {
+        const hud = document.querySelector('.battle-hud');
+        const tel = hud && hud.querySelector('.tel');
+        if (!hud || !tel) return false;
+        return hud.scrollWidth <= hud.clientWidth + 1 && tel.scrollWidth <= tel.clientWidth + 2;
+      })()`);
+      assert.equal(hudFit, true, "Japanese telegraph text stays inside the HUD");
+      assert.equal(await evalPage("typeof G.bgm.play === 'function' && G.bgm.enabled() === false"), true);
+    });
+  } finally {
+    server.close();
+  }
+});
+

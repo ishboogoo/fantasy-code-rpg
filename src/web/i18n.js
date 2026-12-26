@@ -52,6 +52,8 @@ window.I18N = {
     windowStyle: 'Window', code: 'Code', classic: 'Classic blue', reduceMotion: 'Reduce motion', on: 'On', off: 'Off', save: 'SAVE',
     soundFx: 'Sound effects', sfxVolume: 'SFX volume', volLow: 'Low', volMed: 'Med', volHigh: 'High',
     soundFxHelp: 'Original chiptune blips for menus, footsteps, doors and battle.',
+    music: 'Music', musicVolume: 'Music volume',
+    musicHelp: 'Optional looping chiptune for Guild Town and battles. Off until you turn it on.',
     comboPop: 'COMBO!', overdrivePop: 'OVERDRIVE!', cleansedPop: 'CLEANSED!',
     busy: 'A battle is under way. Try again when it ends.', battleBegins: 'A battle begins! Press B to watch.',
     victory: '★ VICTORY ★', appears: '{name} appears!', blocks: 'The Gatekeeper blocks {who}!', acts: '{who} acts…',
@@ -94,6 +96,12 @@ window.I18N = {
     knowledge: 'Knowledge', beginner: 'Beginner', apprentice: 'Apprentice', veteran: 'Veteran', hardcore: 'Hardcore',
     overdrive: 'Overdrive', gear: 'GEAR', relics: 'Relics', equip: 'EQUIP', weapon: 'Weapon', armor: 'Armor', accessory: 'Accessory',
     combo: 'Combo', telegraph: 'Telegraph', statuses: 'Status', saveCommands: 'Save-point commands',
+    telegraphLine: '{files} files · fan-in {fanIn} · tests {tests} · {risk}',
+    risks: { contained: 'contained', highFanIn: 'high fan-in', fragileTests: 'fragile tests', largeSurface: 'large surface' },
+    kindsMon: { goblin: 'goblin', orc: 'orc', dragon: 'dragon', slime: 'slime', golem: 'golem', wyvern: 'wyvern', lich: 'lich', mimic: 'mimic', hydra: 'hydra', nurikabe: 'nurikabe', kasa: 'kasa', ouroboros: 'ouroboros', wisp: 'wisp', kitsune: 'kitsune', chimera: 'chimera', phoenix: 'phoenix', sphinx: 'sphinx' },
+    miss: 'MISS', odMeter: 'OD {n}%', xpGain: '{name} +{n} EXP',
+    outcomes: { victory: 'VICTORY', defeat: 'DEFEAT', retreat: 'RETREAT', critical: 'CRITICAL' },
+    comboNames: { 'contract-strike': 'Contract Strike', 'adversarial-cleanse': 'Adversarial Cleanse', 'Contract Strike': 'Contract Strike', 'Adversarial Cleanse': 'Adversarial Cleanse' },
     tagIn: 'TAG-IN', guard: 'GUARD', phoenix: 'PHOENIX DOWN', libra: 'LIBRA', esuna: 'ESUNA', continueTurn: 'CONTINUE',
     checkpoints: 'Save-point checkpoints', checkpointsHelp: 'Pause after each turn so you can steer the party.',
     battleSpeed: 'Battle speed', battleNormal: 'Normal', battleFast: 'Fast',
@@ -161,6 +169,8 @@ window.I18N = {
     windowStyle: 'ウィンドウ', code: 'コード', classic: 'クラシックブルー', reduceMotion: '動きを減らす', on: 'オン', off: 'オフ', save: '保存',
     soundFx: '効果音', sfxVolume: '音量', volLow: '小', volMed: '中', volHigh: '大',
     soundFxHelp: 'メニュー、足音、扉、戦闘のオリジナルチップチューン。',
+    music: 'BGM', musicVolume: 'BGM音量',
+    musicHelp: 'ギルドの町と戦闘のループBGM。初期設定はオフです。',
     comboPop: 'コンボ！', overdrivePop: 'オーバードライブ！', cleansedPop: 'じょうか！',
     busy: '戦闘中です。終わってからもう一度どうぞ。', battleBegins: '戦闘開始！ Bキーで観戦。',
     victory: '★ 勝利 ★', appears: '{name}があらわれた！', blocks: '門番が{who}を止めた！', acts: '{who}の行動…',
@@ -203,6 +213,12 @@ window.I18N = {
     knowledge: '知識レベル', beginner: 'ビギナー', apprentice: 'アプレンティス', veteran: 'ベテラン', hardcore: 'ハードコア',
     overdrive: 'オーバードライブ', gear: 'そうび', relics: 'レリック', equip: 'そうびする', weapon: '武器', armor: 'よろい', accessory: 'アクセサリ',
     combo: 'コンボ', telegraph: '予兆', statuses: '状態', saveCommands: 'セーブポイントコマンド',
+    telegraphLine: '{files}ファイル · ファンイン {fanIn} · テスト {tests} · {risk}',
+    risks: { contained: '影響は限定的', highFanIn: '呼び出しが多い', fragileTests: 'テストが不安定', largeSurface: '影響範囲が広い' },
+    kindsMon: { goblin: 'ゴブリン', orc: 'オーク', dragon: 'ドラゴン', slime: 'スライム', golem: 'ゴーレム', wyvern: 'ワイバーン', lich: 'リッチ', mimic: 'ミミック', hydra: 'ヒドラ', nurikabe: 'ぬりかべ', kasa: 'からかさ', ouroboros: 'ウロボロス', wisp: 'ウィスプ', kitsune: 'キツネ', chimera: 'キメラ', phoenix: 'フェニックス', sphinx: 'スフィンクス' },
+    miss: 'ミス', odMeter: 'OD {n}%', xpGain: '{name} +{n} 経験値',
+    outcomes: { victory: '勝利', defeat: '敗北', retreat: '撤退', critical: '致命傷' },
+    comboNames: { 'contract-strike': '契約の一撃', 'adversarial-cleanse': '対抗浄化', 'Contract Strike': '契約の一撃', 'Adversarial Cleanse': '対抗浄化' },
     tagIn: 'こうたい', guard: 'ガード', phoenix: 'フェニックスのお', libra: 'ライブラ', esuna: 'エスナ', continueTurn: 'つづける',
     checkpoints: 'セーブポイント', checkpointsHelp: '各ターンのあとでパーティを指示できます。',
     battleSpeed: '戦闘スピード', battleNormal: 'ふつう', battleFast: 'はやい',
@@ -236,6 +252,23 @@ window.ENGINE_JA = {
   'It has beaten a party before': '以前にパーティを倒したことがあります',
   'Nothing costly or hard to undo is mentioned': '高くつく・元に戻しにくい内容は書かれていません',
   'No judge: the result will be checked only by tests you wrote, or by you.': '審判がいません。結果はあなたが書いたテスト、またはあなた自身の確認だけになります。',
+  'Not a git project with a commit, so the party works in your folder directly and nothing can be undone.': 'コミットのあるGitプロジェクトではないので、パーティはフォルダを直接作業します。取り消せません。',
+  'Lesson:': '教訓：',
+  'Contract Strike': '契約の一撃',
+  'Adversarial Cleanse': '対抗浄化',
+  'Run the whole test suite before claiming a fix; the login tests live in test/login.test.ts.': '修正したと言う前にテスト全体を走らせること。ログインのテストは test/login.test.ts にある。',
+};
+
+window.tBattle = function (text) {
+  var out = window.tEngine ? tEngine(text) : text;
+  if (!out) return out;
+  var lang = (window.G && G.lang) ? G.lang() : 'en';
+  if (lang !== 'ja') return out;
+  return String(out)
+    .replace(/Lesson:/g, '教訓：')
+    .replace(/Contract Strike/g, '契約の一撃')
+    .replace(/Adversarial Cleanse/g, '対抗浄化')
+    .replace(/Judged by /g, '判定：');
 };
 
 window.tEngine = function (text) {
