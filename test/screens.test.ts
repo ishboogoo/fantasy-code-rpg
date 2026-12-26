@@ -89,6 +89,7 @@ test("the Art Forge shows three versions, keeps the one you pick, and opens the 
       assert.equal(await press("READY-MADE"), true);
       await waitFor(async () => Number(await evalPage("document.querySelectorAll('.forge-takes button').length")) === 8, 8000, "the shelf");
       const overflow = await evalPage("(() => { const s = document.querySelector('#scene').getBoundingClientRect(); return [...document.querySelectorAll('.forge-takes button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right; }); })()");
+      assert.match(await text(), /page 1 of 3/, "the page numbers are filled in");
       assert.equal(overflow, true, "the shelf stays inside the screen");
     });
   } finally {

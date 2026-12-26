@@ -14,6 +14,9 @@
     return Promise.resolve();
   }
 
+  /** The server speaks English; its sentences are looked up for Japanese. */
+  function say(text) { return window.tEngine(text || ''); }
+
   S.forge = function (params) {
     params = params || {};
     var from = params.from || 'town';
@@ -34,7 +37,7 @@
       l.appendChild(el('span', 'label', label)); l.appendChild(input); parent.appendChild(l); return input;
     }
     var name = field(left, t('name'), el('input')); name.maxLength = 24;
-    var desc = el('textarea'); desc.rows = 4; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc');
+    var desc = el('textarea'); desc.rows = 3; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc');
     left.appendChild(el('div', 'label', t('forgeDesc')));
     left.appendChild(desc);
 
@@ -55,7 +58,7 @@
       kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#f5efe0' : '#a8b8d8'; });
       modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = ['guided', 'remix', 'ai'][i] === mode ? '#f5efe0' : '#a8b8d8'; });
       var keys = G.state.forgeKeys || {}, painted = keys.openai || keys.gemini;
-      how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp').replace('{hero}', helper) : t('forgeGuidedNone'))
+      how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp', { hero: helper }) : t('forgeGuidedNone'))
         : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
     }
     refreshToggles();
@@ -82,7 +85,7 @@
     function showPreview(p) {
       preview = p; picked = 0; stage.innerHTML = '';
       if (!p) { stage.appendChild(el('div', 'quiet', t('forgeEmpty'))); return; }
-      status.textContent = p.message || '';
+      status.textContent = say(p.message);
       drawChoices();
     }
 
@@ -127,8 +130,8 @@
       if (shelfKind !== kind) { shelfKind = kind; shelfPage = 0; }
       G.cmd('forgeShelf', { kind: kind, page: shelfPage }).then(function (r) {
         shelfPage = (r.page + 1) % r.pages; savedId = null;
-        showPreview({ takes: r.arts, shelf: true, message: t('forgeShelfPage').replace('{n}', r.page + 1).replace('{of}', r.pages) });
-      }).catch(function (e) { status.textContent = e.message || t('forgeFail'); });
+        showPreview({ takes: r.arts, shelf: true, message: t('forgeShelfPage', { n: r.page + 1, of: r.pages }) });
+      }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); });
     }
 
     G.menu(left, [
@@ -136,10 +139,10 @@
         if (busy) return;
         if (!desc.value.trim()) { desc.focus(); return; }
         busy = true;
-        status.textContent = mode === 'guided' && helper ? t('forgeAsking').replace('{hero}', helper) : t('forgeWorking');
+        status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
         G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value }).then(function (r) {
           savedId = null; showPreview(r.preview);
-        }).catch(function (e) { status.textContent = e.message || t('forgeFail'); }).then(function () { busy = false; });
+        }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
       } },
       { label: t('forgeShelf'), action: openShelf },
       { label: t('forgeSave'), action: function () {
