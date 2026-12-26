@@ -73,6 +73,9 @@
     return t('lib.record', { won: r.won, n: n }) + (m ? ' ' + t('lib.without', { won: r.withoutWon, n: m }) : '') + (n < 5 ? ' ' + t('lib.unproven') : '');
   }
   function creditLine(s) { return t('lib.by', { who: s.author || t('lib.unknown') }) + (s.licence ? ' · ' + s.licence : ''); }
+  /** The shelf names the person; where the work lives and its licence are on the spell's own page. */
+  function byLine(s) { return t('lib.by', { who: (s.author || t('lib.unknown')).replace(/\s*\([^)]*\)$/, '') }); }
+  function changesOf(s) { return (ja() && s.changesJa) || s.changes; }
   function hero() { return G.state.party.filter(function (c) { return c.id === pupil; })[0] || G.state.party[0]; }
   function stateOf(s, c) {
     if (!s.open) return 'sealed';
@@ -116,7 +119,7 @@
       row.setAttribute('role', 'button'); row.tabIndex = -1;
       var d = el('div', 'lib-text');
       var top = el('div', 'gold', titleOf(s));
-      top.appendChild(el('span', 'quiet lib-small', '  ' + creditLine(s) + ' · ' + recordLine(s)));
+      top.appendChild(el('span', 'quiet lib-small', '  ' + byLine(s) + ' · ' + recordLine(s)));
       d.appendChild(top);
       d.appendChild(el('div', '', plainOf(s)));
       row.appendChild(d);
@@ -143,6 +146,18 @@
     });
   }
 
+  /** The whole text, word for word, with its # lines drawn as headings. */
+  function lesson(body) {
+    var box = el('div', 'lib-body'), code = false, run = [];
+    var flush = function () { var x = run.join('\n').replace(/^\n+|\n+$/g, ''); run = []; if (x) box.appendChild(el('div', 'lib-run', x)); };
+    body.split('\n').forEach(function (l) {
+      if (/^\s*(```|~~~)/.test(l)) code = !code;
+      var h = !code && l.match(/^(#{1,6})\s+(.+)$/);
+      if (h) { flush(); box.appendChild(el('div', h[1].length < 2 ? 'lib-h1' : 'lib-h2', h[2])); } else run.push(l);
+    });
+    flush(); return box;
+  }
+
   /** A spell's whole text, so nobody has to teach or open what they haven't seen. */
   function page(s, body, notes) {
     var right = G.win(340, 8, 800, 516, 'scroll');
@@ -150,10 +165,16 @@
     right.appendChild(el('div', '', plainOf(s)));
     right.appendChild(el('div', 'quiet lib-small', creditLine(s) + ' · ' + t('lib.version', { v: s.version }) + ' · ' + t('lib.words', { n: s.words })));
     if (s.credits) right.appendChild(el('div', 'quiet lib-small', t('lib.credits', { who: s.credits })));
-    if (s.changes) right.appendChild(el('div', 'quiet lib-small', t(s.parent ? 'lib.differs' : 'lib.changed', { what: s.changes })));
+    if (s.changes) right.appendChild(el('div', 'quiet lib-small', t(s.parent ? 'lib.differs' : s.builtIn ? 'lib.changed' : 'lib.changes', { what: changesOf(s) })));
     if (s.record) right.appendChild(el('div', 'quiet lib-small', recordLine(s)));
     (notes || []).forEach(function (n) { right.appendChild(el('div', 'warn lib-small', '⚠ ' + t('lib.note.' + n))); });
-    right.appendChild(el('pre', 'lib-body', body));
+    // A lesson is written in one language. Say so, and give the gist; a stranger's gist is marked as theirs.
+    var kana = /[\u3040-\u30ff]/.test(body);
+    if (ja() !== kana) right.appendChild(el('div', 'lib-gist', t(kana ? 'lib.inJapanese' : 'lib.inEnglish') + (ja() && s.summaryJa ? '\n' + t(s.builtIn ? 'lib.gist' : 'lib.gistTheirs', { what: s.summaryJa }) : '')));
+    right.appendChild(lesson(body));
+    var more = el('div', 'lib-more', t('lib.more')); more.setAttribute('aria-hidden', 'true'); right.appendChild(more);
+    var end = function () { more.style.visibility = right.scrollTop + right.clientHeight < right.scrollHeight - 12 ? 'visible' : 'hidden'; };
+    right.addEventListener('scroll', end); end();
     return right;
   }
 
@@ -234,6 +255,7 @@
     if (!G.state.lore.length) a.appendChild(el('div', 'quiet', t('noLore')));
     G.state.lore.forEach(function (l) { a.appendChild(el('div', /^House rule:/.test(l) ? 'gold' : /\(lesson from /.test(l) ? 'label' : '', '• ' + l)); });
     var b = G.win(12, 324, 560, 312, 'scroll'); b.appendChild(el('div', 'h1', t('recent')));
+    if (!G.state.battles.length) b.appendChild(el('div', 'quiet', t('lib.noBattles')));
     G.state.battles.slice().reverse().slice(0, 12).forEach(function (x) {
       var q = G.quest(x.quest); b.appendChild(el('div', x.outcome === 'victory' ? 'gold' : '', x.outcome.toUpperCase() + ' · ' + (q ? q.name : x.quest) + (x.review ? ' · ' + x.review : '')));
     });

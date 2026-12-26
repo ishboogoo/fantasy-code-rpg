@@ -10,6 +10,8 @@ licence: MIT
 source: https://github.com/mattpocock/skills/tree/f3fc563/skills/engineering/diagnosing-bugs
 version: 1
 changes: Steps that wait for a person now go in the handoff. Left out the helper script. Added what to do when a hero may not run a command.
+changes-ja: 人を待つ手順は、引き継ぎに書くようにしました。補助スクリプトを省きました。コマンドを実行できないヒーローがどうするかを足しました。
+summary-ja: まず、不具合をひとつのコマンドで確実に再現できるようにします。次に再現の手順をできるだけ小さくし、原因の予想を三つから五つ立てて、ひとつずつ確かめます。直す前に失敗するテストを書き、直したあとに通ることを見ます。最後に、調査用のログや仮のコードを片づけます。
 ---
 
 # Diagnosing Bugs

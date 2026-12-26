@@ -25,7 +25,7 @@ test("the six first lessons ship with their authors, licences, notices and Japan
   assert.deepEqual(spells.map((s) => s.title), ["Oath of Proof", "Tracker's Eye", "Feather Step", "Trap Sense", "Painter's Hand", "Glass Polish"]);
   const credits = readFileSync(join(root, "assets", "spells", "CREDITS.md"), "utf8");
   for (const s of spells) {
-    assert.ok(s.open && s.builtIn && s.author && s.licence && s.changes && s.titleJa && s.plainJa, s.id);
+    assert.ok(s.open && s.builtIn && s.author && s.licence && s.changes && s.titleJa && s.plainJa && s.changesJa && s.summaryJa, s.id);
     assert.match(s.source!, /^https:\/\/github\.com\/.+\/(tree|blob)\/[0-9a-f]{7,40}(\/|$)/, `${s.id} names the exact version it came from`);
     assert.ok(credits.includes(s.title), `${s.title} is in CREDITS.md`);
     assert.ok(s.body.length <= MAX_SPELL_CHARS, s.id);

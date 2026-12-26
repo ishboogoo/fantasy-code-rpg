@@ -10,6 +10,8 @@ licence: MIT
 source: https://github.com/DietrichGebert/ponytail/tree/df9e899/skills/ponytail
 version: 1
 changes: Left out its own on and off commands and its three levels.
+changes-ja: オンとオフの切りかえと、三つの強さを省きました。
+summary-ja: 必要なことだけを、いちばん少ないコードで解決します。頼まれていない機能は作りません。すでにあるコード、標準の機能、入っている部品の順に使えるものを探し、新しく書くのは最後です。安全の確認やテストは削りません。終わりに、省いたことと確かめていないことを一、二行で伝えます。
 ---
 
 # The smallest change that works

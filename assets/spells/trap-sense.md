@@ -10,6 +10,8 @@ licence: Apache-2.0
 source: https://github.com/getsentry/skills/tree/24361e7/skills/find-bugs
 version: 1
 changes: Finds the changes from the battle, not from GitHub. A hero may fix what its quest covers.
+changes-ja: GitHubではなく、この戦いの変更を調べるようにしました。クエストの範囲なら、見つけたものを直せます。
+summary-ja: この戦いで変わったところをすべて読み、入力、データベース、ログイン、外部とのやりとりなどを洗い出します。安全の確認項目をファイルごとに調べ、本当に問題かどうかを周りのコードで確かめます。大事な順に、場所、理由、直し方をつけて報告します。問題がなければ、ないと言います。
 ---
 
 # Find Bugs

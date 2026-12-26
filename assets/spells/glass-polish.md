@@ -10,6 +10,8 @@ licence: MIT
 source: https://github.com/vercel-labs/web-interface-guidelines/tree/434b7f9
 version: 1
 changes: Written for a hero in battle. Left out two rules of house style.
+changes-ja: 戦うヒーロー向けに書きなおしました。書き方の好みについての決まりを二つ省きました。
+summary-ja: この戦いで触ったページを、細かい決まりと照らし合わせます。ボタンや入力欄の名前、キーボードでの操作、エラーの出し方、長い文章や空の画面、画像の大きさ、動きをへらす設定、スマホでの触りやすさなどです。クエストの範囲は直し、残りは引き継ぎに書きます。
 ---
 
 # Web Interface Guidelines

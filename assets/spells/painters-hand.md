@@ -10,6 +10,8 @@ licence: Apache-2.0
 source: https://github.com/anthropics/skills/tree/41bbe19/skills/frontend-design
 version: 1
 changes: A hero names its own subject when the quest gives none, and says so in the handoff.
+changes-ja: クエストに題材が書かれていないときは、ヒーローが自分で決めて引き継ぎに書くようにしました。
+summary-ja: よくある「AIが作ったような」ページを避け、その題材だけの見た目を考えます。作る前に、色、文字、配置の計画を立て、どこにでもある案になっていないかを見直します。目立たせるのは一か所だけにして、ほかは静かに整えます。文章は使う人の言葉で短く書き、スマホ、キーボード操作、見やすさも確かめます。
 ---
 
 # Frontend Design

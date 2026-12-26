@@ -10,6 +10,8 @@ licence: MIT
 source: https://github.com/obra/superpowers/tree/3be5aad/skills/verification-before-completion
 version: 1
 changes: Left out the parts about handing work to other agents. Added what to do when a hero may not run the check.
+changes-ja: 別のエージェントに仕事を渡す部分を省きました。確認を実行できない階級のヒーローがどうするかを足しました。
+summary-ja: 「できた」「直った」と言う前に、それを証明するコマンドを決めて最後まで実行し、出力を読みます。結果が主張と合うときだけ、証拠といっしょに報告します。「たぶん動く」とは言いません。実行できなかった確認は「未実行」と正直に書きます。
 ---
 
 # Verification Before Completion
