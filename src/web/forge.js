@@ -14,6 +14,9 @@
     return Promise.resolve();
   }
 
+  /** The server speaks English; its sentences are looked up for Japanese. */
+  function say(text) { return window.tEngine(text || ''); }
+
   S.forge = function (params) {
     params = params || {};
     var from = params.from || 'town';
@@ -27,14 +30,14 @@
     // A wired hero picks best. With none, the player's own words do.
     var mode = params.mode === 'ai' || params.mode === 'free' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
     var preview = null, picked = 0;
-    var savedId = params.id || null, horde = false;
+    var savedId = params.id || null, horde = false, keyOpen = false;
 
     function field(parent, label, input) {
       var l = el('label'); l.style.cssText = 'display:grid;grid-template-columns:120px 1fr;align-items:center;margin:8px 0;gap:8px';
       l.appendChild(el('span', 'label', label)); l.appendChild(input); parent.appendChild(l); return input;
     }
     var name = field(left, t('name'), el('input')); name.maxLength = 24;
-    var desc = el('textarea'); desc.rows = 4; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc');
+    var desc = el('textarea'); desc.rows = 3; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc');
     left.appendChild(el('div', 'label', t('forgeDesc')));
     left.appendChild(desc);
 
@@ -52,13 +55,19 @@
       });
       keyBox.appendChild(row);
       var ask = el('label', 'quiet'); ask.style.cssText = 'display:flex;gap:8px;align-items:flex-start;margin:8px 0';
-      var tick = el('input'); tick.type = 'checkbox'; tick.id = 'forge-horde'; tick.checked = horde;
+      var tick = el('input'); tick.type = 'checkbox'; tick.style.cssText = 'width:auto;flex:none;margin-top:4px'; tick.id = 'forge-horde'; tick.checked = horde;
       tick.addEventListener('change', function () { horde = tick.checked; });
       ask.appendChild(tick); ask.appendChild(el('span', '', t('forgeHorde'))); keyBox.appendChild(ask);
     }
     /** Cloudflare's own free account makes free pictures far more reliable. Optional, and never asked twice. */
     function drawFreeKey() {
       if (G.state.forgeFreeKey) { keyBox.appendChild(el('div', 'quiet', t('forgeFreeKeyOn'))); return; }
+      // Folded away until asked for, so FORGE stays in reach.
+      if (!keyOpen) {
+        var open = el('button', 'tinybtn', t('forgeFreeKeyAdd')); open.type = 'button';
+        open.addEventListener('click', function () { keyOpen = true; refreshToggles(); });
+        keyBox.appendChild(open); return;
+      }
       keyBox.appendChild(el('div', 'quiet', t('forgeFreeKeyHelp')));
       var account = field(keyBox, t('forgeAccount'), el('input')), token = field(keyBox, t('forgeToken'), el('input'));
       account.autocomplete = 'off'; token.type = 'password'; token.autocomplete = 'off';
@@ -85,7 +94,7 @@
       kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#f5efe0' : '#a8b8d8'; });
       modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = ['guided', 'remix', 'free', 'ai'][i] === mode ? '#f5efe0' : '#a8b8d8'; });
       var keys = G.state.forgeKeys || {}, painted = keys.openai || keys.gemini;
-      how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp').replace('{hero}', helper) : t('forgeGuidedNone'))
+      how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp', { hero: helper }) : t('forgeGuidedNone'))
         : mode === 'free' ? t('forgeFreeHelp') : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
       keyBox.innerHTML = '';
       if (mode === 'free') { drawTerms(); drawFreeKey(); }
@@ -114,7 +123,7 @@
     function showPreview(p) {
       preview = p; picked = 0; stage.innerHTML = '';
       if (!p) { stage.appendChild(el('div', 'quiet', t('forgeEmpty'))); return; }
-      status.textContent = p.message || '';
+      status.textContent = say(p.message);
       drawChoices();
     }
 
@@ -159,8 +168,8 @@
       if (shelfKind !== kind) { shelfKind = kind; shelfPage = 0; }
       G.cmd('forgeShelf', { kind: kind, page: shelfPage }).then(function (r) {
         shelfPage = (r.page + 1) % r.pages; savedId = null;
-        showPreview({ takes: r.arts, shelf: true, message: t('forgeShelfPage').replace('{n}', r.page + 1).replace('{of}', r.pages) });
-      }).catch(function (e) { status.textContent = e.message || t('forgeFail'); });
+        showPreview({ takes: r.arts, shelf: true, message: t('forgeShelfPage', { n: r.page + 1, of: r.pages }) });
+      }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); });
     }
 
     /** Draw any picture the browser can read onto a canvas and hand back a PNG, no bigger than the converter needs. */
@@ -187,7 +196,7 @@
           if (!document.body.contains(status)) { G.cmd('freeStop', {}); return null; }
           return G.cmd('freeStatus', { job: job }).then(function (s) {
             if (s.gone) return null;
-            if (!s.done) { status.textContent = s.message || t('forgeWorking'); return new Promise(function (next) { setTimeout(next, 1500); }).then(look); }
+            if (!s.done) { status.textContent = say(s.message) || t('forgeWorking'); return new Promise(function (next) { setTimeout(next, 1500); }).then(look); }
             if (!s.picture) return s;
             return toPng(s.picture).catch(function () { return ''; }).then(function (png) { return G.cmd('freeFinish', { job: job, png: png }); });
           });
@@ -201,11 +210,11 @@
         if (busy) { if (job) G.cmd('freeStop', {}).then(function () { status.textContent = t('forgeStopped'); }); return; }
         if (!desc.value.trim()) { desc.focus(); return; }
         busy = true;
-        status.textContent = mode === 'guided' && helper ? t('forgeAsking').replace('{hero}', helper) : t('forgeWorking');
+        status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
         (mode === 'free' ? paintFree() : G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value })).then(function (r) {
           if (!r || !r.preview) return;
-          savedId = null; showPreview(r.preview); status.textContent = r.message || r.preview.message;
-        }).catch(function (e) { status.textContent = e.message || t('forgeFail'); }).then(function () { busy = false; });
+          savedId = null; showPreview(r.preview); status.textContent = say(r.message || r.preview.message);
+        }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
       } },
       { label: t('forgeShelf'), action: openShelf },
       { label: t('forgeSave'), action: function () {
