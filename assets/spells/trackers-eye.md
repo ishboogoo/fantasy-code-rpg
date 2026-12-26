@@ -9,12 +9,14 @@ author: Matt Pocock (mattpocock/skills)
 licence: MIT
 source: https://github.com/mattpocock/skills/tree/f3fc563/skills/engineering/diagnosing-bugs
 version: 1
-changes: Steps that wait for a person now go in the handoff. Left out the helper script.
+changes: Steps that wait for a person now go in the handoff. Left out the helper script. Added what to do when a hero may not run a command.
 ---
 
 # Diagnosing Bugs
 
 A discipline for hard bugs. Skip phases only when explicitly justified.
+
+Your rank decides which commands you may run. Where a step below needs one you may not run, write the loop anyway, as a test or a script in your change. Then give its command in your handoff and say "not run". Never report a result you didn't see.
 
 When exploring the codebase, read `GLOSSARY.md` (if it exists) to get a clear mental model of the relevant modules, and check ADRs in the area you're touching.
 
