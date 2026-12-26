@@ -2,6 +2,17 @@
 
 Welcome, adventurer. Fantasy Code RPG is built in the open, and every kind of contributor is a party member we need: coders, game designers, pixel artists, chiptune composers, writers, and people who just try it and report what broke.
 
+## Four ways to help
+
+| You are | Start here |
+|---|---|
+| Curious, no code needed | Run `npx fantasy-code-rpg play --demo` and tell us what confused you, in an [issue](https://github.com/ishboogoo/fantasy-code-rpg/issues/new/choose) or a [Discussion](https://github.com/ishboogoo/fantasy-code-rpg/discussions) |
+| A Codex or Gemini CLI user | Run one real battle and report what worked: [#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3), [#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), with the [checklist](docs/CLI_VERIFICATION.md). This helps the project most right now |
+| An artist or a storyteller | Design a monster or a hero in words or sketches: [#14](https://github.com/ishboogoo/fantasy-code-rpg/issues/14) |
+| A coder | Pick a quest below |
+
+日本語での Issue や Pull Request も歓迎です。
+
 ## Picking a quest
 
 1. Browse [ROADMAP.md](ROADMAP.md) or issues labelled `quest:slime` (first PR), `quest:goblin`, `quest:orc`, `quest:dragon`.
@@ -19,7 +30,7 @@ npm run demo
 node src/cli.ts play --demo   # the browser game
 ```
 
-Node ≥ 22.18 runs TypeScript directly, so during development there's no build step. Keep TypeScript **erasable** (no enums, no parameter properties, no namespaces), so `node src/cli.ts` keeps working. The published package is compiled to plain JavaScript (`npm run build` → `dist/`), because Node won't run TypeScript from inside `node_modules`.
+Node ≥ 22.18 runs TypeScript directly, so during development there's no build step. Some tests skip themselves when Chrome, Codex or Gemini CLI isn't installed, which is fine. Keep TypeScript **erasable** (no enums, no parameter properties, no namespaces), so `node src/cli.ts` keeps working. The published package is compiled to plain JavaScript (`npm run build` → `dist/`), because Node won't run TypeScript from inside `node_modules`.
 
 ## House rules for code
 

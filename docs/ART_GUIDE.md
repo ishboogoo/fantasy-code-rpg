@@ -1,6 +1,6 @@
 # Art and design guide
 
-Fantasy Code RPG looks like a 1990s Japanese 16-bit RPG drawn inside green falling code: Matrix meets fantasy. Every hero, monster and building is pixel art, in the files under `assets/generators/`. The current character art, and the methods that failed, are recorded in [character-art-journey.md](character-art-journey.md). This guide is for anyone who wants to design a hero, a race, a job outfit or a monster.
+Fantasy Code RPG looks like a 1990s Japanese 16-bit RPG: shaded pixel art, night skies, and royal-indigo windows with gold frames. Heroes and monsters are pixel art in the files under `assets/generators/`; the title, the town and its people are images in `assets/scenes/` and `assets/sprites/`. The current character art, and the methods that failed, are recorded in [character-art-journey.md](character-art-journey.md). This guide is for anyone who wants to design a hero, a race, a job outfit or a monster.
 
 **You don't need to draw pixel art to contribute.** A sketch, a mood board or a good paragraph is enough; a contributor (or the guild itself) turns accepted designs into the generator code.
 

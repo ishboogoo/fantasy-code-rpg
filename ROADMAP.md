@@ -2,6 +2,8 @@
 
 Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good first issues](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Progress on each Act is tracked in the [milestones](https://github.com/ishboogoo/fantasy-code-rpg/milestones).
 
+**Where we are (December 2026).** The browser game is playable from title screen to Treasure Vault. What the open milestones still need: real battles run with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), heroes sharing notes mid-battle through the Chronicle server, and the first community-made hero, monster or card art. ✅ means it is on `main`; the [changelog](CHANGELOG.md) says which release has it.
+
 ## Act I — "Leaving the Village" (v0.1 ✅ done, not published)
 
 - ✅ Rules engine: tiers, XP, Wilson-bound reliability, promotions, curses
@@ -12,11 +14,14 @@ Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good 
 
 ## Act II — "The First Dungeon" (v0.2, first public release): make it safe to play for real
 
+**Still open before this act is done:** real-install checks of Codex and Gemini CLI, and in-flight budgets.
+
 Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [docs/RELEASING.md](docs/RELEASING.md).
 
 | Quest | Size | Notes |
 |---|---|---|
-| Verify Claude Code flags + add a `--help` contract test | 🟢 | Every `VERIFY` comment in `src/adapters/cli.ts` |
+| ✅ Verify Claude Code flags + a `--help` contract test | 🟢 | `test/claude-help.test.ts`; skipped where Claude Code isn't installed. Known: Claude Code 2.1.358 no longer lists `--max-turns` in its help, so the test fails there |
+| **Real battles on real installs: Codex and Gemini CLI** | 🐗 | [#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4); follow [docs/CLI_VERIFICATION.md](docs/CLI_VERIFICATION.md) |
 | ✅ Verify Codex sandbox flags | 🟢 | Checked against Codex CLI 0.179.0 `codex exec --help` |
 | ✅ Verify Gemini CLI approval-mode flags | 🟢 | Checked against Gemini CLI 0.74.1 `gemini --help` |
 | ✅ Git **worktree per battle**, save point per turn, `keep` / `undo` | 🐗 | Done in v0.2, including one copy per hero for Pincer and Siege |
@@ -26,11 +31,11 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Council seat 4: **fair cross-company judge** (authors hidden, order rotated, unanimous vote per condition) and **Pincer** side-by-side comparison | 🐗 | ✅ Risky quests flagged and stuck battles watched (carry on, retreat, or call for help). ✅ **Siege**: a quest split into parts fought at once and joined (`fcrpg split`, `--formation siege`) |
 | ✅ **Clerk, Scout and Plan** (`request`, `answer`, `plan`, `approve`) and play styles | 🐗 | GitHub Issues import is done (`fcrpg import github`); Linear and Notion are still later |
 | ✅ Enemy state machine: lurking → engaged → review → defeated / enraged (retrying) / escaped | 👺 | `src/enemies.ts`. See ORCH in docs/CROSS_REFERENCE.md |
-| ✅ **Battlefield**: file globs a battle may touch; edits outside = violation | 👺 | Extend `gate.ts` |
+| ✅ **Battlefield**: file globs a battle may touch; edits outside = violation | 👺 | `fcrpg spawn … --battlefield "src/**"` |
 | ✅ Stop hook: "The enemy still stands!" — no proof, no victory, in Claude Code, Codex and Gemini CLI | 👺 | Capped at 3 pushes per battle |
 | In-flight budget enforcement | 👺 | CLI budget flags where available; LiteLLM keys for API characters |
-| Richer ledger fields in `log.jsonl` (model, tokens, duration) | 🟢 | |
-| `fcrpg pause` — the **Stop spell** kill switch | 🟢 | Freezes battles, drops everyone to T0 |
+| ✅ Richer ledger fields in `log.jsonl` (model, tokens, duration) | 🟢 | Unknown values are left out |
+| ✅ `fcrpg pause` / `fcrpg resume` — the **Stop spell** kill switch | 🟢 | Freezes battles, drops everyone to T0 |
 | ✅ Diminishing XP for repeat Slimes (anti-grind) | 🟢 | Same Slime type within 24h pays ½, then ¼; a victory never pays 0 |
 
 ## Act III — "The Guild Hall" (v0.3): shared world
@@ -42,8 +47,12 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Codex and Gemini gatekeepers via their hook systems | 🐗 | `src/hooks.ts`. Verify on real installs (see VERIFY notes) |
 | Runtime adapters: wrap Claw Orchestrator or ORCH | 🐗 | Inherit their engines and cost ledgers |
 | ✅ Quests from GitHub issues (`import github`) | 👺 | Linear, Notion and others through MCP connectors |
-| Bosses with phases (epic → subtasks) | 🐗 | Summoner (T4) splits them |
-| Equipment: system prompts, MCP servers, skills as tier-gated gear | 🐗 | See ClaudeArcade notes |
+| Bosses with phases (epic → subtasks) | 🐗 | ✅ The battle moments are built: next form, heal, enrage, reinforcements. Still open: a phase that is a real subtask, split by a Summoner (T4) |
+| ✅ **Guild Setup**: find installed CLIs and keys, fix what's missing, start with a ready party | 🐗 | `fcrpg doctor`, `setup`, `test`, and a browser screen |
+| ✅ **Tactical battles** and five knowledge levels | 🐲 | Combos, save-point commands, statuses, Overdrive |
+| ✅ **Raid Board**: share a boss by invite code or GitHub issue | 🐗 | Not live multiplayer: each guild keeps its own copy, and damage is self-reported |
+| ✅ **Trophy Hall** and achievements | 🐗 | For show only: no Gold, XP or permissions |
+| Equipment: system prompts, MCP servers, skills as tier-gated gear | 🐗 | ✅ Weapon, armour and accessory slots with starter guardrails and relics. Still open: MCP servers and skills as gear |
 | Audit sampling at T4 | 👺 | 1-in-N victories go to a human judge |
 | Scroll injection defences | 👺 | Treat scroll text as data; T3+ to write lore |
 
@@ -54,13 +63,15 @@ The full design is in **[docs/UX_PLAN.md](docs/UX_PLAN.md)**; its §11 "launch s
 | Quest | Size | Notes |
 |---|---|---|
 | ✅ `fcrpg play`: local web server + live game event stream (SSE) + first battle screen | 🐗 | Binds to 127.0.0.1 with a one-time token |
-| Port the prototype Hero/Foe generators to `assets/` + a sprite-sheet compositor | 🐗 | Style rules enforced in code |
+| Port the prototype Hero/Foe generators to `assets/` + a sprite-sheet compositor | 🐗 | ✅ The generators are in `assets/generators/`. The compositor isn't built |
 | ✅ Launch slice: Title, Guild Town, Guild Counter, Quest Board, War Room, live battle, Treasure Vault, Tavern, Inn, Library, Settings (EN/JA) | 🐲 | Wait mode included |
 | ✅ Gatekeeper **allow once / deny / hand off** (Wait mode) in all three CLIs | 👺 | Logged, no reliability penalty. Verified on a real Claude Code 2.1.309 install: ask → allow → victory, ask → deny → retreat, Tier 1 writes without asking. Heroes ask for one rank up only |
-| World Map from the repo tree, with fog of war from agent reads | 🐗 | |
-| Atelier: AI-proposed parts + Style Gatekeeper + approval gallery | 🐲 | |
-| Original chiptune SFX pack wired to hook events | 👺 | Composers wanted |
-| Title screen, encounter wipes, ✅ damage numbers and battle motion (0.2.7: lunges, sparks, live HP, heals), victory fanfare via hooks | 👺 | Must never block the hook's decision |
+| ✅ **World Map** that grows from monsters met, quests cleared and forged art | 🐗 | `fcrpg play`, then World Map |
+| World Map from the repo tree, with fog of war from agent reads | 🐗 | The original plan, not built. The map above doesn't read your project's folders yet |
+| ✅ **Art Forge**: make a hero or monster with AI or offline, share it by code | 🐗 | Fits art to the game's sizes and palette |
+| Atelier: AI-proposed parts + Style Gatekeeper + approval gallery | 🐲 | Still open: the approval gallery |
+| ✅ Original chiptune sound effects and background music | 👺 | Made in the browser, no audio files. Composers still wanted for more tracks |
+| ✅ Title screen, scene transitions, damage numbers, battle motion and a victory fanfare | 👺 | Effects never block the Gatekeeper's decision |
 
 ## Side quests — mechanics from the classics (see docs/EXPERIENCE.md)
 
@@ -68,7 +79,7 @@ The full design is in **[docs/UX_PLAN.md](docs/UX_PLAN.md)**; its §11 "launch s
 |---|---|---|
 | 🏅 **Gym Badges**: effective tier = min(character tier, project badge cap) | 👺 | Project safety rails gate autonomy |
 | 🎛️ **Tactics presets** (Show No Mercy … Don't Use Magic) on a status-line key | 👺 | One-key cost/risk policy |
-| 🔍 `fcrpg scan <id>` with raw counts | 🟢 | Trust in the numbers |
+| ✅ 🔍 `fcrpg scan <hero>` with raw counts | 🟢 | Trust in the numbers |
 | ⏪ **Chariot rule**: retries reuse seed, every retry is a trial | 🟢 | No save-scumming |
 | ❤️ **Rolling HP** grace countdown before automatic rollback | 🐗 | A window to intervene |
 | 🎁 **Blue chests**: only verified artifacts leave throwaway runs | 🐗 | A trustworthy Chronicle |
