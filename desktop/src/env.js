@@ -6,7 +6,7 @@
 const { execFile } = require('node:child_process');
 const path = require('node:path');
 
-const DROP = /^(ELECTRON_|NODE_OPTIONS$|NODE_CHANNEL_FD$|FCRPG_CHARACTER$|FCRPG_HOME$|FCRPG_QUEST$|FCRPG_DESK$)/i;
+const DROP = /^(ELECTRON_|NODE_OPTIONS$|NODE_CHANNEL_FD$|FCRPG_(?:CHARACTER|HOME|QUEST|DESK|CWD|CRITERIA|BASE)$)/i;
 
 function expandWindows(text, env) {
   const get = (name) => env[Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase())];
