@@ -1,0 +1,5 @@
+{
+  "about": "The numbers to keep. A pull request fails when one gets worse by more than its room (percent). See README.md, Small, steady speed-ups.",
+  "room": { "size": 3, "memory": 25, "time": 75 },
+  "numbers": {}
+}

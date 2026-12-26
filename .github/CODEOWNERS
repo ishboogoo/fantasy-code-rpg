@@ -11,3 +11,4 @@ src/adapters/        @ishboogoo
 .github/             @ishboogoo
 package.json         @ishboogoo
 package-lock.json    @ishboogoo
+desktop/             @ishboogoo  # the desktop app: what its window may do, and how it updates itself

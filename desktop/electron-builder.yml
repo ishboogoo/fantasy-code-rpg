@@ -1,0 +1,45 @@
+# How the Windows installer is put together. See desktop/README.md.
+appId: io.github.ishboogoo.fantasy-code-rpg
+productName: Fantasy Code RPG
+copyright: Copyright © 2026 Alex Ishiguro and contributors
+directories:
+  output: out
+files:
+  - src/**/*
+  - assets/icon.png
+  - package.json
+asar: true
+electronLanguages: [en-US, ja]   # the two languages the game speaks; the other 50 are dead weight
+extraResources:
+  - { from: build/game, to: game }
+  - { from: build/node, to: node }
+  # Run by the bundled Node, which can't read inside the app's archive.
+  - { from: src/host.mjs, to: host/host.mjs }
+  - { from: src/tree.js, to: host/tree.js }
+  - { from: ../LICENSE, to: LICENSE.txt }
+# Switch off the ways another program could run its own code as this app.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: assets/icon.png
+nsis:
+  oneClick: true          # double-click, a few seconds, and the game opens
+  perMachine: false       # installs for this Windows user only, so no administrator prompt
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Fantasy Code RPG
+  uninstallDisplayName: Fantasy Code RPG
+  deleteAppDataOnUninstall: false
+  # No version in the name, so .../releases/latest/download/Fantasy-Code-RPG-Setup.exe always works.
+  artifactName: Fantasy-Code-RPG-Setup.${ext}
+# Where installed copies look for new versions. Building never uploads (see scripts/build.js).
+publish:
+  provider: github
+  owner: ishboogoo
+  repo: fantasy-code-rpg
