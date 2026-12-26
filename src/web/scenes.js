@@ -4,16 +4,6 @@
 (function () {
   var S = G.scenes, t = G.t, el = G.el;
 
-  function waiting(s) {
-    return {
-      counter: s.quests.filter(function (q) { return q.questions.length && G.isOpen(q); }).length,
-      warroom: s.quests.filter(function (q) { return !q.approved && !q.questions.length && G.isOpen(q); }).length,
-      vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length,
-      inn: s.party.filter(function (c) { return c.status.indexOf('resting') >= 0 || (c.mp && c.mp.current <= 0); }).length,
-      open: s.quests.filter(function (q) { return G.isOpen(q); }).length,
-    };
-  }
-
   /** Native 384×216 pixel backdrop, scaled onto the stage behind windows. */
   function paintBackdrop(kind) {
     var cv = el('canvas', 'px'); cv.width = 384; cv.height = 216;
@@ -161,9 +151,8 @@
     w.classList.add('title-menu');
     var hasGame = G.state.party.length > 0;
     var items = [
-      { label: t('enterTown'), action: function () { G.go('town'); } },
+      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go('town'); } },
     ];
-    if (hasGame) items.push({ label: t('continue'), action: function () { G.go('town'); } });
     items.push(
       { label: t('worldMap'), action: function () { G.go('worldmap', { from: 'title' }); } },
       { label: t('trophyHall'), action: function () { G.go('trophies'); } },
@@ -201,6 +190,16 @@
     var prompt = el('div', 'door-prompt'); prompt.setAttribute('role', 'status'); prompt.setAttribute('aria-live', 'polite');
     G.sceneEl.appendChild(prompt);
     var talk = el('div', 'talk-box win'); talk.style.display = 'none';
+    // The next thing to do, always in view: one press goes there.
+    var next = G.nextStep(), waits = G.waiting();
+    var goNext = function () { savePos(); G.playSfx('confirm'); G.go(next.scene, next.params); };
+    var nextBox = el('button', 'town-next win'); nextBox.type = 'button';
+    nextBox.appendChild(el('span', 'label', G.newGuild() ? t('firstStep', { n: next.n }) : t('nextStep')));
+    nextBox.appendChild(el('span', 'next-text', next.text));
+    nextBox.addEventListener('click', goNext);
+    G.sceneEl.appendChild(nextBox);
+    var noParty = !s.party.length;
+    var marks = { guild: noParty || waits.board + waits.vault > 0, board: waits.board > 0, gate: waits.gate > 0 };
     G.sceneEl.appendChild(talk);
 
     var party = s.party.length ? s.party.slice(0, 8) : [{ id: 'wanderer', name: 'Hero', job: 'fighter', tier: 0, adapter: 'mock', status: [] }];
@@ -253,16 +252,17 @@
       talk.appendChild(el('div', 'label', t('guildHall')));
       talk.appendChild(el('div', '', t('guildHubHelp')));
       var box = el('div'); talk.appendChild(box);
+      function room(id) { return t(id) + (waits[id] ? ' (' + waits[id] + ')' : ''); }
       G.menu(box, [
-        { label: t('counter'), action: function () { G.go('counter'); } },
+        { label: room('counter'), action: function () { G.go('counter'); } },
         { label: t('board'), action: function () { G.go('board'); } },
-        { label: t('warroom'), action: function () { G.go('warroom'); } },
-        { label: t('vault'), action: function () { G.go('vault'); } },
-        { label: t('library'), action: function () { G.go('library'); } },
+        { label: room('warroom'), action: function () { G.go('warroom'); } },
+        { label: room('vault'), action: function () { G.go('vault'); } },
+        { label: room('library'), action: function () { G.go('library'); } },
         { label: t('guildSetup'), action: function () { G.go('setup', { from: 'town' }); } },
         { label: t('settings'), action: function () { G.go('settings', { from: 'town' }); } },
         { label: t('back'), action: function () { talk.style.display = 'none'; G.setMenu(null); } },
-      ], { small: true });
+      ], { small: true, start: noParty ? 5 : waits.vault ? 3 : waits.counter ? 0 : waits.warroom ? 2 : 0 });
     }
     function openTalk(who, lines, action) {
       talk.style.display = 'block';
@@ -344,11 +344,12 @@
         return { sprite: spriteOf(party[i + 1] || party[0], f.face, reduce ? 0 : f.frame), x: f.x, y: f.y };
       });
       folk.push({ sprite: spriteOf(party[0], walk.face, reduce ? 0 : walk.frame), x: walk.x, y: walk.y });
-      cam = Town.paint(cv, { x: walk.x, y: walk.y, tick: tick++, actors: folk });
+      cam = Town.paint(cv, { x: walk.x, y: walk.y, tick: reduce ? 0 : tick++, actors: folk, marks: marks });
       var talking = talk.style.display === 'block';
       mini.style.display = (!talking && miniOn) ? 'block' : 'none';
       travel.style.display = talking ? 'none' : 'block';
-      if (miniOn && !talking) Town.paintMinimap(mini, walk);
+      nextBox.style.display = talking ? 'none' : 'flex';
+      if (miniOn && !talking) Town.paintMinimap(mini, walk, marks);
       var nowDistrict = Town.districtAt(walk.x, walk.y);
       if (nowDistrict !== district) { district = nowDistrict; showDistrict(district, true); }
       if (performance.now() > toastUntil) toast.style.display = 'none';
@@ -378,7 +379,7 @@
         var nid = walk.thenTalk; walk.thenTalk = null;
         if (Town.nearNpc(walk.x, walk.y, 24)) interact();
       }
-      savePos();
+      if (walk.moving) savePos();
       draw();
       raf = requestAnimationFrame(loop);
     }
@@ -408,10 +409,15 @@
     G.cleanup(function () { G.townJump = null; G.townTalk = null; });
 
     G.onKey(function (e) {
-      if (talk.style.display === 'block') return false;
+      if (talk.style.display === 'block') {
+        // Esc closes the box you are reading; it doesn't leave the town.
+        if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') { G.playSfx('cancel'); talk.style.display = 'none'; G.setMenu(null); e.preventDefault(); return true; }
+        return false;
+      }
       if (e.key === 'e' || e.key === 'E' || e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') {
         interact(); e.preventDefault(); return true;
       }
+      if (e.key === 'q' || e.key === 'Q') { goNext(); return true; }
       if (e.key === 'n' || e.key === 'N') {
         miniOn = !miniOn; mini.style.display = miniOn ? 'block' : 'none';
         G.pref('town.minimap', miniOn ? 'on' : 'off');
@@ -764,6 +770,12 @@
       d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + c.company;
       d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + t('jobHelp.' + c.job);
       row.appendChild(d); list.appendChild(row);
+      // How rested they are: a subscription's quota comes back with time.
+      if (c.mp) {
+        var full = c.mp.current >= c.mp.max;
+        var left = Math.max(0, c.mp.refillHours - (Date.now() - Date.parse(c.mp.lastRefill)) / 3.6e6);
+        d.appendChild(el('div', 'quiet', t('mp') + ' ' + c.mp.current + '/' + c.mp.max + (full ? '' : ' · ' + (c.mp.current <= 0 ? t('resting') + ' · ' : '') + t('refillIn', { h: left.toFixed(1) }))));
+      }
     });
     var form = G.win(584, 8, 556, 576, 'scroll');
     form.appendChild(el('div', 'h1', t('recruit')));
@@ -970,30 +982,6 @@
     var foot = G.win(12, 556, 1128); G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
   };
 
-  // ---------------- Inn (MP) ----------------
-  S.inn = function () {
-    paintBackdrop('tavern');
-    var w = G.win(176, 40, 800, 568, 'scroll');
-    w.appendChild(el('div', 'h2', t('inn')));
-    G.state.party.forEach(function (c) {
-      var row = el('div'); row.style.cssText = 'display:grid;grid-template-columns:72px 200px 1fr;gap:12px;align-items:center;margin:10px 0';
-      row.appendChild(G.portraitCanvas(c));
-      var n = el('div'); n.innerHTML = '<div class="h1"></div><div class="quiet"></div>'; n.children[0].textContent = c.name; n.children[1].textContent = c.title;
-      row.appendChild(n);
-      var m = el('div');
-      if (c.mp) {
-        m.className = 'inn-mp';
-        m.innerHTML = '<div></div><div class="bar mp"><b></b></div><div class="quiet" style="font-size:13px"></div>';
-        m.children[0].textContent = t('mp') + ' ' + c.mp.current + ' / ' + c.mp.max;
-        m.querySelector('b').style.width = (100 * c.mp.current / c.mp.max) + '%';
-        var left = Math.max(0, c.mp.refillHours - (Date.now() - Date.parse(c.mp.lastRefill)) / 3.6e6);
-        m.children[2].textContent = c.mp.current < c.mp.max ? t('refillIn', { h: left.toFixed(1) }) : '';
-      } else m.appendChild(el('div', 'quiet', t('payPerUse')));
-      row.appendChild(m); w.appendChild(row);
-    });
-    G.backButton(w);
-  };
-
   // ---------------- Library (Debrief) ----------------
   S.library = function () {
     paintBackdrop('hall');
@@ -1150,7 +1138,7 @@
         { label: t('applyParty'), disabled: !!plan.practice, action: function () {
           G.cmd('applyStarter').then(function (r) { G.toast(r.message); G.refresh().then(function () { G.go('town'); }); });
         } },
-        { label: t('back'), action: function () { G.go(params.from === 'tavern' ? 'tavern' : params.from === 'settings' ? 'settings' : 'title'); } },
+        { label: t('back'), action: function () { G.go(params.from === 'tavern' ? 'tavern' : params.from === 'settings' ? 'settings' : params.from === 'town' ? 'town' : 'title'); } },
       ], { small: true });
       if (plan.practice) partyBox.appendChild(el('div', 'quiet', t('noProviders')));
       (plan.heroes || []).forEach(function (h) {
