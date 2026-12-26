@@ -418,6 +418,21 @@ window.I18N = {
 // is applied in the browser so the server can keep sending English strings.
 // Keys match the engine's exact wording (src/stages.ts, src/party.ts).
 window.ENGINE_JA = {
+  "These were made from the game's own parts instead.": '代わりに、ゲームの部品で作りました。',
+  "Made from the game's own parts.": 'ゲームの部品で作りました。',
+  ' picked the parts.': 'が部品を選びました。',
+  'Your own words picked the parts instead.': '代わりに、あなたの言葉で部品を選びました。',
+  'No hero is wired to an AI yet.': 'AIにつながった仲間がまだいません。',
+  "'s answer had no parts the game knows.": 'の答えに、ゲームが知っている部品がありませんでした。',
+  "doesn't fit the game:": 'の絵はゲームに合いません：',
+  'The picture from ': '',
+  'Painted by ': '描いたのは：',
+  'there is hardly anything in the picture': '絵にほとんど何もない',
+  'the background is still there, so no figure stands out': '背景が残っていて、姿が目立たない',
+  'it is in pieces instead of one clear figure': '姿がばらばらで、1つにまとまっていない',
+  'it is too speckled to read at game size': '点々が多く、ゲームの大きさでは見えない',
+  'it is too dark to see on the battle screen': '戦闘画面では暗すぎて見えない',
+  'its light and shade are too flat to show a shape': '明暗が少なく、形が分からない',
   'It changes the database': 'データベースを変更します',
   'It deletes things': '何かを削除します',
   'It touches money': 'お金に触れます',
