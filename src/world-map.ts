@@ -375,6 +375,22 @@ export function syncWorldMap(root: string, world: World): WorldMapState {
   return map;
 }
 
+/** Where a quest's monster lives: a land's id, or the species for a land beyond the nine known ones. */
+export function landOf(enemy: Enemy): string {
+  const species = speciesOf(enemy);
+  if (!isStandardKind(species)) return species;
+  if (species === "slime" && enemy.level > 1) return "slime-marsh";
+  return KIND_HOME[species]!;
+}
+
+/** Lands whose every quest is done, with at least one of them really won in battle. */
+export function clearedLands(world: World): string[] {
+  const won = new Set(world.battles.filter(keptVictory).map((b) => b.enemyId));
+  const lands = new Map<string, Enemy[]>();
+  for (const e of world.enemies) lands.set(landOf(e), [...(lands.get(landOf(e)) ?? []), e]);
+  return [...lands].filter(([, quests]) => quests.some((q) => won.has(q.id)) && quests.every((q) => won.has(q.id) || q.status === "defeated")).map(([id]) => id);
+}
+
 export function worldMapView(map: WorldMapState): WorldMapView {
   const xs = map.territories.map((t) => t.x);
   const ys = map.territories.map((t) => t.y);

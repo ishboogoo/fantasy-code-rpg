@@ -111,7 +111,7 @@ test("the browser can run the whole loop: request, approve, battle, keep", async
   }
 });
 
-test("the battle screen's boss buttons change the fight, not the XP it pays", async () => {
+test("the boss buttons work only in the practice guild, and never change the XP a quest pays", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-play-phases-"));
   const store = new Store(dir);
   store.init();
@@ -124,6 +124,16 @@ test("the battle screen's boss buttons change the fight, not the XP it pays", as
   try {
     const base = server.url.split("?")[0];
     const headers = { "x-fcrpg-token": new URL(server.url).searchParams.get("t")!, "content-type": "application/json" };
+    const untouched = JSON.stringify(store.load().enemies);
+    for (const cmd of ["reinforce", "evolve", "enrage", "healBoss"]) {
+      const r = await (await fetch(`${base}api/cmd`, { method: "POST", headers, body: JSON.stringify({ cmd, id: "q1" }) })).json() as { ok: boolean; message: string };
+      assert.equal(r.ok, false, `${cmd} is refused in a real guild`);
+      assert.match(r.message, /practice guild/);
+    }
+    assert.equal(JSON.stringify(store.load().enemies), untouched, "nothing about the quest changed");
+    const practice = store.load();
+    practice.practice = true;
+    store.save(practice);
     for (let i = 0; i < 6; i++) for (const cmd of ["reinforce", "evolve", "enrage", "healBoss"]) {
       const r = await (await fetch(`${base}api/cmd`, { method: "POST", headers, body: JSON.stringify({ cmd, id: "q1" }) })).json() as { ok: boolean };
       assert.equal(r.ok, true, cmd);

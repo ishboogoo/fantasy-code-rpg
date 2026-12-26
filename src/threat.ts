@@ -123,7 +123,7 @@ export function evolveEnemy(enemy: Enemy): { from: 0 | 1 | 2; to: 0 | 1 | 2 } {
   return { from, to };
 }
 
-/** Cura / Regen: refill HP, including a little overheal when the enemy is already full. */
+/** Mend: refill HP, including a little overheal when the enemy is already full. */
 export function healEnemy(enemy: Enemy, amount?: number): { hp: number; maxHp: number; healed: number } {
   const before = enemyHp(enemy);
   const max = Math.max(1, enemy.criteria.length);

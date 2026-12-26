@@ -45,7 +45,7 @@ export function partyScreen(world: World): string {
     lines.push(`  gear: ⚔ ${g.weapon ?? "—"} · 🛡 ${g.armor ?? "—"} · ✦ ${g.accessory ?? "—"}`);
   }
   lines.push("", `💰 Treasury: ${goldLeft(world)} G`);
-  lines.push(`⚡ Overdrive ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
+  lines.push(`⚡ Rally ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
   lines.push(knowledgeBanner(knowledgeOf(world.settings)));
   if ((world.relics ?? []).length) lines.push(`Relics: ${world.relics!.map((r) => r.item.name).join(", ")}`);
   void gearCatalog;

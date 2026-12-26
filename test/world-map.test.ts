@@ -166,6 +166,12 @@ test("the world map REST endpoints need the play key and persist select/expand",
     assert.ok(map.unlocked.includes("goblin-hollow"));
     const picked = await (await fetch(`${base}api/world-map/select`, { method: "POST", headers, body: JSON.stringify({ id: "goblin-hollow" }) })).json() as { current: string };
     assert.equal(picked.current, "goblin-hollow");
+    const refused = await (await fetch(`${base}api/world-map/expand`, { method: "POST", headers, body: JSON.stringify({ frontier: true }) })).json() as { ok: boolean; message: string };
+    assert.equal(refused.ok, false, "a real guild opens land by playing");
+    assert.match(refused.message, /practice guild/);
+    const practice = store.load();
+    practice.practice = true;
+    store.save(practice);
     const expanded = await (await fetch(`${base}api/world-map/expand`, { method: "POST", headers, body: JSON.stringify({ frontier: true, ack: true }) })).json() as { pendingUnlocks: unknown[]; territories: Array<{ level: number }> };
     assert.equal(expanded.pendingUnlocks.length, 0);
     assert.ok(expanded.territories.some((t) => t.level >= 10));

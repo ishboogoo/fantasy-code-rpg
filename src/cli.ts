@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
-import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
@@ -28,12 +28,15 @@ import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli } from "./hooks.ts";
-import type { Battlefield } from "./gate.ts";
+import type { Battlefield, GateDecision } from "./gate.ts";
+import { readRoots, type ReadScope } from "./reads.ts";
+import { guildNotYours, isTrusted, projectSetup, setTrust } from "./trust.ts";
 import { permissionsFor, recordFor, reliability, tierFor, title } from "./rules.ts";
 import { dirname } from "node:path";
 import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
 import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, QuestType, World } from "./types.ts";
 import { discoverProviders, loadSecrets, preflightParty } from "./providers.ts";
+import { practiceOnly } from "./practice.ts";
 import { runDoctor, runSetup, runTest, setupHint } from "./setup.ts";
 import { exportBountyMarkdown, inviteCode, joinRaid, leaderboard, listViews, loadRaids, pitchIn, postBounty, saveRaids, seedDemoRaids, shortCode } from "./raids.ts";
 
@@ -75,15 +78,19 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg unequip <hero> <weapon|armor|accessory>
   fcrpg relics                              List earned relics
   fcrpg suggest <enemy-id>                 Recommended party for a quest, with reasons
+
+  For show, in the practice guild only (real bosses change by themselves):
   fcrpg reinforce <quest>                  Call reinforcements onto a quest's enemy fleet
   fcrpg evolve <quest>                     Reveal the enemy's next form (stage 0 → 1 → 2)
-  fcrpg heal-boss <quest>                  The enemy casts Cura and refills HP
+  fcrpg heal-boss <quest>                  The enemy casts Mend and refills HP
   fcrpg enrage <quest>                     Power-up: glowing aura and ATK/DEF buff
+
   fcrpg battle <enemy-id> [--party a,b] [--judge tests|auto|<character>]  (no --party = use the recommendation)
                      [--in-place]  run in your folder instead of a private copy (no undo)
                      [--formation pincer|siege]  pincer: two heroes each try their own approach; siege: the quest's parts are fought at once
-                     [--interactive]  pause at each save point for Tag-In, Guard, Phoenix Down, Libra, Esuna
-                     [--overdrive]  spend a full Overdrive gauge on 3-API Council Pincer (bosses / high-level)
+                     [--interactive]  pause at each save point for Tag-In, Guard, Rewind, Foresight, Clean Sweep
+                     [--rally]  spend a full Rally gauge on 3-API Council Pincer (bosses / high-level)
+  fcrpg trust [--off]                      Let this project's own setup for AI apps run. Off until you say so
   fcrpg keep <battle-id> [--other]         Treasure Vault: bring a battle's changes into your project (--other: the Pincer's other approach)
   fcrpg undo <battle-id> [--why "..."]      Treasure Vault: throw a battle's changes away (counts as a loss); your reason becomes a house rule
   fcrpg seer <hero> | --off                Seat a hero as the Seer: a cheap, fast model the Council asks three times
@@ -129,7 +136,7 @@ const { values, positionals } = parseArgs({
     part: { type: "string", multiple: true }, from: { type: "string" }, yes: { type: "boolean" },
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
     json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
-    knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" },
+    knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" }, rally: { type: "boolean" },
     hp: { type: "string" }, bounty: { type: "string" }, by: { type: "string" }, note: { type: "string" },
     pr: { type: "string" }, damage: { type: "string" }, stage: { type: "string" }, desc: { type: "string" }, creator: { type: "string" },
     mode: { type: "string" },
@@ -195,6 +202,7 @@ async function main(): Promise<void> {
   if (cmd === "test") { await runTest(cwd, rest[0], !!values.json); return; }
   if (cmd === "gate") return gate();
   if (cmd === "stop-gate") return stopGateCmd();
+  if (cmd === "trust") return trustCmd();
   if (cmd === "statusline") return statusline();
 
   const world = store.load();
@@ -447,17 +455,18 @@ async function main(): Promise<void> {
       if (!rest[0]) {
         const waiting = book.waiting();
         if (!waiting.length) { console.log("No save-point command is waiting."); return; }
-        for (const c of waiting) console.log(`⏸ ${c.id} · battle ${c.battle} · ${c.commands.join(", ")}\n    fcrpg checkpoint ${c.id} continue|libra|guard|phoenix|esuna|tag-in [hero]`);
+        for (const c of waiting) console.log(`⏸ ${c.id} · battle ${c.battle} · ${c.commands.map(commandWord).join(", ")}\n    fcrpg checkpoint ${c.id} continue|foresight|guard|rewind|sweep|tag-in [hero]`);
         return;
       }
-      const decision = (rest[1] ?? "continue") as BattleCommand;
+      const decision = commandFrom(rest[1] ?? "continue");
       book.decide(rest[0], decision, { to: rest[2], files: rest[2] && decision === "guard" ? rest.slice(2) : undefined });
-      console.log(`▶ ${decision}`);
+      console.log(`▶ ${commandWord(decision)}`);
       return;
     }
     case "reinforce": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: reinforce <quest>");
+      practiceOnly(world);
       const { reinforceEnemy } = await import("./threat.ts");
       const fleet = reinforceEnemy(foe);
       save();
@@ -467,6 +476,7 @@ async function main(): Promise<void> {
     case "evolve": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: evolve <quest>");
+      practiceOnly(world);
       const { evolveEnemy } = await import("./threat.ts");
       const form = evolveEnemy(foe);
       save();
@@ -476,15 +486,17 @@ async function main(): Promise<void> {
     case "heal-boss": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: heal-boss <quest>");
+      practiceOnly(world);
       const { healEnemy } = await import("./threat.ts");
       const heal = healEnemy(foe);
       save();
-      console.log(`${foe.name} casts Cura and recovers ${heal.healed} HP (${heal.hp}/${heal.maxHp}).`);
+      console.log(`${foe.name} casts Mend and recovers ${heal.healed} HP (${heal.hp}/${heal.maxHp}).`);
       return;
     }
     case "enrage": {
       const foe = world.enemies.find((e) => e.id === rest[0]);
       if (!foe) throw new Error("Usage: enrage <quest>");
+      practiceOnly(world);
       const { enrageEnemy } = await import("./threat.ts");
       const buff = enrageEnemy(foe);
       save();
@@ -541,10 +553,10 @@ async function main(): Promise<void> {
         attachAffinities(foe, cwd);
         const level = knowledgeOf(world.settings);
         for (const a of foe.affinities ?? []) console.log(`  ${a.label} — ${explainAffinity(level, a.id, a.vars)}`);
-        console.log(`  ⚡ Overdrive ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
+        console.log(`  ⚡ Rally ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
       }
       const interactive = !!(values.interactive || settings(world).checkpoints);
-      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!values.overdrive, onEvent: (l) => console.log(l) });
+      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!(values.rally || values.overdrive), onEvent: (l) => console.log(l) });
       save();
       console.log(reportScreen(world, r));
       return;
@@ -735,13 +747,19 @@ async function gate(): Promise<void> {
   const s = new Store(dirname(home));
   const world = s.load();
   const c = world.party.find((x) => x.id === id);
-  const event = JSON.parse(raw || "{}") as { tool_name?: string; tool_input?: Record<string, unknown>; cwd?: string };
+  const event = JSON.parse(raw || "{}") as { tool_name?: string; tool_input?: Record<string, unknown>; cwd?: string; transcript_path?: string };
   const tool = event.tool_name ?? "unknown";
   const paused = s.isPaused();
   const quest = process.env.FCRPG_QUEST || undefined;
   const foe = quest ? world.enemies.find((e) => e.id === quest) : undefined;
-  const field: Battlefield | undefined = foe?.battlefield ? { globs: foe.battlefield, cwd: event.cwd ?? process.cwd() } : undefined;
-  const decision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier), field)
+  // The battle's folder comes from the harness; the hook's own cwd moves when a hero changes folder.
+  const here = event.cwd ?? process.cwd();
+  const battleDir = process.env.FCRPG_CWD || here;
+  const field: Battlefield | undefined = foe?.battlefield ? { globs: foe.battlefield, cwd: battleDir } : undefined;
+  const scope: ReadScope = { cwd: here, roots: readRoots(battleDir, dirname(home)) };
+  // Claude Code parks long command output in its own session folder and tells the hero to read it there.
+  if (event.transcript_path?.endsWith(".jsonl")) scope.roots.push(join(event.transcript_path.slice(0, -6), "tool-results"));
+  const decision: GateDecision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier), field, scope)
     : { allow: false, reason: `Unknown character ${id}.` };
   const m = moveFor(cli, tool, event.tool_input ?? {}, event.cwd ?? process.cwd());
   if (decision.allow) {
@@ -753,7 +771,7 @@ async function gate(): Promise<void> {
   // the pause does not: the hero was frozen by the Guild Master, not acting above their rank.
   if (paused && c) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
-    if (!decision.need) s.recordViolation(id, tool, decision.reason);
+    if (!decision.need && !decision.mild) s.recordViolation(id, tool, decision.reason);
     console.log(denyOutput(cli, `The guild is paused (Stop spell). Every hero is a Novice until fcrpg resume. ${decision.reason}`));
     return;
   }
@@ -780,8 +798,22 @@ async function gate(): Promise<void> {
     return;
   }
   s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
-  s.recordViolation(id, tool, decision.reason);
+  if (!decision.mild) s.recordViolation(id, tool, decision.reason);
   console.log(denyOutput(cli, decision.reason));
+}
+
+/** Let this project's own setup for AI apps run (or stop letting it). Only the player decides this. */
+async function trustCmd(): Promise<void> {
+  if (process.env.FCRPG_CHARACTER) throw new Error("Only the player decides which projects are trusted.");
+  if (values.off || rest[0] === "off") { setTrust(cwd, false); console.log("🔒 This project isn't trusted. Heroes ignore any setup it brings."); return; }
+  const setup = projectSetup(cwd), guild = guildNotYours(cwd);
+  if (isTrusted(cwd)) { console.log(`🔓 You already trust this project${setup.length ? ` (${setup.join(", ")})` : ""}. Undo: fcrpg trust --off`); return; }
+  setTrust(cwd, true);
+  console.log(box("TRUST", ["You trust this project.",
+    setup.length ? `Heroes now use the setup it brings: ${setup.join(", ")}.` : "It brings no setup of its own right now. If it gains some, heroes will use it.",
+    ...(guild ? ["The guild saved in its files can now fight."] : []),
+    "Setup like this can run commands on your computer, so only trust projects you know.",
+    "Undo: fcrpg trust --off"]));
 }
 
 /** When a hero tries to stop (Claude Code / Codex Stop, Gemini AfterAgent): no proof, no victory. */
@@ -895,6 +927,7 @@ async function play(): Promise<void> {
       scaleEnemy(foe, { keepKind: true });
       w.enemies.push(foe);
     }
+    w.practice = true;
     w.settings = { playStyle: "tactician", knowledge: "adventurer", checkpoints: true };
     w.overdrive = 40;
     s.save(w);
