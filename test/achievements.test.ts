@@ -192,6 +192,28 @@ test("unlocks persist under .fcrpg and survive a later empty reading", () => {
   assert.equal(again.newly.length, 0);
 });
 
+test("Hardcore Tactician uses the knowledge recorded on the battle, not a later setting", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-ach-know-"));
+  const root = join(dir, ".fcrpg");
+  const adventurerWin = worldOf({
+    party: [hero("aria")],
+    enemies: [quest("q1")],
+    battles: [battle("b1", "q1", { knowledge: "adventurer" })],
+    settings: { playStyle: "story", knowledge: "hardcore" },
+  });
+  const afterSwitch = evaluateAchievements(adventurerWin, root, "2026-07-01T00:00:00.000Z");
+  assert.equal(afterSwitch.trophies.find((t) => t.id === "hardcore-tactician")?.unlocked, false);
+
+  const hardcoreWin = worldOf({
+    party: [hero("aria")],
+    enemies: [quest("q1")],
+    battles: [battle("b1", "q1", { knowledge: "hardcore" })],
+    settings: { playStyle: "story", knowledge: "adventurer" },
+  });
+  const kept = evaluateAchievements(hardcoreWin, join(dir, "hardcore"), "2026-07-02T00:00:00.000Z");
+  assert.equal(kept.trophies.find((t) => t.id === "hardcore-tactician")?.unlocked, true);
+});
+
 test("Art Forge heroes and enemies unlock craft and frontier trophies", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fcrpg-ach-forge-"));
   const store = new Store(dir);
