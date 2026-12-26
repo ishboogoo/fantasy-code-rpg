@@ -40,8 +40,8 @@ jobs:
           retention-days: 30
       - name: Build a pretend newer version, to test updating
         working-directory: desktop
-        env: { FCRPG_BUILD_VERSION: "99.0.0" }
-        run: npm run dist -- --win nsis --x64 -c.directories.output=out-next
+        env: { FCRPG_BUILD_VERSION: "99.0.0", FCRPG_BUILD_OUT: out-next }
+        run: npm run dist -- --win nsis --x64
       - name: Install it, play it, update it, measure it, remove it
         working-directory: desktop
         run: node test/app/windows.mjs out/Fantasy-Code-RPG-Setup.exe out-next pictures
