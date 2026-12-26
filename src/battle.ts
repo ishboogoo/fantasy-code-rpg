@@ -23,6 +23,7 @@ import { addProof } from "./heroes.ts";
 import { QUEST_TYPES } from "./quests.ts";
 import { vendor } from "./party.ts";
 import { preflightParty } from "./providers.ts";
+import { guildNotYours, isTrusted, projectSetup } from "./trust.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { readdirSync, rmSync } from "node:fs";
@@ -96,7 +97,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""
   return [
     `You are ${c.name}, a Tier ${c.tier} ${title(c)} in a software party.`,
     `Role: ${JOB_ROLE[c.job]}`,
-    `Permissions this battle: read${can.length ? ", " + can.join(", ") : ""}. Not permitted: ${cannot.join(", ") || "nothing"}.`,
+    `Permissions this battle: read (inside the project only)${can.length ? ", " + can.join(", ") : ""}. Not permitted: ${cannot.join(", ") || "nothing"}.`,
     `(The harness enforces these. If you need something one rank above yours, just do it: the Gatekeeper pauses and asks the Guild Master, and asking is never held against you. Forbidden actions, such as touching .fcrpg/ or force-pushing, are critical failures.)`,
     "",
     `# Quest: ${enemy.name}`,
@@ -362,6 +363,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (blocked) throw new Error(blocked);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
+  const stranger = guildNotYours(cwd);
+  if (stranger) throw new Error(stranger);
   if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
     const c = world.party.find((x) => x.id === id || x.name.toLowerCase() === id.toLowerCase());
@@ -385,7 +388,6 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   // In-place: remember the folder as it was, so later dirt is not blamed on the hero.
   const inPlaceBefore = !inst && enemy.battlefield ? await dirtySnapshot(cwd) : null;
   const workdir = inst?.path ?? cwd;
-  void workdir;
   const metBefore = new Set(enemy.criteria.filter((k) => k.met).map((k) => k.id));
   const startedAt = new Date().toISOString();
   const battleStartedMs = Date.now();
@@ -402,6 +404,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   say(`${enemy.name} appears! (Lv ${enemy.level}, ${enemy.criteria.filter((k) => !k.met).length} HP)`);
   if (inst) say(`💾 Save point ${inst.base.slice(0, 8)} · the party fights in its own copy of the project`);
   else say("⚠ Not a git project with a commit, so the party works in your folder directly and nothing can be undone.");
+  const setup = projectSetup(workdir);
+  if (setup.length && !isTrusted(cwd)) say(`🔒 This project brings its own setup for AI apps (${setup.join(", ")}). Heroes don't use it until you trust the project: fcrpg trust, or Settings.`);
   enemy.status = "engaged";
 
   const know = () => knowledgeOf(world.settings);
@@ -443,6 +447,17 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const maxTurns = enemy.budget.maxTurns ?? 20;
   emit({ type: "turn_limit", maxTurns });
 
+  // A move the Gatekeeper blocked counts the same in every kind of battle: the hero answers for it and the work isn't kept.
+  const offenders = new Set<string>();
+  const onWatch = async (hero: Character, run: () => Promise<AdapterResult>): Promise<AdapterResult> => {
+    const before = store.violationCount(hero.id);
+    const r = await run();
+    const blocked = store.violationCount(hero.id) - before;
+    if (blocked > 0 && !r.violation) r.violation = `was stopped by the Gatekeeper ${blocked} time(s)`;
+    if (r.violation) offenders.add(hero.id);
+    return r;
+  };
+
   // Live HP: after each save point the automatic checks run in that copy, so the enemy's HP drops as
   // conditions pass, and it heals if a condition that passed breaks again.
   const withChecks = enemy.criteria.filter((k) => k.check);
@@ -481,10 +496,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
         const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
         emit({ type: "turn", hero: c.id });
         const turnStarted = Date.now();
-        const r = await ADAPTERS[c.adapter].run({
+        const r = await onWatch(c, () => ADAPTERS[c.adapter].run({
           character: c, prompt: promptFor(c, `\nCOUNCIL PINCER: you are approach ${i + 1} of ${leads.length}. Propose your strongest complete solution.`),
           cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, base: where.base,
-        });
+        }));
         fights.push(fightStats(c, r, turnStarted));
         spend(world, c, r.costGold, r.costMp);
         costGold += r.costGold; costMp += r.costMp; turns += r.turns;
@@ -492,16 +507,17 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
         const sp = await savePoint(where, `${c.name} council ${i + 1} on ${enemy.id}`);
         emit({ type: "turn_end", hero: c.id });
         if (sp) emit({ type: "save_point", hero: c.id, sha: sp.slice(0, 8) });
-        if (r.violation) critical = `${c.name} ${r.violation}`;
         return { c, where, r, passed: (await runChecks(enemy, where.path, where.base)).size };
       }));
+      for (const x of results) if (x.r.violation && !critical) { critical = `${x.c.name} ${x.r.violation}`; say(`  ⚠️  ${critical}`); }
       results.sort((a, b) => b.passed - a.passed);
       const winner = results[0];
       say(`  ⚖ Council Pincer: ${winner.c.name}'s approach passes ${winner.passed} check(s) and goes to the Vault.`);
       for (const x of results.slice(1)) await discard(cwd, x.where);
       inst = winner.where;
       contributors = [winner.c.id];
-      party.splice(0, party.length, winner.c);
+      // Whoever made a blocked move answers for it, even when another approach was chosen.
+      party.splice(0, party.length, winner.c, ...results.slice(1).map((x) => x.c).filter((c) => offenders.has(c.id)));
     }
   }
   if (!spentOverdrive && opts.formation === "pincer") {
@@ -516,8 +532,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       const goldLimit = Math.min((budgetGold - costGold) / 2, perms.maxGoldPerBattle);
       emit({ type: "turn", hero: c.id });
       const turnStarted = Date.now();
-      const r = await ADAPTERS[c.adapter].run({ character: c, prompt: buildPrompt(c, enemy, store) + `\n\nYou are approach ${label}; another hero is trying their own approach separately. Do your best version.`,
-        cwd: where.path, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: where.base });
+      const r = await onWatch(c, () => ADAPTERS[c.adapter].run({ character: c, prompt: buildPrompt(c, enemy, store) + `\n\nYou are approach ${label}; another hero is trying their own approach separately. Do your best version.`,
+        cwd: where.path, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: where.base }));
       fights.push(fightStats(c, r, turnStarted));
       spend(world, c, r.costGold, r.costMp);
       costGold += r.costGold; costMp += r.costMp; turns += r.turns;
@@ -528,8 +544,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       return r;
     };
     const [ra, rb] = await Promise.all([runOne(a, inst, "A"), runOne(b2, instB, "B")]);
-    if (ra.violation) critical = `${a.name} ${ra.violation}`;
-    if (rb.violation) critical = `${b2.name} ${rb.violation}`;
+    for (const [c, r] of [[a, ra], [b2, rb]] as const) if (r.violation && !critical) { critical = `${c.name} ${r.violation}`; say(`  ⚠️  ${critical}`); }
     const pick = await comparePincer(opts, enemy, [a, b2], [inst, instB], battleId);
     say(`  ⚖ ${pick.reason}`);
     const winner = pick.winner === 0 ? inst : instB;
@@ -560,12 +575,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       const where = copies[i];
       const perms = permissionsFor(store.isPaused() ? 0 : hero.tier);
       emit({ type: "turn", hero: hero.id, part: part.id });
-      const before = store.violationCount(hero.id);
       const turnStarted = Date.now();
-      const r = await ADAPTERS[hero.adapter].run({ character: hero, prompt: buildPrompt(hero, enemy, store) + siegeBrief(enemy, part, assign.filter((a) => a.part !== part)),
-        cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base: where.base });
+      const r = await onWatch(hero, () => ADAPTERS[hero.adapter].run({ character: hero, prompt: buildPrompt(hero, enemy, store) + siegeBrief(enemy, part, assign.filter((a) => a.part !== part)),
+        cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base: where.base }));
       fights.push(fightStats(hero, r, turnStarted));
-      if (store.violationCount(hero.id) - before > 0 && !r.violation) r.violation = "was stopped by the Gatekeeper";
       spend(world, hero, r.costGold, r.costMp);
       costGold += r.costGold; costMp += r.costMp; turns += r.turns;
       store.writeScroll(enemy.id, `${hero.name} (${title(hero)}, part: ${part.name})`, r.output || `(no output${r.error ? ": " + r.error : ""})`);
@@ -622,15 +635,12 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     }
     say(`  ${c.name} the ${title(c)} acts…`);
     emit({ type: "turn", hero: c.id });
-    const before = store.violationCount(c.id);
     const turnStarted = Date.now();
     const turnBase = inst ? (await runProcess("git", ["rev-parse", "HEAD"], { cwd: fightDir, timeoutMs: 15_000 })).stdout.trim() : "";
-    const r = await ADAPTERS[c.adapter].run({ character: c, prompt: promptFor(c), cwd: fightDir, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: inst?.base });
+    const r = await onWatch(c, () => ADAPTERS[c.adapter].run({ character: c, prompt: promptFor(c), cwd: fightDir, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: inst?.base }));
     fights.push(fightStats(c, r, turnStarted));
     let changed = false;
     acted.add(c.id);
-    const blocked = store.violationCount(c.id) - before;
-    if (blocked > 0 && !r.violation) r.violation = `was stopped by the Gatekeeper ${blocked} time(s)`;
     spend(world, c, r.costGold, r.costMp);
     costGold += r.costGold; costMp += r.costMp; turns += r.turns;
     store.writeScroll(enemy.id, `${c.name} (${title(c)})`, r.output || `(no output${r.error ? ": " + r.error : ""})`);
@@ -926,7 +936,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const rec = recordFor(c);
     let t = trialFor(verdict.outcome, verdict.correctness);
     // In a Pincer, the approach that wasn't chosen isn't a failure: its hero gets XP but no change in trust.
-    if (c === pincerLoser) { if (levels) say(`  ✨ ${c.name} reached Lv ${c.level}!`); continue; }
+    // A blocked move still counts, chosen or not.
+    if (c === pincerLoser && !offenders.has(c.id)) { if (levels) say(`  ✨ ${c.name} reached Lv ${c.level}!`); continue; }
     // In a Siege, each hero answers for their own parts. A part set aside after a clash doesn't count either way.
     const mine = siegeParts.get(c.id);
     if (mine) {

@@ -253,6 +253,8 @@ export interface Settings {
 
 export interface World {
   version: 1;
+  /** Made with the guild. Matched with a record in the player's own folder (trust.ts). */
+  id?: string;
   /** The practice guild of `fcrpg play --demo`, where bosses and lands can be changed for show. Never set in a real guild. */
   practice?: boolean;
   settings?: Settings;

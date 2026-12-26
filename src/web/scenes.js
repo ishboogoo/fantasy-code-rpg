@@ -1046,6 +1046,10 @@
       function (v) { G.cmd('knowledge', { level: v }).then(function () { G.go('settings', params); }); }, G.knowledgeHelp());
     row(t('checkpoints'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], st.checkpoints ? 'on' : 'off',
       function (v) { G.cmd('settings', { checkpoints: v === 'on' }).then(function () { G.go('settings', params); }); }, t('checkpointsHelp'));
+    var trust = G.state.trust || { on: false, setup: [] };
+    row(t('trustProject'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], trust.on ? 'on' : 'off',
+      function (v) { G.cmd('trust', { on: v === 'on' }).then(function () { return G.refresh(); }).then(function () { G.go('settings', params); }); },
+      t('trustHelp') + (trust.setup.length ? ' ' + t('trustFound') + ' ' + trust.setup.join(', ') : ''));
     var seats = [{ label: t('none'), value: '' }].concat(G.state.party.map(function (c) { return { label: c.name, value: c.id }; }));
     row(t('seerSeat'), seats, st.seer || '', function (v) { G.cmd('settings', { seer: v }).then(function () { G.go('settings', params); }); }, t('seerHelp'));
     row(t('windowStyle'), [{ label: t('code'), value: 'code' }, { label: t('classic'), value: 'classic' }], G.pref('window') || 'code',
