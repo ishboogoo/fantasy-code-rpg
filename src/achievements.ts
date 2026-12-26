@@ -363,6 +363,14 @@ export function readBoard(world: World, root: string): AchievementBoard {
   return evaluateAchievements(world, root);
 }
 
+/** After a result is kept in the terminal: remember what it cleared and won, as the browser does, and say what is new. */
+export function trophyLines(world: World, store: { root: string; event(e: Record<string, unknown>): void }): string[] {
+  const { newly } = evaluateAchievements(world, store.root);
+  for (const t of newly) store.event({ type: "achievement", id: t.id, title: t.title.en, titleJa: t.title.ja, tier: t.tier, sprite: t.sprite });
+  const ja = world.settings?.language === "ja";
+  return newly.map((t) => ja ? `🏆 トロフィー獲得：${t.title.ja}（${t.description.ja}）` : `🏆 Trophy won: ${t.title.en} (${t.description.en})`);
+}
+
 export function achievementById(id: string): AchievementDef | undefined {
   return BY_ID.get(id);
 }
