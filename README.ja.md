@@ -69,6 +69,7 @@ fcrpg spawn bug-42 --name "Login crashes on empty email" --kind goblin --level 3
 これはアルファ版です。Claude Code は実機（2.1.309）で確認済みです。Codex と Gemini CLI は文書化されたフックに沿っていますが、実機での確認はまだです。それまでは低い階級で使ってください。
 
 - 権限はアダプタと門番（Gatekeeper）が強制します。「しないで」と頼むだけでは権限管理になりません。
+- プロジェクトに付いてきたAIアプリの設定は、`fcrpg trust` で信頼するまで使われません。
 - 仲間が自分の戦いを採点することはありません。テスト、別の仲間、またはあなたが判定します。
 - `.fcrpg/` は git に入れないでください（`.gitignore` 済み）。巻物にコードや出力が残ることがあります。
 - 壊しても困らないリポジトリから始めてください。
@@ -89,6 +90,10 @@ fcrpg spawn bug-42 --name "Login crashes on empty email" --kind goblin --level 3
 質問やヒーローカードは [Discussions](https://github.com/ishboogoo/fantasy-code-rpg/discussions) へ。スクリーンショットには **#fcrpg** を付けてください。
 
 英語版 README に、コマンド一覧・操作方法・世界観の表があります。
+
+## クレジット
+
+- アートは、このゲームのために AI 画像ツールとコードで作りました（[キャラクターの制作記録（英語）](docs/character-art-journey.md)）。`assets/generators/`、`assets/scenes/`、`assets/sprites/` にあります。
 
 ## ライセンス
 
