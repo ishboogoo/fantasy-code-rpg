@@ -8,7 +8,13 @@
       if (e.type === 'achievement' && G.showAchievementToast) {
         G.showAchievementToast({ id: e.id, title: { en: e.title, ja: e.titleJa || e.title }, tier: e.tier, sprite: e.sprite });
       }
-      if (e.type === 'idle' && G.current() === 'town') G.go('town');
+      // A fight just ended: the town and the bar show what it left to look at.
+      if (e.type === 'idle') {
+        // Never under an open menu or talk: that would close it while the player is choosing.
+        var talk = document.querySelector('.talk-box');
+        if (G.current() === 'town' && !(talk && talk.style.display !== 'none')) G.go('town');
+        else G.refresh().then(function () { G.drawBar(); });
+      }
       if (e.type === 'ask') G.refresh().then(function (s) { G.showAsk(s.asks.filter(function (a) { return a.id === e.ask; })[0]); });
       if (e.type === 'answer') G.closeAsk(e.ask);
       if (e.type === 'checkpoint') G.refresh().then(function (s) { if (G.showCheckpoint) G.showCheckpoint((s.checkpoints || []).filter(function (c) { return c.id === e.id; })[0] || e); });
