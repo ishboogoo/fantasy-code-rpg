@@ -199,7 +199,8 @@
     nextBox.addEventListener('click', goNext);
     G.sceneEl.appendChild(nextBox);
     var noParty = !s.party.length;
-    var marks = { guild: noParty || waits.board + waits.vault > 0, board: waits.board > 0, gate: waits.gate > 0, library: waits.library > 0 };
+    var marks = { guild: noParty || waits.board + waits.vault > 0, board: waits.board > 0, gate: waits.gate > 0, library: waits.library > 0,
+      dummy: G.newGuild() && G.pref('spar.seen') !== 'yes' }; // a safe first fight, until you've seen one
     G.sceneEl.appendChild(talk);
 
     var party = s.party.length ? s.party.slice(0, 8) : [{ id: 'wanderer', name: 'Hero', job: 'fighter', tier: 0, adapter: 'mock', status: [] }];
@@ -244,6 +245,8 @@
       savePos(); G.playSfx('door');
       if (id === 'guild') { openGuildHub(); return; }
       if (id === 'airship') { G.go('worldmap', { from: 'town' }); return; }
+      // Nobody is out on a quest, so the gate opens on the Sparring Ground.
+      if (id === 'gate' && !G.state.fighting) { G.go('spar'); return; }
       G.go(targets[id] || id, id === 'worldmap' ? { from: 'town' } : {});
     }
     function openGuildHub() {
@@ -288,7 +291,7 @@
         return;
       }
       var obj = Town.nearInspect(walk.x, walk.y, 20);
-      if (obj) { openTalk(t('inspect.' + obj.id), t('inspectLine.' + obj.id)); return; }
+      if (obj) { openTalk(t('inspect.' + obj.id), t('inspectLine.' + obj.id), obj.id === 'dummy' ? { label: t('spar.dummy'), action: function () { savePos(); G.go('spar'); } } : null); return; }
       var door = Walk.doorNear(walk.map, walk.x, walk.y, Walk.DOOR_REACH + 4);
       if (door) enterBuilding(door.id);
     }

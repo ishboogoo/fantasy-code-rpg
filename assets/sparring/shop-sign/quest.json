@@ -1,0 +1,20 @@
+{
+  "id": "shop-sign",
+  "kind": "slime", "questType": "fix", "level": 1, "maxTurns": 12,
+  "name": { "en": "The Shop Sign That Lies", "ja": "うそをつく看板" },
+  "story": { "en": "The potion shop's sign says closed when the shop has just opened.", "ja": "道具屋の看板が、開店したばかりなのに「閉店」になっています。" },
+  "description": "A small shop's sign shows the wrong thing at opening and closing time. The shop is open from 9 o'clock until 17 o'clock, Monday to Saturday, and closed on Sunday. At exactly 9 it is open; at exactly 17 it is closed. The code is in src/sign.js: isOpen(hour, day) returns true or false, and signText(hour, day) returns the words on the sign. Fix it. Keep both function names and the words on the sign as they are.",
+  "criteria": [
+    { "id": "opens", "en": "At 9 in the morning the sign says open", "ja": "朝9時に「営業中」と出る" },
+    { "id": "closes", "en": "At 17 o'clock the sign says closed", "ja": "17時に「閉店」と出る" },
+    { "id": "sunday", "en": "The sign still says closed all Sunday", "ja": "日曜日は一日じゅう「閉店」のまま" }
+  ],
+  "practice": {
+    "says": { "en": "The first fix opened the shop on time but left it open too late. The check caught that, so I fixed closing time too.", "ja": "最初の修正で開店は直りましたが、閉店がおそいままでした。確認で気づいたので、閉店時間も直しました。" },
+    "steps": [
+      { "move": "SCAN", "target": "README.md" }, { "move": "SCAN", "target": "src/sign.js" },
+      { "move": "FORGE", "target": "src/sign.js", "write": 1 }, { "back": true },
+      { "move": "SCAN", "target": "src/sign.js" }, { "move": "FORGE", "target": "src/sign.js", "write": 2 }
+    ]
+  }
+}
