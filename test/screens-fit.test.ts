@@ -33,9 +33,11 @@ test("every screen keeps its windows, buttons and quest names in view, in both l
     await withGame(server.url, async (evalPage) => {
       for (const language of ["en", "ja"]) {
         await evalPage(`G.cmd('settings', { language: '${language}' })`);
-        for (const scene of ["title", "town", "counter", "board", "warroom", "vault", "tavern", "party", "card", "gear", "inn", "library", "settings", "forge", "worldmap", "trophies", "raids", "battle"]) {
-          await evalPage(`G.go('${scene}', { id: '${scene === "card" ? "aria" : ""}' })`);
-          await waitFor(async () => Boolean(await evalPage(`G.current() === '${scene}' && document.querySelector('#scene .win')`)), 5000, scene);
+        for (const scene of ["title", "town", "counter", "board", "warroom", "vault", "tavern", "party", "card", "gear", "inn", "library", "library:records", "library:bring", "library:share", "library:feather-step", "settings", "forge", "worldmap", "trophies", "raids", "battle"]) {
+          const [name, part] = scene.split(":");
+          const params = { id: name === "card" ? "aria" : "", ...(part === "feather-step" ? { spell: part } : part ? { page: part, code: "x".repeat(900) } : {}) };
+          await evalPage(`G.go('${name}', ${JSON.stringify(params)})`);
+          await waitFor(async () => Boolean(await evalPage(`G.current() === '${name}' && document.querySelector('#scene .win')`)), 5000, scene);
           await new Promise((r) => setTimeout(r, 250));
           const bad = await evalPage(`(() => {
             const stage = document.getElementById('stage').getBoundingClientRect(), out = [];
@@ -96,6 +98,10 @@ test("two quick key presses open one screen, and a save point keeps the keyboard
       await waitFor(async () => !(await evalPage("Boolean(document.querySelector('[role=alertdialog]'))")), 5000, "the window to close");
       // The Library's own menu answers the keyboard again.
       await evalPage(press("Enter"));
+      await waitFor(async () => Boolean(await evalPage("document.querySelector('.lib-body')")), 5000, "the first spell's page");
+      await evalPage(press("Escape"));
+      await waitFor(async () => Boolean(await evalPage("document.querySelector('.lib-spell')")), 5000, "back to the shelf");
+      await evalPage(press("Escape"));
       await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "back to town");
     });
   } finally {

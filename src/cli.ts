@@ -2,15 +2,16 @@
 // fcrpg — command-line entry point.
 
 import { parseArgs } from "node:util";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
+import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach, writeSpell } from "./spells.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LEVELS } from "./knowledge.ts";
 import { overdriveBar, overdriveOf } from "./overdrive.ts";
@@ -73,6 +74,15 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg close <quest> [--drop]             Mark a quest done (you finished it another way), or drop it
   fcrpg settings [--play-style story|adventurer|tactician] [--knowledge beginner|apprentice|adventurer|veteran|hardcore] [--checkpoints on|off]
   fcrpg knowledge [beginner|apprentice|adventurer|veteran|hardcore]
+  fcrpg spells                             The master wizard's shelf: every spell, who knows it and how it has done
+  fcrpg spells read <id>                   Read a spell
+  fcrpg spells teach <hero> <id>           Teach a hero a spell (three ready at a time)
+  fcrpg spells ready <hero> <id> [--off]   Make a known spell ready, or put it away
+  fcrpg spells forget <hero> <id>          Forget a spell
+  fcrpg spells share <id> [--file name.md] Print a share code, or write a spell file
+  fcrpg spells add <code-or-file> [--yes]  Read a shared spell; --yes puts it on the shelf
+  fcrpg spells open <id> [--yes]           Read a sealed spell that came with the project; --yes lets heroes learn it
+  fcrpg spells remove <id>                 Take one of the guild's own spells off the shelf
   fcrpg gear [hero]                         Show equipment, inventory and relics
   fcrpg equip <hero> <item-id>              Equip a weapon, armor or accessory
   fcrpg unequip <hero> <weapon|armor|accessory>
@@ -412,6 +422,46 @@ async function main(): Promise<void> {
       save();
       console.log(box("KNOWLEDGE", [knowledgeBanner(knowledgeOf(world.settings)), `Levels: ${KNOWLEDGE_LEVELS.join(", ")}`, "Switch: fcrpg knowledge beginner"]));
       return;
+    }
+    case "spells": {
+      if (process.env.FCRPG_CHARACTER) throw new Error("Only the player looks after spells.");
+      const [what, a, bArg] = rest, home = store.root;
+      const heroOf = (x: string | undefined) => {
+        const c = world.party.find((h) => h.id === x || h.name.toLowerCase() === String(x ?? "").toLowerCase());
+        if (!c) throw new Error("No such hero. See them: fcrpg party");
+        return c;
+      };
+      const NOTES = { runs: "It mentions running or downloading something.", web: "It mentions a web address.", secrets: "It mentions passwords or keys.", overrides: "It mentions ignoring rules or instructions." };
+      if (!what || what === "list") {
+        console.log(box("THE MASTER WIZARD'S SHELF", spellShelf(home).flatMap((s) => {
+          const r = spellRecord(world, s), n = r.won + r.lost;
+          const who = world.party.filter((c) => c.spells?.known.includes(s.id)).map((c) => c.name + (c.spells!.ready.includes(s.id) ? " (ready)" : ""));
+          return [`${s.open ? "✦" : "🔒"} ${s.title} · ${s.id}`, `  ${s.plain}`, `  By ${s.author ?? "unknown"}${s.licence ? ` · ${s.licence}` : ""} · ${n ? `won ${r.won} of ${n} fair quests` : "not tried yet"}`,
+            ...(s.open ? [] : [`  Sealed: it came with this project. Read it first: fcrpg spells open ${s.id}`]), ...(who.length ? [`  Known by ${who.join(", ")}`] : [])];
+        })));
+        return;
+      }
+      if (what === "read") { console.log(writeSpell(findSpell(home, String(a)))); return; }
+      if (what === "teach") { const c = heroOf(a), t = teach(home, c, String(bArg)); save(); console.log(`${c.name} learned ${t.spell.title}${t.ready ? " and has it ready" : ". Three are ready already, so put one away to use it"}.`); return; }
+      if (what === "ready") { const c = heroOf(a), s = setReady(home, c, String(bArg), !values.off); save(); console.log(values.off ? `${c.name} puts ${s.title} away.` : `${c.name} has ${s.title} ready.`); return; }
+      if (what === "forget") { const c = heroOf(a); forget(c, String(bArg)); save(); console.log(`${c.name} forgets ${bArg}.`); return; }
+      if (what === "remove") { const s = removeSpell(home, world, String(a)); save(); console.log(`${s.title} left the shelf.`); return; }
+      if (what === "share") {
+        const s = findSpell(home, String(a));
+        if (values.file) { writeFileSync(resolve(cwd, values.file), writeSpell(s)); console.log(`Wrote ${values.file}.`); } else console.log(encodeSpell(s));
+        return;
+      }
+      if (what === "add" || what === "open") {
+        const code = what === "add" ? (a && existsSync(resolve(cwd, a)) ? readFileSync(resolve(cwd, a), "utf8") : String(a ?? "")) : "";
+        const s = what === "add" ? readSpellShare(code) : findSpell(home, String(a));
+        console.log(writeSpell(s));
+        for (const n of spellNotes(s)) console.log(`⚠ ${NOTES[n]}`);
+        if (!values.yes) { console.log(`Your heroes will read this text. If you're happy with it, run the same command with --yes.`); return; }
+        const done = what === "add" ? addSpell(home, code) : openSpell(home, s.id, spellHash(s));
+        console.log(what === "add" ? `${done.title} is on the shelf as ${done.id}.` : `${done.title} is open.`);
+        return;
+      }
+      throw new Error("Usage: fcrpg spells [read|teach|ready|forget|share|add|open|remove]");
     }
     case "gear": {
       const hero = rest[0] ? world.party.find((c) => c.id === rest[0] || c.name.toLowerCase() === rest[0].toLowerCase()) : undefined;

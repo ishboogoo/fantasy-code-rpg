@@ -910,6 +910,8 @@
     right.appendChild(el('div', 'label', t('cardSkills')));
     (c.skills || []).forEach(function (sk) { right.appendChild(el('div', '', '• ' + sk)); });
     if (!(c.skills || []).length) right.appendChild(el('div', 'quiet', t('cardNoSkills')));
+    right.appendChild(el('div', 'label', t('lib.cardReady')));
+    var ready = G.spellNames(c); right.appendChild(el('div', ready.length ? '' : 'quiet', ready.join(' · ') || t('lib.cardNone')));
     if (c.proofCount) {
       right.appendChild(el('div', 'label', t('cardProof', { n: c.proofCount })));
       c.proof.forEach(function (p) {
@@ -992,28 +994,6 @@
       row.appendChild(m); w.appendChild(row);
     });
     G.backButton(w);
-  };
-
-  // ---------------- Library (Debrief) ----------------
-  S.library = function () {
-    paintBackdrop('hall');
-    var a = G.win(12, 12, 560, 300, 'scroll'); a.appendChild(el('div', 'h1', t('lore')));
-    if (!G.state.lore.length) a.appendChild(el('div', 'quiet', t('noLore')));
-    G.state.lore.forEach(function (l) { a.appendChild(el('div', /^House rule:/.test(l) ? 'gold' : /\(lesson from /.test(l) ? 'label' : '', '• ' + l)); });
-    var b = G.win(12, 324, 560, 312, 'scroll'); b.appendChild(el('div', 'h1', t('recent')));
-    G.state.battles.slice().reverse().slice(0, 12).forEach(function (x) {
-      var q = G.quest(x.quest); b.appendChild(el('div', x.outcome === 'victory' ? 'gold' : '', x.outcome.toUpperCase() + ' · ' + (q ? q.name : x.quest) + (x.review ? ' · ' + x.review : '')));
-    });
-    var c = G.win(584, 8, 556, 576, 'scroll'); c.appendChild(el('div', 'h1', t('council')));
-    if (!G.state.council.length) c.appendChild(el('div', 'quiet', t('noCouncil')));
-    G.state.council.forEach(function (r) {
-      var d = el('div'); d.style.margin = '6px 0';
-      d.innerHTML = '<div></div><div class="quiet"></div>';
-      d.children[0].textContent = t('kinds.' + r.kind) + ' · ' + t('seats.' + r.seat);
-      d.children[1].textContent = t('decided', { n: r.decided }) + (r.judged ? ' · ' + t('right') + ' ' + r.right + '/' + r.judged + ' (' + Math.round(100 * r.right / r.judged) + '%)' : '');
-      c.appendChild(d);
-    });
-    G.backButton(c);
   };
 
   // ---------------- Settings ----------------
