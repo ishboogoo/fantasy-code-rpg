@@ -104,6 +104,22 @@ test("GitHub markdown exports a fcrpg-bounty block and parses pitches from comme
   assert.equal(pitch?.damage, 2);
 });
 
+test("merged overkill still splits the leaderboard by credited damage", () => {
+  const a = emptyBook();
+  const raid = postBounty(a, { title: "Twin finish", hp: 3, bounty: "10 G", creator: "Aria" });
+  pitchIn(a, raid.id, { by: "Rook", note: "solo clear", damage: 3 });
+  const b = emptyBook();
+  const copy = postBounty(b, { title: "Twin finish", hp: 3, bounty: "10 G", creator: "Aria" });
+  copy.id = raid.id;
+  pitchIn(b, copy.id, { by: "Cass", note: "also cleared", damage: 3 });
+  const merged = importInvite(a, inviteCode(copy));
+  assert.equal(merged.hp, 0);
+  const board = leaderboard(merged);
+  assert.equal(board.length, 2);
+  assert.equal(board[0].share, 0.5);
+  assert.equal(board[1].share, 0.5);
+});
+
 test("importing the same invite twice merges new pitches instead of cloning the boss", () => {
   const a = emptyBook();
   const raid = postBounty(a, { title: "Shared hydra", hp: 4, bounty: "25 G", creator: "Aria" });

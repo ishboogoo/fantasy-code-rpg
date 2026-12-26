@@ -404,7 +404,8 @@ export function leaderboard(raid: RaidBounty): LeaderboardRow[] {
     if (p.pr && !row.prs.includes(p.pr)) row.prs.push(p.pr);
     rows.set(key, row);
   }
-  const total = Math.max(1, raid.maxHp - raid.hp);
+  const credited = [...rows.values()].reduce((n, r) => n + r.damage, 0);
+  const total = Math.max(1, credited);
   return [...rows.values()]
     .map((r) => ({ ...r, share: +(r.damage / total).toFixed(3) }))
     .sort((a, b) => b.damage - a.damage || a.by.localeCompare(b.by));

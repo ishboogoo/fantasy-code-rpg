@@ -582,6 +582,10 @@ async function main(): Promise<void> {
           `  invite: ${shortCode(r)}`,
           ...leaderboard(r).slice(0, 4).map((h) => `  • ${h.by} (${h.job}) ${h.damage} dmg`),
         ])));
+        for (const r of rows) {
+          console.log(`Full invite for ${r.id}:`);
+          console.log(inviteCode(r));
+        }
         return;
       }
       if (sub === "post") {
@@ -610,7 +614,9 @@ async function main(): Promise<void> {
         console.log(box("JOINED THE RAID", [
           `${raid.id} · ${raid.title} · HP ${raid.hp}/${raid.maxHp} · ${raid.status}`,
           `Pitch in: fcrpg raid pitch ${raid.id} --by "YourName" --note "what you did"`,
+          "Copy the full Raid Code below to share this fight.",
         ]));
+        console.log(inviteCode(raid));
         return;
       }
       if (sub === "pitch") {
@@ -621,7 +627,9 @@ async function main(): Promise<void> {
           `${pitch.by} dealt ${pitch.damage} damage: ${pitch.note}`,
           `${raid.title} HP ${raid.hp}/${raid.maxHp}`,
           ...leaderboard(raid).map((h) => `  ${h.by}: ${h.damage} dmg (${Math.round(h.share * 100)}%)`),
+          "Copy the full Raid Code below to share this fight.",
         ]));
+        console.log(inviteCode(raid));
         return;
       }
       throw new Error("Usage: raid list | post | join | pitch");

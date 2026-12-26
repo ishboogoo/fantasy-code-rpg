@@ -3,6 +3,7 @@
 (function () {
   var S = G.scenes, t = G.t, el = G.el;
   var JOBS = ['fighter', 'mage', 'cleric', 'thief', 'bard'];
+  var boardMenu = null;
   var KINDS = ['dragon', 'lich', 'golem', 'wyvern', 'orc', 'hydra'];
   var COLORS = ['#e05a38', '#e0b040', '#4890e0', '#80b060', '#9a68e0', '#e06088', '#90d0ff', '#ff9a70'];
 
@@ -116,7 +117,10 @@
     var w = el('div', 'win scroll'); w.style.cssText = 'left:216px;top:48px;width:720px;max-height:500px;z-index:41';
     w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title);
     w.appendChild(el('div', 'h1 gold', title));
-    var close = function () { shade.remove(); w.remove(); };
+    var close = function () {
+      shade.remove(); w.remove();
+      if (boardMenu) G.setMenu(boardMenu);
+    };
     build(w, close);
     G.sceneEl.appendChild(shade); G.sceneEl.appendChild(w);
     shade.addEventListener('click', close);
@@ -132,6 +136,7 @@
     var roster = G.win(736, 56, 404, 456, 'scroll');
     var foot = G.win(12, 520, 1128, 64);
     var raids = [], cur = 0;
+    boardMenu = null;
 
     function selected() { return raids[cur]; }
 
@@ -229,7 +234,7 @@
       });
     }
 
-    G.menu(foot, [
+    boardMenu = G.menu(foot, [
       { label: t('raidPost'), action: openPost },
       { label: t('raidJoin'), action: openJoin },
       { label: t('raidCopy'), action: function () { var r = selected(); if (!r) return; copyText(r.invite); } },
