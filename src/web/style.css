@@ -220,6 +220,8 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
 .cmdrow { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .cmdrow code { flex: 1; font: inherit; font-size: 13px; color: var(--parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copybtn, .tinybtn, .forge-btn { font: inherit; font-size: 14px; background: none; border: 2px solid var(--gold2); color: var(--cream); border-radius: 3px; padding: 2px 8px; cursor: pointer; }
+.pcard .panerow { border-top: 1px solid var(--gold2); margin-top: 8px; padding-top: 6px; }
+.pcard .panerow .tinybtn { margin-top: 6px; }
 .pcard input[type=password] { width: 100%; margin-top: 6px; }
 .heroes-field { position: absolute; left: 0; top: 0; width: 1152px; height: 228px; pointer-events: none; }
 .battle-layer { position: absolute; left: 0; top: 148px; width: 1152px; height: 270px; overflow: hidden; }
