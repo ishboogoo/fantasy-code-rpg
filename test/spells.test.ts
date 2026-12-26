@@ -9,7 +9,7 @@ import { startPlay } from "../src/play.ts";
 import { permissionsFor } from "../src/rules.ts";
 import {
   addSpell, builtInSpells, encodeSpell, familyOf, findSpell, forget, MAX_READY, MAX_SPELL_CHARS, openSpell, parseSpell, readSpellShare, readySpells, removeSpell,
-  setReady, spellHash, spellNotes, spellPrompt, spellRecord, spellShelf, spellTrial, teach, writeSpell,
+  editSpell, makeSpell, reportTrouble, setReady, spellHash, spellNotes, spellPlace, spellPrompt, spellRecord, spellShelf, spellTrial, teach, troubleWith, writeSpell,
 } from "../src/spells.ts";
 import { Store } from "../src/store.ts";
 import type { BattleReport, Character, Enemy, World } from "../src/types.ts";
@@ -201,4 +201,56 @@ test("a hero can't teach itself: the spells command refuses inside a battle", ()
   new Store(dir).init();
   const run = (env: Record<string, string>) => execFileSync(process.execPath, [join(root, "src", "cli.ts"), "spells", "teach", "aria", "trap-sense"], { cwd: dir, encoding: "utf8", stdio: "pipe", env: { ...process.env, ...env } });
   assert.throws(() => run({ FCRPG_CHARACTER: "aria" }), (e: { stderr: string }) => /Only the player/.test(e.stderr));
+});
+
+test("a star shines by its last twenty checked battles, and trouble the player reports counts as a loss", () => {
+  const h = home(), c = hero(), s = findSpell(h, "trap-sense");
+  teach(h, c, s.id);
+  const spells = spellTrial(h, quest(), [c]).spells!;
+  let day = 0;
+  const run = (won: number, lost: number, on = true): BattleReport[] => [...Array(won).fill("victory"), ...Array(lost).fill("defeat")].map((outcome) =>
+    ({ questType: "fix", fairTrial: true, at: new Date(2026, 0, ++day).toISOString(), spells: on ? spells : undefined, review: "kept", verdict: { outcome } }) as unknown as BattleReport);
+  const light = (...b: BattleReport[][]): string => spellRecord({ battles: b.flat() } as unknown as World, s).light;
+  assert.equal(light(run(4, 0)), "unproven", "four wins say little");
+  assert.equal(light(run(5, 0)), "lit");
+  assert.equal(light(run(2, 3)), "dim");
+  assert.equal(light(run(20, 0)), "lit", "nothing to compare with, so no brighter than lit");
+  assert.equal(light(run(3, 3, false), run(9, 1)), "bright");
+  assert.equal(light(run(6, 0, false), run(9, 1)), "lit", "no better than without it");
+  assert.equal(light(run(3, 3, false), run(18, 2)), "radiant");
+  assert.equal(light(run(3, 3, false), run(20, 0), run(0, 10)), "dim", "old glory doesn't keep a failing spell bright");
+  const w = { battles: run(5, 0) } as unknown as World;
+  for (let i = 0; i < 4; i++) reportTrouble(w, s, "it rewrote\nmy menu");
+  assert.deepEqual([spellRecord(w, s).lost, spellRecord(w, s).light], [4, "dim"]);
+  assert.equal(troubleWith(w, s)[0].why, "it rewrote my menu");
+  assert.equal(troubleWith(w, { ...s, body: "other words" }).length, 0, "a reworded spell starts clean");
+});
+
+test("the constellation knows where a version hangs, how far, and when the spell it came from has changed", () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-sky-"));
+  const h = home(), base = makeSpell(h, { title: "Quiet Hands", plain: "", body: "change one thing at a time" });
+  const near = makeSpell(h, { title: "", plain: "", body: "change one thing at a time always", changes: "a" }, base.id), far = makeSpell(h, { title: "", plain: "", body: "nothing alike here whatsoever", changes: "b" }, base.id);
+  const place = (id: string): ReturnType<typeof spellPlace> => { const shelf = spellShelf(h); return spellPlace(shelf, shelf.find((x) => x.id === id)!); };
+  assert.deepEqual([place(base.id), place(near.id).from, place(near.id).behind], [{}, base.id, undefined]);
+  assert.ok(place(near.id).far! < place(far.id).far!);
+  editSpell(h, base.id, { title: "Quiet Hands", plain: "", body: "change one small thing" });
+  assert.equal(place(near.id).behind, true);
+
+  const win = { G: { el: () => ({}) } } as unknown as { G: { skyPlaces(stars: unknown[]): Record<string, { x: number; y: number }> } };
+  new Function("window", readFileSync(join(root, "src/web/sky.js"), "utf8"))(win);
+  const stars = [{ id: "r" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, from: i < 7 ? "r" : `s${i % 7}`, far: (i * 37 % 100) / 100 }))];
+  const at = win.G.skyPlaces(stars), all = Object.values(at);
+  assert.equal(all.length, 21);
+  for (const p of all) assert.ok(p.x >= 60 && p.x <= 722 && p.y >= 30 && p.y <= 310, "inside the window");
+  all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(Math.abs(a.x - b.x) > 60 || Math.abs(a.y - b.y) > 34, "no two names on top of each other")));
+  assert.deepEqual(win.G.skyPlaces(stars), at, "the same sky every time");
+});
+
+test("no word in the Library's list is defined twice, where the second would quietly win", () => {
+  const text = readFileSync(join(root, "src/web/i18n.js"), "utf8"), lists = [...text.matchAll(/\n    lib: \{([\s\S]*?)\n    \},/g)];
+  assert.equal(lists.length, 2);
+  for (const [, list] of lists) {
+    const keys = [...list.replace(/'(?:\\.|[^'\\])*'/g, "''").replace(/(light|note): \{[^}]*\}/g, "").matchAll(/(\w+):/g)].map((m) => m[1]);
+    assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
+  }
 });
