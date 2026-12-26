@@ -14,6 +14,100 @@
     };
   }
 
+  /** Native 384×216 pixel backdrop, scaled onto the stage behind windows. */
+  function paintBackdrop(kind) {
+    var cv = el('canvas', 'px'); cv.width = 384; cv.height = 216;
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
+    cv.setAttribute('aria-hidden', 'true');
+    G.sceneEl.appendChild(cv);
+    var ctx = cv.getContext('2d');
+    var INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
+    var NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
+    var STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
+    var EARTH = ['#4a2a18', '#6c4028', '#a07848', '#c8a070'];
+    var UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
+    var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
+    var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
+    var EMBER = ['#9a2a20', '#e05a38', '#ff9a70', '#ffd0b0'];
+    var CODE = ['#0a3a1e', '#1f8a3c', '#7dff9a', '#e8ffe8'];
+    var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    function px(x, y, c) { if (x < 0 || y < 0 || x >= 384 || y >= 216) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
+    function rect(x0, y0, x1, y1, c) { ctx.fillStyle = c; ctx.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1); }
+    function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
+    function sky() {
+      for (var y = 0; y < 216; y++) for (var x = 0; x < 384; x++) {
+        var c = y < 40 ? INK[0] : y < 90 ? NIGHT[0] : NIGHT[1];
+        px(x, y, c);
+      }
+      rect(48, 16, 60, 28, STEEL[2]); rect(50, 18, 58, 26, STEEL[3]);
+      [[20, 10], [80, 22], [140, 8], [200, 18], [260, 12], [330, 20], [360, 9]].forEach(function (s) { px(s[0], s[1], STEEL[3]); });
+    }
+    function floorBoards(y0, warm) {
+      for (var y = y0; y < 216; y++) for (var x = 0; x < 384; x++) {
+        var plank = Math.floor(x / 10), seam = x % 10 === 0 || y % 7 === 0;
+        var c = seam ? EARTH[0] : (dith(x, y, 0.35) ? (warm ? UMBER[1] : EARTH[1]) : (warm ? UMBER[0] : EARTH[0]));
+        if (!seam && x < 80) c = dith(x, y, 0.3) ? UMBER[2] : c;
+        px(x, y, c);
+      }
+    }
+    function stoneWall(y0, y1) {
+      for (var y = y0; y <= y1; y++) for (var x = 0; x < 384; x++) {
+        var row = Math.floor((y - y0) / 5), off = row % 2 ? 4 : 0;
+        var mortar = (y - y0) % 5 === 4 || ((x + off) % 9 === 8);
+        var c = mortar ? INK[0] : (x < 180 ? (dith(x, y, 0.3) ? STEEL[0] : INK[2]) : INK[1]);
+        px(x, y, c);
+      }
+    }
+    function lantern(x, y) {
+      rect(x, y, x + 1, y + 8, STEEL[0]);
+      rect(x - 2, y + 8, x + 3, y + 12, INK[0]);
+      rect(x - 1, y + 9, x + 2, y + 11, GOLD[2]);
+      px(x, y + 8, GOLD[3]);
+    }
+    if (kind === 'tavern') {
+      sky();
+      stoneWall(70, 150);
+      for (var tx = 0; tx < 384; tx += 28) { rect(tx, 70, tx + 3, 150, EARTH[0]); rect(tx + 1, 70, tx + 1, 150, UMBER[1]); }
+      rect(0, 118, 383, 122, EARTH[0]);
+      floorBoards(150, true);
+      lantern(36, 78); lantern(180, 74); lantern(330, 80);
+      rect(20, 128, 48, 148, EARTH[1]); rect(22, 130, 46, 146, EARTH[2]); rect(20, 136, 48, 138, EARTH[0]);
+      rect(300, 126, 332, 148, EARTH[1]); rect(302, 128, 330, 146, UMBER[1]);
+      rect(160, 132, 210, 150, EARTH[1]); rect(164, 128, 206, 132, UMBER[2]);
+      for (var gx = 30; gx < 360; gx += 40) { px(gx, 96, GOLD[2]); px(gx + 1, 97, EMBER[2]); }
+    } else if (kind === 'board') {
+      sky();
+      for (var hx = 0; hx < 384; hx++) {
+        var hy = Math.round(88 + Math.sin(hx * 0.04) * 6);
+        for (var yy = hy; yy < 120; yy++) px(hx, yy, dith(hx, yy, 0.4) ? NIGHT[1] : INK[1]);
+        px(hx, hy, STEEL[0]);
+      }
+      stoneWall(118, 168);
+      floorBoards(168, false);
+      rect(24, 96, 30, 168, EARTH[1]); rect(354, 96, 360, 168, EARTH[0]);
+      rect(18, 90, 366, 100, EARTH[2]); rect(18, 90, 366, 92, UMBER[2]);
+      lantern(40, 102); lantern(340, 102);
+    } else if (kind === 'warroom') {
+      stoneWall(0, 150);
+      floorBoards(150, false);
+      rect(0, 0, 383, 18, INK[0]);
+      for (var bx = 20; bx < 370; bx += 70) {
+        rect(bx, 18, bx + 2, 70, STEEL[1]);
+        for (var fy = 0; fy < 16; fy++) rect(bx + 3, 20 + fy, bx + 18 - fy, 20 + fy, fy < 3 ? GOLD[2] : GOLD[1]);
+      }
+      rect(120, 108, 264, 150, EARTH[1]); rect(124, 112, 260, 146, UMBER[1]);
+      rect(140, 118, 200, 140, GOLD[3]); rect(206, 120, 248, 138, STEEL[2]);
+      lantern(48, 40); lantern(330, 40);
+      rect(0, 148, 383, 152, STEEL[0]);
+    } else {
+      sky();
+      stoneWall(100, 160);
+      floorBoards(160, false);
+      lantern(40, 108); lantern(340, 108);
+    }
+    return cv;
+  }
+
   // ---------------- Title ----------------
   S.title = function () {
     var img = el('img', 'px'); img.src = '/brand/cover.png'; img.alt = 'Fantasy Code RPG';
@@ -55,6 +149,9 @@
     loc.children[1].textContent = s.quests.filter(function (q) { return q.status === 'defeated'; }).length + ' ' + t('chapterOf');
     loc.style.cursor = 'pointer';
     loc.addEventListener('click', function () { G.go('worldmap', { from: 'town' }); });
+    var forgeBtn = el('button', '', t('artForge')); forgeBtn.type = 'button'; forgeBtn.style.cssText = 'margin-top:8px';
+    forgeBtn.addEventListener('click', function (ev) { ev.stopPropagation(); G.go('forge', { from: 'town' }); });
+    loc.appendChild(forgeBtn);
     var gold = G.win(1012, 12, 128); gold.innerHTML = '<span class="gold"></span> ' + t('gold'); gold.firstChild.textContent = s.treasury.gold;
     if (s.party.length) {
       var pbox = G.win(12, 100, 250, null); pbox.style.cursor = 'pointer'; pbox.title = t('partyTitle') + ' (S)';
@@ -259,6 +356,7 @@
   }
 
   S.counter = function (params) {
+    paintBackdrop('hall');
     var clerk = { id: 'clerk-of-the-guild', name: 'Clerk', job: 'bard', tier: 3, adapter: 'mock', status: [], look: { race: 'elf', build: 'feminine' } };
     var top = G.win(12, 12, 1128, 112);
     top.style.display = 'flex'; top.style.gap = '16px'; top.style.alignItems = 'center';
@@ -315,6 +413,7 @@
 
   // ---------------- Quest Board ----------------
   S.board = function () {
+    paintBackdrop('board');
     var head = G.win(12, 12, 1128); head.innerHTML = '<span class="h1"></span> <span class="quiet"></span>';
     head.children[0].textContent = t('board'); head.children[1].textContent = '· ' + t('keys');
     var open = G.state.quests.filter(function (q) { return G.isOpen(q); }).slice(0, 6);
@@ -354,6 +453,7 @@
     var s = G.state;
     var q = params.id ? G.quest(params.id) : s.quests.filter(function (x) { return G.isOpen(x); })[0];
     if (!q) { G.go('board'); return; }
+    paintBackdrop('warroom');
     var left = G.win(12, 8, 400, 576, 'scroll'); questCard(left, q);
     var mid = G.win(424, 8, 400, 512, 'scroll');
     var right = G.win(836, 8, 304, 512, 'scroll');
@@ -491,6 +591,7 @@
 
   // ---------------- Treasure Vault (Review) ----------------
   S.vault = function () {
+    paintBackdrop('hall');
     var pending = G.state.battles.filter(function (b) { return b.review === 'pending'; });
     var w = G.win(176, 60, 800, null, 'scroll'); w.style.maxHeight = '528px';
     w.appendChild(el('div', 'h2', t('vaultTitle')));
@@ -517,6 +618,7 @@
 
   // ---------------- Tavern (recruit) ----------------
   S.tavern = function (params) {
+    paintBackdrop('tavern');
     var list = G.win(12, 8, 560, 576, 'scroll');
     list.appendChild(el('div', 'h1', t('tavern')));
     if (!G.state.party.length) list.appendChild(el('div', 'quiet', t('tavernEmpty')));
@@ -567,6 +669,7 @@
       } },
       { label: t('fromCard'), action: function () { pickFile('image/png,application/json,.json', importFromCard); } },
       { label: t('guildSetup'), action: function () { G.go('setup', { from: 'tavern' }); } },
+      { label: t('artForge'), action: function () { G.go('forge', { from: 'tavern' }); } },
       { label: t('toTown'), action: function () { G.go('town'); } },
     ], { row: true, small: true });
     drawPreview();
@@ -607,6 +710,7 @@
   // ---- Hero card: the stats screen, with shareable artwork ----
   // ---------------- Party status (S, from anywhere) ----------------
   S.party = function (params) {
+    paintBackdrop('hall');
     var back = function () { G.go(params.from && params.from !== 'party' ? params.from : 'town', params.fromParams || {}); };
     var head = G.win(12, 12, 1128, null); head.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
     head.children[0].textContent = t('partyTitle'); head.children[1].textContent = t('partyHelp');
@@ -658,6 +762,7 @@
   };
 
   S.card = function (params) {
+    paintBackdrop('tavern');
     var c = G.state.party.filter(function (x) { return x.id === params.id; })[0];
     if (!c) { G.go('tavern'); return; }
     var left = G.win(12, 8, 456, 576); left.style.display = 'flex'; left.style.alignItems = 'center'; left.style.justifyContent = 'center';
@@ -695,6 +800,7 @@
   };
 
   S.gear = function (params) {
+    paintBackdrop('hall');
     var back = function () { G.go(params.from && params.from !== 'gear' ? params.from : 'party', {}); };
     var left = G.win(12, 8, 560, 540, 'scroll');
     left.appendChild(el('div', 'h1', t('gear')));
@@ -735,6 +841,7 @@
 
   // ---------------- Inn (MP) ----------------
   S.inn = function () {
+    paintBackdrop('tavern');
     var w = G.win(176, 40, 800, 568, 'scroll');
     w.appendChild(el('div', 'h2', t('inn')));
     G.state.party.forEach(function (c) {
@@ -757,6 +864,7 @@
 
   // ---------------- Library (Debrief) ----------------
   S.library = function () {
+    paintBackdrop('hall');
     var a = G.win(12, 12, 560, 300, 'scroll'); a.appendChild(el('div', 'h1', t('lore')));
     if (!G.state.lore.length) a.appendChild(el('div', 'quiet', t('noLore')));
     G.state.lore.forEach(function (l) { a.appendChild(el('div', /^House rule:/.test(l) ? 'gold' : /\(lesson from /.test(l) ? 'label' : '', '• ' + l)); });
@@ -778,6 +886,7 @@
 
   // ---------------- Settings ----------------
   S.settings = function (params) {
+    paintBackdrop('hall');
     var w = G.win(136, 4, 880, 584, 'scroll');
     w.classList.add('settings-win');
     w.appendChild(el('div', 'h2', t('settings')));
@@ -822,6 +931,7 @@
     row(t('musicVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('bgmVolume') || 'med',
       function (v) { G.pref('bgmVolume', v); G.applyBgm(); G.go('settings', params); });
     G.menu(w, [
+      { label: t('artForge'), action: function () { G.go('forge', { from: 'settings' }); } },
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
       { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
     ], { small: true, row: true });
@@ -842,6 +952,7 @@
 
   // ---------------- Guild Setup / Wire Providers ----------------
   S.setup = function (params) {
+    paintBackdrop('hall');
     var left = G.win(12, 8, 700, 576, 'scroll');
     left.appendChild(el('div', 'h1', t('setupTitle')));
     left.appendChild(el('div', 'quiet', t('setupHelp')));

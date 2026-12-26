@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, rea
 import { join } from "node:path";
 import { syncEnemyStates } from "./enemies.ts";
 import { ensureInventory } from "./gear.ts";
+import { applyCustomArt } from "./forge/index.ts";
 import type { World } from "./types.ts";
 
 export class Store {
@@ -53,6 +54,7 @@ export class Store {
     // cannot leave an enemy stuck as engaged.
     syncEnemyStates(world);
     ensureInventory(world);
+    applyCustomArt(world, this.root);
     world.settings ??= { playStyle: "story" };
     world.settings.knowledge ??= "adventurer";
     return world;

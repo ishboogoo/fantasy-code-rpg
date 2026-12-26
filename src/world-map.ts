@@ -179,11 +179,24 @@ export function saveWorldMap(root: string, map: WorldMapState): void {
 export function listCustomArt(root: string): string[] {
   const dir = customArtDir(root);
   if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => ART_EXT.test(f) && !f.startsWith("."))
-    .map((f) => f.replace(ART_EXT, ""))
-    .filter(Boolean)
-    .sort();
+  const names = new Set<string>();
+  for (const f of readdirSync(dir)) {
+    if (ART_EXT.test(f) && !f.startsWith(".")) names.add(f.replace(ART_EXT, ""));
+  }
+  const enemiesDir = join(dir, "enemies");
+  if (existsSync(enemiesDir)) {
+    for (const id of readdirSync(enemiesDir)) {
+      if (!id.startsWith(".") && existsSync(join(enemiesDir, id, "meta.json"))) names.add(id);
+    }
+  }
+  const unlocksFile = join(dir, "unlocks.json");
+  if (existsSync(unlocksFile)) {
+    try {
+      const raw = JSON.parse(readFileSync(unlocksFile, "utf8")) as { unlocks?: Array<{ id?: string; name?: string }> };
+      for (const u of raw.unlocks ?? []) if (u.id) names.add(u.id);
+    } catch { /* ignore a half-written unlocks file */ }
+  }
+  return [...names].filter(Boolean).sort();
 }
 
 function isStandardKind(kind: string): kind is EnemyKind {
@@ -191,6 +204,7 @@ function isStandardKind(kind: string): kind is EnemyKind {
 }
 
 function speciesOf(enemy: Enemy): string {
+  if (enemy.custom) return `custom:${enemy.custom}`;
   if (isStandardKind(enemy.kind)) return enemy.kind;
   return `forged:${enemy.kind || enemy.name || enemy.id}`;
 }

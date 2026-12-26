@@ -36,7 +36,7 @@ export interface Character {
   mp?: { max: number; current: number; refillHours: number; lastRefill: string };
   recruitedAt: string;
   /** How the hero looks. Missing fields are chosen from the hero's id, so a look never changes by itself. */
-  look?: { race?: string; build?: "feminine" | "masculine" };
+  look?: { race?: string; build?: "feminine" | "masculine"; custom?: string };
   /** General working habits learned in battle; they travel with the hero to other guilds. */
   skills?: string[];
   /** Kept work: the commits behind this hero's record, for the hero card. */
@@ -74,6 +74,8 @@ export interface Enemy {
   id: string;
   name: string;
   kind: EnemyKind;
+  /** Forged enemy art id in .fcrpg/custom-art/, if this quest uses a custom monster. */
+  custom?: string;
   /** Which kind of work this is. Classified by the Council when missing. */
   questType?: QuestType;
   level: number;

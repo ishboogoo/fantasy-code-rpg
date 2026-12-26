@@ -134,6 +134,15 @@ window.I18N = {
       town: 'Guild Town', meadow: 'Meadow', forest: 'Forest', marsh: 'Marsh', stronghold: 'Stronghold',
       crags: 'Crags', quarry: 'Quarry', catacombs: 'Catacombs', vault: 'Vault', caldera: 'Caldera', frontier: 'Arcane Frontier',
     },
+    artForge: 'ART FORGE', artForgeHelp: 'Make a new hero or enemy in the guild\'s 16-bit style. Offline Remix needs no key.',
+    forgeHero: 'HERO', forgeEnemy: 'ENEMY', forgeAi: 'AI FORGE', forgeRemix: 'OFFLINE REMIX',
+    forgeDesc: 'Describe the hero or enemy', forgePreview: 'PREVIEW', forgeEmpty: 'Forge a hero or enemy to see it here.',
+    forgeMake: 'FORGE', forgeSave: 'SAVE TO GUILD', forgeWorking: 'Forging…', forgeFail: 'The forge could not finish.',
+    forgeKeyReady: 'An image API key is on this computer.', forgeKeyMissing: 'No image API key: Offline Remix still works.',
+    forgeShare: 'SHARE / COPY CODE', forgeImport: 'IMPORT CODE', forgeImportFile: 'IMPORT FILE', forgeInstall: 'INSTALL',
+    forgeShareHint: 'Share code or .fcrpg-art.json', forgeCopied: 'Share code copied.', forgeNeedSave: 'Save it to the guild first.',
+    forgeBadCode: 'That share code or file is not valid.', forgeSaved: 'Saved in this guild',
+    forgeInstallAsk: 'Preview looks right? Install it into this guild.',
 
   },
   ja: {
@@ -272,6 +281,15 @@ window.I18N = {
       town: 'ギルドの町', meadow: '草原', forest: '森', marsh: '沼', stronghold: '砦',
       crags: '岩場', quarry: '採石場', catacombs: '地下墓所', vault: '宝物庫', caldera: 'カルデラ', frontier: '魔導の辺境',
     },
+    artForge: 'アート工房', artForgeHelp: 'ギルドの16ビット絵柄で、新しい仲間や敵を作れます。オフライン合成なら鍵はいりません。',
+    forgeHero: '仲間', forgeEnemy: '敵', forgeAi: 'AI工房', forgeRemix: 'オフライン合成',
+    forgeDesc: '仲間や敵の説明', forgePreview: 'プレビュー', forgeEmpty: '仲間か敵を作ると、ここに出ます。',
+    forgeMake: '作る', forgeSave: 'ギルドに保存', forgeWorking: '作っています…', forgeFail: '工房で仕上げられませんでした。',
+    forgeKeyReady: 'このパソコンに画像APIの鍵があります。', forgeKeyMissing: '画像APIの鍵はありません。オフライン合成は使えます。',
+    forgeShare: '共有コードをコピー', forgeImport: 'コードを読み込む', forgeImportFile: 'ファイルを読み込む', forgeInstall: '入れる',
+    forgeShareHint: '共有コード、または .fcrpg-art.json', forgeCopied: '共有コードをコピーしました。', forgeNeedSave: '先にギルドへ保存してください。',
+    forgeBadCode: 'その共有コードやファイルは使えません。', forgeSaved: 'このギルドに保存済み',
+    forgeInstallAsk: 'プレビューでよければ、このギルドに入れます。',
 
   },
 };

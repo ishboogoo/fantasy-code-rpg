@@ -178,6 +178,11 @@
   function spriteFor(t) {
     if (!t || !t.guardianKind || t.id === 'guild-town') return null;
     var kind = t.guardianKind;
+    if (kind.indexOf('custom:') === 0) {
+      var id = kind.slice(7);
+      var pack = G.state && G.state.customArt && G.state.customArt.enemies && G.state.customArt.enemies[id];
+      if (pack && pack.stages) return pack.stages[t.cleared ? 0 : 1] || pack.stages[0];
+    }
     if (kind.indexOf('custom:') === 0 || kind.indexOf('forged:') === 0) kind = 'dragon';
     try { return foe2({ kind: kind, stage: t.cleared ? 0 : 1, biome: 'ui', seed: t.id }); } catch (e) { return null; }
   }

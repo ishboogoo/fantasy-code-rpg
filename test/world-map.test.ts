@@ -83,6 +83,18 @@ test("clearing a territory's quests marks it cleared and opens the next level", 
   assert.equal(map.territories.find((t) => t.id === "goblin-hollow")!.unlocked, true);
 });
 
+test("Art Forge enemies in custom-art/enemies unlock a frontier territory", () => {
+  const { store, world } = guild();
+  const dir = join(store.root, "custom-art", "enemies", "e-rune-hydra-ab12");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "meta.json"), JSON.stringify({ kind: "enemy", id: "e-rune-hydra-ab12", name: "Rune Hydra", unlock: { level: 10, territory: "the Far Shore" } }));
+  store.save(world);
+  const loaded = store.load();
+  const map = syncWorldMap(store.root, loaded);
+  assert.ok(map.territories.some((t) => t.level >= 10 && t.unlocked && t.custom));
+  assert.ok(map.seenSpecies.includes("custom:e-rune-hydra-ab12"));
+});
+
 test("custom forged art expands infinite frontier territories past level 9", () => {
   const { store, world } = guild();
   for (const [id, kind] of [["g", "goblin"], ["o", "orc"], ["w", "wyvern"], ["m", "golem"], ["l", "lich"], ["i", "mimic"], ["d", "dragon"]] as const) {
