@@ -115,6 +115,15 @@ window.I18N = {
       hardcore: 'Knowledge: Hardcore — metrics, paths, exit codes.',
     },
     titles: {},
+    artForge: 'ART FORGE', artForgeHelp: 'Make a new hero or enemy in the guild\'s 16-bit style. Offline Remix needs no key.',
+    forgeHero: 'HERO', forgeEnemy: 'ENEMY', forgeAi: 'AI FORGE', forgeRemix: 'OFFLINE REMIX',
+    forgeDesc: 'Describe the hero or enemy', forgePreview: 'PREVIEW', forgeEmpty: 'Forge a hero or enemy to see it here.',
+    forgeMake: 'FORGE', forgeSave: 'SAVE TO GUILD', forgeWorking: 'Forging…', forgeFail: 'The forge could not finish.',
+    forgeKeyReady: 'An image API key is on this computer.', forgeKeyMissing: 'No image API key: Offline Remix still works.',
+    forgeShare: 'SHARE / COPY CODE', forgeImport: 'IMPORT CODE', forgeImportFile: 'IMPORT FILE', forgeInstall: 'INSTALL',
+    forgeShareHint: 'Share code or .fcrpg-art.json', forgeCopied: 'Share code copied.', forgeNeedSave: 'Save it to the guild first.',
+    forgeBadCode: 'That share code or file is not valid.', forgeSaved: 'Saved in this guild',
+    forgeInstallAsk: 'Preview looks right? Install it into this guild.',
 
   },
   ja: {
@@ -234,6 +243,15 @@ window.I18N = {
     titles: { Novice: '見習い', Fighter: 'ファイター', Knight: 'ナイト', Paladin: 'パラディン', Champion: 'チャンピオン', Mage: 'メイジ', Wizard: 'ウィザード',
       Archmage: 'アークメイジ', Sage: '賢者', Cleric: 'クレリック', Priest: 'プリースト', Bishop: 'ビショップ', Saint: '聖者', Thief: 'シーフ', Ranger: 'レンジャー',
       Ninja: '忍者', Shadowmaster: 'シャドウマスター', Bard: 'バード', Minstrel: 'ミンストレル', Troubadour: 'トルバドール', Maestro: 'マエストロ' },
+    artForge: 'アート工房', artForgeHelp: 'ギルドの16ビット絵柄で、新しい仲間や敵を作れます。オフライン合成なら鍵はいりません。',
+    forgeHero: '仲間', forgeEnemy: '敵', forgeAi: 'AI工房', forgeRemix: 'オフライン合成',
+    forgeDesc: '仲間や敵の説明', forgePreview: 'プレビュー', forgeEmpty: '仲間か敵を作ると、ここに出ます。',
+    forgeMake: '作る', forgeSave: 'ギルドに保存', forgeWorking: '作っています…', forgeFail: '工房で仕上げられませんでした。',
+    forgeKeyReady: 'このパソコンに画像APIの鍵があります。', forgeKeyMissing: '画像APIの鍵はありません。オフライン合成は使えます。',
+    forgeShare: '共有コードをコピー', forgeImport: 'コードを読み込む', forgeImportFile: 'ファイルを読み込む', forgeInstall: '入れる',
+    forgeShareHint: '共有コード、または .fcrpg-art.json', forgeCopied: '共有コードをコピーしました。', forgeNeedSave: '先にギルドへ保存してください。',
+    forgeBadCode: 'その共有コードやファイルは使えません。', forgeSaved: 'このギルドに保存済み',
+    forgeInstallAsk: 'プレビューでよければ、このギルドに入れます。',
 
   },
 };

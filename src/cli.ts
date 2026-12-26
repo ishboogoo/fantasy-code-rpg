@@ -89,6 +89,10 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg fund <gold>                        Add gold to the treasury
   fcrpg demo [--battles 40]                Simulated campaign with mock characters
   fcrpg play [--port 4747] [--demo]        The game in your browser (local only). --demo: a practice guild with simulated heroes
+  fcrpg forge hero "<description>" [--mode ai|remix] [--name ...]
+  fcrpg forge enemy "<description>" [--mode ai|remix] [--name ...]
+  fcrpg forge export <id> [--file name.fcrpg-art.json]   Print a share code, or write a .fcrpg-art.json file
+  fcrpg forge import <code-or-file>        Validate and install shared art into .fcrpg/custom-art/
   fcrpg gate --cli claude|codex|gemini     Before-tool hook: one rulebook for all three CLIs (installed automatically)
   fcrpg stop-gate --cli claude|codex|gemini  Stop hook: no proof, no victory (installed automatically)
   fcrpg statusline                         One-line HUD for Claude Code's status line
@@ -117,6 +121,7 @@ const { values, positionals } = parseArgs({
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
     json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
     knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" },
+    mode: { type: "string" },
   },
 });
 
@@ -173,6 +178,7 @@ async function main(): Promise<void> {
   }
   if (cmd === "demo") return demo(Number(values.battles ?? 40));
   if (cmd === "play") return play();
+  if (cmd === "forge") return forgeCmd();
   if (cmd === "doctor") { await runDoctor(cwd, !!values.json); return; }
   if (cmd === "setup") { await runSetup(store, cwd, { yes: !!values.yes, practice: !!values.practice, json: !!values.json, key: values.key, provider: values.provider }); return; }
   if (cmd === "test") { await runTest(cwd, rest[0], !!values.json); return; }
@@ -700,6 +706,39 @@ function statusline(): void {
 }
 
 /** The browser game. With --demo, a simulated party fights a few quests in a scratch project so there is something to watch. */
+async function forgeCmd(): Promise<void> {
+  const { applyCustomArt, exportArt, forgeAndSave, importArt } = await import("./forge/index.ts");
+  if (!store.exists()) store.init();
+  const world = store.load();
+  const sub = rest[0];
+  if (sub === "hero" || sub === "enemy") {
+    const description = rest.slice(1).join(" ").trim();
+    if (!description) throw new Error(`Usage: forge ${sub} "<description>" [--mode ai|remix] [--name ...]`);
+    const preview = await forgeAndSave(store.root, sub, description, { mode: values.mode, name: values.name, world });
+    store.save(world);
+    const art = preview.hero ?? preview.enemy;
+    console.log(box("ART FORGE", [preview.message, `${preview.name} (${art?.id})`, `Saved in .fcrpg/custom-art/`]));
+    return;
+  }
+  if (sub === "export") {
+    if (!rest[1]) throw new Error("Usage: forge export <id> [--file name.fcrpg-art.json]");
+    const file = values.file ?? (values.json ? `${rest[1]}.fcrpg-art.json` : undefined);
+    const out = exportArt(store.root, rest[1], file);
+    if (file) console.log(`Wrote ${file}`);
+    console.log(out.code);
+    return;
+  }
+  if (sub === "import") {
+    if (!rest[1]) throw new Error("Usage: forge import <code-or-file>");
+    const art = importArt(store.root, rest.slice(1).join(""), world);
+    applyCustomArt(world, store.root);
+    store.save(world);
+    console.log(box("ART FORGE", [`Imported ${art.kind} ${art.name} (${art.id})`, "Installed in .fcrpg/custom-art/"]));
+    return;
+  }
+  throw new Error('Usage: forge hero|enemy "<description>"  ·  forge export <id>  ·  forge import <code-or-file>');
+}
+
 async function play(): Promise<void> {
   let dir = cwd;
   if (values.demo) {

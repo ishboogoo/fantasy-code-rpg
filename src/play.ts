@@ -29,6 +29,7 @@ import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
+import { applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, previewForge, readArtShare } from "./forge/index.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
@@ -64,7 +65,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
         trust: +reliability(rec).toFixed(2), battles: rec.battles, role: JOB_ROLE[c.job],
         adapter: c.adapter, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
         mp: c.mp ? { current: c.mp.current, max: c.mp.max, refillHours: c.mp.refillHours, lastRefill: c.mp.lastRefill } : null,
-        status: c.status, look: c.look ?? {},
+        status: c.status, look: c.look ?? {}, custom: c.look?.custom ?? null,
         skills: c.skills ?? [], art: c.art ?? null, career: career(w, c), gear: c.gear ?? {},
         veteran: c.veteran ? { guilds: c.veteran.career.guilds, bestTier: c.veteran.career.bestTier } : null,
         proof: (c.proof ?? []).slice(-3).reverse(), proofCount: (c.proof ?? []).length,
@@ -82,7 +83,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       if (!e.affinities) attachAffinities(e, dirname(store.root));
       const level = knowledgeOf(w.settings);
       return {
-      id: e.id, name: e.name, kind: e.kind, type: QUEST_TYPES[questTypeOf(e)].label, proofRule: QUEST_TYPES[questTypeOf(e)].proof,
+      id: e.id, name: e.name, kind: e.kind, custom: e.custom ?? null, type: QUEST_TYPES[questTypeOf(e)].label, proofRule: QUEST_TYPES[questTypeOf(e)].proof,
       level: e.level, status: e.status, stage: enemyStage(w, e.id), budget: e.budget.gold ?? QUEST_TYPES[questTypeOf(e)].gold,
       hp: e.criteria.filter((k) => !k.met).length, maxHp: e.criteria.length, approved: e.approved !== false,
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description,
@@ -107,6 +108,8 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
     combos: eligibleCombos(w.party).map((m) => ({ id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross,
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
+    customArt: catalogForClient(store.root),
+    forgeKeys: { openai: !!process.env.OPENAI_API_KEY, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_API_KEY) },
   };
 }
 
@@ -325,6 +328,38 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!c) throw new Error("No such hero.");
         unequip(c, slot);
         return { message: `${c.name} unequips ${slot}.` };
+      });
+      case "forgePreview": {
+        const kind = b.kind === "enemy" ? "enemy" : "hero";
+        const preview = await previewForge(kind, String(b.description ?? ""), { mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name) : undefined });
+        return { preview, message: preview.message };
+      }
+      case "forgeSave": return change(async (w) => {
+        const kind = b.kind === "enemy" ? "enemy" : "hero";
+        const preview = await forgeAndSave(store.root, kind, String(b.description ?? ""), {
+          mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name) : undefined, world: w,
+        });
+        applyCustomArt(w, store.root);
+        const art = preview.hero ?? preview.enemy;
+        return { message: `${preview.name} is in the guild.`, preview, id: art?.id };
+      });
+      case "forgeExport": {
+        const id = String(b.id ?? "");
+        const out = exportArt(store.root, id);
+        return { code: out.code, kind: out.art.kind, name: out.art.name, message: "Share code ready." };
+      }
+      case "forgeInspect": {
+        const art = typeof b.code === "string" && (b.code.startsWith("FCRPG-") || b.code.trim().startsWith("{"))
+          ? readArtShare(String(b.code))
+          : decodeShareCode(String(b.code ?? ""));
+        return { art, message: `${art.name} is ready to preview.` };
+      }
+      case "forgeImport": return change(async (w) => {
+        const raw = String(b.code ?? b.data ?? "");
+        const text = b.file === true || b.base64 ? Buffer.from(raw, "base64").toString("utf8") : raw;
+        const art = importArt(store.root, text, w);
+        applyCustomArt(w, store.root);
+        return { message: `${art.name} joined from a share.`, id: art.id, kind: art.kind };
       });
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
