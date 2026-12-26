@@ -721,8 +721,15 @@
   };
 
   // ---------------- Treasure Vault (Review) ----------------
+  /** A small button inside a scene. Enter presses it, not the scene's own menu. */
+  function smallButton(label, action, cls) {
+    var b = el('button', cls || 'note-btn', label); b.type = 'button'; b.addEventListener('click', action);
+    b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    return b;
+  }
+
   /** A web page this battle made: its picture, and what the browser noticed. */
-  function pageView(p) {
+  function pageView(p, write) {
     var box = el('div', 'page-look');
     if (p.picture) {
       var img = el('img'); img.alt = t('page.alt', { page: p.page });
@@ -735,8 +742,78 @@
     else if (!p.problems.length) d.appendChild(el('div', '', p.outside ? '' : '✔ ' + t('page.fine')));
     p.problems.forEach(function (x) { d.appendChild(el('div', 'warn', '✖ ' + t('page.' + x.kind, { what: x.detail }))); });
     if (p.outside) d.appendChild(el('div', 'quiet', t('page.outside', { what: p.outside.join(', ') })));
+    if (write && p.picture && p.size) d.appendChild(smallButton('✎ ' + t('note.write'), write));
     box.appendChild(d); return box;
   }
+
+  /** Write on the picture: click a spot, say what to change, and the same heroes carry on from their work. */
+  var drafts = {}; // battle id -> notes not sent yet, so walking away loses nothing
+  S.notes = function (params) {
+    var b = G.state.battles.filter(function (x) { return x.id === params.id && x.review === 'pending'; })[0];
+    var p = b && b.pages.filter(function (x) { return x.page === params.page && x.picture && x.size; })[0];
+    if (!p) { G.go('vault'); return; }
+    paintBackdrop('hall');
+    var notes = drafts[b.id] = drafts[b.id] || [], MAX = 10;
+    var left = G.win(12, 8, 788, 576, 'scroll note-page'), right = G.win(812, 8, 328, 576, 'scroll');
+    var paper = el('div', 'note-paper'); paper.tabIndex = 0; paper.setAttribute('role', 'group'); paper.setAttribute('aria-label', t('page.alt', { page: p.page }) + ' ' + t('note.keys'));
+    var img = el('img'); img.alt = ''; img.style.aspectRatio = p.size.width + ' / ' + p.size.height; paper.appendChild(img); left.appendChild(paper);
+    G.blob('/api/pages/' + encodeURIComponent(p.picture)).then(function (x) { if (x) img.src = URL.createObjectURL(x); });
+    right.appendChild(el('div', 'h2', t('note.title'))); right.appendChild(el('div', 'quiet', t('note.help')));
+    var list = el('div'); right.appendChild(list);
+    var foot = el('div'); right.appendChild(foot);
+    var at = null, aim = el('div', 'note-aim'); aim.hidden = true; paper.appendChild(aim);
+    function put(node, x, y) { node.style.left = (x / p.size.width * 100) + '%'; node.style.top = (y / p.size.height * 100) + '%'; }
+    function add(x, y) {
+      if (notes.length >= MAX) { G.toast(t('note.full', { n: MAX }), true); return; }
+      var empty = notes.filter(function (n) { return !n.text.trim(); })[0]; // an unused note moves; it doesn't pile up
+      var n = empty || { text: '' }; n.page = p.page; if (!empty) notes.push(n);
+      if (x === undefined) { delete n.x; delete n.y; } else { n.x = Math.round(x); n.y = Math.round(y); }
+      draw(n);
+    }
+    function send() {
+      var said = notes.filter(function (n) { return n.text.trim(); });
+      if (!said.length) { G.toast(t('note.none'), true); return; }
+      G.cmd('pageNotes', { id: b.quest, battle: b.id, notes: said }).then(function () { delete drafts[b.id]; G.go('battle'); }, function () {});
+    }
+    function draw(focus) {
+      list.innerHTML = ''; [].forEach.call(paper.querySelectorAll('.note-pin'), function (x) { x.remove(); });
+      notes.forEach(function (n, i) {
+        var row = el('div', 'note-row'), ta = el('textarea'); ta.rows = 3; ta.maxLength = 500; ta.value = n.text; ta.placeholder = t('note.ask');
+        ta.setAttribute('aria-label', t('note.one', { n: i + 1 })); ta.addEventListener('input', function () { n.text = ta.value; });
+        var where = n.page === p.page ? (n.x === undefined ? t('note.whole') : '') : n.page;
+        row.appendChild(el('span', 'note-num', String(i + 1))); row.appendChild(ta);
+        var rm = smallButton('✕', function () { notes.splice(i, 1); draw(); }); rm.setAttribute('aria-label', t('note.remove', { n: i + 1 })); row.appendChild(rm);
+        if (where) row.appendChild(el('div', 'quiet note-where', where));
+        list.appendChild(row);
+        if (n.page === p.page && n.x !== undefined) {
+          var pin = smallButton(String(i + 1), function (e) { e.stopPropagation(); ta.focus(); }, 'note-pin'); put(pin, n.x, n.y); pin.setAttribute('aria-label', t('note.one', { n: i + 1 })); paper.appendChild(pin);
+        }
+        if (n === focus) ta.focus({ preventScroll: false });
+      });
+    }
+    paper.addEventListener('click', function (e) {
+      var r = img.getBoundingClientRect(); if (!r.width) return;
+      G.playSfx('blip'); add((e.clientX - r.left) / r.width * p.size.width, (e.clientY - r.top) / r.height * p.size.height);
+    });
+    // The same with the keyboard: the arrows move a mark, Enter writes a note there.
+    paper.addEventListener('blur', function () { aim.hidden = true; });
+    paper.addEventListener('keydown', function (e) {
+      if (e.target !== paper) return;
+      var step = e.shiftKey ? 120 : 24, d = { ArrowUp: [0, -step], ArrowDown: [0, step], ArrowLeft: [-step, 0], ArrowRight: [step, 0] }[e.key];
+      if (!d && e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault(); e.stopPropagation();
+      if (!at) at = [p.size.width / 2, 200];
+      if (!d) { add(at[0], at[1]); return; }
+      at = [Math.max(0, Math.min(p.size.width, at[0] + d[0])), Math.max(0, Math.min(p.size.height, at[1] + d[1]))];
+      put(aim, at[0], at[1]); aim.hidden = false; if (aim.scrollIntoView) aim.scrollIntoView({ block: 'nearest' });
+    });
+    var others = b.pages.filter(function (x) { return x.picture && x.size; }), next = others[(others.indexOf(p) + 1) % others.length];
+    G.menu(foot, [{ label: t('note.send'), disabled: !!G.state.fighting, action: send }, { label: t('note.addWhole'), action: function () { add(); } }]
+      .concat(others.length > 1 ? [{ label: t('note.next', { page: next.page }), action: function () { G.go('notes', { id: b.id, page: next.page }); } }] : [])
+      .concat([{ label: t('back'), action: function () { G.go('vault'); } }]), { small: true });
+    G.onKey(function (e) { if (e.key === 'Escape') { G.go('vault'); e.preventDefault(); return true; } return false; });
+    draw();
+  };
 
   S.vault = function () {
     paintBackdrop('hall');
@@ -753,7 +830,11 @@
     });
     if (b.awaitingYou.length) w.appendChild(el('div', 'gold', t('onlyYou') + ' ' + b.awaitingYou.length));
     if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = b.notes; w.appendChild(n); }
-    b.pages.forEach(function (p) { w.appendChild(pageView(p)); });
+    if (b.asked.length) {
+      w.appendChild(el('div', 'gold', t('note.asked', { n: b.round })));
+      b.asked.forEach(function (n) { w.appendChild(el('div', '', '✎ ' + n.text)); });
+    }
+    b.pages.forEach(function (p) { w.appendChild(pageView(p, b.hasAlternate || G.state.fighting ? null : function () { G.go('notes', { id: b.id, page: p.page }); })); });
     w.appendChild(el('div', '', t('vaultExplain')));
     var why = el('textarea'); why.rows = 2; why.placeholder = t('whyUndo'); why.setAttribute('aria-label', t('whyUndo')); w.appendChild(why);
     G.menu(w, [

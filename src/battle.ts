@@ -9,7 +9,7 @@ import {
   JOB_ROLE, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
 } from "./rules.ts";
 import type { Store } from "./store.ts";
-import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, PageLook, SiegePart, Verdict, World } from "./types.ts";
+import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, PageLook, PageNote, SiegePart, Verdict, World } from "./types.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
 import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ, rollback } from "./instance.ts";
 import { onBattlefield } from "./gate.ts";
@@ -34,7 +34,7 @@ import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gea
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
-import { describeLook, dropPictures, lookAtPages } from "./pages.ts";
+import { describeLook, dropPictures, lookAtPages, notesPrompt } from "./pages.ts";
 import { canCastEsuna, detectSmells, esunaPrompt, type Smell } from "./status.ts";
 import { heroChecks } from "./hooks.ts";
 import { chronicleSummary, diffStats, enforceLocks, failingCheck, filesSince, libraScout, lockFiles, type LockState } from "./tactics.ts";
@@ -91,6 +91,8 @@ export interface BattleOptions {
   checkpointTimeoutMs?: number;
   /** Spend a full Rally gauge on 3-API Council Pincer (bosses / high-level quests). */
   overdrive?: boolean;
+  /** Send a result that waits at the Treasure Vault back with notes. The new result takes its place; a critical failure leaves it as it was. */
+  again?: { battle: string; notes: PageNote[] };
 }
 
 /** AI apps whose every tool call passes the Gatekeeper, which is where a check is asked for. */
@@ -115,6 +117,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""
     "",
     ...(checks.length ? ["## Checks you can run while you work", "Any rank may use these. Type the words exactly, as a shell command by itself. The game runs the check in this battle's folder and answers with the result, so you can fix what fails before you finish.",
       ...checks.map((k) => `- \`fcrpg check ${k.n}\` runs [${k.id}]: ${k.check}`), ""] : []),
+    ...notesPrompt(enemy.notes, join(store.root, "pages")),
     ...(enemy.battlefield ? ["## Battlefield (you may only change these files; edits outside are a critical failure)", enemy.battlefield.join(", "), ""] : []),
     ...(enemy.plan ? ["## The plan (approved in the War Room; follow it unless it is clearly wrong, and say so if it is)", enemy.plan, ""] : []),
     ...(enemy.scouting ? ["## Scouting report", enemy.scouting, ""] : []),
@@ -369,7 +372,12 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const say = (line: string) => { opts.onEvent?.(line); emit({ type: "say", text: line.trim() }); };
   const enemy = world.enemies.find((e) => e.id === opts.enemyId);
   if (!enemy) throw new Error(`No enemy with id ${opts.enemyId}`);
-  const blocked = battleBlocked(world, enemy);
+  const earlier = opts.again ? world.battles.find((b) => b.id === opts.again!.battle) : undefined;
+  if (opts.again) {
+    if (!earlier || earlier.enemyId !== enemy.id || earlier.review !== "pending" || !earlier.instance?.savePoints.length) throw new Error("That result no longer waits at the Treasure Vault.");
+    if (earlier.alternate) throw new Error("Two approaches wait. Keep one of them first, or undo both.");
+  }
+  const blocked = earlier ? null : battleBlocked(world, enemy);
   if (blocked) throw new Error(blocked);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
@@ -394,10 +402,14 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     ? `Siege needs the quest split into parts first: fcrpg split ${enemy.id} --part "name: c1,c2" --part "name: c3" (the War Room suggests splits too).`
     : "Siege needs a git project with a commit (each part runs in its own copy).");
   let inst: InstanceInfo | undefined;
-  if (isolate) inst = await createInstance(cwd, battleId);
+  if (isolate) inst = await createInstance(cwd, battleId, earlier?.instance);
   // In-place: remember the folder as it was, so later dirt is not blamed on the hero.
   const inPlaceBefore = !inst && enemy.battlefield ? await dirtySnapshot(cwd) : null;
   const workdir = inst?.path ?? cwd;
+  // What the earlier result proved is proved again on the new one.
+  const proved = enemy.criteria.filter((k) => k.met && earlier?.newlyMet?.includes(k.id));
+  for (const k of proved) k.met = false;
+  if (opts.again) enemy.notes = opts.again.notes; else delete enemy.notes;
   const metBefore = new Set(enemy.criteria.filter((k) => k.met).map((k) => k.id));
   const startedAt = new Date().toISOString();
   const battleStartedMs = Date.now();
@@ -936,15 +948,25 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     verdict.notes = `${verdict.notes} You said no to ${refused.length} request(s), so this counts as a retreat, not a loss.`.trim();
   }
 
+  // A result sent back with notes is one piece of work: the new result takes the old one's place, in trust and in XP.
+  const replaces = earlier && verdict.outcome !== "critical" ? earlier : undefined;
+  if (replaces) {
+    for (const c of party) {
+      const old = replaces.counted?.[c.id], rec = recordFor(c);
+      if (old) { rec.successes -= old.s; rec.failures -= old.f; rec.battles -= 1; }
+    }
+  }
+
   // Rewards
   const share = 1 / party.length;
   const perf = performance({ verdict, cost: costGold, budget: budgetGold, turns, maxTurns: maxTurns * party.length });
   const xpAwarded: Record<string, number> = {};
+  const counted: NonNullable<BattleReport["counted"]> = {};
   const promotions: string[] = [], curses: string[] = [];
   for (const c of party) {
     // Repeat Slime kills pay less and less (rules.ts); grinding never cuts an award below 1.
     const factor = grindFactor(c.id, { kind: enemy.kind, questType: questTypeOf(enemy) }, world.battles);
-    const xp = grindXp(xpAward(enemy, c.job, perf, share, verdict.outcome), factor);
+    const xp = Math.max(0, grindXp(xpAward(enemy, c.job, perf, share, verdict.outcome), factor) - (earlier?.xpAwarded[c.id] ?? 0));
     const levels = gainXp(c, xp);
     xpAwarded[c.id] = xp;
     const rec = recordFor(c);
@@ -966,6 +988,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     rec.successes += t.s;
     rec.failures += t.f;
     rec.battles += 1;
+    counted[c.id] = t;
     if (levels) say(`  ✨ ${c.name} reached Lv ${c.level}!`);
     const change = settleTier(c);
     if (change === "promoted") { promotions.push(c.id); say(`  🎺 ${c.name} was promoted to ${title(c)} (Tier ${c.tier})!`); }
@@ -975,8 +998,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   emit({ type: "verdict", outcome: verdict.outcome, correctness: verdict.correctness, hp: hpLeft(), maxHp: enemyMaxHp(enemy),
     judgedBy: verdict.judgedBy, awaitingYou: verdict.awaitingYou });
   say(`  ${explainCouncil(know(), { outcome: verdict.outcome, correct: Math.round(verdict.correctness * 100), quality: Math.round(verdict.quality * 100), who: verdict.judgedBy, notes: verdict.notes })}`);
-  if (verdict.outcome === "victory") chargeForWin(world, verdict.correctness >= 1 && !critical);
-  const relic = maybeDropRelic(world, enemy, verdict.outcome === "victory" && !critical);
+  // A victory sent back with notes was already celebrated.
+  const freshWin = verdict.outcome === "victory" && earlier?.verdict.outcome !== "victory";
+  if (freshWin) chargeForWin(world, verdict.correctness >= 1 && !critical);
+  const relic = maybeDropRelic(world, enemy, freshWin && !critical);
   if (relic) { say(`  💎 Relic earned: ${relic.item.name}`); emit({ type: "relic", id: relic.item.id, name: relic.item.name }); }
   emit({ type: "overdrive", value: overdriveOf(world) });
   // Treasure Vault: changes wait for you. Unsafe work (a critical failure) is thrown away at once.
@@ -1018,7 +1043,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     newlyMet: enemy.criteria.filter((k) => k.met && !metBefore.has(k.id)).map((k) => k.id),
     awaitingYou: verdict.awaitingYou.length ? verdict.awaitingYou : undefined,
     party: party.map((c) => ({ characterId: c.id, share })),
-    costGold: +(costGold + judgeGold).toFixed(4), costMp, turns, verdict, xpAwarded, promotions, curses,
+    costGold: +(costGold + judgeGold).toFixed(4), costMp, turns, verdict, xpAwarded, counted, promotions, curses,
     at: new Date().toISOString(),
     combos: comboLog.length ? comboLog.map((c) => ({ id: c.id, name: c.name, ok: c.ok, detail: c.detail })) : undefined,
     statuses: smells.map((s) => s.id),
@@ -1027,6 +1052,16 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     knowledge: knowledgeOf(world.settings),
   };
   if (review !== "pending") dropPictures(join(store.root, "pages"), pages);
+  delete enemy.notes;
+  if (replaces) {
+    report.notes = opts.again!.notes; report.round = (replaces.round ?? 1) + 1;
+    for (const [id, xp] of Object.entries(replaces.xpAwarded)) report.xpAwarded[id] = (report.xpAwarded[id] ?? 0) + xp;
+    report.costGold = +(report.costGold + replaces.costGold).toFixed(4); report.costMp += replaces.costMp; report.turns += replaces.turns;
+    report.promotions = [...new Set([...replaces.promotions, ...report.promotions])];
+    dropPictures(join(store.root, "pages"), replaces.pages);
+    await discard(cwd, replaces.instance!);
+    world.battles.splice(world.battles.indexOf(replaces), 1);
+  } else if (earlier) for (const k of proved) k.met = true;
   world.battles.push(report);
   const storedEnd = store.load().enemies.find((e) => e.id === enemy.id);
   if (storedEnd) absorbPhase(enemy, storedEnd);

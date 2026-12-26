@@ -50,17 +50,18 @@ export function instancesHome(repoRoot: string): string {
   return join(base, `${basename(repoRoot)}-${tag}`);
 }
 
-export async function createInstance(projectDir: string, battleId: string): Promise<InstanceInfo> {
+/** With `from`, the copy carries on from another battle's work and still counts its changes from where that one began. */
+export async function createInstance(projectDir: string, battleId: string, from?: InstanceInfo): Promise<InstanceInfo> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
   const gitDir = await must(root, "rev-parse", "--absolute-git-dir");
   excludeHarness(root, gitDir);
-  const base = await must(root, "rev-parse", "HEAD");
+  const base = from?.base ?? await must(root, "rev-parse", "HEAD");
   const branch = `fcrpg/${battleId}`;
   const home = instancesHome(root);
   const path = join(home, battleId);
   mkdirSync(home, { recursive: true });
-  await must(root, "worktree", "add", "-b", branch, path, base);
-  return { branch, path, base, savePoints: [] };
+  await must(root, "worktree", "add", "-b", branch, path, from ? await must(root, "rev-parse", from.branch) : base);
+  return { branch, path, base, savePoints: [...(from?.savePoints ?? [])] };
 }
 
 /** Commit whatever changed since the last save point. Returns the new commit, or null if nothing changed. */

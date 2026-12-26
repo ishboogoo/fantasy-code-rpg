@@ -37,6 +37,7 @@ import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
 import { isPractice, practiceOnly } from "./practice.ts";
+import { readNotes } from "./pages.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
@@ -111,7 +112,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null })),
     }; }),
     battles: w.battles.slice(-30).map((b) => ({
-      id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], formation: b.formation ?? "relay",
+      id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], asked: b.review === "pending" ? b.notes ?? [] : [], round: b.round ?? 1, formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
       promotions: b.promotions, curses: b.curses,
     })),
@@ -286,7 +287,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const picks = (Array.isArray(b.picks) ? b.picks : []) as Array<{ id: string; role: Role }>;
         return { warnings: checkParty(w, quest(w), picks) };
       });
-      case "battle": {
+      case "pageNotes": case "battle": {
         if (fighting) throw new Error("A battle is already under way.");
         const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 8);
         const w0 = store.load();
@@ -294,7 +295,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
         if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
-        const blocked = battleBlocked(w0, q);
+        // Notes on a page's picture send the waiting result back to the heroes who made it.
+        const sent = b.cmd === "pageNotes" ? w0.battles.find((x) => x.id === b.battle && x.enemyId === q.id && x.review === "pending") : undefined;
+        if (b.cmd === "pageNotes" && !sent) throw new Error("That result no longer waits at the Treasure Vault.");
+        const again = sent ? { battle: sent.id, notes: readNotes(join(store.root, "pages"), sent.pages, b.notes) } : undefined;
+        if (sent) ids.push(...(sent.contributors ?? sent.party.map((p) => p.characterId)).filter((x) => w0.party.some((c) => c.id === x)));
+        const blocked = sent ? null : battleBlocked(w0, q);
         if (blocked) throw new Error(blocked);
         await queue; // let any pending change land first
         fighting = id;
@@ -308,10 +314,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (ids.length && suggested && suggested !== ids[0]) { recordChoice(w, questTypeOf(quest(w)), ids[0], suggested); store.save(w); }
         // The battle runs on; its progress arrives over the event stream.
         // A quest split into parts is fought as a Siege unless the player picked another formation.
-        const formation: Formation | undefined = b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
+        const formation: Formation | undefined = again ? undefined : b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
           : (q1.parts?.length ?? 0) >= 2 ? "siege" : undefined;
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
-        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000 })
+        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
           .then(() => {
             // A knowledge switch during the fight writes the guild file; keep that choice when the battle saves.
             const latest = store.load();
