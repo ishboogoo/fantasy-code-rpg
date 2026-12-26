@@ -21,6 +21,7 @@ import { debrief, lastJson, stuckCall, type StuckCall } from "./stages.ts";
 import { addProof } from "./heroes.ts";
 import { QUEST_TYPES } from "./quests.ts";
 import { vendor } from "./party.ts";
+import { preflightParty } from "./providers.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { readdirSync, rmSync } from "node:fs";
@@ -353,6 +354,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     refillMp(c);
     return c;
   });
+  const notReady = await preflightParty(party, { projectDir: cwd });
+  if (notReady) throw new Error(notReady);
 
   // A private copy of the project, with save points after every turn.
   const isolate = opts.isolate ?? await canIsolate(cwd);

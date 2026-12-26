@@ -99,6 +99,17 @@ textarea { width: 100%; resize: none; }
 .typing::after { content: "▼"; color: var(--gold); margin-left: 6px; animation: bobv .6s steps(2) infinite; display: inline-block; }
 body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !important; transition: none !important; }
 
+.pcard { border: 2px solid var(--code2); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.pcard.ready { border-color: var(--code3); }
+.pcard .st { font-size: 14px; }
+.st-ready { color: var(--code3); }
+.st-needs-login, .st-missing { color: var(--gold); }
+.st-invalid-key, .st-quota, .st-unreachable { color: var(--red); }
+.cmdrow { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.cmdrow code { flex: 1; font: inherit; font-size: 13px; color: var(--parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copybtn, .tinybtn { font: inherit; font-size: 14px; background: none; border: 2px solid var(--code2); color: var(--white); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+.pcard input[type=password] { width: 100%; margin-top: 6px; }
+
 /* Screenshot button, top right of the game screen. */
 #snap { position: absolute; right: 12px; top: 64px; z-index: 50; font-size: 14px; line-height: 1; padding: 3px 6px; cursor: pointer;
         background: rgba(2,8,6,.55); color: var(--white); border: 2px solid var(--code2); border-radius: 6px; opacity: .55; }

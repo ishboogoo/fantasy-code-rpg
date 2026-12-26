@@ -26,11 +26,16 @@ import { permissionsFor, recordFor, reliability, tierFor, title } from "./rules.
 import { dirname } from "node:path";
 import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
 import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, QuestType, World } from "./types.ts";
+import { discoverProviders, loadSecrets, preflightParty } from "./providers.ts";
+import { runDoctor, runSetup, runTest, setupHint } from "./setup.ts";
 
 const HELP = `
 Fantasy Code RPG — a 90s-RPG harness for AI agent teams
 
   fcrpg init                               Create .fcrpg/ in this folder
+  fcrpg setup [--yes] [--practice]         Detect CLIs and APIs, then recruit a starter party
+  fcrpg doctor [--json]                    Show every provider: Ready, needs login, missing, or broken
+  fcrpg test [provider]                    Test Connection without spending model tokens
   fcrpg recruit <name> --adapter <kind> --job <job> [--model m] [--mp 100 --refill 5]
                      [--billing api|subscription] [--cmd "..."] [--base-url u] [--skill 0.8]
   fcrpg recruit --from <card.png|hero.json> [--adapter claude-code] [--yes]   Recruit a hero someone shared
@@ -96,6 +101,7 @@ const { values, positionals } = parseArgs({
     port: { type: "string" }, demo: { type: "boolean" }, why: { type: "string" }, off: { type: "boolean" }, drop: { type: "boolean" }, formation: { type: "string" }, other: { type: "boolean" },
     part: { type: "string", multiple: true }, from: { type: "string" }, yes: { type: "boolean" },
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
+    json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
   },
 });
 
@@ -143,13 +149,18 @@ async function main(): Promise<void> {
   if (values.version) { console.log(`fcrpg ${version()}`); return; }
   if (!cmd || values.help) { console.log(HELP); return; }
 
+  loadSecrets(cwd);
   if (cmd === "init") {
     store.init();
-    console.log(box("NEW GAME", ["A new world was created in .fcrpg/", "Next: recruit a character at the Tavern."]));
+    const cards = await discoverProviders({ projectDir: cwd });
+    console.log(box("NEW GAME", ["A new world was created in .fcrpg/", setupHint(cards), "Or open the browser: fcrpg play"]));
     return;
   }
   if (cmd === "demo") return demo(Number(values.battles ?? 40));
   if (cmd === "play") return play();
+  if (cmd === "doctor") { await runDoctor(cwd, !!values.json); return; }
+  if (cmd === "setup") { await runSetup(store, cwd, { yes: !!values.yes, practice: !!values.practice, json: !!values.json, key: values.key, provider: values.provider }); return; }
+  if (cmd === "test") { await runTest(cwd, rest[0], !!values.json); return; }
   if (cmd === "gate") return gate();
   if (cmd === "stop-gate") return stopGateCmd();
   if (cmd === "statusline") return statusline();
@@ -377,6 +388,9 @@ async function main(): Promise<void> {
         for (const wmsg of checkParty(world, foe, picks)) console.log(`⚠ ${wmsg}`);
       }
       if (!partyIds.length) throw new Error("Nobody in your guild can take this quest yet. Recruit or rest first.");
+      const fighters = partyIds.map((id) => world.party.find((c) => c.id === id || c.name.toLowerCase() === id.toLowerCase())).filter((c): c is Character => !!c);
+      const blockedReady = await preflightParty(fighters, { projectDir: cwd });
+      if (blockedReady) throw new Error(blockedReady);
       const judge: JudgeSpec = j === "tests" ? { kind: "tests" } : j === "auto" ? { kind: "auto" } : { kind: "character", id: j };
       // If you picked a different lead than the Council last suggested, the Ledger learns your preference.
       if (foe && values.party) {
@@ -632,7 +646,11 @@ async function play(): Promise<void> {
           { id: "looks", description: "It looks right to you", proof: "human", met: false }] });
     }
     s.save(w);
-  } else if (!store.exists()) throw new Error("No world here. Run `fcrpg init` first, or try `fcrpg play --demo`.");
+  } else if (!store.exists()) {
+    store.init();
+    console.log("No world here yet, so a new guild was created. Guild Setup will scan your CLIs and APIs.");
+  }
+  loadSecrets(dir);
   const { startPlay } = await import("./play.ts");
   const server = await startPlay(dir, Number(values.port ?? 4747));
   console.log(box("FANTASY CODE RPG", ["Open this link in your browser (it only works on this computer):", server.url,

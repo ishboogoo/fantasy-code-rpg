@@ -1,0 +1,185 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Store } from "../src/store.ts";
+import {
+  applyStarterParty, commandFor, connectionsFrom, discoverProviders, formatDoctor, loadSecrets,
+  preflightHero, proposeStarterParty, PROVIDERS, redact, saveSecret, testProvider, type Probe, type ProviderCard,
+} from "../src/providers.ts";
+import type { Character, World } from "../src/types.ts";
+
+function probe(over: Partial<Probe> & { bins?: Record<string, string | null>; runs?: Record<string, { code: number; stdout: string; stderr: string }>; env?: NodeJS.ProcessEnv; files?: string[] } = {}): Probe {
+  const bins = over.bins ?? {};
+  const runs = over.runs ?? {};
+  const files = new Set(over.files ?? []);
+  return {
+    findProgram: async (name) => (name in bins ? bins[name] : null),
+    run: async (cmd, args) => runs[`${cmd} ${args.join(" ")}`] ?? { code: 1, stdout: "", stderr: "no" },
+    env: over.env ?? {},
+    home: over.home ?? "/tmp/nobody",
+    fetch: over.fetch ?? (async () => new Response("{}", { status: 500 })),
+    platform: over.platform ?? "linux",
+    exists: (p) => files.has(p),
+    cwd: over.cwd ?? "/tmp",
+  };
+}
+
+function card(over: Partial<ProviderCard>): ProviderCard {
+  return {
+    id: "claude-code", adapter: "claude-code", kind: "cli", label: "Claude Code", company: "anthropic", billing: "subscription",
+    status: "ready", reason: "ok", nextStep: "go", commands: { darwin: "a", win32: "b", linux: "c" }, keyPresent: false, ...over,
+  };
+}
+
+test("OS commands cover macOS, Linux and Windows PowerShell", () => {
+  const claude = PROVIDERS.find((p) => p.id === "claude-code")!;
+  assert.match(claude.commands.darwin, /claude\.ai\/install\.sh/);
+  assert.match(claude.commands.linux, /claude\.ai\/install\.sh/);
+  assert.match(claude.commands.win32, /install\.ps1/);
+  const key = PROVIDERS.find((p) => p.id === "anthropic-api")!;
+  assert.match(key.commands.darwin, /^export ANTHROPIC_API_KEY=/);
+  assert.match(key.commands.win32, /^\$env:ANTHROPIC_API_KEY=/);
+  assert.equal(commandFor(claude.commands, "win32"), claude.commands.win32);
+  assert.equal(commandFor(claude.commands, "darwin"), claude.commands.darwin);
+});
+
+test("discovery distinguishes missing, needs-login and ready without printing secrets", async () => {
+  const missing = await discoverProviders({ probe: probe({ bins: { claude: null, codex: null, gemini: null } }) });
+  assert.equal(missing.find((c) => c.id === "claude-code")?.status, "missing");
+  assert.equal(missing.find((c) => c.id === "anthropic-api")?.status, "missing");
+
+  const needs = await discoverProviders({
+    probe: probe({
+      bins: { claude: "/bin/claude", codex: "/bin/codex", gemini: "/bin/gemini" },
+      runs: {
+        "claude auth status": { code: 1, stdout: '{"authMethod":"none"}', stderr: "" },
+        "codex login status": { code: 1, stdout: "Not logged in", stderr: "" },
+      },
+    }),
+  });
+  assert.equal(needs.find((c) => c.id === "claude-code")?.status, "needs-login");
+  assert.equal(needs.find((c) => c.id === "codex")?.status, "needs-login");
+  assert.equal(needs.find((c) => c.id === "gemini-cli")?.status, "needs-login");
+
+  const ready = await discoverProviders({
+    probe: probe({
+      bins: { claude: "/bin/claude", codex: "/bin/codex", gemini: "/bin/gemini" },
+      env: { ANTHROPIC_API_KEY: "sk-ant-secret-value-do-not-leak", GEMINI_API_KEY: "AIzaSecretGeminiKey999" },
+      runs: {
+        "claude auth status": { code: 0, stdout: '{"authMethod":"claude.ai"}', stderr: "" },
+        "codex login status": { code: 0, stdout: "Logged in using ChatGPT", stderr: "" },
+      },
+    }),
+  });
+  assert.equal(ready.find((c) => c.id === "claude-code")?.status, "ready");
+  assert.equal(ready.find((c) => c.id === "codex")?.status, "ready");
+  assert.equal(ready.find((c) => c.id === "gemini-cli")?.status, "ready");
+  assert.equal(ready.find((c) => c.id === "anthropic-api")?.status, "ready");
+  const dumped = JSON.stringify(ready);
+  assert.doesNotMatch(dumped, /sk-ant-secret-value-do-not-leak|AIzaSecretGeminiKey999/);
+  assert.equal(ready.find((c) => c.id === "anthropic-api")?.keyPresent, true);
+});
+
+test("live API checks classify invalid keys, quota and unreachable hosts", async () => {
+  const env = { ANTHROPIC_API_KEY: "sk-ant-secret-value-do-not-leak" };
+  const invalid = await testProvider("anthropic-api", {
+    probe: probe({ env, fetch: async () => new Response(JSON.stringify({ error: { message: "invalid api key" } }), { status: 401 }) }),
+  });
+  assert.equal(invalid.status, "invalid-key");
+  assert.doesNotMatch(JSON.stringify(invalid), /sk-ant-secret/);
+
+  const quota = await testProvider("anthropic-api", {
+    probe: probe({ env, fetch: async () => new Response("rate limit exceeded", { status: 429 }) }),
+  });
+  assert.equal(quota.status, "quota");
+
+  const down = await testProvider("anthropic-api", {
+    probe: probe({ env, fetch: async () => { throw new Error("fetch failed"); } }),
+  });
+  assert.equal(down.status, "unreachable");
+
+  const ok = await testProvider("anthropic-api", {
+    probe: probe({ env, fetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200 }) }),
+  });
+  assert.equal(ok.status, "ready");
+  assert.match(ok.reason, /no tokens|spends no tokens/i);
+});
+
+test("starter party prefers cross-company CLIs and explains MP vs Gold", () => {
+  const plan = proposeStarterParty([
+    card({ id: "claude-code", adapter: "claude-code", company: "anthropic", kind: "cli", billing: "subscription", label: "Claude Code" }),
+    card({ id: "codex", adapter: "codex", company: "openai", kind: "cli", billing: "subscription", label: "Codex CLI" }),
+    card({ id: "gemini-cli", adapter: "gemini-cli", company: "google", kind: "cli", billing: "subscription", label: "Gemini CLI" }),
+  ]);
+  assert.equal(plan.practice, false);
+  assert.ok(plan.heroes.length >= 3);
+  const companies = new Set(plan.heroes.map((h) => h.adapter));
+  assert.ok(companies.size >= 2, "cross-company diversity");
+  assert.ok(plan.heroes.some((h) => h.job === "fighter"));
+  assert.ok(plan.heroes.some((h) => h.job === "cleric"));
+  assert.ok(plan.heroes.every((h) => /MP|Gold|subscription|pay-as-you-go/.test(h.why)));
+  assert.ok(plan.notes.some((n) => /Council|Pincer|company/.test(n)));
+});
+
+test("zero ready providers proposes Practice Mode instead of a dead end", () => {
+  const plan = proposeStarterParty([
+    card({ status: "missing" }),
+    card({ id: "openai-api", adapter: "openai-compatible", kind: "api", billing: "api", status: "missing", company: "openai", label: "OpenAI API" }),
+  ]);
+  assert.equal(plan.practice, true);
+  assert.ok(plan.heroes.every((h) => h.adapter === "mock"));
+  assert.ok(plan.notes.some((n) => /Practice/.test(n)));
+});
+
+test("applying a starter party recruits named heroes once", () => {
+  const world: World = { version: 1, party: [], enemies: [], treasury: { gold: 5, spent: 0 }, battles: [] };
+  const plan = proposeStarterParty([]);
+  const first = applyStarterParty(world, plan);
+  assert.ok(first.length >= 3);
+  assert.equal(applyStarterParty(world, plan).length, 0);
+});
+
+test("local secrets load from .fcrpg and .env, and saving never echoes the key", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-sec-"));
+  const store = new Store(dir);
+  store.init();
+  writeFileSync(join(dir, ".env"), "OPENAI_API_KEY=from-dotenv\n");
+  const env: NodeJS.ProcessEnv = {};
+  loadSecrets(dir, env);
+  assert.equal(env.OPENAI_API_KEY, "from-dotenv");
+  saveSecret(store, "ANTHROPIC_API_KEY", "sk-ant-local-secret", env);
+  assert.equal(env.ANTHROPIC_API_KEY, "sk-ant-local-secret");
+  const saved = readFileSync(join(dir, ".fcrpg", "secrets.env"), "utf8");
+  assert.match(saved, /ANTHROPIC_API_KEY=/);
+  const again: NodeJS.ProcessEnv = {};
+  loadSecrets(dir, again);
+  assert.equal(again.ANTHROPIC_API_KEY, "sk-ant-local-secret");
+});
+
+test("preflight names the missing login instead of a stack trace", async () => {
+  const hero: Character = { id: "aria", name: "Aria", adapter: "claude-code", job: "fighter", tier: 1, level: 1, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" };
+  const msg = await preflightHero(hero, {
+    probe: probe({
+      bins: { claude: "/bin/claude" },
+      runs: { "claude auth status": { code: 1, stdout: '{"authMethod":"none"}', stderr: "" } },
+    }),
+  });
+  assert.match(String(msg), /Aria cannot fight/);
+  assert.match(String(msg), /needs login|not signed in/);
+  assert.match(String(msg), /claude auth login/);
+  const mock: Character = { ...hero, adapter: "mock" };
+  assert.equal(await preflightHero(mock, { probe: probe() }), null);
+});
+
+test("doctor lines include every OS command and connections stay yes/no", async () => {
+  const cards = await discoverProviders({ probe: probe() });
+  const lines = formatDoctor(cards).join("\n");
+  assert.match(lines, /macOS:/);
+  assert.match(lines, /Windows:/);
+  const have = connectionsFrom(cards);
+  assert.equal(have.mock, true);
+  assert.equal(have["claude-code"], false);
+  assert.equal(redact("key sk-ant-abcdefghijk"), "key [redacted]");
+});

@@ -19,8 +19,8 @@ import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
-import { findProgram } from "./adapters/adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
+import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
@@ -109,18 +109,16 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   try { return JSON.parse(data || "{}"); } catch { return {}; }
 }
 
-/** Which AI connections this computer has: installed CLIs and API keys (yes/no only, never the keys). */
-async function connections(): Promise<Record<string, boolean>> {
-  const has = async (cmd: string) => (await findProgram(cmd)) !== null;
-  return {
-    "claude-code": await has("claude"), codex: await has("codex"), "gemini-cli": await has("gemini"),
-    "anthropic-api": !!process.env.ANTHROPIC_API_KEY, "openai-compatible": !!process.env.OPENAI_API_KEY, mock: true,
-  };
+/** Which AI connections this computer has: ready CLIs and API keys (yes/no only, never the keys). */
+async function connections(projectDir: string): Promise<Record<string, boolean>> {
+  loadSecrets(projectDir);
+  return connectionsFrom(await discoverProviders({ projectDir, live: false }));
 }
 
 export interface PlayServer { url: string; close(): void }
 
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
+  loadSecrets(projectDir);
   const store = new Store(projectDir);
   const council = new Council(store.chronicleDir);
   const token = randomBytes(16).toString("hex");
@@ -206,6 +204,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const w = store.load();
         const q1 = quest(w);
         const partyIds = ids.length ? ids : recommendParty(w, q1, Math.max(3, Math.min(q1.parts?.length ?? 0, MAX_SIEGE_PARTS)), council).members.filter((m) => m.role !== "judge").map((m) => m.id);
+        const fighters = partyIds.map((pid) => w.party.find((c) => c.id === pid)).filter((c): c is NonNullable<typeof c> => !!c);
+        const notReady = await preflightParty(fighters, { projectDir });
+        if (notReady) throw new Error(notReady);
         const suggested = lastLeadSuggestion(council.decisions(), id);
         if (ids.length && suggested && suggested !== ids[0]) { recordChoice(w, questTypeOf(quest(w)), ids[0], suggested); store.save(w); }
         // The battle runs on; its progress arrives over the event stream.
@@ -246,6 +247,33 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (b.off) { delete c.art; return { message: "The card shows the hero's sprite again." }; }
         c.art = saveArt(store.root, c.id, Buffer.from(String(b.data ?? ""), "base64"));
         return { message: "Card art set." };
+      });
+      case "testProvider": {
+        const card = await testProvider(String(b.id ?? b.provider ?? ""), { projectDir, live: true });
+        return { card, message: `${card.label}: ${card.status}. ${card.reason}` };
+      }
+      case "saveKey": {
+        const id = String(b.provider ?? b.id ?? "");
+        const cards = await discoverProviders({ projectDir, live: false });
+        const spec = cards.find((c) => c.id === id || c.adapter === id);
+        const envName = spec?.keyEnv ?? String(b.env ?? "");
+        if (!envName) throw new Error("Pick an API provider first.");
+        saveSecret(store, envName, String(b.key ?? ""));
+        const card = await testProvider(spec?.id ?? id, { projectDir, live: true });
+        return { card, message: `${envName} saved locally. The key is not shown again.` };
+      }
+      case "applyStarter": return change(async (w) => {
+        loadSecrets(projectDir);
+        const cards = await discoverProviders({ projectDir, live: false });
+        const plan = proposeStarterParty(cards);
+        const joined = applyStarterParty(w, plan);
+        return { message: joined.length ? `${joined.map((c) => c.name).join(", ")} join the guild.` : "The starter heroes are already here.", heroes: joined.map((c) => c.id), practice: plan.practice, notes: plan.notes };
+      });
+      case "practiceParty": return change(async (w) => {
+        const plan = proposeStarterParty([]);
+        const joined = applyStarterParty(w, plan);
+        if (w.treasury.gold < 5) w.treasury.gold = 5;
+        return { message: joined.length ? "Practice Mode: simulated heroes join the guild." : "The practice heroes are already here.", heroes: joined.map((c) => c.id) };
       });
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
@@ -293,7 +321,16 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
       }
       if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting })));
-      if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections()));
+      if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections(projectDir)));
+      if (url.pathname === "/api/providers") {
+        loadSecrets(projectDir);
+        const cards = await discoverProviders({ projectDir, live: url.searchParams.get("live") === "1" });
+        const starter = proposeStarterParty(cards);
+        return send(200, "application/json", JSON.stringify({
+          platform: process.platform, providers: cards, starter,
+          ready: cards.filter((c) => c.status === "ready").length,
+        }));
+      }
       if (url.pathname === "/api/events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
         // Replay the last few events so a fresh page has context, then follow the file.

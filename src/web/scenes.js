@@ -19,12 +19,13 @@
     var img = el('img', 'px'); img.src = '/brand/cover.png'; img.alt = 'Fantasy Code RPG';
     img.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
     G.sceneEl.appendChild(img);
-    var w = G.win(828, 462, 300);
+    var w = G.win(828, 430, 300);
     var hasGame = G.state.party.length > 0;
     var won = G.state.quests.filter(function (q) { return q.status === 'defeated'; }).length;
     G.menu(w, [
       { label: t('continue'), disabled: !hasGame, action: function () { G.go('town'); } },
-      { label: t('newGame'), action: function () { G.go('tavern', { welcome: true }); } },
+      { label: t('newGame'), action: function () { G.go('setup', { from: 'title', welcome: true }); } },
+      { label: t('guildSetup'), action: function () { G.go('setup', { from: 'title' }); } },
       { label: t('settings'), action: function () { G.go('settings', { from: 'title' }); } },
     ], { memory: 'title' });
     if (hasGame) w.appendChild(el('div', 'quiet', won + ' ' + t('chapterOf')));
@@ -432,6 +433,7 @@
       });
       var first = Object.keys(labels).filter(function (k) { return have[k]; })[0]; conn.value = first; drawPreview();
     });
+    form.appendChild(el('div', 'quiet', t('wireHelp')));
     var actions = el('div'); form.appendChild(actions);
     G.menu(actions, [
       { label: t('recruit'), action: function () {
@@ -440,6 +442,7 @@
           .then(function (r) { G.toast(r.message); G.go('tavern'); });
       } },
       { label: t('fromCard'), action: function () { pickFile('image/png,application/json,.json', importFromCard); } },
+      { label: t('guildSetup'), action: function () { G.go('setup', { from: 'tavern' }); } },
       { label: t('toTown'), action: function () { G.go('town'); } },
     ], { row: true, small: true });
     drawPreview();
@@ -638,7 +641,94 @@
       function (v) { G.pref('window', v); G.applyPrefs(); G.go('settings', params); });
     row(t('reduceMotion'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], G.pref('reduce') || 'off',
       function (v) { G.pref('reduce', v); G.applyPrefs(); G.go('settings', params); });
-    G.menu(w, [{ label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } }], { small: true });
+    G.menu(w, [
+      { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
+      { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
+    ], { small: true });
+  };
+
+  function statusLabel(st) {
+    return t(st === 'ready' ? 'statusReady' : st === 'needs-login' ? 'statusLogin' : st === 'missing' ? 'statusMissing' : st === 'quota' ? 'statusQuota' : st === 'invalid-key' ? 'statusInvalid' : 'statusUnreachable');
+  }
+  function osKey(platform) {
+    if (platform === 'win32' || /Win/i.test(navigator.platform)) return 'win32';
+    if (platform === 'darwin' || /Mac/i.test(navigator.platform)) return 'darwin';
+    return 'linux';
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { G.toast(t('copied')); }).catch(function () { G.toast(text); });
+    else G.toast(text);
+  }
+
+  // ---------------- Guild Setup / Wire Providers ----------------
+  S.setup = function (params) {
+    var left = G.win(12, 12, 700, 624, 'scroll');
+    left.appendChild(el('div', 'h1', t('setupTitle')));
+    left.appendChild(el('div', 'quiet', t('setupHelp')));
+    var scan = el('div', 'quiet', t('setupScan')); left.appendChild(scan);
+    var right = G.win(724, 12, 416, 624, 'scroll');
+    right.appendChild(el('div', 'h1', t('starterParty')));
+    var acts = el('div'); right.appendChild(acts);
+    var partyBox = el('div'); right.appendChild(partyBox);
+
+    function paint(data) {
+      scan.remove();
+      var os = osKey(data.platform);
+      (data.providers || []).forEach(function (p) {
+        var card = el('div', 'pcard' + (p.status === 'ready' ? ' ready' : ''));
+        var head = el('div'); head.style.cssText = 'display:flex;justify-content:space-between;gap:8px';
+        head.appendChild(el('div', 'h1', p.label));
+        head.appendChild(el('div', 'st st-' + p.status, statusLabel(p.status)));
+        card.appendChild(head);
+        card.appendChild(el('div', 'quiet', p.reason));
+        if (p.status !== 'ready') card.appendChild(el('div', '', p.nextStep));
+        if (p.status === 'missing' || p.status === 'needs-login') {
+          var row = el('div', 'cmdrow');
+          var cmd = (p.commands && p.commands[os]) || '';
+          row.appendChild(el('code', '', cmd));
+          var copy = el('button', 'copybtn', t('copyCmd')); copy.type = 'button';
+          copy.addEventListener('click', function () { copyText(cmd); });
+          row.appendChild(copy); card.appendChild(row);
+        }
+        if (p.kind === 'api') {
+          if (p.keyPresent) card.appendChild(el('div', 'label', t('keyOnFile')));
+          var key = el('input'); key.type = 'password'; key.placeholder = t('pasteKey'); key.autocomplete = 'off';
+          card.appendChild(key);
+          var save = el('button', 'tinybtn', t('saveKey')); save.type = 'button';
+          save.addEventListener('click', function () {
+            G.cmd('saveKey', { provider: p.id, key: key.value }).then(function (r) { key.value = ''; G.toast(r.message); G.go('setup', params); }).catch(function () {});
+          });
+          card.appendChild(save);
+        }
+        var test = el('button', 'tinybtn', t('testConn')); test.type = 'button'; test.style.marginTop = '6px';
+        test.addEventListener('click', function () {
+          G.cmd('testProvider', { id: p.id }).then(function (r) { G.toast(r.message); G.go('setup', params); }).catch(function () {});
+        });
+        card.appendChild(test);
+        left.appendChild(card);
+      });
+
+      var plan = data.starter || { heroes: [], notes: [], practice: true };
+      G.menu(acts, [
+        { label: t('practiceMode'), action: function () {
+          G.cmd('practiceParty').then(function (r) { G.toast(r.message); G.refresh().then(function () { G.go('town'); }); });
+        } },
+        { label: t('applyParty'), disabled: !!plan.practice, action: function () {
+          G.cmd('applyStarter').then(function (r) { G.toast(r.message); G.refresh().then(function () { G.go('town'); }); });
+        } },
+        { label: t('back'), action: function () { G.go(params.from === 'tavern' ? 'tavern' : params.from === 'settings' ? 'settings' : 'title'); } },
+      ], { small: true });
+      if (plan.practice) partyBox.appendChild(el('div', 'quiet', t('noProviders')));
+      (plan.heroes || []).forEach(function (h) {
+        var row = el('div'); row.style.margin = '6px 0';
+        row.appendChild(el('div', '', h.name + ' · ' + t('jobs.' + h.job) + ' · ' + h.adapter));
+        row.appendChild(el('div', 'quiet', (h.adapter === 'mock' ? t('practice') : h.billing === 'api' ? t('usesGold') : t('usesMp')) + ' — ' + h.why));
+        partyBox.appendChild(row);
+      });
+      (plan.notes || []).forEach(function (n) { partyBox.appendChild(el('div', 'quiet', n)); });
+    }
+
+    G.api('/api/providers').then(paint).catch(function () { scan.textContent = t('noProviders'); });
   };
 
   // ---------------- Decision window (Wait mode) ----------------
