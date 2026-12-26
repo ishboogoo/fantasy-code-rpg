@@ -74,8 +74,8 @@ fcrpg("spawn", "q1", "--name", "Fix the greeting", "--criteria", "It greets");
 const data = join(process.env.APPDATA, "Fantasy Code RPG");
 mkdirSync(data, { recursive: true });
 writeFileSync(join(data, "settings.json"), JSON.stringify({ recent: [project], lang: "en" }));
-const env = { Path: `${tools};${process.env.Path ?? process.env.PATH}`, STAND_IN_LOG: log };
-delete process.env.PATH;
+const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === "path");
+const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log };
 
 step("First screen");
 let app = new App(exe, [], { env });
