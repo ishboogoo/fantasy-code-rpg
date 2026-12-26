@@ -62,7 +62,7 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
       await send("Page.navigate", { url }, sessionId);
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => /CONTINUE|NEW QUEST|ENTER GUILD TOWN|つづきから|ギルドの町へ/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
+      await waitFor(async () => /CONTINUE|NEW GAME|つづきから|はじめから/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
       await run(evalPage);
     } finally {
       ws.close();
