@@ -168,3 +168,50 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
     server.close();
   }
 });
+
+test("settings show Sound Effects controls and battle/settings HUDs clear the knowledge bar", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-sfx-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.go('settings')");
+      await waitFor(async () => /Sound effects/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "English sound settings");
+      const en = String(await evalPage("((document.body && document.body.innerText) || '')"));
+      assert.match(en, /Sound effects/);
+      assert.match(en, /SFX volume/);
+      assert.match(en, /Low/);
+      assert.match(en, /Med/);
+      assert.match(en, /High/);
+      const overlapEn = await evalPage(`(() => {
+        const k = document.getElementById('kbar').getBoundingClientRect();
+        const wins = [...document.querySelectorAll('#scene .win')].map((n) => n.getBoundingClientRect());
+        return wins.some((r) => r.top < k.bottom - 0.5 && r.bottom > k.top && r.left < k.right && r.right > k.left);
+      })()`);
+      assert.equal(overlapEn, false, "settings windows sit below the knowledge bar");
+
+      await evalPage("G.cmd('settings', { language: 'ja' }).then(() => G.go('settings'))");
+      await waitFor(async () => /効果音/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "Japanese sound settings");
+      const ja = String(await evalPage("((document.body && document.body.innerText) || '')"));
+      assert.match(ja, /効果音/);
+      assert.match(ja, /音量/);
+
+      await evalPage("G.go('battle')");
+      await waitFor(async () => /No battle under way|戦闘はありません/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "the battle screen");
+      const overlapBattle = await evalPage(`(() => {
+        const k = document.getElementById('kbar').getBoundingClientRect();
+        const wins = [...document.querySelectorAll('#scene .win')].map((n) => n.getBoundingClientRect());
+        return wins.some((r) => r.top < k.bottom - 0.5 && r.bottom > k.top && r.left < k.right && r.right > k.left);
+      })()`);
+      assert.equal(overlapBattle, false, "battle HUD windows sit below the knowledge bar");
+      assert.equal(await evalPage("typeof G.playSfx === 'function' && G.sfx && typeof G.sfx.play === 'function'"), true);
+      assert.equal(await evalPage("G.playSfx('blip') === false || G.playSfx('blip') === true"), true);
+    });
+  } finally {
+    server.close();
+  }
+});

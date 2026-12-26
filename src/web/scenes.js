@@ -142,6 +142,7 @@
 
     function enterBuilding(id) {
       G.pref('town.x', String(walk.x)); G.pref('town.y', String(walk.y));
+      G.playSfx('door');
       G.go(targets[id] || id);
     }
     function nativeFromEvent(e) {
@@ -191,6 +192,7 @@
       if (!alive) return;
       var dt = (now - last) / 1000; last = now;
       Walk.tick(walk, dt, { left: keys.left, right: keys.right, up: keys.up, down: keys.down });
+      if (walk.moving) G.playSfx('step');
       if (walk.enter) { enterBuilding(walk.enter); return; }
       G.pref('town.x', String(walk.x)); G.pref('town.y', String(walk.y));
       drawWalk();
@@ -774,18 +776,19 @@
 
   // ---------------- Settings ----------------
   S.settings = function (params) {
-    var w = G.win(176, 8, 800, 576);
+    var w = G.win(136, 8, 880, 576, 'scroll');
+    w.classList.add('settings-win');
     w.appendChild(el('div', 'h2', t('settings')));
     var st = G.state.settings;
     function row(label, options, current, onPick, help) {
-      var r = el('div'); r.style.cssText = 'display:grid;grid-template-columns:220px 1fr;align-items:start;margin:12px 0';
+      var r = el('div', 'settings-row');
       r.appendChild(el('div', 'h1', label));
       var box = el('div'); r.appendChild(box);
-      var line = el('div'); line.style.cssText = 'display:flex;gap:18px;flex-wrap:wrap';
+      var line = el('div', 'settings-opts');
       options.forEach(function (o) {
         var b = el('button', '', o.label); b.type = 'button';
-        b.style.cssText = 'font:inherit;font-size:24px;background:none;border:0;cursor:pointer;text-shadow:3px 3px 0 #020806;color:' + (o.value === current ? '#ffffff' : '#3a8a5a');
-        b.addEventListener('click', function () { onPick(o.value); });
+        b.style.color = o.value === current ? '#ffffff' : '#3a8a5a';
+        b.addEventListener('click', function () { G.playSfx('confirm'); onPick(o.value); });
         line.appendChild(b);
       });
       box.appendChild(line);
@@ -806,6 +809,10 @@
       function (v) { G.pref('window', v); G.applyPrefs(); G.go('settings', params); });
     row(t('reduceMotion'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], G.pref('reduce') || 'off',
       function (v) { G.pref('reduce', v); G.applyPrefs(); G.go('settings', params); }, t('reduceMotionHelp'));
+    row(t('soundFx'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], G.pref('sfx') === 'off' ? 'off' : 'on',
+      function (v) { G.pref('sfx', v); G.applySfx(); if (v === 'on') G.playSfx('confirm'); G.go('settings', params); }, t('soundFxHelp'));
+    row(t('sfxVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('sfxVol') || 'med',
+      function (v) { G.pref('sfxVol', v); G.applySfx(); G.playSfx('blip'); G.go('settings', params); });
     G.menu(w, [
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
       { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
