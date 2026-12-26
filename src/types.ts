@@ -208,6 +208,8 @@ export interface BattleReport {
 /** One exact spell as it was in a battle. `text` names the wording, so a reworded spell starts a record of its own. */
 export interface SpellUse { key: string; version: string; text: string }
 
+export interface SpellTrouble extends SpellUse { at: string; why: string }
+
 export type PlayStyle = "story" | "adventurer" | "tactician";
 
 /** How much jargon the game uses when it explains itself. */
@@ -279,6 +281,8 @@ export interface World {
   inventory?: string[];
   /** Relics dropped by tough quest wins. */
   relics?: RelicDrop[];
+  /** Times you said a spell caused trouble. Each counts as a lost battle for that exact spell. */
+  spellTrouble?: SpellTrouble[];
 }
 
 /** What the harness lets an adapter do. Derived from tier, enforced by adapters. */

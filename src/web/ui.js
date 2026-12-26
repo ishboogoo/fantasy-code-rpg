@@ -307,7 +307,8 @@
       warroom: open.filter(function (q) { return !q.questions.length && !q.approved; }).length,
       vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length,
       gate: s.fighting ? 1 : 0,
-      library: (s.spells || []).filter(function (x) { return !x.open; }).length, // came with the project, waits to be read
+      // Came with the project and waits to be read, or a hero carries it and it has started to fail.
+      library: (s.spells || []).filter(function (x) { return !x.open || (x.record.light === 'dim' && s.party.some(function (c) { return c.spells && c.spells.ready.indexOf(x.id) >= 0; })); }).length,
     };
     w.board = w.counter + w.warroom;
     return w;
