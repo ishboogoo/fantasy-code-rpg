@@ -18,6 +18,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ### Changed
 - **The top bar opens the main loop:** Town, Quests, Party, Vault and Map with their counts, then Trophies and Raids. Battle appears while one is under way.
 - The Guild Hall's menu shows the counts and opens on the room that waits. The Inn's MP and rest times are on each hero's line at the Tavern. The title screen has one entry, "Continue" or "New game", in place of two that did the same.
+- **Judges know what they haven't seen.** On a big change every changed file is named, small files are shown whole, and each cut says how many lines are missing. A judge gives a file and line with each "no", and you see it with the result at the Treasure Vault.
 - **Quicker screens.** The game reads your project once instead of for every quest on every screen, and the browser keeps the game's own files between visits. An update still shows at once.
 - **About half the installed size.** The finished pictures are packed more tightly, with every pixel the same.
 - "Reduce motion" now stills the townsfolk too.
