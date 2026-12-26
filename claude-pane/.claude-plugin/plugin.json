@@ -1,0 +1,7 @@
+{
+  "name": "fcrpg-guild",
+  "version": "1.0.0",
+  "description": "Your Fantasy Code RPG guild beside the Claude Code chat: who is fighting and who needs you. It only shows things.",
+  "author": { "name": "Fantasy Code RPG", "url": "https://github.com/ishboogoo/fantasy-code-rpg" },
+  "license": "MIT"
+}
