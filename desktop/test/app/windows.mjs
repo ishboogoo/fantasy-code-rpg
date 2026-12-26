@@ -18,6 +18,8 @@ const alive = async (pid) => (await listProcesses()).some((p) => p.pid === pid);
 const powershell = (c) => execFileSync("powershell.exe", ["-NoProfile", "-Command", c], { encoding: "utf8" }).trim();
 /** Programs running from the installed app's folder. */
 const ours = (dir) => powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
+// The start page runs the game's own tool check for a moment, so this waits for that to end too.
+const noNode = () => until("the game's server to be gone", () => !ours(dir).some((p) => p.startsWith("node.exe")), 30_000);
 const versionOf = (exe) => powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split(".").slice(0, 3).join("."); // Windows adds a fourth number
 const asks = (home) => until("a question", () => home.eval("!document.getElementById('veil').hidden"));
 const atHome = (home) => until("the start page", () => home.eval("!document.getElementById('home').hidden"));
@@ -110,7 +112,7 @@ console.log("practice battle finished");
 game.close();
 await home.click("#leave");
 await atHome(home);
-assert.equal(ours(dir).filter((p) => p.startsWith("node.exe")).length, 0, "the practice guild's server stopped");
+await noNode();
 
 step("A real project: the Gatekeeper answers through Git Bash, from the Node inside the app");
 await home.click("#recent li button");
@@ -154,7 +156,7 @@ await asks(home);
 await home.click("#ask-buttons button");
 await atHome(home);
 for (const pid of [hero.pid, hero.helper]) assert.equal(await alive(pid), false, `process ${pid} is gone`);
-assert.equal(ours(dir).filter((p) => p.startsWith("node.exe")).length, 0);
+await noNode();
 
 step("End task on the app during a battle: the heroes stop too");
 rmSync(log);
