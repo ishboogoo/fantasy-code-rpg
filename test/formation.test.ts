@@ -85,25 +85,68 @@ test("multi-enemy fleets stagger diagonally without overlapping", () => {
 });
 
 test("built-in left-facing enemies are mirrored so they face right, front-facing kinds stay put", () => {
-  const foe2 = require("../assets/generators/foe.cjs") as (pr: { kind: string; stage: number }) => {
-    W: number;
-    H: number;
-    grid: Array<Array<string | null>>;
-  };
+  type Sprite = { W: number; H: number; grid: Array<Array<string | null>> };
+  type Foe2 = (pr: { kind: string; stage: number }) => Sprite;
   const src = readFileSync(join(root, "assets/generators/foe.cjs"), "utf8");
-  const bakedJson = src.split("var BAKED_FOES = ")[1]!.split(";\nfunction evolveSlime")[0]!;
-  const baked = JSON.parse(bakedJson) as Record<string, { W: number; H: number; grid: Array<Array<string | null>> }>;
+  const live = require("../assets/generators/foe.cjs") as Foe2;
+  const nativeModule = { exports: {} as Foe2 };
+  const nativeSrc = src.replace(
+    "return foeFacesRight(kind, !!baked) ? spr : flipFoe(spr);",
+    "return spr;",
+  );
+  new Function("module", nativeSrc)(nativeModule);
+  const native = nativeModule.exports;
 
   function flipped(grid: Array<Array<string | null>>): Array<Array<string | null>> {
     return grid.map((row) => row.slice().reverse());
   }
 
-  for (const kind of ["goblin", "orc", "dragon", "wyvern", "lich", "mimic"] as const) {
-    const live = foe2({ kind, stage: 0 });
-    assert.deepEqual(live.grid, flipped(baked[kind]!.grid), `${kind} native left-facing art is mirrored to face right`);
+  for (const kind of ["orc", "dragon", "wyvern", "hydra", "kasa", "ouroboros", "kitsune", "chimera", "sphinx"] as const) {
+    for (const stage of [0, 1, 2]) {
+      assert.deepEqual(
+        live({ kind, stage }).grid,
+        flipped(native({ kind, stage }).grid),
+        `${kind} stage ${stage} native left-facing art is mirrored to face right`,
+      );
+    }
   }
-  for (const kind of ["slime", "golem", "nurikabe"] as const) {
-    const live = foe2({ kind, stage: 0 });
-    assert.deepEqual(live.grid, baked[kind]!.grid, `${kind} front-facing art is not mirrored`);
+  for (const kind of ["goblin", "slime", "golem", "lich", "mimic", "nurikabe", "wisp", "phoenix"] as const) {
+    for (const stage of [0, 1, 2]) {
+      assert.deepEqual(
+        live({ kind, stage }).grid,
+        native({ kind, stage }).grid,
+        `${kind} stage ${stage} already faces right or front and is not mirrored`,
+      );
+    }
+  }
+});
+
+test("procedural fallback enemies face right without flipping drawings that already do", () => {
+  type Sprite = { W: number; H: number; grid: Array<Array<string | null>> };
+  type Foe2 = (pr: { kind: string; stage: number }) => Sprite;
+  const src = readFileSync(join(root, "assets/generators/foe.cjs"), "utf8")
+    .replace("var baked = pr && BAKED_FOES[pr.kind];", "var baked = null;");
+
+  function load(flip: boolean): Foe2 {
+    const module = { exports: {} as Foe2 };
+    const body = flip ? src : src.replace(
+      "return foeFacesRight(kind, !!baked) ? spr : flipFoe(spr);",
+      "return spr;",
+    );
+    new Function("module", body)(module);
+    return module.exports;
+  }
+
+  const live = load(true);
+  const native = load(false);
+  function flipped(grid: Array<Array<string | null>>): Array<Array<string | null>> {
+    return grid.map((row) => row.slice().reverse());
+  }
+
+  for (const kind of ["goblin", "orc", "dragon", "wyvern"] as const) {
+    assert.deepEqual(live({ kind, stage: 0 }).grid, flipped(native({ kind, stage: 0 }).grid), `drawn ${kind} is mirrored to face right`);
+  }
+  for (const kind of ["hydra", "kasa", "kitsune", "chimera", "sphinx", "lich", "mimic", "slime", "golem"] as const) {
+    assert.deepEqual(live({ kind, stage: 0 }).grid, native({ kind, stage: 0 }).grid, `drawn ${kind} already faces right or front`);
   }
 });
