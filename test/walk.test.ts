@@ -107,6 +107,18 @@ test("click pathing reaches the destination without oscillating or entering the 
   assert.equal(entered, "vault", "clicking the vault does not enter the library on the way");
 });
 
+test("spawned followers stand on the street, not on building walls", () => {
+  const Walk = loadWalk();
+  const state = Walk.create({ buildings, W: 384, H: 216, partySize: 4, x: 192, y: 140 });
+  const followers = Walk.followersOf(state);
+  assert.equal(followers.length, 3);
+  followers.forEach((f, i) => {
+    assert.equal(Walk.blocked(state.map, f.x, f.y), false, `follower ${i} stays walkable`);
+    assert.ok(f.y >= 126, `follower ${i} stays on the street, not a roof`);
+    assert.ok(Math.abs(f.y - state.y) < 8, `follower ${i} stays on the same street row`);
+  });
+});
+
 test("followers trail the leader with spacing and facing", () => {
   const Walk = loadWalk();
   const state = Walk.create({ buildings, W: 384, H: 216, partySize: 3, x: 160, y: 140 });

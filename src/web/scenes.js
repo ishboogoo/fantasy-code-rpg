@@ -174,8 +174,8 @@
         ox.fillRect(Math.round(d.x) - 6, Math.round(d.y) - 1, 12, 2);
         prompt.style.display = 'block';
         prompt.textContent = t('doorPrompt', { name: t(d.id) });
-        prompt.style.left = Math.max(8, Math.min(980, d.x * 3 - 80)) + 'px';
-        prompt.style.top = Math.max(56, (d.side === 'south' ? d.y + 8 : d.y - 18) * townK) + 'px';
+        prompt.style.left = Math.max(8, Math.min(1040, walk.x * 3 - 54)) + 'px';
+        prompt.style.top = Math.max(48, (walk.y - 24) * townK - 26) + 'px';
       } else {
         prompt.style.display = 'none';
         prompt.textContent = '';

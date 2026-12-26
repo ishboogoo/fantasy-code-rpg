@@ -160,13 +160,32 @@
     return null;
   }
 
-  function spawnTrail(x, y, n, face) {
+  function onWalkable(map, x, y) {
+    if (!map) return { x: x, y: y };
+    if (!blocked(map, x, y)) return { x: x, y: y };
+    return nearestWalkable(map, x, y);
+  }
+
+  function spawnTrail(map, x, y, n, face) {
     face = face || 'down';
+    // Seed along the street, never up a building wall. Facing down/up still trails sideways.
     var bx = face === 'left' ? 1 : face === 'right' ? -1 : 0;
-    var by = face === 'up' ? 1 : -1;
+    if (!bx) bx = (!map || !blocked(map, x + 16, y)) ? 1 : -1;
     var trail = [];
     var steps = Math.max(64, (n || 1) * 24);
-    for (var i = 0; i < steps; i++) trail.push({ x: x + bx * i * 0.7, y: y + by * i * 0.7, face: face });
+    var px = x, py = y;
+    for (var i = 0; i < steps; i++) {
+      if (i) {
+        var nx = px + bx * 0.7;
+        if (!map || !blocked(map, nx, py)) px = nx;
+        else {
+          var alt = px - bx * 0.7;
+          if (!map || !blocked(map, alt, py)) { px = alt; bx = -bx; }
+        }
+      }
+      var stand = onWalkable(map, px, py);
+      trail.push({ x: stand.x, y: stand.y, face: face });
+    }
     return trail;
   }
 
@@ -198,7 +217,8 @@
     var out = [];
     for (var i = 1; i <= n; i++) {
       var p = sampleTrail(state.trail, TRAIL_GAP * i);
-      out.push({ x: p.x, y: p.y, face: p.face || 'down', frame: state.reduce ? 0 : state.frame });
+      var stand = onWalkable(state.map, p.x, p.y);
+      out.push({ x: stand.x, y: stand.y, face: p.face || 'down', frame: state.reduce ? 0 : state.frame });
     }
     return out;
   }
@@ -214,7 +234,7 @@
       frame: 0, anim: 0,
       moving: false,
       path: null, pathI: 0,
-      trail: spawnTrail(start.x, start.y, opts.partySize || 1, opts.face || 'down'),
+      trail: spawnTrail(map, start.x, start.y, opts.partySize || 1, opts.face || 'down'),
       partySize: opts.partySize || 1,
       reduce: !!opts.reduce,
       ignoreDoor: opts.ignoreDoor || 0,
@@ -231,7 +251,7 @@
       var dest = nearestWalkable(state.map, x, y);
       state.x = dest.x; state.y = dest.y;
       state.path = null; state.moving = false;
-      state.trail = spawnTrail(state.x, state.y, state.partySize, state.face);
+      state.trail = spawnTrail(state.map, state.x, state.y, state.partySize, state.face);
       var door = doorNear(state.map, state.x, state.y, DOOR_REACH + 2);
       if (thenEnter && door) state.enter = door.id;
       return state;
@@ -249,7 +269,7 @@
     state.x = stand.x; state.y = stand.y;
     state.face = d.side === 'south' ? 'up' : 'down';
     state.path = null; state.moving = false; state.frame = 0;
-    state.trail = spawnTrail(state.x, state.y, state.partySize, state.face);
+    state.trail = spawnTrail(state.map, state.x, state.y, state.partySize, state.face);
     var idx = 0;
     state.map.buildings.forEach(function (b, i) { if (b.id === id) idx = i; });
     state.cursor = idx;
