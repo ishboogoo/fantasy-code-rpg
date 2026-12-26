@@ -727,8 +727,35 @@
   };
 
   // ---------------- Treasure Vault (Review) ----------------
-  S.vault = function () {
+  /** Keep a battle's work. When it takes many files away, the server answers with the list instead of keeping it. */
+  function keepWork(id, other, agreed) {
+    G.cmd('keep', { id: id, other: other, agreed: agreed }).then(function (r) {
+      if (r.losses) { G.go('vault', { id: id, other: other, losses: r.losses }); return; }
+      G.toast(r.message); G.go('vault');
+    }).catch(function () {});
+  }
+  /** The mass-deletion alarm: what would go, in groups. The cursor starts on the way back, never on yes. */
+  function massLoss(p) {
+    var l = p.losses, w = G.win(176, 60, 800, null, 'scroll'); w.style.maxHeight = '528px';
+    w.classList.add('loss-win'); w.setAttribute('role', 'alertdialog'); w.setAttribute('aria-label', t('lossTitle'));
+    w.appendChild(el('div', 'h2 loss-title', '⚠ ' + t('lossTitle')));
+    w.appendChild(el('div', 'h1', t('lossLine', { n: l.total, of: l.of })));
+    l.groups.forEach(function (g) {
+      var row = el('div', 'loss-group');
+      row.appendChild(el('div', g.kind === 'moved' ? 'gold' : 'loss-bad', t('loss.' + g.kind, { n: g.count, folder: g.folder === './' ? t('lossTop') : g.folder })));
+      row.appendChild(el('div', 'quiet loss-files', g.examples.join(' · ') + (g.count > g.examples.length ? ' · ' + t('lossMore', { n: g.count - g.examples.length }) : '')));
+      w.appendChild(row);
+    });
+    if (l.moreGroups) w.appendChild(el('div', 'quiet', t('lossFolders', { n: l.moreGroups })));
+    w.appendChild(el('div', '', t('lossExplain')));
+    G.menu(w, [
+      { label: t('lossBack'), action: function () { G.go('vault'); } },
+      { label: t('lossKeep', { n: l.total }), action: function () { keepWork(p.id, p.other, l.total); } },
+    ], { row: true });
+  }
+  S.vault = function (params) {
     paintBackdrop('hall');
+    if (params && params.losses) { massLoss(params); return; }
     var pending = G.state.battles.filter(function (b) { return b.review === 'pending'; });
     var w = G.win(176, 60, 800, null, 'scroll'); w.style.maxHeight = '528px';
     w.appendChild(el('div', 'h2', t('vaultTitle')));
@@ -745,9 +772,9 @@
     w.appendChild(el('div', '', t('vaultExplain')));
     var why = el('textarea'); why.rows = 2; why.placeholder = t('whyUndo'); why.setAttribute('aria-label', t('whyUndo')); w.appendChild(why);
     G.menu(w, [
-      { label: t('keep'), action: function () { G.cmd('keep', { id: b.id }).then(function (r) { G.toast(r.message); G.go('vault'); }); } },
+      { label: t('keep'), action: function () { keepWork(b.id, false); } },
       { label: t('undo'), action: function () { G.cmd('undo', { id: b.id, why: why.value }).then(function (r) { G.toast(r.message); G.go('vault'); }); } },
-    ].concat(b.hasAlternate ? [{ label: t('keepOther'), action: function () { G.cmd('keep', { id: b.id, other: true }).then(function (r) { G.toast(r.message); G.go('vault'); }); } }] : []).concat([
+    ].concat(b.hasAlternate ? [{ label: t('keepOther'), action: function () { keepWork(b.id, true); } }] : []).concat([
       { label: t('later'), action: function () { G.go('town'); } },
     ]), { row: true });
     if (b.hasAlternate) w.insertBefore(el('div', 'gold', t('twoApproaches')), why);
