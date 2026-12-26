@@ -456,8 +456,8 @@
     var back = function () { G.go('library', { spell: params.spell }); };
     G.cmd('publicSpell', { spell: params.spell, name: signed.name, hall: signed.hall }).then(function (r) {
       if (G.current() !== 'library') return;
-      var s = r.spell, blocked = r.problems.filter(function (p) { return p !== 'web' && p !== 'runs' && p !== 'twin'; });
-      wizard(t(blocked.length ? 'lib.sayingNotYet' : 'lib.sayingEveryone'), params);
+      var s = r.spell;
+      wizard(t(r.blocked ? 'lib.sayingNotYet' : 'lib.sayingEveryone'), params);
       var right = G.win(340, 8, 800, 516, 'scroll');
       right.appendChild(el('div', 'h1', t('lib.everyone')));
       right.appendChild(el('div', 'label', t('lib.yourName')));
@@ -471,7 +471,7 @@
       right.appendChild(lesson(s.body));
       right.appendChild(el('div', 'quiet lib-small', t(r.paste ? 'lib.formPaste' : 'lib.formHelp')));
       G.menu(G.win(340, 536, 800, null), [
-        { label: t('lib.openForm'), disabled: blocked.length > 0, action: function () {
+        { label: t('lib.openForm'), disabled: r.blocked, action: function () {
           var go = function () { window.open(r.url, '_blank', 'noopener'); };
           if (!r.paste) { go(); return; }
           navigator.clipboard.writeText(r.code).then(function () { G.toast(t('lib.copied')); go(); }, function () { G.toast(t('lib.pasteYourself'), true); G.go('library', { page: 'share', code: r.code, spell: params.spell }); });

@@ -21,7 +21,7 @@ import {
   addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
   editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type Spell, type SpellDraft,
 } from "./spells.ts";
-import { publicSpell, refreshShelf, reportLink, shareLink, shareProblems, SHARING_OPEN, shelfCopy, shelfOnline } from "./shelf.ts";
+import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, SHARING_OPEN, shelfCopy, shelfOnline } from "./shelf.ts";
 import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
@@ -490,7 +490,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!s?.yours) throw new Error("Only a spell you made can go on the shared shelf.");
         const { shelf } = shelfCopy(), out = publicSpell(mine, s, String(b.name ?? ""), shelf);
         const problems = shareProblems(out, shelf, [basename(projectDir)]);
-        return { spell: { ...spellCard(out), body: out.body }, problems, ...shareLink(out, b.hall === true ? out.author ?? "" : ""), message: "" };
+        return { spell: { ...spellCard(out), body: out.body }, problems, blocked: blocks(problems), ...shareLink(out, b.hall === true ? out.author ?? "" : ""), message: "" };
       }
       case "reportSpell": return { url: reportLink(findSpell(store.root, String(b.spell ?? ""))), message: "" };
       case "shareSpell": {
