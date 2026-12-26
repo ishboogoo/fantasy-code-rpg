@@ -131,10 +131,10 @@
     params = params || {};
     var head = G.win(12, 8, 1128); head.innerHTML = '<span class="h1"></span> <span class="quiet"></span>';
     head.children[0].textContent = t('raidBoard'); head.children[1].textContent = '· ' + t('raidHelp');
-    var list = G.win(12, 56, 280, 456, 'scroll');
-    var boss = G.win(304, 56, 420, 456, 'scroll');
-    var roster = G.win(736, 56, 404, 456, 'scroll');
-    var foot = G.win(12, 520, 1128, 64);
+    var list = G.win(12, 74, 280, 440, 'scroll');
+    var boss = G.win(304, 74, 420, 440, 'scroll');
+    var roster = G.win(736, 74, 404, 440, 'scroll');
+    var foot = G.win(12, 526, 1128);
     var raids = [], cur = 0;
     boardMenu = null;
 

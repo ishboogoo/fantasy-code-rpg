@@ -205,8 +205,11 @@ export function applyCustomArt(world: World, fcrpgRoot: string): CustomCatalog {
     const kind = CHASSIS_KIND[e.chassis] ?? "goblin";
     const quest: Enemy = {
       id: e.id, name: e.name, kind, custom: e.id, level: e.unlock.level,
-      description: e.folklore || e.description, request: e.description, status: "lurking",
-      approved: true, budget: { gold: 1, maxTurns: 12 },
+      // A shared monster brings its picture and its name. What it stands for is the player's to write, so the
+      // sharer's own words never reach a hero.
+      ...(e.shared ? { description: `${e.name}, a monster from a share code.`, request: e.name, approved: false, questions: [`What should the party do to beat ${e.name}?`] }
+        : { description: e.folklore || e.description, request: e.description, approved: true }),
+      status: "lurking", budget: { gold: 1, maxTurns: 12 },
       criteria: [
         { id: "works", description: "The real fix is done", proof: "judge", met: false },
         { id: "proof", description: "You can see the proof", proof: "human", met: false },
@@ -236,7 +239,7 @@ export function exportArt(fcrpgRoot: string, id: string, file?: string): { art: 
 
 export function importArt(fcrpgRoot: string, input: string, world?: World): CustomArt {
   const art = readArtShare(input);
-  return installArt(fcrpgRoot, art, world);
+  return installArt(fcrpgRoot, art.kind === "enemy" ? { ...art, shared: true } : art, world);
 }
 
 export { decodeShareCode, encodeShareCode, findArt, loadCatalog, readArtShare };

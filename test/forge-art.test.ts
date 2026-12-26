@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ADAPTERS } from "../src/adapters/index.ts";
@@ -163,6 +163,14 @@ test("the hero who picks parts works read-only in an empty folder, and practice 
   try {
     const out = await previewForge("hero", "anyone", { mode: "guided", guide: artGuide(w, store) });
     assert.equal(out.hero!.remix!.job, "thief");
+    // A guild that came with the project's files isn't the player's yet, so its heroes aren't asked here either.
+    const first = seen, copy = mkdtempSync(join(tmpdir(), "fcrpg-guide-copy-"));
+    cpSync(dir, copy, { recursive: true });
+    const theirs = new Store(copy);
+    const back = await previewForge("hero", "an elf mage", { mode: "guided", guide: artGuide(w, theirs) });
+    assert.equal(back.fallback, true);
+    assert.match(back.message, /no record of making this guild/);
+    assert.equal(seen, first);
   } finally { ADAPTERS["openai-compatible"].run = real; }
   assert.equal(seen!.desk, true);
   assert.equal(seen!.permissions.write || seen!.permissions.exec || seen!.permissions.network, false);

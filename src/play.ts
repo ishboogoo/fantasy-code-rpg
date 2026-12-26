@@ -24,6 +24,7 @@ import { setKnowledge } from "./stages.ts";
 import { QUEST_TYPES, proofOf, questTypeOf } from "./quests.ts";
 import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
 import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
+import { isTrusted, projectSetup, setTrust } from "./trust.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
@@ -40,6 +41,7 @@ import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
+import { isPractice, practiceOnly } from "./practice.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
@@ -74,6 +76,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
   return {
     ...extra,
     settings: settings(w),
+    trust: { on: isTrusted(dirname(store.root)), setup: projectSetup(dirname(store.root)) },
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -122,6 +125,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       helpers: w.party.filter((c) => c.id !== a.hero && permissionsFor(c.tier)[a.need]).map((c) => ({ id: c.id, name: c.name })) })),
     lore: store.lore().split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).slice(-12),
     overdrive: overdriveOf(w),
+    practice: isPractice(w),
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     knowledge: knowledgeOf(w.settings),
@@ -228,6 +232,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "reinforce": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const fleet = reinforceEnemy(q);
         store.save(w);
@@ -236,6 +241,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "evolve": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const form = evolveEnemy(q);
         store.save(w);
@@ -244,6 +250,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "healBoss": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const heal = healEnemy(q);
         store.save(w);
@@ -252,6 +259,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "enrage": {
         const w = store.load();
+        practiceOnly(w);
         const q = quest(w);
         const buff = enrageEnemy(q);
         store.save(w);
@@ -500,8 +508,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const text = b.file === true || b.base64 ? Buffer.from(raw, "base64").toString("utf8") : raw;
         const art = importArt(store.root, text, w);
         applyCustomArt(w, store.root);
-        return { message: `${art.name} joined from a share.`, id: art.id, kind: art.kind };
+        return { message: art.kind === "enemy" ? `${art.name} arrived. Say what it stands for on the Quest Board.` : `${art.name} joined from a share.`, id: art.id, kind: art.kind };
       });
+      case "trust": {
+        setTrust(projectDir, b.on === true);
+        return { message: b.on === true ? "You trust this project." : "This project isn't trusted." };
+      }
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
         if (b.knowledge) setKnowledge(w, String(b.knowledge));
@@ -562,6 +574,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       if (url.pathname === "/api/world-map/expand" && req.method === "POST") {
         const b = await body(req);
         const w = store.load();
+        if (b.frontier) practiceOnly(w);
         return send(200, "application/json", JSON.stringify(worldMapView(expandWorldMap(store.root, w, { ack: !!b.ack, frontier: !!b.frontier }))));
       }
       if (url.pathname === "/api/achievements") {

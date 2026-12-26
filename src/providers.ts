@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { findProgram, runProcess } from "./adapters/adapter.ts";
+import { markSaved } from "./keys.ts";
 import { recruit } from "./roster.ts";
 import type { Store } from "./store.ts";
 import type { AdapterKind, Character, JobLine, World } from "./types.ts";
@@ -185,18 +186,24 @@ function parseEnvFile(text: string): Record<string, string> {
   return out;
 }
 
-function applyEnv(pairs: Record<string, string>, env: NodeJS.ProcessEnv): void {
-  for (const [k, v] of Object.entries(pairs)) {
-    if (env[k] === undefined || env[k] === "") env[k] = v;
-  }
+/** These files are for keys. Any other name (NODE_OPTIONS, a proxy, another server's address) could change how programs run. */
+const KEY_NAME = /^[A-Z][A-Z0-9_]*_(KEY|TOKEN)$/;
+
+function applyEnv(pairs: Record<string, string>, env: NodeJS.ProcessEnv): string[] {
+  const added = Object.keys(pairs).filter((k) => KEY_NAME.test(k) && !env[k]);
+  for (const k of added) env[k] = pairs[k];
+  return added;
 }
 
-/** Load local keys into the process without printing them. Existing env wins. */
+/** Load local keys into the process without printing them. Existing env wins, and only names that look like keys are taken. */
 export function loadSecrets(projectDir: string, env: NodeJS.ProcessEnv = process.env): void {
-  const files = [join(projectDir, ".fcrpg", "secrets.env"), join(projectDir, ".env")];
-  for (const file of files) {
+  const saved = join(projectDir, ".fcrpg", "secrets.env");
+  for (const file of [saved, join(projectDir, ".env")]) {
     if (!existsSync(file)) continue;
-    try { applyEnv(parseEnvFile(readFileSync(file, "utf8")), env); } catch { /* unreadable local file: skip */ }
+    try {
+      const added = applyEnv(parseEnvFile(readFileSync(file, "utf8")), env);
+      if (file === saved) markSaved(added, env);
+    } catch { /* unreadable local file: skip */ }
   }
 }
 
@@ -227,6 +234,7 @@ export function saveSecret(store: Store, name: string, value: string, env: NodeJ
   writeFileSync(file, body, { mode: 0o600 });
   try { chmodSync(file, 0o600); } catch { /* Windows may ignore mode bits */ }
   env[name] = trimmed;
+  markSaved([name], env);
 }
 
 function keyOf(spec: typeof PROVIDERS[number], env: NodeJS.ProcessEnv): { name?: string; present: boolean } {
