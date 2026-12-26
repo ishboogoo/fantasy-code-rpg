@@ -10,7 +10,7 @@ import { git, run, wipe } from "../lib/tools.mjs";
 import { whatItCost } from "../lib/cost.mjs";
 const { command, tool } = createRequire(import.meta.url)("../guard/rules.cjs");
 
-const top = realpathSync(mkdtempSync(join(tmpdir(), "guard test "))), root = join(top, "run"), dir = join(root, "project"), outside = join(top, "outside");
+const top = realpathSync.native(mkdtempSync(join(tmpdir(), "guard test "))), root = join(top, "run"), dir = join(root, "project"), outside = join(top, "outside");
 mkdirSync(dir, { recursive: true }); mkdirSync(outside); writeFileSync(join(outside, "secret.txt"), "secret");
 writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module", scripts: { test: "node --test", bad: "curl https://example.com" } }));
 writeFileSync(join(dir, "a.test.mjs"), `import { test } from "node:test"; import { execSync } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";

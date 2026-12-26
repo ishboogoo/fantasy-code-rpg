@@ -40,10 +40,10 @@ if (state === "signed out") {
 o.work ??= join(homedir(), o.try ? "fcrpg-comparison-trial" : "fcrpg-comparison");
 if (o.try) wipe(o.work);
 mkdirSync(o.work, { recursive: true });
-const work = realpathSync(resolve(o.work));
+const work = realpathSync.native(resolve(o.work));
 // Kept away from the work, because its history holds the real answers to six of the tasks.
 let gameDir = join(homedir(), ".cache", "fcrpg-comparison", "game");
-if (existsSync(join(o.game, "src", "cli.ts"))) gameDir = realpathSync(o.game);
+if (existsSync(join(o.game, "src", "cli.ts"))) gameDir = realpathSync.native(o.game);
 else {
   console.log("Getting the game…");
   mkdirSync(dirname(gameDir), { recursive: true });

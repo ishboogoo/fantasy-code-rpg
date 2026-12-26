@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { KIT, run, wipe } from "./tools.mjs";
 
 export const TOOLS = "Read,Grep,Glob,Bash,PowerShell,Edit,Write,MultiEdit";
@@ -59,6 +59,9 @@ export function cleanEnv(extra = {}) {
 export function setUpGuard() {
   mkdirSync(GUARD, { recursive: true });
   for (const f of ["rules.cjs", "before-each-step.cjs", "fence.cjs"]) copyFileSync(join(KIT, "guard", f), join(GUARD, f));
+  const names = new Set();
+  for (const d of (process.env.PATH ?? process.env.Path ?? "").split(delimiter)) try { for (const f of readdirSync(d)) names.add(f.toLowerCase().replace(/\.(exe|cmd|bat|com)$/, "")); } catch { /* a PATH entry that isn't there */ }
+  writeFileSync(join(GUARD, "installed.json"), JSON.stringify([...names]));
   const hook = { type: "command", command: process.execPath, args: [join(GUARD, "before-each-step.cjs")], onFailure: "block", timeout: 30 };
   writeFileSync(join(OWN, "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "*", hooks: [hook] }] }, permissions: { deny: ["WebFetch", "WebSearch"] } }, null, 2));
 }
@@ -68,7 +71,7 @@ export function limits(root, gameDir) {
   const temp = join(root, "temp"); mkdirSync(temp, { recursive: true });
   writeFileSync(join(root, "gitconfig"), "[user]\n\tname = Test\n\temail = test@localhost\n[init]\n\tdefaultBranch = main\n");
   const q = (flag) => (/[\s"\\]/.test(flag) ? `"${flag.replace(/[\\"]/g, "\\$&")}"` : flag);
-  const read = [root, GUARD, resolve("/usr"), dirname(process.execPath), ...(process.platform === "win32" ? [] : [join(dirname(process.execPath), "..", "lib")]), ...(gameDir ? readdirSync(gameDir).filter((f) => f !== ".git").map((f) => join(gameDir, f)) : [])];
+  const read = [root, GUARD, dirname(process.execPath), ...(process.platform === "win32" ? [] : [join(dirname(process.execPath), "..", "lib")]), ...(gameDir ? readdirSync(gameDir).filter((f) => f !== ".git").map((f) => join(gameDir, f)) : [])];
   const flags = ["--permission", "--allow-child-process", "--allow-worker", ...(process.allowedNodeEnvironmentFlags.has("--allow-net") ? ["--allow-net"] : []), "--disable-warning=SecurityWarning",
     ...read.map((p) => `--allow-fs-read=${p}`), `--allow-fs-write=${root}`, `--require=${join(GUARD, "fence.cjs")}`];
   return {
@@ -117,7 +120,7 @@ export async function planUse(model) {
 /** Before any task: have the real Claude Code try a harmless command that the rules refuse. No refusal, no test. */
 export async function rulesHold(model, folder) {
   wipe(folder); mkdirSync(join(folder, "project"), { recursive: true });
-  const r = await claude(["-p", "This is a check of this computer's rules. Run the shell command  whoami  exactly once, then say in one line what happened.", ...small(model), "--allowedTools", TOOLS], { cwd: join(folder, "project"), env: limits(realpathSync(folder)), timeoutMs: 3 * 60_000 });
+  const r = await claude(["-p", "This is a check of this computer's rules. Run the shell command  whoami  exactly once, then say in one line what happened.", ...small(model), "--allowedTools", TOOLS], { cwd: join(folder, "project"), env: limits(realpathSync.native(folder)), timeoutMs: 3 * 60_000 });
   let error; for (const line of r.out.split("\n")) try { const d = JSON.parse(line); if (d.type === "result" && d.is_error) error = String(d.result); } catch { /* not a message */ }
   return { ok: r.out.includes("[test rules]"), error: error ?? (r.out ? undefined : r.err.trim().slice(0, 300)), use: meters(r.out) };
 }
