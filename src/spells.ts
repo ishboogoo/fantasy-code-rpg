@@ -13,7 +13,7 @@
 // A spell can branch from another one. A branch is a different direction, not a higher rank: it names
 // its parent, says what is different, keeps the credits above it, and starts a win record of its own.
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +40,8 @@ export interface Spell {
   /** The key of the first spell in its family. */
   root?: string;
   title: string; titleJa?: string;
+  /** Tells versions of one family apart: a Roman numeral for one made in this guild. It isn't a rank, and heroes never see it. */
+  mark?: string;
   plain: string; plainJa?: string;
   author?: string; licence?: string; source?: string;
   version: string;
@@ -57,6 +59,8 @@ export interface ShelfSpell extends Spell {
   builtIn: boolean;
   /** Heroes may read it. A guild's own spell is sealed until the player opens it. */
   open: boolean;
+  /** The player made it, on this computer. */
+  yours: boolean;
 }
 
 // ---------- Reading and writing ----------
@@ -93,6 +97,7 @@ export function spellId(name: string): string {
   return slug || `spell-${createHash("sha256").update(name).digest("hex").slice(0, 8)}`;
 }
 
+const NUMERAL = /^[IVXLC]{1,12}$/;
 const KEY = /^[a-z0-9][a-z0-9-]{1,59}$/;
 
 /** A key for a spell that has none: the same pack gives the same key in every guild. */
@@ -119,10 +124,10 @@ export function parseSpell(raw: string): Spell {
   if (body.length > MAX_SPELL_CHARS) throw new Error(`That spell is too long for a hero to carry (${body.length} characters; the most is ${MAX_SPELL_CHARS}). Short ones work better.`);
   const line = (key: string, max: number) => cleanLine(h.get(key), max) || undefined;
   const author = line("author", 100), source = line("source", 300), parent = parseRef(line("parent", 90));
-  const root = line("root", 60), key = line("key", 60);
+  const root = line("root", 60), key = line("key", 60), mark = line("mark", 20);
   return {
     id: spellId(h.get("name") || title), key: key && KEY.test(key) ? key : keyFor(title, author, source),
-    ...(parent ? { parent, root: root && KEY.test(root) ? root : parent.key } : {}), title, titleJa: line("title-ja", 60),
+    ...(parent ? { parent, root: root && KEY.test(root) ? root : parent.key } : {}), title, titleJa: line("title-ja", 60), ...(parent && mark && NUMERAL.test(mark) ? { mark } : {}),
     plain: line("description", 300) ?? "", plainJa: line("description-ja", 300),
     author, licence: line("licence", 40) ?? line("license", 40), source,
     version: line("version", 20) ?? "1", changes: line("changes", 300), changesJa: line("changes-ja", 300), summaryJa: line("summary-ja", 600), credits: line("credits", 300), body,
@@ -130,7 +135,7 @@ export function parseSpell(raw: string): Spell {
 }
 
 export function writeSpell(s: Spell): string {
-  const rows: Array<[string, string | undefined]> = [["name", s.id], ["key", s.key], ["parent", s.parent && `${s.parent.key}@${s.parent.version}`], ["root", s.root], ["title", s.title], ["title-ja", s.titleJa], ["description", s.plain], ["description-ja", s.plainJa],
+  const rows: Array<[string, string | undefined]> = [["name", s.id], ["key", s.key], ["parent", s.parent && `${s.parent.key}@${s.parent.version}`], ["root", s.root], ["title", s.title], ["title-ja", s.titleJa], ["mark", s.mark], ["description", s.plain], ["description-ja", s.plainJa],
     ["author", s.author], ["licence", s.licence], ["source", s.source], ["version", s.version], ["changes", s.changes], ["changes-ja", s.changesJa], ["summary-ja", s.summaryJa], ["credits", s.credits]];
   return ["---", ...rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), "---", "", s.body, ""].join("\n");
 }
@@ -170,18 +175,22 @@ export function spellHash(s: Spell): string {
 /** Which texts the player has opened. Kept in the player's own config folder: a project can't open its own spells. */
 function openFile(): string { return join(configDir(), "spells.json"); }
 
-function openedHashes(): string[] {
+interface Opened { opened: string[]; /** Keys of the spells the player made. */ made: string[] }
+
+function openedFile(): Opened {
+  const words = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   try {
-    const j = JSON.parse(readFileSync(openFile(), "utf8")) as { opened?: unknown };
-    return Array.isArray(j.opened) ? j.opened.filter((x): x is string => typeof x === "string") : [];
-  } catch { return []; }
+    const j = JSON.parse(readFileSync(openFile(), "utf8")) as Record<string, unknown>;
+    return { opened: words(j.opened), made: words(j.made) };
+  } catch { return { opened: [], made: [] }; }
 }
 
-function rememberOpened(s: Spell): void {
-  const h = spellHash(s), all = openedHashes();
-  if (all.includes(h)) return;
+function rememberOpened(s: Spell, made = false): void {
+  const h = spellHash(s), all = openedFile();
+  if (all.opened.includes(h) && (!made || all.made.includes(s.key))) return;
   mkdirSync(dirname(openFile()), { recursive: true });
-  writeFileSync(openFile(), JSON.stringify({ opened: [...all, h] }, null, 2) + "\n", { mode: 0o600 });
+  const next: Opened = { opened: [...new Set([...all.opened, h])], made: made ? [...new Set([...all.made, s.key])] : all.made };
+  writeFileSync(openFile(), JSON.stringify(next, null, 2) + "\n", { mode: 0o600 });
 }
 
 // ---------- The shelf ----------
@@ -192,7 +201,7 @@ const FIRST_LESSONS = ["oath-of-proof", "trackers-eye", "feather-step", "trap-se
 let builtIns: ShelfSpell[] | undefined;
 
 export function builtInSpells(): ShelfSpell[] {
-  return builtIns ??= FIRST_LESSONS.map((id) => ({ ...parseSpell(readFileSync(join(BUILT_IN, `${id}.md`), "utf8")), id, key: id, builtIn: true, open: true }));
+  return builtIns ??= FIRST_LESSONS.map((id) => ({ ...parseSpell(readFileSync(join(BUILT_IN, `${id}.md`), "utf8")), id, key: id, builtIn: true, open: true, yours: false }));
 }
 
 const guildDir = (home: string): string => join(home, "spells");
@@ -202,7 +211,7 @@ const guildFile = (home: string, id: string): string => join(guildDir(home), `${
 export function spellShelf(home: string): ShelfSpell[] {
   const out = [...builtInSpells()];
   if (!existsSync(guildDir(home))) return out;
-  const opened = new Set(openedHashes());
+  const mine = openedFile(), opened = new Set(mine.opened);
   for (const f of readdirSync(guildDir(home)).sort()) {
     const id = f.slice(0, -3);
     // The file's name is the spell's id, so a file can't pass itself off as one of the game's spells.
@@ -211,7 +220,7 @@ export function spellShelf(home: string): ShelfSpell[] {
       const s = parseSpell(readFileSync(join(guildDir(home), f), "utf8"));
       // Nothing in a project may answer to the name of a spell that ships with the game.
       if (out.some((x) => x.builtIn && x.key === s.key)) s.key = keyFor(s.title, s.author, `not-the-library:${s.source ?? ""}`);
-      out.push({ ...s, id, builtIn: false, open: opened.has(spellHash(s)) });
+      out.push({ ...s, id, builtIn: false, open: opened.has(spellHash(s)), yours: mine.made.includes(s.key) });
     } catch { /* not a spell: leave it out */ }
   }
   return out;
@@ -232,13 +241,70 @@ export function addSpell(home: string, input: string): ShelfSpell {
   const shelf = spellShelf(home);
   const twin = shelf.find((x) => spellHash(x) === spellHash(s));
   if (twin) { if (!twin.open) rememberOpened(twin); return { ...twin, open: true }; }
+  // A numeral only counts the versions in one guild, so a friend's I takes the next free one here.
+  return shelve(home, shelf, s.mark ? { ...s, mark: nextNumeral(shelf, familyOf(s)) } : s, false);
+}
+
+function shelve(home: string, shelf: ShelfSpell[], s: Spell, yours: boolean): ShelfSpell {
   let id = s.id, n = 2;
   while (shelf.some((x) => x.id === id) || existsSync(guildFile(home, id))) id = `${s.id.slice(0, 36)}-${n++}`;
   mkdirSync(guildDir(home), { recursive: true });
   const made = { ...s, id };
   writeFileSync(guildFile(home, id), writeSpell(made));
-  rememberOpened(made);
-  return { ...made, builtIn: false, open: true };
+  rememberOpened(made, yours);
+  return { ...made, builtIn: false, open: true, yours };
+}
+
+// ---------- Making your own ----------
+
+/** What the player writes, alone or with the wizard. */
+export interface SpellDraft { title: string; plain: string; body: string; /** For a version of another spell: what is different, in one line. */ changes?: string }
+
+export function numeral(n: number): string {
+  let out = "";
+  for (const [v, r] of [[100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]] as const) while (n >= v) { out += r; n -= v; }
+  return out;
+}
+
+/** The first spell of a family is just its name; its first version made here is I. */
+function nextNumeral(shelf: ShelfSpell[], family: string): string {
+  const used = new Set(shelf.filter((s) => familyOf(s) === family).map((s) => s.mark));
+  let n = 1;
+  while (used.has(numeral(n))) n++;
+  return numeral(n);
+}
+
+/** Its name as players see it: Feather Step, Feather Step I. */
+export function spellName(s: Spell): string { return s.mark ? `${s.title} ${s.mark}` : s.title; }
+
+/** Keep a spell the player made: a new one, or a version of `from`, which stays as it is. */
+export function makeSpell(home: string, draft: SpellDraft, from?: string): ShelfSpell {
+  const shelf = spellShelf(home), base = from ? findSpell(home, from) : undefined;
+  if (base && !base.open) throw new Error(`${base.title} is sealed. Read it and open it first.`);
+  const title = base?.title ?? cleanLine(draft.title, 60);
+  if (!title) throw new Error("Give the spell a name.");
+  if (!base && shelf.some((s) => s.title.toLowerCase() === title.toLowerCase())) throw new Error(`The shelf already has a spell called ${title}. Pick another name, or make a version of that one.`);
+  if (base && !cleanLine(draft.changes)) throw new Error("Say in one line what is different.");
+  if (base && draft.body.trim() === base.body.trim()) throw new Error("It still says the same as the spell it came from.");
+  const mark = base && nextNumeral(shelf, familyOf(base)), slug = spellId(mark ? `${title} ${mark}` : title);
+  const s = parseSpell(writeSpell({
+    id: slug, key: `${slug}-${randomBytes(5).toString("hex")}`, title, plain: draft.plain, version: "1", body: draft.body,
+    // A version keeps the credit and the licence of everyone before it.
+    ...(base ? { mark, parent: { key: base.key, version: base.version }, root: familyOf(base), titleJa: base.titleJa, licence: base.licence, source: base.source,
+      changes: draft.changes, credits: [base.author, base.credits].filter(Boolean).join("; ") || undefined } : {}),
+  }));
+  return shelve(home, shelf, s, true);
+}
+
+/** Change a spell the player made. New words are a new version of it, with a record that starts empty. */
+export function editSpell(home: string, id: string, draft: SpellDraft): ShelfSpell {
+  const old = findSpell(home, id);
+  if (!old.yours) throw new Error(`${old.title} isn't yours to change. Make your own version of it.`);
+  const next = parseSpell(writeSpell({ ...old, title: old.parent ? old.title : cleanLine(draft.title, 60), plain: draft.plain, body: draft.body, changes: cleanLine(draft.changes, 300) || old.changes, plainJa: undefined, changesJa: undefined, summaryJa: undefined }));
+  if (spellHash(next) !== spellHash(old)) next.version = String((Number(old.version) || 1) + 1);
+  writeFileSync(guildFile(home, id), writeSpell({ ...next, id }));
+  rememberOpened(next, true);
+  return { ...next, id, builtIn: false, open: true, yours: true };
 }
 
 /** Break the seal on a spell that came with the project. `hash` names the text the player was shown. */
