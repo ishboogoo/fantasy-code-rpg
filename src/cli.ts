@@ -12,6 +12,7 @@ import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach, writeSpell } from "./spells.ts";
+import { payFor, planMatch, readyMatch, runMatch, sparQuests, type Corner } from "./spar.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LEVELS } from "./knowledge.ts";
 import { overdriveBar, overdriveOf } from "./overdrive.ts";
@@ -83,6 +84,9 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg spells add <code-or-file> [--yes]  Read a shared spell; --yes puts it on the shelf
   fcrpg spells open <id> [--yes]           Read a sealed spell that came with the project; --yes lets heroes learn it
   fcrpg spells remove <id>                 Take one of the guild's own spells off the shelf
+  fcrpg spar                               The Sparring Ground: small practice quests with nothing at stake
+  fcrpg spar <quest> [hero] [hero] [--spell id-or-file] [--against id-or-file] [--yes]
+                     One hero, two to compare, or one with and without a spell (or with two spells). It says how many AI runs it takes; --yes starts it
   fcrpg gear [hero]                         Show equipment, inventory and relics
   fcrpg equip <hero> <item-id>              Equip a weapon, armor or accessory
   fcrpg unequip <hero> <weapon|armor|accessory>
@@ -149,7 +153,7 @@ const { values, positionals } = parseArgs({
     knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" }, rally: { type: "boolean" },
     hp: { type: "string" }, bounty: { type: "string" }, by: { type: "string" }, note: { type: "string" },
     pr: { type: "string" }, damage: { type: "string" }, stage: { type: "string" }, desc: { type: "string" }, creator: { type: "string" },
-    mode: { type: "string" },
+    mode: { type: "string" }, spell: { type: "string" }, against: { type: "string" },
   },
 });
 
@@ -462,6 +466,36 @@ async function main(): Promise<void> {
         return;
       }
       throw new Error("Usage: fcrpg spells [read|teach|ready|forget|share|add|open|remove]");
+    }
+    case "spar": {
+      if (process.env.FCRPG_CHARACTER) throw new Error("Only the player starts a match.");
+      const [questId, ...heroes] = rest;
+      if (!questId) {
+        console.log(box("THE SPARRING GROUND", [...sparQuests().flatMap((q) => [`${q.name.en} · ${q.id}`, `  ${q.story.en}`]), "",
+          "Nothing here counts: no XP, no trust, no trophies.", "Start one: fcrpg spar shop-sign"]));
+        return;
+      }
+      // A spell on the shelf by its id, or a spell file that isn't kept yet.
+      const spellAt = (x: string | undefined) => (x && existsSync(resolve(cwd, x)) ? readFileSync(resolve(cwd, x), "utf8") : x);
+      const ids = heroes.map((x) => world.party.find((h) => h.id === x || h.name.toLowerCase() === x.toLowerCase())?.id ?? x);
+      const plan = planMatch(world, store.root, { quest: questId, heroes: ids, spell: spellAt(values.spell), against: spellAt(values.against) });
+      const cornerName = (c: Corner) => (c.spell === undefined ? c.hero.name : c.spell ? `with ${c.spell.title}` : "without a spell");
+      const who = `${plan.kind === "spell" ? `${plan.corners[0].hero.name}, ` : ""}${plan.corners.map(cornerName).join(" and ")}`;
+      console.log(`${plan.quest.name.en}: ${who}.`);
+      if (plan.aiRuns) {
+        console.log(`This starts ${plan.aiRuns} AI run${plan.aiRuns > 1 ? "s" : ""} on your own plan or key, up to ${plan.quest.maxTurns} steps each.`);
+        if (!values.yes) { console.log("Run the same command with --yes to start it."); return; }
+      } else console.log("Practice heroes play back a prepared fight. It costs nothing.");
+      await readyMatch(store, plan, cwd);
+      const { state, costs } = await runMatch({ store, plan });
+      const now = store.load(); payFor(now, costs); store.save(now);
+      const m = state.result!, corner = (i: number) => { const x = cornerName(plan.corners[i]); return x[0].toUpperCase() + x.slice(1); };
+      console.log(box("THE MATCH", [
+        ...m.corners.map((c, i) => `${corner(i)}: ${c.passed} of ${c.of} conditions, ${c.turns} turns, ${c.files} file${c.files === 1 ? "" : "s"} changed, sent back ${c.sentBack} time${c.sentBack === 1 ? "" : "s"}${c.foul ? ", stopped for a forbidden move" : ""}${c.unfinished ? `, didn't finish (${state.corners[i].unfinished})` : ""}`),
+        ...(m.better === "even" ? ["No difference seen."] : typeof m.better === "number" ? [`${corner(m.better)}: better this time${plan.corners[m.better].spell ? ", so worth a real try" : ""}.`] : []),
+        ...(plan.aiRuns ? ["One match says little: the same hero can do better or worse on the next try."] : []),
+      ]));
+      return;
     }
     case "gear": {
       const hero = rest[0] ? world.party.find((c) => c.id === rest[0] || c.name.toLowerCase() === rest[0].toLowerCase()) : undefined;

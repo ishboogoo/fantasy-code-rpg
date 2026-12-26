@@ -1,0 +1,21 @@
+{
+  "id": "join-page",
+  "kind": "mimic", "questType": "improve", "level": 2, "maxTurns": 14,
+  "suits": ["glass-polish", "painters-hand"],
+  "name": { "en": "The Door Nobody Can Open", "ja": "だれにも開けられない扉" },
+  "story": { "en": "The guild's sign-up page looks fine until you try it with a keyboard or a phone.", "ja": "ギルドの入会ページは、キーボードやスマートフォンで使うと困ってしまいます。" },
+  "description": "The guild's sign-up page is one file, index.html. It looks fine on a big screen with a mouse, and that is all. Make it work for everybody. Each input needs a visible label connected to it, so a screen reader can say what to type. The Join button must be a real button or submit control that the keyboard can reach and press. The page must fit a phone 360 pixels wide without scrolling sideways, so it needs a viewport setting and no fixed width wider than that. Keep the heading, both inputs with their names (name and email), and the word Join on the button. No other files and no libraries.",
+  "criteria": [
+    { "id": "labels", "en": "Both boxes have a label that says what to type", "ja": "どちらの入力欄にも、何を書くかのラベルがある" },
+    { "id": "button", "en": "The keyboard can press Join", "ja": "キーボードで Join を押せる" },
+    { "id": "phone", "en": "The page fits on a phone", "ja": "スマートフォンの画面におさまる" },
+    { "id": "kept", "en": "The heading and both boxes are still there", "ja": "見出しと2つの入力欄が残っている" }
+  ],
+  "practice": {
+    "says": { "en": "I added labels and a real button first. The check showed the page was still too wide for a phone, so I let the card shrink.", "ja": "まずラベルと本物のボタンを付けました。確認すると、スマートフォンにはまだ幅が広すぎたので、カードが縮むようにしました。" },
+    "steps": [
+      { "move": "SCAN", "target": "index.html" }, { "move": "FORGE", "target": "index.html", "write": 1 }, { "back": true },
+      { "move": "SCAN", "target": "index.html" }, { "move": "FORGE", "target": "index.html", "write": 2 }
+    ]
+  }
+}

@@ -357,3 +357,26 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .lib-more { position: sticky; bottom: -10px; margin: 0 -16px -10px; padding: 14px 18px 4px; text-align: right; color: var(--gold); font-size: 14px; line-height: 20px; background: linear-gradient(180deg, rgba(10,16,38,0), #0a1026 70%); pointer-events: none; }
 .menu.idle button.sel { color: inherit; }
 .menu.idle button.sel::before { content: none; }
+
+/* ---- The Sparring Ground ---- */
+.spar-foe, .spar-heroes { position: absolute; bottom: 332px; pointer-events: none; display: flex; align-items: flex-end; }
+.spar-foe { left: 180px; }
+.spar-heroes { right: 170px; gap: 20px; }
+.spar-rows { margin-top: 2px; }
+.spar-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 1px 8px 1px 26px; border: 0; background: none; color: inherit; font: inherit; font-size: 18px; line-height: 30px; text-align: left; text-shadow: inherit; cursor: pointer; position: relative; }
+.spar-row > .label { width: 132px; flex: none; }
+.spar-row > .spar-value { flex: 1; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spar-turn { flex: none; width: 28px; text-align: center; color: var(--gold2); }
+.spar-row.spar-act > .label { width: auto; color: inherit; }
+.spar-row.sel { color: var(--gold); }
+.spar-row.sel::before { content: "▶"; position: absolute; left: 4px; color: var(--gold); }
+.spar-row.off { opacity: .5; }
+.spar-needs { margin: 4px 0 8px; font-size: 15px; line-height: 21px; }
+.spar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.spar-head .h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.spar-clock { flex: none; }
+.spar-ring { position: relative; height: 158px; margin: 4px 0 8px; overflow: hidden; border: 2px solid var(--gold2); border-radius: 3px; }
+.spar-ring .foe { position: absolute; left: 40px; bottom: 6px; line-height: 0; }
+.spar-ring .hero { right: 48px; bottom: 8px; line-height: 0; }
+.spar-feed { font-size: 14px; line-height: 20px; }
+.spar-past { margin: 8px 0; }
