@@ -6,7 +6,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
-import { dirname, extname, join, normalize } from "node:path";
+import { basename, dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { Store } from "./store.ts";
@@ -21,6 +21,7 @@ import {
   addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
   editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type Spell, type SpellDraft,
 } from "./spells.ts";
+import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, SHARING_OPEN, shelfCopy, shelfOnline } from "./shelf.ts";
 import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
@@ -76,6 +77,9 @@ function spellCard(s: Spell): Record<string, unknown> {
   const { body: text, ...rest } = s;
   return { ...rest, words: text.split(/\s+/).filter(Boolean).length };
 }
+
+/** Closed until sharing opens for everyone. The variable lets an invited player, or a test, look inside before that. */
+function sharingOpen(): boolean { return SHARING_OPEN || process.env.FCRPG_SHARING === "open"; }
 
 function draftOf(v: unknown): SpellDraft {
   const d = (v ?? {}) as Record<string, unknown>, text = (x: unknown): string => typeof x === "string" ? x : "";
@@ -142,6 +146,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     wizardsVoice: wizardsVoice(w)?.name ?? null,
+    sharing: { open: sharingOpen(), online: sharingOpen() && shelfCopy().online },
     spells: spellShelf(store.root).map((s, _i, shelf) => ({ ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), trouble: troubleWith(w, s).map((x) => x.why).slice(-3) })),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
@@ -472,6 +477,22 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft)) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
         return { message: `${s.title} is on the shelf.`, id: s.id, mark: s.mark ?? null };
       }
+      case "shelfOnline": {
+        if (!sharingOpen()) throw new Error("Sharing isn't open yet.");
+        shelfOnline(b.on === true);
+        return { message: b.on === true ? "The Library looks at the shared shelf." : "The Library stays offline." };
+      }
+      case "refreshShelf": return { changed: sharingOpen() && await refreshShelf(), message: "" };
+      // What everyone would see, and what stands in the way. This sends nothing: the player presses Submit on GitHub.
+      case "publicSpell": {
+        if (!sharingOpen()) throw new Error("Sharing isn't open yet.");
+        const mine = spellShelf(store.root), s = mine.find((x) => x.id === b.spell);
+        if (!s?.yours) throw new Error("Only a spell you made can go on the shared shelf.");
+        const { shelf } = shelfCopy(), out = publicSpell(mine, s, String(b.name ?? ""), shelf);
+        const problems = shareProblems(out, shelf, [basename(projectDir)]);
+        return { spell: { ...spellCard(out), body: out.body }, problems, blocked: blocks(problems), ...shareLink(out, b.hall === true ? out.author ?? "" : ""), message: "" };
+      }
+      case "reportSpell": return { url: reportLink(findSpell(store.root, String(b.spell ?? ""))), message: "" };
       case "shareSpell": {
         const s = findSpell(store.root, String(b.spell ?? ""));
         return { code: encodeSpell(s), message: "Share code ready." };
