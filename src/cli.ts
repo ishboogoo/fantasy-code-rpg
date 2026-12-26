@@ -2,7 +2,7 @@
 // fcrpg — command-line entry point.
 
 import { parseArgs } from "node:util";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,8 @@ import { JOB_TITLES } from "./rules.ts";
 import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
-import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli } from "./hooks.ts";
+import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
+import { movedGround } from "./check-ground.ts";
 import type { Battlefield, GateDecision } from "./gate.ts";
 import { readRoots, type ReadScope } from "./reads.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "./trust.ts";
@@ -762,8 +763,15 @@ async function gate(): Promise<void> {
   const scope: ReadScope = { cwd: here, roots: readRoots(battleDir, dirname(home)) };
   // Claude Code parks long command output in its own session folder and tells the hero to read it there.
   if (event.transcript_path?.endsWith(".jsonl")) scope.roots.push(join(event.transcript_path.slice(0, -6), "tool-results"));
+  // One of the quest's own checks, asked for by number: the game runs it, whatever the hero's rank.
+  const asked = normalizeTool(cli, tool, event.tool_input ?? {});
+  const only = process.env.FCRPG_CRITERIA ? process.env.FCRPG_CRITERIA.split(",") : undefined;
+  const wish = c && asked.tool === "Bash" ? checkRequest(String(asked.input.command ?? ""), foe ? heroChecks(foe, only) : [], c.tier >= tierFor("exec")) : null;
   const decision: GateDecision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier), field, scope)
     : { allow: false, reason: `Unknown character ${id}.` };
+  // Something forbidden dressed up as a check is still forbidden, and still counts.
+  const forbidden = !decision.allow && !decision.need && !decision.mild;
+  if (c && wish && ("n" in wish || !forbidden)) { await heroCheck(cli, s, c, foe, wish, { battleDir, only, paused }); return; }
   const m = moveFor(cli, tool, event.tool_input ?? {}, event.cwd ?? process.cwd());
   if (decision.allow) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: true });
@@ -803,6 +811,43 @@ async function gate(): Promise<void> {
   s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
   if (!decision.mild) s.recordViolation(id, tool, decision.reason);
   console.log(denyOutput(cli, decision.reason));
+}
+
+/** A hero asked for one of its quest's checks. Never a mark against the hero, and never a step up in rank. */
+async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | undefined, wish: { n: number } | { hint: string }, at: { battleDir: string; only?: string[]; paused: boolean }): Promise<void> {
+  const no = (reason: string) => { console.log(checkOutput(cli, reason)); };
+  if (process.env.FCRPG_DESK === "1") return no("This is a read-only job, so there are no checks to run.");
+  if (at.paused) return no("The guild is paused (Stop spell), so no checks run until fcrpg resume.");
+  if ("hint" in wish) return no(wish.hint);
+  if (!foe || foe.approved === false || !process.env.FCRPG_CWD) return no("There are no approved checks to run here.");
+  const check = heroChecks(foe, at.only).find((k) => k.n === wish.n)!;
+  const target = `check ${check.n}: ${check.check}`.slice(0, 80);
+  // The player is asked first in two cases: there is no private copy, so the check would run in their own folder;
+  // or the hero may not run commands, and this battle has changed what the check starts from.
+  const base = process.env.FCRPG_BASE;
+  const moved = base && c.tier < tierFor("exec") ? await movedGround(at.battleDir, base, check.check) : { files: [], stamp: "" };
+  const agreed = join(s.root, "hooks", `check-${foe.id}-${c.id}-${check.n}.agreed`);
+  const settled = moved?.files.length && existsSync(agreed) && readFileSync(agreed, "utf8") === moved.stamp;
+  if (!base || !moved || (moved.files.length && !settled)) {
+    const why = !base ? "Runs one of this quest's checks in your own folder: this battle has no private copy."
+      : moved ? `This battle changed what the check starts from (${moved.files.slice(0, 3).join(", ")}${moved.files.length > 3 ? ` and ${moved.files.length - 3} more` : ""}), so it may not do what you approved.`
+      : "The game can't tell whether this battle changed what the check starts from.";
+    const book = new AskBook(s.chronicleDir);
+    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: why });
+    s.event({ type: "ask", ask: ask.id, hero: c.id, quest: foe.id, move: "TRIAL", target, need: "exec", needWords: NEED_WORDS.exec });
+    const answer = await book.wait(ask.id, (s.load().settings?.askTimeoutSec ?? 300) * 1000);
+    s.event({ type: "answer", ask: ask.id, hero: c.id, decision: answer.decision, to: answer.to, expired: answer.status === "expired" });
+    if (answer.decision !== "allow") return no("The Guild Master didn't allow that check just now. The game runs every check when you finish.");
+    // The yes was for the files as they were when the question went up. A party member, or an edit sent along with
+    // this request, may have changed them while you were reading.
+    const nowMoved = base && moved ? await movedGround(at.battleDir, base, check.check) : null;
+    if (moved && base && nowMoved?.stamp !== moved.stamp) return no(`What this check starts from changed again while the Guild Master was deciding, so it didn't run. Ask for it again: fcrpg check ${check.n}.`);
+    // The same files, unchanged since this yes, don't need asking about again in this battle (battle() clears it).
+    if (moved?.files.length) { mkdirSync(join(s.root, "hooks"), { recursive: true }); writeFileSync(agreed, moved.stamp); }
+  }
+  const r = await runHeroCheck({ home: s.root, quest: foe, characterId: c.id, cwd: at.battleDir, n: wish.n, only: at.only });
+  if (r.ran) s.event({ type: "action", hero: c.id, quest: foe.id, move: "TRIAL", target, allowed: true, passed: r.passed });
+  no(r.text);
 }
 
 /** Let this project's own setup for AI apps run (or stop letting it). Only the player decides this. */
@@ -896,7 +941,6 @@ async function play(): Promise<void> {
     try {
       const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=Fantasy Code RPG", "-c", "user.email=fcrpg@localhost", ...a], { cwd: dir, stdio: "ignore" });
       g("init", "-q"); writeFileSync(join(dir, "README.md"), "# Demo project\n");
-      const { mkdirSync } = await import("node:fs");
       mkdirSync(join(dir, "src"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
       writeFileSync(join(dir, "src", "login.ts"), "export interface Login { email: string }\nexport function login(x: Login) { return x.email; }\n");
       writeFileSync(join(dir, "src", "app.ts"), "import { login } from './login.ts';\nexport const boot = () => login({ email: '' });\n");
