@@ -9,6 +9,8 @@ files:
   - assets/icon.png
   - package.json
 asar: true
+compression: maximum
+afterPack: scripts/after-pack.js
 npmRebuild: false   # nothing here is compiled for a machine
 electronLanguages: [en-US, ja]   # the two languages the game speaks; the other 50 are dead weight
 extraResources:
