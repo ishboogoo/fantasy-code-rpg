@@ -1,0 +1,8 @@
+order_id,date,event,venue,quantity,price,status
+1001,2026-06-01,DOGG TAG,"Sapporo, Hokkaido",2,"3,500",paid
+1002,2026-06-01,Funky Stadium,Sapporo,1,4000,paid
+1003,2026-06-02,弘前ダンスフェス,"弘前公園, 青森",4,"2,000",paid
+1004,2026-06-02,DOGG TAG,"Sapporo, Hokkaido",1,"3,500",refunded
+1005,2026-06-03,Funky Stadium,Sapporo,3,4000,paid
+1006,2026-06-04,"Battle ""Zero""",Sendai,2,2500,paid
+1007,2026-06-05,DOGG TAG,"Sapporo, Hokkaido",5,"3,500",paid

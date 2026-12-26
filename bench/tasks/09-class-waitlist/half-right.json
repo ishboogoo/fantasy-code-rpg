@@ -1,0 +1,2 @@
+[{ "name": "the rush overfills the class", "from": "solution", "edits": [{ "file": "src/server.js", "find": "const run = queue.then(work);", "replace": "const run = work();" }] },
+ { "name": "capital letters make a second person", "edgeOnly": true, "from": "solution", "edits": [{ "file": "src/server.js", "find": ".trim().toLowerCase()", "replace": ".trim()" }] }]

@@ -1,0 +1,1 @@
+[{ "name": "only the first scaling is fixed; powering up still pays", "from": null, "edits": [{ "file": "src/threat.ts", "find": "  enemy.level = Math.max(enemy.level || 1, Math.min(10, Math.round(score)));", "replace": "  if (!enemy.fleet) enemy.level = Math.max(enemy.level || 1, Math.min(10, Math.round(score)));" }] }]

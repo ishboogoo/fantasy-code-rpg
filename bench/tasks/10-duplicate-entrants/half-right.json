@@ -1,0 +1,1 @@
+[{ "name": "fast, but groups join in another order", "from": "solution", "edits": [{ "file": "src/duplicates.js", "find": ".sort((a, b) => a.n - b.n)", "replace": ".sort((a, b) => b.n - a.n)" }] }]

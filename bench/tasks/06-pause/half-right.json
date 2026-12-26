@@ -1,0 +1,2 @@
+[{ "name": "heroes already working aren't stopped", "from": "solution", "edits": [{ "file": "src/cli.ts", "find": "const paused = s.isPaused();", "replace": "const paused = false;" }] },
+ { "name": "still asks the player while paused", "from": "solution", "edits": [{ "file": "src/cli.ts", "find": "if (paused && c) {", "replace": "if (false) {" }] }]

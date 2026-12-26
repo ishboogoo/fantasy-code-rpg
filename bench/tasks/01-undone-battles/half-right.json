@@ -1,0 +1,1 @@
+[{ "name": "critical failures turn into defeats", "from": { "commit": "7ed5112", "paths": ["src/render.ts"] } }]
