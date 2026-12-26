@@ -399,7 +399,8 @@ test("a new project is asked where it should live, and staying here goes to town
       await waitFor(async () => /WHERE SHOULD THIS PROJECT LIVE/.test(await text()), 5000, "the question");
       await waitFor(async () => (await press("ONLY ON THIS COMPUTER")) === true, 30000, "the answers");
       await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "the town");
-      assert.equal(await evalPage("G.state.askHome"), false);
+      // G.current() changes before the new state has arrived.
+      await waitFor(async () => (await evalPage("G.state.askHome")) === false, 5000, "the answer to be remembered");
       await evalPage("G.cmd('settings', { language: 'ja' }).then(() => G.go('home', { from: 'settings' }))");
       await waitFor(async () => /どこに置きますか/.test(await text()), 5000, "the question in Japanese");
     });
