@@ -118,7 +118,8 @@
         48,
         64,
         96
-      ]
+      ],
+      "facing": "right toward the heroes"
     }
   },
   "lighting": "top-left key light, 2-4 shades per surface, coloured outlines",

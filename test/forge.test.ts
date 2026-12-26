@@ -108,6 +108,8 @@ test("AI forge falls back with a clear message when no image key is set", async 
   assert.equal(preview.fallback, true);
   assert.ok(preview.hero);
   assert.match(stylePrompt("hero", "elf"), /Top-left key light/);
+  assert.match(stylePrompt("enemy", "a crystal golem"), /facing right toward the heroes/);
+  assert.doesNotMatch(stylePrompt("enemy", "a crystal golem"), /facing left/);
 });
 
 test("mocked OpenAI image generation is converted into native pixel art", async () => {

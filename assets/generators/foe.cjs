@@ -1,6 +1,7 @@
 // Enemies. Converted pixel art, including the nurikabe wall. Evolved stages keep that art and change the silhouette. Slime, goblin, orc, dragon, wyvern, golem, lich, and mimic stages change silhouette, mass, and body color.
 // ES5 so the canvas page can load this file directly.
-// Detailed enemies, 72 x 72 (dragon 112 x 96). Facing left toward the party. ES5.
+// Detailed enemies, 72 x 72 (dragon 112 x 96). Native drawings face left; foe2 mirrors
+// left-facing kinds so the battle sprite faces right toward the heroes. ES5.
 function foeDrawn(pr) {
   var P = {
     ink: ['#08081c', '#1a1428', '#3a3450', '#6a6488'],
@@ -1291,10 +1292,24 @@ function evolveFoe(baked, stage, kind) {
   }
   return grid;
 }
+// Front-facing kinds already look toward the party; every other native drawing faces left.
+var FOE_FRONT = { slime: 1, golem: 1, nurikabe: 1, wisp: 1, phoenix: 1 };
+function flipFoe(spr) {
+  var grid = [], y, x, row;
+  for (y = 0; y < spr.H; y++) {
+    row = [];
+    for (x = spr.W - 1; x >= 0; x--) row.push(spr.grid[y][x]);
+    grid.push(row);
+  }
+  return { W: spr.W, H: spr.H, grid: grid };
+}
 function foe2(pr) {
   var stage = parseInt((pr && pr.stage) || 0, 10);
+  var kind = (pr && pr.kind) || 'goblin';
   var baked = pr && BAKED_FOES[pr.kind];
-  if (baked) return { W: baked.W, H: baked.H, grid: stage > 0 ? evolveFoe(baked, stage, pr.kind) : baked.grid };
-  return foeDrawn(pr);
+  var spr = baked
+    ? { W: baked.W, H: baked.H, grid: stage > 0 ? evolveFoe(baked, stage, pr.kind) : baked.grid }
+    : foeDrawn(pr);
+  return FOE_FRONT[kind] ? spr : flipFoe(spr);
 }
 if (typeof module !== 'undefined') module.exports = foe2;

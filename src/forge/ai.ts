@@ -38,7 +38,7 @@ export function stylePrompt(kind: ForgeKind, description: string): string {
   const pal = loadPalette();
   const ramps = Object.entries(pal.ramps).map(([n, cols]) => `${n}: ${cols.join(" ")}`).join("; ");
   const size = kind === "hero" ? "full-body battle sprite facing right, three-quarter view, adult hero, about 42x54 pixels of readable silhouette"
-    : "monster facing left toward the party, about 64x64 pixels of readable silhouette";
+    : "monster facing right toward the heroes, about 64x64 pixels of readable silhouette";
   return [
     "16-bit late-SNES Japanese RPG pixel art, original design, never a copy of an existing game.",
     "Top-left key light, 3 to 4 shaded tones per surface, coloured outlines, clean silhouette.",

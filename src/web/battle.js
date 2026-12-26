@@ -162,16 +162,12 @@
     function classicBounds() {
       var rects = [];
       var fleet = fleetOf(b && b.q);
-      fleet.forEach(function (m, i) {
-        var slot = fleetSlot(m, i, fleet.length, 1);
-        var spr = G.foeSprite(m);
-        var k = m.role === 'boss' ? foeScale(m, 8, 1) : Math.max(1, foeScale(m, 8, 1) - 1);
-        rects.push({ x: slot.x, y: Math.max(2, SPRITE_H - spr.H * k - 10 - (slot.lift || 0)), w: spr.W * k + 8, h: spr.H * k + 10 });
+      enemySlots(fleet, 1).forEach(function (slot) {
+        rects.push({ x: slot.x, y: slot.y, w: slot.w, h: slot.h });
       });
       var list = (b ? b.party : []).map(function (id) { return G.hero(id); }).filter(Boolean);
       formationSlots(list, 1).forEach(function (slot) {
-        var sprH = 54 * heroScale, sprW = 48 * heroScale;
-        rects.push({ x: slot.x, y: slot.y - 32, w: Math.max(sprW, 72), h: sprH + 56 });
+        rects.push({ x: slot.x, y: Math.max(0, slot.y - 32), w: slot.w, h: slot.h + 32 });
       });
       return Cam.unionBounds(rects);
     }
@@ -279,9 +275,10 @@
         if (live && live.fleet) q.fleet = live.fleet;
         var fleet = fleetOf(q);
         fleet.forEach(function (m) { if ((m.role || 'boss') === 'boss') m.stage = Math.max(m.stage || 0, q.stage || 0); });
-        fleet.forEach(function (m, i) {
+        var placed = enemySlots(fleet, zoom);
+        placed.forEach(function (slot) {
+          var m = slot.m;
           var foe = el('div', 'foe fleet-' + (m.role || 'boss'));
-          var slot = fleetSlot(m, i, fleet.length, zoom);
           var scale = m.role === 'boss' ? foeScale(m, 8, zoom) : Math.max(1, foeScale(m, 8, zoom) - 1);
           var cv = G.foeCanvas(m, scale);
           cv.style.position = 'absolute'; cv.style.left = '0'; cv.style.bottom = '0';
@@ -290,7 +287,7 @@
           foe.appendChild(cv);
           var fh = Math.round(cv.height * zoom);
           foe.style.left = slot.x + 'px';
-          foe.style.top = Math.max(2, SPRITE_H - fh - 10 - slot.lift) + 'px';
+          foe.style.top = slot.y + 'px';
           foe.style.width = Math.round(cv.width * zoom) + 'px';
           foe.style.height = fh + 'px';
           if (q.rage) foe.classList.add('enraged');
@@ -300,47 +297,39 @@
         if (!skipZoom) maybeAutoZoom();
       }
     }
-    function fleetSlot(m, i, n, z) {
+    function enemySlots(fleet, z) {
       var zz = z || 1;
-      var left = 20, span = Math.round(VIEW_W * (zz < 0.95 ? 0.48 : 0.40));
-      if (n <= 1) return { x: left + 48, y: 10, lift: 0 };
-      if (m.role === 'boss') return { x: left, y: 6, lift: 0 };
-      if (m.role === 'flanker') return { x: left + Math.round(span * 0.52), y: 28, lift: 26 };
-      var col = Math.max(0, i);
-      return { x: left + Math.round(span * 0.28) + col * 88, y: 48, lift: 10 + (i % 3) * 16 };
+      var ordered = fleet.slice().sort(function (a, b) {
+        return ((a.role || 'boss') === 'boss' ? 0 : 1) - ((b.role || 'boss') === 'boss' ? 0 : 1);
+      });
+      var members = ordered.map(function (m) {
+        var spr = G.foeSprite(m);
+        var scale = m.role === 'boss' ? foeScale(m, 8, zz) : Math.max(1, foeScale(m, 8, zz) - 1);
+        return { m: m, w: Math.round(spr.W * scale * zz), h: Math.round(spr.H * scale * zz) };
+      });
+      var Form = window.BattleFormation;
+      if (Form && Form.enemySlots) return Form.enemySlots(members, { zoom: zz, viewW: VIEW_W, viewH: SPRITE_H });
+      return members.map(function (slot, i) {
+        return { m: slot.m, x: 20 + i * 90, y: Math.max(2, SPRITE_H - slot.h - 10), w: slot.w, h: slot.h };
+      });
     }
     function drawHpBar(hp, maxHp) {
       var bar = quest.children[2]; bar.innerHTML = '';
       for (var i = 0; i < (maxHp || 0); i++) { var s = el('i'); s.style.cssText = 'width:28px;height:12px;border:3px solid #020806;transition:background .4s;background:' + (i < hp ? '#ff9a70' : '#1a1428'); bar.appendChild(s); }
     }
     // Heroes on the field: one element each, so animations don't rebuild the scene.
-    var heroEls = {}, heroScale = 3;
+    var heroEls = {}, heroScale = 2;
     var FRONT_JOBS = { fighter: 1, thief: 1 };
     function formationSlots(list, z) {
       var ordered = list.slice().sort(function (a, b) {
         return (FRONT_JOBS[b.job] ? 1 : 0) - (FRONT_JOBS[a.job] ? 1 : 0);
       });
       var n = ordered.length;
-      var cols = n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
-      var rows = Math.ceil(n / cols) || 1;
-      heroScale = n > 3 ? 2 : 3;
-      var zz = z || 1;
-      var sprH = Math.round(54 * heroScale * zz);
-      var sprW = Math.round(48 * heroScale * zz);
-      var areaW = Math.round(VIEW_W * (zz < 0.95 ? 0.50 : 0.42));
-      var originX = VIEW_W - areaW - 12;
-      var gapX = cols <= 1 ? 0 : Math.max(sprW + 10, Math.floor((areaW - 16) / cols));
-      var gapY = rows <= 1 ? 0 : Math.max(Math.round(sprH * 0.58), Math.floor((SPRITE_H - sprH - 20) / rows));
-      var floor = SPRITE_H - 8;
+      heroScale = 2;
+      var Form = window.BattleFormation;
+      if (Form && Form.heroSlots) return Form.heroSlots(ordered, { zoom: z || 1, viewW: VIEW_W, viewH: SPRITE_H });
       return ordered.map(function (c, i) {
-        var col = Math.floor(i / rows);
-        var row = i % rows;
-        var y = floor - sprH - (rows - 1 - row) * gapY - (col % 2) * 6;
-        return {
-          c: c,
-          x: originX + col * gapX + (col % 2) * 8,
-          y: Math.max(4, y),
-        };
+        return { c: c, x: VIEW_W - 180 - i * 28, y: 20 + i * 26, w: 96, h: 130, scale: heroScale };
       });
     }
     function drawHeroes(pose, skipZoom) {
