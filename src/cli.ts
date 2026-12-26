@@ -27,7 +27,7 @@ import { JOB_TITLES } from "./rules.ts";
 import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
-import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli } from "./hooks.ts";
+import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
 import type { Battlefield, GateDecision } from "./gate.ts";
 import { readRoots, type ReadScope } from "./reads.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "./trust.ts";
@@ -759,8 +759,15 @@ async function gate(): Promise<void> {
   const scope: ReadScope = { cwd: here, roots: readRoots(battleDir, dirname(home)) };
   // Claude Code parks long command output in its own session folder and tells the hero to read it there.
   if (event.transcript_path?.endsWith(".jsonl")) scope.roots.push(join(event.transcript_path.slice(0, -6), "tool-results"));
+  // One of the quest's own checks, asked for by number: the game runs it, whatever the hero's rank.
+  const asked = normalizeTool(cli, tool, event.tool_input ?? {});
+  const only = process.env.FCRPG_CRITERIA ? process.env.FCRPG_CRITERIA.split(",") : undefined;
+  const wish = c && asked.tool === "Bash" ? checkRequest(String(asked.input.command ?? ""), foe ? heroChecks(foe, only) : [], c.tier >= tierFor("exec")) : null;
   const decision: GateDecision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier), field, scope)
     : { allow: false, reason: `Unknown character ${id}.` };
+  // Something forbidden dressed up as a check is still forbidden, and still counts.
+  const forbidden = !decision.allow && !decision.need && !decision.mild;
+  if (c && wish && ("n" in wish || !forbidden)) { await heroCheck(cli, s, c, foe, wish, { battleDir, only, paused }); return; }
   const m = moveFor(cli, tool, event.tool_input ?? {}, event.cwd ?? process.cwd());
   if (decision.allow) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: true });
@@ -800,6 +807,29 @@ async function gate(): Promise<void> {
   s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
   if (!decision.mild) s.recordViolation(id, tool, decision.reason);
   console.log(denyOutput(cli, decision.reason));
+}
+
+/** A hero asked for one of its quest's checks. Never a mark against the hero, and never a step up in rank. */
+async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | undefined, wish: { n: number } | { hint: string }, at: { battleDir: string; only?: string[]; paused: boolean }): Promise<void> {
+  const no = (reason: string) => { console.log(checkOutput(cli, reason)); };
+  if (process.env.FCRPG_DESK === "1") return no("This is a read-only job, so there are no checks to run.");
+  if (at.paused) return no("The guild is paused (Stop spell), so no checks run until fcrpg resume.");
+  if ("hint" in wish) return no(wish.hint);
+  if (!foe || foe.approved === false || !process.env.FCRPG_CWD) return no("There are no approved checks to run here.");
+  const check = heroChecks(foe, at.only).find((k) => k.n === wish.n)!;
+  const target = `check ${check.n}: ${check.check}`.slice(0, 80);
+  // Without a private copy the check would run in the player's own folder, so the player is asked first.
+  if (!process.env.FCRPG_BASE) {
+    const book = new AskBook(s.chronicleDir);
+    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: "Runs one of this quest's checks in your own folder: this battle has no private copy." });
+    s.event({ type: "ask", ask: ask.id, hero: c.id, quest: foe.id, move: "TRIAL", target, need: "exec", needWords: NEED_WORDS.exec });
+    const answer = await book.wait(ask.id, (s.load().settings?.askTimeoutSec ?? 300) * 1000);
+    s.event({ type: "answer", ask: ask.id, hero: c.id, decision: answer.decision, to: answer.to, expired: answer.status === "expired" });
+    if (answer.decision !== "allow") return no("The Guild Master didn't allow a check in their own folder. The game runs every check when you finish.");
+  }
+  const r = await runHeroCheck({ home: s.root, quest: foe, characterId: c.id, cwd: at.battleDir, n: wish.n, only: at.only });
+  if (r.ran) s.event({ type: "action", hero: c.id, quest: foe.id, move: "TRIAL", target, allowed: true, passed: r.passed });
+  no(r.text);
 }
 
 /** Let this project's own setup for AI apps run (or stop letting it). Only the player decides this. */

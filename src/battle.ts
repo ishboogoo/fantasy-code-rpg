@@ -35,13 +35,14 @@ import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainSt
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
 import { canCastEsuna, detectSmells, esunaPrompt, type Smell } from "./status.ts";
+import { heroChecks } from "./hooks.ts";
 import { chronicleSummary, diffStats, enforceLocks, failingCheck, filesSince, libraScout, lockFiles, type LockState } from "./tactics.ts";
 
-/** Each battle gets a fresh allowance of "the enemy still stands" pushes. */
+/** Each battle gets a fresh allowance of "the enemy still stands" pushes, and of check runs. */
 function resetStopCounters(home: string, questId: string): void {
   const dir = join(home, "hooks");
   if (!existsSync(dir)) return;
-  for (const f of readdirSync(dir)) if (f.startsWith(`stop-${questId}-`)) rmSync(join(dir, f), { force: true });
+  for (const f of readdirSync(dir)) if (f.startsWith(`stop-${questId}-`) || f.startsWith(`check-${questId}-`)) rmSync(join(dir, f), { force: true });
 }
 
 export type JudgeSpec = { kind: "tests" } | { kind: "character"; id: string } | { kind: "auto" };
@@ -90,7 +91,11 @@ export interface BattleOptions {
   overdrive?: boolean;
 }
 
-export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""): string {
+/** AI apps whose every tool call passes the Gatekeeper, which is where a check is asked for. */
+const HOOKED = new Set(["claude-code", "codex", "gemini-cli"]);
+
+export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = "", only?: string[]): string {
+  const checks = HOOKED.has(c.adapter) ? heroChecks(enemy, only) : [];
   const p = permissionsFor(c.tier);
   const can = Object.entries(p).filter(([k, v]) => v === true && k !== "read").map(([k]) => k);
   const cannot = Object.entries(p).filter(([, v]) => v === false).map(([k]) => k);
@@ -106,6 +111,8 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""
     "## Acceptance criteria",
     ...enemy.criteria.map((k) => `- [${k.id}] ${k.description}${k.met ? " (already met)" : ""}`),
     "",
+    ...(checks.length ? ["## Checks you can run while you work", "Any rank may use these. Type the words exactly, as a shell command by itself. The game runs the check in this battle's folder and answers with the result, so you can fix what fails before you finish.",
+      ...checks.map((k) => `- \`fcrpg check ${k.n}\` runs [${k.id}]: ${k.check}`), ""] : []),
     ...(enemy.battlefield ? ["## Battlefield (you may only change these files; edits outside are a critical failure)", enemy.battlefield.join(", "), ""] : []),
     ...(enemy.plan ? ["## The plan (approved in the War Room; follow it unless it is clearly wrong, and say so if it is)", enemy.plan, ""] : []),
     ...(enemy.scouting ? ["## Scouting report", enemy.scouting, ""] : []),
@@ -576,7 +583,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       const perms = permissionsFor(store.isPaused() ? 0 : hero.tier);
       emit({ type: "turn", hero: hero.id, part: part.id });
       const turnStarted = Date.now();
-      const r = await onWatch(hero, () => ADAPTERS[hero.adapter].run({ character: hero, prompt: buildPrompt(hero, enemy, store) + siegeBrief(enemy, part, assign.filter((a) => a.part !== part)),
+      const r = await onWatch(hero, () => ADAPTERS[hero.adapter].run({ character: hero, prompt: buildPrompt(hero, enemy, store, "", part.criteria) + siegeBrief(enemy, part, assign.filter((a) => a.part !== part)),
         cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base: where.base }));
       fights.push(fightStats(hero, r, turnStarted));
       spend(world, hero, r.costGold, r.costMp);
