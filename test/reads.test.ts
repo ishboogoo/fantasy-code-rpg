@@ -153,3 +153,17 @@ test("the live Gatekeeper turns a hero back without a mark, and knows the battle
   assert.equal(await gate("Edit", { file_path: join(dir, "src", "a.ts") }, join(dir, "src")), "", "the battlefield doesn't move when the hero changes folder");
   assert.equal(store.violationCount("aria"), 0);
 });
+
+test("search text may look like a path, but only when the command leaves no doubt", { skip: !linux }, () => {
+  const { home, dir, scope } = world();
+  writeFileSync(join(dir, "-emine"), "");
+  const out = join(home, "notes.txt");
+  const run = (command: string, t: 0 | 2 = 0) => classify("Bash", { command }, T(t), undefined, scope).allow;
+  for (const c of ["grep -n '/tmp' README.md", `grep -rn --exclude-dir=.fcrpg ${home} src`, "rg '/' src", `rg -n ${home}`, `cat README.md | grep ${home}`, `grep -c ${home} README.md 2>/dev/null`])
+    assert.equal(run(c), true, c);
+  for (const c of [`grep mine ${out}`, `rg mine ${out}`, `grep / ${out}`, `grep ${out} -e mine`, `grep -e mine ${out}`, `grep -emine ${out}`, `grep ${out} -nemine`, `grep ${out} --regexp=mine`, `grep ${out} --reg mine`,
+    `grep -f ${out} README.md`, `grep ${out} -f README.md`, `rg --files ${home}`, `rg ${home} --files`, `grep < ${out} mine`, `grep mine < ${out}`, `grep ${out} *`, `grep ${out} {-emine,README.md}`,
+    `grep {${out},README.md} mine`, `grep -- mine ${out}`, `grep -A 3 mine ${out}`, `grep mine README.md; cat ${out}`, `PWD=-emine; grep ${out} $PWD`, `X=-emine; grep ${out} $X`]) {
+    for (const t of [0, 2] as const) assert.equal(run(c, t), false, `${c} at Tier ${t}`);
+  }
+});
