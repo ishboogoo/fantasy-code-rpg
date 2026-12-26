@@ -262,7 +262,7 @@ function makeFrontier(map: WorldMapState, level: number, key: string, guardianNa
   const biome = FRONTIER_BIOMES[h % FRONTIER_BIOMES.length]!;
   const name = `${FRONTIER_NAMES[h % FRONTIER_NAMES.length]} ${level}`;
   return ensureTerritory(map, {
-    id, level, name, biome, guardianKind: key.startsWith("forged:") || key.startsWith("custom:") ? key : "dragon",
+    id, level, name, biome, guardianKind: key,
     guardianName, custom: true,
   });
 }
@@ -336,10 +336,15 @@ export function syncWorldMap(root: string, world: World): WorldMapState {
         if (next2) unlock(map, next2.id, announce);
       }
     } else {
-      const nextLevel = Math.max(10, Math.max(0, ...map.territories.filter((t) => t.unlocked).map((t) => t.level)) + 1);
-      const label = titleCase(species.replace(/^(custom|forged):/, ""));
-      const node = makeFrontier(map, nextLevel, species, label);
-      unlock(map, node.id, announce && firstSight);
+      const existing = map.territories.find((t) => t.guardianKind === species);
+      if (existing) {
+        unlock(map, existing.id, false);
+      } else {
+        const nextLevel = Math.max(10, Math.max(0, ...map.territories.filter((t) => t.unlocked).map((t) => t.level)) + 1);
+        const label = titleCase(species.replace(/^(custom|forged):/, ""));
+        const node = makeFrontier(map, nextLevel, species, label);
+        unlock(map, node.id, announce && firstSight);
+      }
     }
   }
 

@@ -183,7 +183,7 @@
       var pack = G.state && G.state.customArt && G.state.customArt.enemies && G.state.customArt.enemies[id];
       if (pack && pack.stages) return pack.stages[t.cleared ? 0 : 1] || pack.stages[0];
     }
-    if (kind.indexOf('custom:') === 0 || kind.indexOf('forged:') === 0) kind = 'dragon';
+    if (kind.indexOf('custom:') === 0 || kind.indexOf('forged:') === 0 || !/^(slime|goblin|orc|golem|wyvern|lich|mimic|dragon)$/.test(kind)) kind = 'dragon';
     try { return foe2({ kind: kind, stage: t.cleared ? 0 : 1, biome: 'ui', seed: t.id }); } catch (e) { return null; }
   }
 

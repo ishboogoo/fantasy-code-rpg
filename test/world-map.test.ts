@@ -129,6 +129,28 @@ test("world map progress, fog, and the player marker persist in .fcrpg/world-map
   assert.ok(reloaded.explored.includes("goblin-hollow"));
 });
 
+test("repeated map syncs do not keep unlocking new frontiers for the same custom art", () => {
+  const { store, world } = guild();
+  mkdirSync(join(store.root, "custom-art"), { recursive: true });
+  writeFileSync(join(store.root, "custom-art", "hydra.png"), "fake");
+  store.save(world);
+  const first = syncWorldMap(store.root, store.load());
+  const unlocked = first.territories.filter((t) => t.level >= 10 && t.unlocked).length;
+  for (let i = 0; i < 4; i++) syncWorldMap(store.root, store.load());
+  const again = loadWorldMap(store.root);
+  assert.equal(again.territories.filter((t) => t.level >= 10 && t.unlocked).length, unlocked);
+});
+
+test("a defeated dragon does not keep spawning extra frontier territories", () => {
+  const { store, world } = guild();
+  world.enemies.push(enemy("d1", "dragon", { status: "defeated", closed: "done", level: 9 }));
+  store.save(world);
+  const first = syncWorldMap(store.root, store.load());
+  const unlocked = first.territories.filter((t) => t.unlocked).length;
+  for (let i = 0; i < 4; i++) syncWorldMap(store.root, store.load());
+  assert.equal(loadWorldMap(store.root).territories.filter((t) => t.unlocked).length, unlocked);
+});
+
 test("the world map REST endpoints need the play key and persist select/expand", async () => {
   const { dir, store, world } = guild();
   world.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
