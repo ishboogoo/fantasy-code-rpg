@@ -636,75 +636,108 @@ function foeKit(grid, W, H) {
     for (x = 0; x < W; x++) if (grid[yy][x]) { if (L < 0) L = x; R = x; }
     return { L: L, R: R };
   }
-  return { set: set, get: get, tint: tint, outline: outline, rect: rect, disc: disc, horn: horn, spike: spike, rowSpan: rowSpan, ink: ink };
+  function recolor(map, pred) {
+    var y, x, c;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      if (pred && !pred(x, y)) continue;
+      c = grid[y][x];
+      if (!c || ink(c)) continue;
+      if (map[c]) grid[y][x] = map[c];
+    }
+  }
+  function contourTop(x0, x1, maxY) {
+    var tops = [], x, y, c;
+    for (x = x0; x <= x1; x++) {
+      tops[x] = -1;
+      for (y = 0; y <= maxY; y++) {
+        c = get(x, y);
+        if (c && !ink(c)) { tops[x] = y; break; }
+      }
+    }
+    return tops;
+  }
+  function shadeBand(tops, x0, x1, band, ramp) {
+    var x, i, top, yy, c;
+    for (x = x0; x <= x1; x++) {
+      top = tops[x];
+      if (top < 0) continue;
+      for (i = 0; i < band; i++) {
+        yy = top - i;
+        if (yy < 0) continue;
+        c = i === 0 ? ramp[0] : (i === band - 1 ? ramp[2] : ramp[1]);
+        set(x, yy, c);
+      }
+    }
+  }
+  function inkRim(mark) {
+    var add = [], y, x, i;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      if (grid[y][x]) continue;
+      if ((x + 1 < W && mark(x + 1, y)) || (x > 0 && mark(x - 1, y)) || (y + 1 < H && mark(x, y + 1)) || (y > 0 && mark(x, y - 1))) add.push([x, y]);
+    }
+    for (i = 0; i < add.length; i++) grid[add[i][1]][add[i][0]] = '#1a1428';
+  }
+  return { set: set, get: get, tint: tint, outline: outline, rect: rect, disc: disc, horn: horn, spike: spike, rowSpan: rowSpan, ink: ink, recolor: recolor, contourTop: contourTop, shadeBand: shadeBand, inkRim: inkRim };
 }
 function evolveGoblin(baked, stage) {
   var grid = cloneGrid(baked);
   if (stage <= 0) return grid;
-  var W = baked.W, H = baked.H, k = foeKit(grid, W, H);
-  function eyes(x, y) { return x >= 33 && x <= 46 && y >= 17 && y <= 23; }
+  var k = foeKit(grid, baked.W, baked.H);
+  function club(x, y) { return x <= 24 && y >= 46; }
+  function clubHead(x, y) { return club(x, y) && y >= 58; }
   function face(x, y) { return x >= 30 && x <= 50 && y >= 16 && y <= 28; }
-  var x, y, c;
+  var skin1 = {
+    '#c8e8a0': '#c8a070', '#80b060': '#a07848', '#4c8038': '#6c4428', '#2c5020': '#4a2a18', '#1f8a3c': '#6c4028', '#0a3a1e': '#2c5020'
+  };
+  var tunic1 = {
+    '#c8a070': '#a8b4c8', '#a07848': '#6c7890', '#c89068': '#e05a38', '#a06840': '#9a2a20', '#c07850': '#e05a38',
+    '#f0b088': '#ff9a70', '#e8b890': '#ff9a70', '#6c4428': '#3a3450', '#6c4028': '#3a3450', '#4a2a18': '#1a1428',
+    '#e0b040': '#9a2a20', '#ffe090': '#e05a38', '#9a7018': '#3a3450', '#ff9a70': '#e05a38'
+  };
+  var ironClub = {
+    '#f0b088': '#e0e8f0', '#ff9a70': '#a8b4c8', '#e0b040': '#a8b4c8', '#ffe090': '#e0e8f0', '#c07850': '#6c7890',
+    '#a06840': '#6c7890', '#c89068': '#a8b4c8', '#a07848': '#6c7890', '#c8a070': '#a8b4c8', '#6c4428': '#3a3450',
+    '#6c4028': '#3a3450', '#4a2a18': '#3a3450', '#9a7018': '#6c7890', '#2c5020': '#3a3450', '#80b060': '#6c7890',
+    '#4c8038': '#3a3450', '#0a3a1e': '#3a3450', '#1f8a3c': '#6c7890', '#c8e8a0': '#a8b4c8'
+  };
+  var skin2 = {
+    '#c8e8a0': '#d8f0ff', '#80b060': '#90d0ff', '#4c8038': '#4c8038', '#2c5020': '#0a3a1e', '#1f8a3c': '#2458a8', '#0a3a1e': '#0a1148'
+  };
+  var tunic2 = {
+    '#c8a070': '#d0a8ff', '#a07848': '#9a68e0', '#c89068': '#9a68e0', '#a06840': '#5a38a0', '#c07850': '#9a68e0',
+    '#f0b088': '#d0a8ff', '#e8b890': '#d0a8ff', '#6c4428': '#2a1e44', '#6c4028': '#2a1e44', '#4a2a18': '#2a1e44',
+    '#e0b040': '#e0b040', '#ffe090': '#ffe090', '#9a7018': '#9a7018', '#ff9a70': '#9a68e0'
+  };
+  var glowHead = {
+    '#f0b088': '#fff6d0', '#ff9a70': '#ffe090', '#e0b040': '#e0b040', '#ffe090': '#fff6d0', '#c07850': '#9a68e0',
+    '#a06840': '#5a38a0', '#c89068': '#9a68e0', '#a07848': '#5a38a0', '#c8a070': '#d0a8ff', '#6c4428': '#2a1e44',
+    '#6c4028': '#2a1e44', '#4a2a18': '#2a1e44', '#9a7018': '#9a7018'
+  };
+  var tops, x;
   if (stage === 1) {
-    k.tint({
-      '#c8e8a0': '#b7d48a', '#80b060': '#5a8a48', '#4c8038': '#3d6a30', '#2c5020': '#2a4a1c', '#1f8a3c': '#2f6a32', '#0a3a1e': '#1e3a18',
-      '#c8a070': '#c89068', '#a07848': '#a06840', '#6c4428': '#6c4028', '#e0b040': '#e05a38', '#ffe090': '#ff9a70', '#9a7018': '#9a2a20'
-    });
-    for (y = 5; y <= 13; y++) for (x = 27; x <= 54; x++) {
-      c = grid[y][x];
-      if (!c || k.ink(c) || face(x, y)) continue;
-      grid[y][x] = y <= 8 ? '#e0e8f0' : y <= 11 ? '#a8b4c8' : '#6c7890';
-    }
-    k.rect(30, 13, 50, 14, '#3a3450', face);
-    k.horn(31, 9, 8, -4, 1, '#6c7890', '#e05a38', face);
-    k.horn(40, 7, 9, 0, 2, '#a8b4c8', '#ffd0b0', face);
-    k.horn(50, 9, 8, 4, 1, '#6c7890', '#e05a38', face);
-    k.spike(27, 12, -1, -1, 7, 1, '#6c7890', '#e05a38', face);
-    k.spike(54, 11, 1, -1, 7, 1, '#6c7890', '#e05a38', face);
-    k.rect(31, 20, 32, 25, '#e05a38', eyes);
-    k.rect(46, 20, 47, 25, '#e05a38', eyes);
-    for (y = 50; y < H; y++) for (x = 0; x <= 21; x++) {
-      c = grid[y][x];
-      if (!c || k.ink(c)) continue;
-      grid[y][x] = x <= 8 ? '#e0e8f0' : '#a8b4c8';
-    }
-    k.rect(4, 52, 14, 56, '#e0e8f0');
-    k.rect(5, 53, 13, 55, '#ffffff');
-    k.spike(4, 54, -1, 0, 4, 1, '#e0e8f0', '#e05a38');
+    k.recolor(ironClub, club);
+    k.recolor(tunic1, function (x, y) { return !club(x, y) && !face(x, y); });
+    k.recolor(skin1);
     k.outline('#e05a38');
   } else {
-    k.tint({
-      '#c8e8a0': '#4c8038', '#80b060': '#1f8a3c', '#4c8038': '#0a3a1e', '#2c5020': '#0a3a1e', '#1f8a3c': '#1f8a3c', '#0a3a1e': '#082818',
-      '#c8a070': '#5a38a0', '#a07848': '#2a1e44', '#6c4428': '#2a1e44', '#4a2a18': '#1a1428', '#e0b040': '#e0b040', '#ffe090': '#ffe090',
-      '#9a7018': '#9a7018', '#6c4028': '#5a38a0', '#a06840': '#5a38a0', '#c07850': '#9a68e0'
+    k.recolor(glowHead, clubHead);
+    k.recolor({
+      '#f0b088': '#c8a070', '#ff9a70': '#a07848', '#e0b040': '#9a7018', '#ffe090': '#e0b040', '#c07850': '#6c4428',
+      '#a06840': '#6c4428', '#c89068': '#a07848', '#a07848': '#6c4028', '#6c4428': '#4a2a18', '#6c4028': '#4a2a18',
+      '#4a2a18': '#2a1e44', '#9a7018': '#6c4028'
+    }, function (x, y) { return club(x, y) && !clubHead(x, y); });
+    k.recolor(tunic2, function (x, y) { return !club(x, y) && !face(x, y); });
+    k.recolor(skin2);
+    tops = k.contourTop(31, 49, 12);
+    k.shadeBand(tops, 31, 49, 3, ['#9a7018', '#e0b040', '#ffe090']);
+    for (x = 33; x <= 47; x += 7) {
+      if (tops[x] < 0) continue;
+      k.horn(x, tops[x] - 2, 5, x < 40 ? -1 : (x > 40 ? 1 : 0), 1, '#e0b040', '#fff6d0');
+    }
+    k.inkRim(function (x, y) {
+      var c = k.get(x, y);
+      return y <= 12 && (c === '#9a7018' || c === '#e0b040' || c === '#ffe090' || c === '#fff6d0');
     });
-    for (y = 6; y <= 13; y++) for (x = 28; x <= 53; x++) {
-      c = grid[y][x];
-      if (!c || k.ink(c) || face(x, y)) continue;
-      grid[y][x] = y <= 9 ? '#ffe090' : '#e0b040';
-    }
-    k.rect(29, 12, 52, 14, '#9a7018', face);
-    k.horn(31, 8, 11, -4, 2, '#e0b040', '#fff6d0', face);
-    k.horn(40, 6, 13, 0, 2, '#ffe090', '#fff6d0', face);
-    k.horn(50, 8, 11, 4, 2, '#e0b040', '#fff6d0', face);
-    k.disc(24, 33, 4, '#e0e8f0', face);
-    k.disc(24, 33, 3, '#c8a070', face);
-    k.set(22, 32, '#1a1428'); k.set(26, 32, '#1a1428'); k.rect(23, 35, 25, 35, '#1a1428');
-    k.disc(56, 31, 5, '#e0e8f0', face);
-    k.disc(56, 31, 3, '#c8a070', face);
-    k.set(54, 30, '#1a1428'); k.set(58, 30, '#1a1428'); k.rect(55, 33, 57, 33, '#1a1428');
-    k.spike(20, 32, -1, 0, 6, 1, '#ffe090', '#fff6d0');
-    k.spike(61, 30, 1, 0, 6, 1, '#ffe090', '#fff6d0');
-    for (y = 48; y < H; y++) for (x = 0; x <= 20; x++) {
-      if (grid[y][x] && !k.ink(grid[y][x])) grid[y][x] = null;
-    }
-    k.rect(11, 30, 13, 70, '#6c4428');
-    k.rect(12, 30, 12, 70, '#c8a070');
-    k.disc(12, 27, 5, '#5a38a0');
-    k.disc(12, 27, 3, '#9a68e0');
-    k.disc(12, 27, 1, '#fff6d0');
-    k.rect(10, 42, 14, 43, '#e0b040');
-    k.rect(10, 54, 14, 55, '#e0b040');
     k.outline('#ffe090');
   }
   return grid;
@@ -712,63 +745,58 @@ function evolveGoblin(baked, stage) {
 function evolveOrc(baked, stage) {
   var grid = cloneGrid(baked);
   if (stage <= 0) return grid;
-  var W = baked.W, H = baked.H, k = foeKit(grid, W, H);
-  function eyes(x, y) { return x >= 30 && x <= 46 && y >= 16 && y <= 24; }
-  function face(x, y) { return x >= 28 && x <= 48 && y >= 15 && y <= 30; }
-  var x, y, c, span, bodyR, width;
+  var k = foeKit(grid, baked.W, baked.H);
+  function axe(x, y) { return x <= 20 && y >= 40; }
+  function pauldron(x, y) { return (x >= 14 && x <= 32 && y >= 20 && y <= 38) || (x >= 46 && x <= 68 && y >= 14 && y <= 34); }
+  function belt(x, y) { return x >= 28 && x <= 52 && y >= 36 && y <= 48; }
+  function face(x, y) { return x >= 28 && x <= 48 && y >= 14 && y <= 30; }
+  var skin1 = {
+    '#c8e8a0': '#ff9a70', '#80b060': '#c07850', '#4c8038': '#a06840', '#2c5020': '#6c4428', '#0a3a1e': '#4a2a18'
+  };
+  var iron1 = {
+    '#c8a070': '#a8b4c8', '#a07848': '#6c7890', '#c89068': '#a8b4c8', '#a06840': '#6c7890', '#c07850': '#e05a38',
+    '#e8b890': '#ff9a70', '#f0b088': '#ff9a70', '#6c4428': '#3a3450', '#6c4028': '#3a3450', '#4a2a18': '#3a3450',
+    '#e0b040': '#e05a38', '#ffe090': '#ff9a70', '#9a7018': '#9a2a20'
+  };
+  var axe1 = {
+    '#ffffff': '#ffd0b0', '#e0e8f0': '#ff9a70', '#a8b4c8': '#e05a38', '#6c7890': '#9a2a20', '#6a6488': '#9a2a20',
+    '#3a3450': '#3a3450', '#ffd8b8': '#ff9a70', '#fff0e0': '#ffd0b0', '#ffd0b0': '#e05a38'
+  };
+  var skin2 = {
+    '#c8e8a0': '#a8b4c8', '#80b060': '#6a6488', '#4c8038': '#3a3450', '#2c5020': '#2a1e44', '#0a3a1e': '#2a1e44'
+  };
+  var gold2 = {
+    '#c8a070': '#ffe090', '#a07848': '#e0b040', '#c89068': '#ffe090', '#a06840': '#e0b040', '#c07850': '#ffe090',
+    '#e8b890': '#fff6d0', '#f0b088': '#fff6d0', '#6c4428': '#e0b040', '#6c4028': '#e0b040', '#4a2a18': '#9a7018',
+    '#e0b040': '#ffe090', '#ffe090': '#fff6d0', '#9a7018': '#e0b040', '#6c7890': '#e0b040', '#a8b4c8': '#ffe090',
+    '#3a3450': '#9a7018', '#6a6488': '#e0b040'
+  };
+  var axe2 = {
+    '#ffffff': '#fff6d0', '#e0e8f0': '#ffe090', '#a8b4c8': '#e0b040', '#6c7890': '#9a7018', '#6a6488': '#9a7018',
+    '#3a3450': '#6c4028', '#ffd8b8': '#ffe090', '#fff0e0': '#fff6d0', '#ffd0b0': '#e0b040'
+  };
+  var tops;
   if (stage === 1) {
-    k.tint({
-      '#c8e8a0': '#80b060', '#80b060': '#4c8038', '#4c8038': '#2c5020', '#2c5020': '#1e3a18', '#0a3a1e': '#142810',
-      '#e0b040': '#e05a38', '#ffe090': '#ff9a70', '#9a7018': '#9a2a20', '#c8a070': '#a06840'
-    });
-    k.disc(22, 30, 6, '#6c7890', face);
-    k.disc(22, 29, 4, '#a8b4c8', face);
-    k.disc(55, 23, 7, '#6c7890', face);
-    k.disc(55, 22, 5, '#a8b4c8', face);
-    k.spike(18, 26, -1, -1, 8, 1, '#a8b4c8', '#e05a38', face);
-    k.spike(22, 25, 0, -1, 7, 1, '#e0e8f0', '#ffd0b0', face);
-    k.spike(58, 18, 1, -1, 8, 1, '#a8b4c8', '#e05a38', face);
-    k.spike(54, 17, 0, -1, 7, 1, '#e0e8f0', '#ffd0b0', face);
-    for (y = 28; y <= 36; y++) { k.set(33, y, '#e05a38'); k.set(34, y, '#ff9a70'); }
-    for (y = 30; y <= 38; y++) { k.set(42, y, '#e05a38'); k.set(43, y, '#ff9a70'); }
-    for (y = 44; y < 60; y++) for (x = 0; x <= 16; x++) {
-      c = grid[y][x];
-      if (!c || k.ink(c)) continue;
-      if (c === '#a8b4c8' || c === '#e0e8f0' || c === '#ffffff' || c === '#6c7890') grid[y][x] = y % 2 ? '#e05a38' : '#e0e8f0';
-    }
+    k.recolor(axe1, axe);
+    k.recolor(skin1);
+    k.recolor(iron1, function (x, y) { return (pauldron(x, y) || belt(x, y)) && !axe(x, y) && !face(x, y); });
     k.outline('#e05a38');
   } else {
-    k.tint({
-      '#c8e8a0': '#c8a070', '#80b060': '#6c4028', '#4c8038': '#4a2a18', '#2c5020': '#4a2a18', '#0a3a1e': '#2a1e18',
-      '#e0b040': '#e0b040', '#ffe090': '#ffe090', '#9a7018': '#9a7018',
-      '#6c4428': '#9a2a20', '#a06840': '#e05a38', '#c89068': '#ff9a70', '#4a2a18': '#6c4028',
-      '#3a3450': '#9a7018', '#6a6488': '#e0b040'
+    k.recolor(axe2, axe);
+    k.recolor(skin2);
+    k.recolor(gold2, function (x, y) { return (pauldron(x, y) || belt(x, y) || axe(x, y)) && !face(x, y); });
+    k.recolor({
+      '#6c4428': '#6c7890', '#6c4028': '#3a3450', '#4a2a18': '#3a3450', '#a06840': '#a8b4c8', '#a07848': '#6c7890',
+      '#c8a070': '#e0b040', '#e0b040': '#ffe090', '#ffe090': '#fff6d0', '#9a7018': '#e0b040'
+    }, function (x, y) { return x >= 28 && x <= 50 && y <= 12; });
+    tops = k.contourTop(30, 48, 12);
+    k.shadeBand(tops, 32, 46, 2, ['#9a7018', '#e0b040', '#ffe090']);
+    k.horn(33, (tops[33] >= 0 ? tops[33] : 8) - 1, 6, -2, 1, '#6c7890', '#ffe090');
+    k.horn(45, (tops[45] >= 0 ? tops[45] : 8) - 1, 6, 2, 1, '#6c7890', '#ffe090');
+    k.inkRim(function (x, y) {
+      var c = k.get(x, y);
+      return y <= 12 && (c === '#9a7018' || c === '#e0b040' || c === '#ffe090' || c === '#fff6d0' || c === '#6c7890');
     });
-    for (y = 20; y <= 64; y++) {
-      span = k.rowSpan(y);
-      if (span.R < 0) continue;
-      bodyR = span.R;
-      width = 5 + Math.floor((y - 20) / 5);
-      for (x = bodyR + 1; x <= Math.min(W - 1, bodyR + width); x++) {
-        grid[y][x] = x === bodyR + width ? '#9a2a20' : ((x + y) % 5 === 0 ? '#9a7018' : '#e05a38');
-      }
-    }
-    for (y = 4; y <= 12; y++) for (x = 29; x <= 49; x++) {
-      c = grid[y][x];
-      if (!c || k.ink(c) || face(x, y)) continue;
-      grid[y][x] = y <= 7 ? '#e0e8f0' : '#a8b4c8';
-    }
-    k.rect(31, 12, 47, 13, '#6c7890', face);
-    k.horn(30, 8, 12, -5, 2, '#6c7890', '#e0b040', face);
-    k.horn(48, 8, 12, 5, 2, '#6c7890', '#e0b040', face);
-    k.horn(39, 6, 10, 0, 2, '#a8b4c8', '#ffe090', face);
-    k.disc(22, 30, 6, '#e0b040', face);
-    k.disc(22, 29, 4, '#ffe090', face);
-    k.disc(55, 23, 7, '#e0b040', face);
-    k.disc(55, 22, 5, '#ffe090', face);
-    k.disc(40, 37, 6, '#9a2a20', face);
-    k.disc(40, 37, 4, '#e0b040', face);
-    k.set(40, 37, '#fff6d0');
     k.outline('#ffe090');
   }
   return grid;
