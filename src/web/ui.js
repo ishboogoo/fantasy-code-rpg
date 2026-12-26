@@ -18,7 +18,10 @@
   G.applyPrefs = function () {
     document.body.classList.toggle('classic', G.pref('window') === 'classic');
     document.body.classList.toggle('reduce', G.pref('reduce') === 'on' || matchMedia('(prefers-reduced-motion: reduce)').matches);
+    document.body.classList.toggle('battle-fast', G.pref('battleSpeed') === 'fast');
   };
+  G.battleFast = function () { return G.pref('battleSpeed') === 'fast'; };
+  G.pace = function (ms) { return G.battleFast() ? Math.max(80, Math.round(ms * 0.5)) : ms; };
   G.applyPrefs();
 
   // ---- Chiptune SFX: lazy AudioContext, mute and volume in localStorage ----
@@ -138,6 +141,25 @@
   G.heroCanvas = function (c, pose, k, flip) {
     var l = G.look(c);
     return G.paint(G.el('canvas', 'px'), hero2({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, pose: pose || 'idle', cursed: (c.status || []).indexOf('cursed') >= 0 }), k || 3, flip);
+  };
+  // Baked battle sprites do not share one native facing. Heroes stand on the right, so battle
+  // flips only the poses that would otherwise look away from the enemy on the left.
+  // true = native art already faces left; false = native art faces right and must be mirrored.
+  var NATIVE_FACE_LEFT = {
+    fighter: { idle: true, attack: false, victory: false },
+    thief: { idle: false, attack: false, victory: false },
+    mage: { idle: false, attack: false, victory: false },
+    cleric: { idle: true, attack: false, victory: true },
+    bard: { idle: true, attack: false, victory: false },
+  };
+  G.battleFlip = function (c, pose) {
+    var job = (c && c.job) || 'fighter';
+    var p = pose === 'attack' || pose === 'victory' ? pose : 'idle';
+    var table = NATIVE_FACE_LEFT[job] || NATIVE_FACE_LEFT.fighter;
+    return !table[p];
+  };
+  G.battleHeroCanvas = function (c, pose, k) {
+    return G.heroCanvas(c, pose, k, G.battleFlip(c, pose));
   };
   G.heroWalkSprite = function (c, dir, frame) {
     var l = G.look(c);
@@ -259,4 +281,10 @@
   G.type = function (x) { var d = G.t('types'); return (d && d[x]) || x; };
   G.stars = function (trust) { var n = Math.round(trust * 5); return '●●●●●'.slice(0, n) + '○○○○○'.slice(0, 5 - n); };
   G.proofWords = function (p) { return G.t(p === 'command' ? 'proofCommand' : p === 'human' ? 'proofHuman' : 'proofJudge'); };
+  /** Knowledge-level blurbs come from the engine in English; show the matching line in the chosen language. */
+  G.knowledgeHelp = function () {
+    var lv = (G.state && G.state.knowledge) || 'adventurer';
+    var line = G.t('knowledgeHelp.' + lv);
+    return (typeof line === 'string' && line !== 'knowledgeHelp.' + lv) ? line : ((G.state && G.state.knowledgeBanner) || '');
+  };
 })();

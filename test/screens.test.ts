@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
@@ -30,7 +30,7 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
   try {
     await waitFor(async () => {
       try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
-    }, 15000, "Chrome");
+    }, 30000, "Chrome");
     const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string };
     const ws = new WebSocket(version.webSocketDebuggerUrl);
     await new Promise<void>((resolve, reject) => { ws.addEventListener("open", () => resolve()); ws.addEventListener("error", () => reject(new Error("Chrome socket"))); });
@@ -71,7 +71,15 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
       ws.close();
     }
   } finally {
-    chrome.kill("SIGTERM");
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      chrome.kill("SIGTERM");
+      await Promise.race([
+        new Promise<void>((resolve) => chrome.once("exit", () => resolve())),
+        new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+      ]);
+      if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
+    }
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* profile cleanup is best-effort */ }
   }
 }
 
@@ -215,3 +223,66 @@ test("settings show Sound Effects controls and battle/settings HUDs clear the kn
     server.close();
   }
 });
+
+test("four-hero battle HUD, Japanese settings, and battle facing stay inside their frames", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-hud-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  for (const [id, name, job] of [["aria", "Aria", "fighter"], ["rook", "Rook", "thief"], ["mira", "Mira", "mage"], ["cass", "Cass", "cleric"]] as const) {
+    w.party.push({ id, name, adapter: "mock", job, tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  }
+  w.enemies.push({
+    id: "q-long", name: "Login page crashes on empty email when the session cookie is missing", kind: "goblin", level: 2,
+    description: "long title", status: "lurking", budget: { gold: 1, maxTurns: 4 }, approved: true,
+    criteria: [{ id: "works", description: "it works", met: false }],
+  });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.cmd('settings', { language: 'ja' }).then(() => G.go('settings'))");
+      await waitFor(async () => /知識レベル/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "Japanese settings");
+      const ja = String(await evalPage("((document.body && document.body.innerText) || '')"));
+      assert.match(ja, /知識レベル：アドベンチャー/);
+      assert.match(ja, /戦闘スピード/);
+      assert.match(ja, /ふつう/);
+      assert.match(ja, /はやい/);
+      assert.doesNotMatch(ja, /Knowledge: Adventurer/);
+      assert.doesNotMatch(ja, /セーブポイントで止まる/);
+      const wraps = await evalPage(`(() => {
+        return [...document.querySelectorAll('.settings-row .h1')].every((n) => n.scrollHeight <= n.clientHeight + 1);
+      })()`);
+      assert.equal(wraps, true, "Japanese settings labels sit on one line");
+
+      await evalPage("G.cmd('settings', { playStyle: 'story', checkpoints: false })");
+      await evalPage("G.cmd('battle', { id: 'q-long', party: ['aria', 'rook', 'mira', 'cass'] })");
+      await evalPage("G.go('battle')");
+      await waitFor(async () => documentHasParty(await evalPage("((document.body && document.body.innerText) || '')")) && Number(await evalPage("document.querySelectorAll('.battle-party .hero-row').length")) === 4, 12000, "the four-hero battle party");
+      const idleFit = await evalPage(`(() => {
+        const box = document.querySelector('.battle-party');
+        const hint = document.querySelector('.battle-hint');
+        if (!box || !hint) return false;
+        const br = box.getBoundingClientRect(), hr = hint.getBoundingClientRect();
+        const rows = [...box.querySelectorAll('.hero-row')];
+        return rows.length === 4 && rows.every((row) => {
+          const r = row.getBoundingClientRect();
+          return r.top >= br.top - 1 && r.bottom <= br.bottom + 1 && r.left >= br.left - 1 && r.right <= br.right + 1;
+        }) && br.bottom <= hr.top - 4;
+      })()`);
+      assert.equal(idleFit, true, "four heroes fit inside the party box above the hint bar");
+      assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'idle')"), false);
+      assert.equal(await evalPage("G.battleFlip(G.hero('rook'), 'idle')"), true);
+      assert.equal(await evalPage("G.battleFlip(G.hero('mira'), 'idle')"), true);
+      assert.equal(await evalPage("G.battleFlip(G.hero('cass'), 'idle')"), false);
+      assert.equal(await evalPage("G.battleFlip(G.hero('aria'), 'attack')"), true);
+      assert.equal(await evalPage("G.battleFlip(G.hero('cass'), 'attack')"), true);
+    });
+  } finally {
+    server.close();
+  }
+});
+
+function documentHasParty(text: unknown): boolean {
+  return /Aria/.test(String(text)) && /Cass/.test(String(text));
+}
