@@ -161,6 +161,7 @@ function keepIn(contents, allowed) {
 
 /** No camera, microphone, location, notifications, USB…: a page gets only what `allow` names. */
 function lockDown(ses, allow) {
+  ses.setSpellCheckerEnabled(false); // otherwise Chromium downloads a dictionary from Google at every first start
   ses.setPermissionRequestHandler((_c, permission, done, d) => done(allow(permission, d.requestingUrl)));
   ses.setPermissionCheckHandler((_c, permission, origin) => allow(permission, origin));
 }

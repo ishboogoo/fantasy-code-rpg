@@ -18,7 +18,7 @@ const alive = async (pid) => (await listProcesses()).some((p) => p.pid === pid);
 const powershell = (c) => execFileSync("powershell.exe", ["-NoProfile", "-Command", c], { encoding: "utf8" }).trim();
 /** Programs running from the installed app's folder. */
 const ours = (dir) => powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
-const versionOf = (exe) => powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`);
+const versionOf = (exe) => powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split(".").slice(0, 3).join("."); // Windows adds a fourth number
 const asks = (home) => until("a question", () => home.eval("!document.getElementById('veil').hidden"));
 const atHome = (home) => until("the start page", () => home.eval("!document.getElementById('home').hidden"));
 
@@ -33,8 +33,6 @@ const first = versionOf(exe);
 console.log(dir, first);
 const numbers = { installerMB: MB(statSync(setup).size), installedMB: MB(folderSize(dir)), gameMB: MB(folderSize(join(dir, "resources", "game"))) };
 console.log(numbers);
-const signature = powershell(`(Get-AuthenticodeSignature '${setup}').Status`);
-console.log("signature:", signature);
 
 step("Updates come from this machine for the test, not from GitHub");
 const feed = join(dir, "resources", "app-update.yml");
