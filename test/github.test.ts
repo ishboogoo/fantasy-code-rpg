@@ -1,0 +1,225 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { githubUrl, heldBack, homeStatus, makeHome, repoName, sendHome, shouldAskHome, signIn } from "../src/github.ts";
+import { startPlay } from "../src/play.ts";
+import { Store } from "../src/store.ts";
+
+const windows = process.platform === "win32";
+// Put together here so that this file doesn't look like it holds a key itself.
+const FAKE_KEY = `sk-${"proj-"}${"a1B2".repeat(10)}`;
+const project = (files: Record<string, string> = {}): string => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "fcrpg home ")));
+  for (const [name, text] of Object.entries(files)) { mkdirSync(join(dir, name, ".."), { recursive: true }); writeFileSync(join(dir, name), text); }
+  return dir;
+};
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+/**
+ * A stand-in for `gh` that keeps "GitHub" in a folder, with a real `git` beside it. Git is told to use that folder
+ * whenever a github.com address comes up, so nothing in these tests reaches the network.
+ */
+async function withGithub(opts: { signedIn?: boolean; visibility?: string }, body: (hub: { log(): string[]; has(repo: string): string[]; set(o: Record<string, unknown>): void }) => Promise<void>): Promise<void> {
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), "fcrpg-gh-")));
+  const set = (o: Record<string, unknown>) => writeFileSync(join(bin, "state.json"), JSON.stringify(o));
+  set({ signedIn: true, visibility: "PRIVATE", ...opts });
+  writeFileSync(join(bin, "gh"), `#!${process.execPath}
+const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
+const bin = ${JSON.stringify(bin)}, a = process.argv.slice(2), s = JSON.parse(fs.readFileSync(path.join(bin, "state.json"), "utf8"));
+fs.appendFileSync(path.join(bin, "log"), a.join(" ") + "\\n");
+if (a[0] === "--version") console.log("gh version 2.89.0");
+else if (a[0] === "api") { if (!s.signedIn) { console.error("To get started with GitHub CLI, please run: gh auth login"); process.exit(4); } console.log("mira-dev"); }
+else if (a[0] === "auth" && a[1] === "login") { console.error("! First copy your one-time code: 12AB-34CD"); console.error("Open this URL to continue in your web browser: https://github.com/login/device"); setTimeout(() => process.exit(s.fails ? 1 : 0), 300); }
+else if (a[0] === "repo" && a[1] === "create") {
+  const repo = path.join(bin, "hub", "mira-dev", a[2] + ".git");
+  if (fs.existsSync(repo)) { console.error("GraphQL: Name already exists on this account (createRepository)"); process.exit(1); }
+  execFileSync("git", ["init", "-q", "--bare", repo]);
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/mira-dev/" + a[2] + ".git"]);
+}
+else if (a[0] === "repo" && a[1] === "view") console.log(s.visibility);
+else process.exit(1);
+`);
+  chmodSync(join(bin, "gh"), 0o755);
+  writeFileSync(join(bin, "gitconfig"), `[url "file://${bin}/hub/"]\n\tinsteadOf = https://github.com/\n`);
+  const before = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL };
+  process.env.PATH = `${bin}${delimiter}${before.PATH}`;
+  process.env.GIT_CONFIG_GLOBAL = join(bin, "gitconfig");
+  try {
+    await body({
+      set, log: () => existsSync(join(bin, "log")) ? readFileSync(join(bin, "log"), "utf8").trim().split("\n") : [],
+      has: (repo) => { try { return git(join(bin, "hub", "mira-dev", `${repo}.git`), "ls-tree", "-r", "--name-only", "main").split("\n").sort(); } catch { return []; } },
+    });
+  } finally {
+    for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+}
+
+test("addresses and names", () => {
+  for (const a of ["https://github.com/a/b.git", "git@github.com:a/b.git", "ssh://git@github.com/a/b", "https://x:y@github.com/a/b/"]) assert.equal(githubUrl(a), "https://github.com/a/b");
+  for (const a of ["https://gitlab.com/a/b", "https://github.com.evil.example/a/b", "/tmp/x", ""]) assert.equal(githubUrl(a), undefined);
+  assert.equal(repoName("My Café Game!"), "My-Cafe-Game");
+  assert.equal(repoName("夢"), "my-project");
+  assert.equal(repoName("--help"), "help");
+});
+
+test("a new project is asked once; one with a home, a bigger project or a history isn't", () => {
+  const dir = project();
+  assert.equal(shouldAskHome(dir, undefined, 0), true);
+  assert.equal(shouldAskHome(dir, { on: "here" }, 0), false);
+  assert.equal(shouldAskHome(dir, undefined, 3), false);
+  git(dir, "init", "-q");
+  assert.equal(shouldAskHome(dir, undefined, 0), true);
+  mkdirSync(join(dir, "part"));
+  assert.equal(shouldAskHome(join(dir, "part"), undefined, 0), false);
+  git(dir, "remote", "add", "origin", "https://example.com/x.git");
+  assert.equal(shouldAskHome(dir, undefined, 0), false);
+});
+
+test("files that look like keys are noticed, examples aren't", () => {
+  const files = { ".env": "A=1", "app/.env.local": "A=1", ".env.example": "KEY=", "src/a.ts": `const k = "${FAKE_KEY}"`, "src/b.ts": "const risk = 'sk-short'", "id_ed25519": "x", "server.pem": "x", "notes.md": "my key ring" };
+  const dir = project(files);
+  assert.deepEqual(heldBack(dir, Object.keys(files)).keys.sort(), [".env", "app/.env.local", "id_ed25519", "server.pem", "src/a.ts"]);
+});
+
+test("one press makes a private home, without the keys or the guild's own files", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "index.html": "<h1>hi</h1>", "src/app.js": "1", "src/with space.js": "2", ".env": "SECRET=1", "config[1].js": FAKE_KEY, ".fcrpg/world.json": "{}" });
+    const s = await homeStatus(dir);
+    assert.equal(s.step, "ready");
+    assert.equal(s.account, "mira-dev");
+    await assert.rejects(makeHome(dir, "bad name; rm"), /letters, numbers/);
+    const r = await makeHome(dir, "my-shop");
+    assert.equal(r.state, "made", r.message);
+    assert.equal(r.url, "https://github.com/mira-dev/my-shop");
+    assert.deepEqual(hub.has("my-shop"), ["index.html", "src/app.js", "src/with space.js"]);
+    assert.deepEqual([...r.files!].sort(), [".env", "config[1].js"]);
+    assert.match(r.message, /stay on this computer only: .*\.env/);
+    assert.ok(existsSync(join(dir, ".env")), "nothing is deleted");
+    const create = hub.log().find((l) => l.startsWith("repo create"))!;
+    assert.match(create, /--private/);
+    assert.doesNotMatch(create, /--public|--push/);
+    assert.equal((await homeStatus(dir)).step, "has-home");
+
+    // Later work goes too, and what was held back stays held back.
+    writeFileSync(join(dir, "new.js"), "3");
+    git(dir, "add", "-A"); git(dir, "commit", "-qm", "kept");
+    writeFileSync(join(dir, "loose.js"), "4");
+    const sent = await sendHome(dir, r.url!);
+    assert.equal(sent.state, "sent");
+    assert.match(sent.message, /1 changed file is not in a save point/);
+    assert.deepEqual(hub.has("my-shop"), ["index.html", "new.js", "src/app.js", "src/with space.js"]);
+
+    // If it has become public since, nothing goes out before you have seen that. The same for a new key.
+    hub.set({ signedIn: true, visibility: "PUBLIC" });
+    writeFileSync(join(dir, "key.js"), FAKE_KEY);
+    git(dir, "add", "-A"); git(dir, "commit", "-qm", "oops");
+    const look = await sendHome(dir, r.url!);
+    assert.equal(look.state, "look");
+    assert.match(look.message, /Nothing was sent yet\. Other people can see.*key\.js/);
+    assert.ok(!hub.has("my-shop").includes("key.js"));
+    git(dir, "remote", "set-url", "origin", "https://github.com/someone/else.git");
+    await assert.rejects(sendHome(dir, r.url!), /somewhere else/);
+  });
+});
+
+test("a project with a history: keys already in it are shown before anything leaves", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1", "old.pem": "x" });
+    git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "one");
+    const head = git(dir, "rev-parse", "HEAD");
+    const r = await makeHome(dir, "old-one");
+    assert.equal(r.state, "look");
+    assert.deepEqual(r.files, ["old.pem"]);
+    assert.ok(!hub.log().some((l) => l.startsWith("repo create")));
+    assert.equal((await makeHome(dir, "old-one", true)).state, "made");
+    assert.equal(git(dir, "rev-parse", "HEAD"), head, "your history is not changed");
+  });
+});
+
+test("keys and guild files in older save points are found, and only new save points are searched later", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1", "夢 notes.js": FAKE_KEY, ".env": "A=1" });
+    git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "one");
+    git(dir, "rm", "-q", ".env", "夢 notes.js"); git(dir, "commit", "-qm", "take the keys out");
+    // A key that only ever existed inside a merge.
+    git(dir, "checkout", "-qb", "side"); writeFileSync(join(dir, "b.js"), "1"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "side");
+    git(dir, "checkout", "-q", "main"); writeFileSync(join(dir, "c.js"), "1"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "main");
+    git(dir, "merge", "-q", "--no-commit", "--no-ff", "side"); writeFileSync(join(dir, "merged.js"), FAKE_KEY); git(dir, "add", "-A"); git(dir, "commit", "-qm", "merge");
+    const r = await makeHome(dir, "past");
+    assert.equal(r.state, "look");
+    assert.deepEqual([...r.files!].sort(), [".env", "merged.js", "夢 notes.js"].sort());
+    assert.match(r.message, /These files are gone, but older save points still hold them/);
+    assert.ok(!hub.log().some((l) => l.startsWith("repo create")));
+    assert.equal((await makeHome(dir, "past", true)).state, "made");
+
+    // What GitHub already has isn't brought up again. A key saved and deleted since the last time is.
+    writeFileSync(join(dir, "d.js"), "1"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "fine");
+    assert.equal((await sendHome(dir, r.url ?? "https://github.com/mira-dev/past")).state, "sent");
+    writeFileSync(join(dir, "slip.js"), FAKE_KEY); git(dir, "add", "-A"); git(dir, "commit", "-qm", "slip");
+    git(dir, "rm", "-q", "slip.js"); git(dir, "commit", "-qm", "undo");
+    const again = await sendHome(dir, "https://github.com/mira-dev/past");
+    assert.equal(again.state, "look");
+    assert.deepEqual(again.files, ["slip.js"]);
+  });
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1", ".fcrpg/world.json": "{}" });
+    git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "one");
+    const r = await makeHome(dir, "guild");
+    assert.equal(r.state, "look");
+    assert.match(r.message, /guild's own files \(\.fcrpg\) are in this project's save points/);
+    assert.ok(!hub.log().some((l) => l.startsWith("repo create")));
+  });
+});
+
+test("nothing is uploaded when GitHub doesn't say private, when the name is taken, or from a folder inside a project", { skip: windows }, async () => {
+  await withGithub({ visibility: "PUBLIC" }, async (hub) => {
+    const dir = project({ "a.js": "1" });
+    await assert.rejects(makeHome(dir, "shop"), /doesn't show mira-dev\/shop as private, so none of your files were sent/);
+    assert.deepEqual(hub.has("shop"), []);
+    assert.equal(git(dir, "remote"), "");
+    hub.set({ signedIn: true, visibility: "PRIVATE" });
+    await assert.rejects(makeHome(dir, "shop"), /already have a project called shop/);
+    mkdirSync(join(dir, "part"));
+    assert.equal((await homeStatus(join(dir, "part"))).step, "wrong-folder");
+    hub.set({ signedIn: false });
+    assert.equal((await homeStatus(dir)).step, "needs-sign-in");
+    await assert.rejects(makeHome(dir, "other"), /aren't signed in/);
+  });
+});
+
+test("signing in passes on GitHub's code and nothing else", { skip: windows }, async () => {
+  await withGithub({ signedIn: false }, async (hub) => {
+    const s = signIn(tmpdir());
+    for (let i = 0; i < 100 && !s.state.done; i++) await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(s.state, { code: "12AB-34CD", done: true });
+    assert.ok(hub.log().includes("auth login --hostname github.com --git-protocol https --web"));
+    hub.set({ fails: true });
+    const bad = signIn(tmpdir());
+    for (let i = 0; i < 100 && !bad.state.done; i++) await new Promise((r) => setTimeout(r, 30));
+    assert.match(bad.state.failed!, /didn't finish/);
+  });
+});
+
+test("the game asks a new project, remembers the answer, and makes the home", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1" });
+    new Store(dir).init();
+    const game = await startPlay(dir), at = new URL(game.url);
+    const state = async () => await (await fetch(new URL(`/api/state${at.search}`, at))).json() as { askHome: boolean; settings: { home?: unknown } };
+    const cmd = async (body: Record<string, unknown>) => await (await fetch(new URL(`/api/cmd${at.search}`, at), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Record<string, unknown>;
+    try {
+      assert.equal((await state()).askHome, true);
+      await cmd({ cmd: "homeHere" });
+      assert.equal((await state()).askHome, false);
+      assert.deepEqual((await state()).settings.home, { on: "here" });
+      assert.ok(!hub.log().some((l) => l.startsWith("repo")), "staying here asks GitHub for nothing");
+      assert.equal((await cmd({ cmd: "homeMake", name: "from-the-game" })).state, "made");
+      assert.deepEqual((await state()).settings.home, { on: "github", url: "https://github.com/mira-dev/from-the-game" });
+      assert.deepEqual(hub.has("from-the-game"), ["a.js"]);
+      assert.equal((await cmd({ cmd: "homeSend" })).state, "sent");
+    } finally { game.close(); }
+  });
+});

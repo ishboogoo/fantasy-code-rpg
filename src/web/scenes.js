@@ -5,6 +5,7 @@
   var S = G.scenes, t = G.t, el = G.el;
 
   /** Native 384×216 pixel backdrop, scaled onto the stage behind windows. */
+  G.paintBackdrop = paintBackdrop; // other files draw the same rooms
   function paintBackdrop(kind) {
     var cv = el('canvas', 'px'); cv.width = 384; cv.height = 216;
     cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
@@ -53,7 +54,6 @@
       rect(x - 1, y + 9, x + 2, y + 11, GOLD[2]);
       px(x, y + 8, GOLD[3]);
     }
-    G.paintBackdrop = paintBackdrop;
     if (kind === 'tavern') {
       sky();
       stoneWall(70, 150);
@@ -151,7 +151,7 @@
     w.classList.add('title-menu');
     var hasGame = G.state.party.length > 0;
     var items = [
-      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go('town'); } },
+      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go(G.state.askHome ? 'home' : 'town'); } },
     ];
     items.push(
       { label: t('worldMap'), action: function () { G.go('worldmap', { from: 'title' }); } },
@@ -1057,6 +1057,7 @@
     G.menu(w, [
       { label: t('artForge'), action: function () { G.go('forge', { from: 'settings' }); } },
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
+      { label: t('homeButton'), action: function () { G.go('home', { from: 'settings' }); } },
       { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
     ], { small: true, row: true });
   };

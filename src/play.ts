@@ -26,6 +26,7 @@ import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER
 import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { isTrusted, projectSetup, setTrust } from "./trust.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
+import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { ADAPTERS } from "./adapters/index.ts";
@@ -72,6 +73,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     ...extra,
     settings: settings(w),
     trust: { on: isTrusted(dirname(store.root)), setup: projectSetup(dirname(store.root)) },
+    askHome: shouldAskHome(dirname(store.root), settings(w).home, w.battles.length),
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -175,6 +177,8 @@ export interface PlayServer { url: string; close(): void }
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
   const store = new Store(projectDir);
+  /** Signing in to GitHub, one at a time. The page asks how it goes. */
+  let signing: ReturnType<typeof signIn> | undefined;
   const council = new Council(store.chronicleDir);
   const token = randomBytes(16).toString("hex");
   let fighting: string | null = null; // one battle at a time from the browser
@@ -437,6 +441,26 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         setTrust(projectDir, b.on === true);
         return { message: b.on === true ? "You trust this project." : "This project isn't trusted." };
       }
+      case "homeStatus": return { ...await homeStatus(projectDir) };
+      case "homeHere": return change(async (w) => { settings(w).home = { on: "here" }; return { message: "Your project stays on this computer. You can change that in Settings." }; });
+      case "homeSignIn": {
+        signing?.stop();
+        signing = signIn(projectDir);
+        return {};
+      }
+      case "homeSignInStatus": return { ...(signing?.state ?? { done: true }) };
+      case "homeSignInStop": { signing?.stop(); signing = undefined; return {}; }
+      // An upload can take a while, so the rest of the game doesn't wait for it.
+      case "homeMake": {
+        const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
+        if (r.state === "made") await change(async (w) => { settings(w).home = { on: "github", url: r.url }; });
+        return { ...r };
+      }
+      case "homeSend": {
+        const home = settings(store.load()).home;
+        if (home?.on !== "github" || !home.url) throw new Error("This project has no home on GitHub that the game made.");
+        return { ...await sendHome(projectDir, home.url, b.looked === true) };
+      }
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
         if (b.knowledge) setKnowledge(w, String(b.knowledge));
@@ -593,7 +617,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     server.listen(port, "127.0.0.1", () => {
       const addr = server.address();
       const p = typeof addr === "object" && addr ? addr.port : port;
-      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => server.close() });
+      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { signing?.stop(); server.close(); } });
     });
   });
 }
