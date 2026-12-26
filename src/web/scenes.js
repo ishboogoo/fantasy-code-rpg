@@ -325,7 +325,7 @@
       var p = el('div', 'poster'); p.style.left = 24 + i * 186 + 'px'; p.style.top = (i % 2 ? 120 : 100) + 'px';
       p.appendChild(el('div', 'wanted', t('wanted')));
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
-      p.appendChild(el('div', '', q.name));
+      p.appendChild(el('div', 'qname', q.name));
       p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
       p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
@@ -354,7 +354,7 @@
     if (!q) { G.go('board'); return; }
     var left = G.win(12, 8, 400, 576, 'scroll'); questCard(left, q);
     var mid = G.win(424, 8, 400, 512, 'scroll');
-    var right = G.win(836, 8, 304, 512);
+    var right = G.win(836, 8, 304, 512, 'scroll');
     var foot = G.win(424, 528, 716, 56);
 
     function showPlan(qq) {
@@ -527,10 +527,10 @@
       row.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div><div class="label"></div>';
       d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + c.company;
-      d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + c.role;
+      d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + t('jobHelp.' + c.job);
       row.appendChild(d); list.appendChild(row);
     });
-    var form = G.win(584, 8, 556, 576);
+    var form = G.win(584, 8, 556, 576, 'scroll');
     form.appendChild(el('div', 'h1', t('recruit')));
     function field(label, input) { var l = el('label'); l.style.cssText = 'display:grid;grid-template-columns:150px 1fr;align-items:center;margin:8px 0;gap:8px'; l.appendChild(el('span', 'label', label)); l.appendChild(input); form.appendChild(l); return input; }
     var name = field(t('name'), el('input')); name.maxLength = 24;
@@ -608,7 +608,7 @@
     var back = function () { G.go(params.from && params.from !== 'party' ? params.from : 'town', params.fromParams || {}); };
     var head = G.win(12, 12, 1128, null); head.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
     head.children[0].textContent = t('partyTitle'); head.children[1].textContent = t('partyHelp');
-    var list = G.win(12, 96, 1128, 488, 'scroll'); list.style.display = 'flex'; list.style.flexDirection = 'column'; list.style.gap = '8px';
+    var list = G.win(12, 96, 1128, 452, 'scroll'); list.style.display = 'flex'; list.style.flexDirection = 'column'; list.style.gap = '8px';
     var heroes = G.state.party;
     if (!heroes.length) list.appendChild(el('div', 'quiet', t('noHeroes')));
     var may = { read: 'mayRead', write: 'mayWrite', exec: 'mayExec', network: 'mayNetwork', openPr: 'mayPr', merge: 'mayMerge', recruit: 'mayRecruit' };
@@ -644,7 +644,7 @@
     var cur = 0;
     function sel(i) { if (!rows.length) return; cur = (i + rows.length) % rows.length; rows.forEach(function (r, j) { r.classList.toggle('sel', j === cur); }); rows[cur].scrollIntoView({ block: 'nearest' }); }
     sel(0);
-    var foot = G.win(12, 596, 1128, null);
+    var foot = G.win(12, 556, 1128, null);
     G.menu(foot, [{ label: t('gear'), action: function () { G.go('gear', { from: 'party' }); } }, { label: t('back'), action: back }], { row: true, small: true });
     G.onKey(function (e) {
       if (e.key === 'ArrowDown') { sel(cur + 1); return true; }
@@ -694,7 +694,7 @@
 
   S.gear = function (params) {
     var back = function () { G.go(params.from && params.from !== 'gear' ? params.from : 'party', {}); };
-    var left = G.win(12, 36, 560, 560, 'scroll');
+    var left = G.win(12, 8, 560, 540, 'scroll');
     left.appendChild(el('div', 'h1', t('gear')));
     left.appendChild(el('div', 'quiet', t('overdrive') + ' ' + (G.state.overdrive || 0) + '%'));
     var pickHero = G.state.party[0];
@@ -709,7 +709,7 @@
       row.addEventListener('click', function () { pickHero = c; paintInv(); });
       left.appendChild(row);
     });
-    var right = G.win(584, 36, 556, 560, 'scroll');
+    var right = G.win(584, 8, 556, 540, 'scroll');
     function paintInv() {
       right.innerHTML = '';
       right.appendChild(el('div', 'h1', t('equip') + (pickHero ? ' · ' + pickHero.name : '')));
@@ -728,7 +728,7 @@
       (G.state.relics || []).forEach(function (r) { right.appendChild(el('div', '', '💎 ' + r.item.name)); });
     }
     paintInv();
-    var foot = G.win(12, 604, 1128); G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
+    var foot = G.win(12, 556, 1128); G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
   };
 
   // ---------------- Inn (MP) ----------------
@@ -800,7 +800,7 @@
     row(t('playStyle'), [{ label: t('story'), value: 'story' }, { label: t('adventurer'), value: 'adventurer' }, { label: t('tactician'), value: 'tactician' }], st.playStyle,
       function (v) { G.cmd('settings', { playStyle: v }).then(function () { G.go('settings', params); }); }, t(st.playStyle + 'Help'));
     row(t('knowledge'), ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].map(function (k) { return { label: t(k), value: k }; }), G.state.knowledge || 'adventurer',
-      function (v) { G.cmd('knowledge', { level: v }).then(function () { G.go('settings', params); }); }, G.state.knowledgeBanner);
+      function (v) { G.cmd('knowledge', { level: v }).then(function () { G.go('settings', params); }); }, G.knowledgeHelp());
     row(t('checkpoints'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], st.checkpoints ? 'on' : 'off',
       function (v) { G.cmd('settings', { checkpoints: v === 'on' }).then(function () { G.go('settings', params); }); }, t('checkpointsHelp'));
     var seats = [{ label: t('none'), value: '' }].concat(G.state.party.map(function (c) { return { label: c.name, value: c.id }; }));
@@ -809,6 +809,8 @@
       function (v) { G.pref('window', v); G.applyPrefs(); G.go('settings', params); });
     row(t('reduceMotion'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], G.pref('reduce') || 'off',
       function (v) { G.pref('reduce', v); G.applyPrefs(); G.go('settings', params); }, t('reduceMotionHelp'));
+    row(t('battleSpeed'), [{ label: t('battleNormal'), value: 'normal' }, { label: t('battleFast'), value: 'fast' }], G.pref('battleSpeed') === 'fast' ? 'fast' : 'normal',
+      function (v) { G.pref('battleSpeed', v); G.applyPrefs(); G.go('settings', params); }, t('battleSpeedHelp'));
     row(t('soundFx'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], G.pref('sfx') === 'off' ? 'off' : 'on',
       function (v) { G.pref('sfx', v); G.applySfx(); if (v === 'on') G.playSfx('confirm'); G.go('settings', params); }, t('soundFxHelp'));
     row(t('sfxVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('sfxVol') || 'med',
