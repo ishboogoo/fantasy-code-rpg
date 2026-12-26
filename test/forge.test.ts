@@ -1,0 +1,198 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { convertImage, evolveEnemy, fingerprint, NATIVE, solidCount, spriteFromGrid, type Sprite } from "../src/forge/convert.ts";
+import { loadPalette } from "../src/forge/palette.ts";
+import { decodePng, encodePng, type RgbaImage } from "../src/forge/png.ts";
+import { parseEnemyRemix, parseHeroRemix, remixEnemy, remixHero } from "../src/forge/remix.ts";
+import { generateAiArt, hasImageKey, stylePrompt } from "../src/forge/ai.ts";
+import { loadCatalog, loadEnemyArt, loadHeroArt } from "../src/forge/persist.ts";
+import { applyCustomArt, exportArt, forgeAndSave, importArt, previewForge } from "../src/forge/index.ts";
+import { decodeShareCode, encodeShareCode, validateArtFile, toArtFile } from "../src/forge/share.ts";
+import { Store } from "../src/store.ts";
+
+function blobPng(w: number, h: number, bg: [number, number, number], fill: [number, number, number]): Buffer {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4;
+    const inside = x > 4 && y > 4 && x < w - 5 && y < h - 5;
+    const [r, g, b] = inside ? fill : bg;
+    data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = 255;
+  }
+  return encodePng({ w, h, data });
+}
+
+function assertNative(sprite: Sprite, kind: "hero" | "portrait" | "enemy"): void {
+  const size = NATIVE[kind];
+  assert.equal(sprite.W, size.w);
+  assert.equal(sprite.H, size.h);
+  assert.equal(sprite.grid.length, size.h);
+  const pal = loadPalette();
+  const allowed = new Set(pal.colors);
+  let solid = 0, outline = 0;
+  for (const row of sprite.grid) {
+    assert.equal(row.length, size.w);
+    for (const c of row) {
+      if (!c) continue;
+      solid++;
+      assert.ok(allowed.has(c), `colour ${c} is on the palette`);
+    }
+  }
+  assert.ok(solid > 20, "sprite has a readable body");
+  for (let y = 0; y < sprite.H; y++) for (let x = 0; x < sprite.W; x++) {
+    if (sprite.grid[y]![x]) continue;
+    const n = (y > 0 && sprite.grid[y - 1]![x]) || (y < sprite.H - 1 && sprite.grid[y + 1]![x])
+      || (x > 0 && sprite.grid[y]![x - 1]) || (x < sprite.W - 1 && sprite.grid[y]![x + 1]);
+    if (n) outline++;
+  }
+  assert.ok(outline > 4, "sprite has a 1px outline");
+}
+
+test("PNG round-trip keeps pixels", () => {
+  const img: RgbaImage = { w: 2, h: 2, data: Uint8Array.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0]) };
+  const back = decodePng(encodePng(img));
+  assert.equal(back.w, 2);
+  assert.deepEqual([...back.data], [...img.data]);
+});
+
+test("converter removes a solid background, snaps size, quantizes and outlines", () => {
+  const png = blobPng(40, 50, [255, 0, 255], [200, 80, 40]);
+  const hero = convertImage(png, "hero");
+  assertNative(hero, "hero");
+  assert.equal(hero.grid[0]![0], null, "corners stay transparent");
+  const portrait = convertImage(png, "portrait");
+  assertNative(portrait, "portrait");
+  const enemy = convertImage(png, "enemy");
+  assertNative(enemy, "enemy");
+});
+
+test("palette quantization maps every solid pixel onto style.json ramps", () => {
+  const pal = loadPalette();
+  assert.ok(pal.colors.includes("#1a1428"));
+  const png = blobPng(32, 32, [0, 0, 0], [12, 200, 90]);
+  const spr = convertImage(png, "enemy");
+  for (const row of spr.grid) for (const c of row) if (c) assert.ok(pal.colors.includes(c));
+});
+
+test("enemy conversion builds 3 unmistakable evolution stages", () => {
+  const png = blobPng(48, 48, [255, 0, 255], [60, 140, 50]);
+  const base = convertImage(png, "enemy");
+  const stages = evolveEnemy(base);
+  assert.equal(stages.length, 3);
+  stages.forEach((s) => assertNative(s, "enemy"));
+  assert.notEqual(fingerprint(stages[0]!), fingerprint(stages[1]!));
+  assert.notEqual(fingerprint(stages[1]!), fingerprint(stages[2]!));
+  assert.notEqual(fingerprint(stages[0]!), fingerprint(stages[2]!));
+  assert.ok(solidCount(stages[2]!) >= solidCount(stages[0]!));
+});
+
+test("offline remix forges a hero and a 3-stage enemy with no API key", () => {
+  const hero = remixHero(parseHeroRemix("elf mage with gold cloak", "Lyra", "seed-a"));
+  assertNative(hero.sprite, "hero");
+  assertNative(hero.portrait, "portrait");
+  assert.equal(hero.spec.race, "elf");
+  assert.equal(hero.spec.job, "mage");
+  const foe = remixEnemy(parseEnemyRemix("ember goblin of small bugs", "Nix", "seed-b"));
+  foe.stages.forEach((s) => assertNative(s, "enemy"));
+  assert.notEqual(fingerprint(foe.stages[0]!), fingerprint(foe.stages[2]!));
+});
+
+test("AI forge falls back with a clear message when no image key is set", async () => {
+  assert.equal(hasImageKey({}), false);
+  const miss = await generateAiArt("hero", "a dwarf cleric", { env: {}, keys: {} });
+  assert.equal(miss.ok, false);
+  assert.match(miss.message, /OPENAI_API_KEY|GEMINI_API_KEY|Offline Remix/);
+  const preview = await previewForge("hero", "a dwarf cleric", { mode: "ai", env: {}, name: "Dora" });
+  assert.equal(preview.fallback, true);
+  assert.ok(preview.hero);
+  assert.match(stylePrompt("hero", "elf"), /Top-left key light/);
+});
+
+test("mocked OpenAI image generation is converted into native pixel art", async () => {
+  const png = blobPng(64, 64, [255, 0, 255], [80, 90, 200]);
+  const fetchFn: typeof fetch = async (url) => {
+    assert.match(String(url), /openai\.com/);
+    return {
+      ok: true,
+      json: async () => ({ data: [{ b64_json: png.toString("base64") }] }),
+    } as Response;
+  };
+  const out = await generateAiArt("enemy", "a crystal golem", { keys: { openai: "sk-test" }, fetch: fetchFn });
+  assert.equal(out.ok, true);
+  assert.equal(out.provider, "openai");
+  assert.ok(out.stages);
+  out.stages!.forEach((s) => assertNative(s, "enemy"));
+});
+
+test("custom art persists under .fcrpg/custom-art and loads into the world", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-forge-"));
+  const store = new Store(dir);
+  store.init();
+  const world = store.load();
+  const hero = await forgeAndSave(store.root, "hero", "beastkin thief with a dagger", { mode: "remix", name: "Ryn", world });
+  const enemy = await forgeAndSave(store.root, "enemy", "lich of flaky tests", { mode: "remix", name: "Vesper", world });
+  store.save(world);
+  assert.ok(hero.hero);
+  assert.ok(existsSync(join(store.root, "custom-art", "heroes", hero.hero!.id, "sprite.png")));
+  assert.ok(existsSync(join(store.root, "custom-art", "enemies", enemy.enemy!.id, "stage2.png")));
+  assert.ok(existsSync(join(store.root, "custom-art", "unlocks.json")));
+  const loaded = loadHeroArt(store.root, hero.hero!.id);
+  assert.equal(loaded?.sprite.W, 42);
+  const foe = loadEnemyArt(store.root, enemy.enemy!.id);
+  assert.equal(foe?.stages.length, 3);
+  const again = store.load();
+  assert.ok(again.party.some((c) => c.id === hero.hero!.id));
+  assert.ok(again.enemies.some((e) => e.id === enemy.enemy!.id && e.custom === enemy.enemy!.id));
+  const unlocks = JSON.parse(readFileSync(join(store.root, "custom-art", "unlocks.json"), "utf8")) as { unlocks: Array<{ territory: string }> };
+  assert.ok(unlocks.unlocks[0]?.territory);
+  applyCustomArt(again, store.root);
+  assert.equal(loadCatalog(store.root).heroes.length, 1);
+});
+
+test("share codes round-trip, reject bad palettes, and import into custom-art", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-share-"));
+  const store = new Store(dir);
+  store.init();
+  const world = store.load();
+  const made = await forgeAndSave(store.root, "hero", "fae bard", { mode: "remix", name: "Mira", world });
+  store.save(world);
+  const art = made.hero!;
+  const code = encodeShareCode(art);
+  assert.match(code, /^FCRPG-HERO-/);
+  const back = decodeShareCode(code);
+  assert.equal(back.kind, "hero");
+  assert.equal(back.name, "Mira");
+  if (back.kind === "hero") {
+    assert.equal(fingerprint(back.sprite), fingerprint(art.sprite));
+    assert.equal(back.portrait.W, 64);
+  }
+  const foeMade = await forgeAndSave(store.root, "enemy", "wyvern", { mode: "remix", name: "Gale", world });
+  const foeCode = encodeShareCode(foeMade.enemy!);
+  assert.match(foeCode, /^FCRPG-FOE-/);
+  const foeBack = decodeShareCode(foeCode);
+  assert.equal(foeBack.kind, "enemy");
+  if (foeBack.kind === "enemy") assert.equal(foeBack.stages.length, 3);
+
+  const bad = toArtFile(art);
+  if (bad.sprite) bad.sprite = spriteFromGrid(bad.sprite.grid.map((row) => row.map((c) => (c ? "#123456" : null))));
+  assert.throws(() => validateArtFile(bad), /palette|colour/);
+  const wrong = toArtFile(art);
+  if (wrong.sprite) wrong.sprite = { W: 10, H: 10, grid: Array.from({ length: 10 }, () => Array(10).fill("#1a1428")) };
+  assert.throws(() => validateArtFile(wrong), /42/);
+
+  const other = mkdtempSync(join(tmpdir(), "fcrpg-share-b-"));
+  const storeB = new Store(other);
+  storeB.init();
+  const worldB = storeB.load();
+  const imported = importArt(storeB.root, code, worldB);
+  storeB.save(worldB);
+  assert.equal(imported.id, art.id);
+  assert.ok(existsSync(join(storeB.root, "custom-art", "heroes", art.id, "meta.json")));
+  const exported = exportArt(storeB.root, art.id, join(other, "mira.fcrpg-art.json"));
+  assert.equal(exported.code.startsWith("FCRPG-HERO-"), true);
+  const fromFile = importArt(storeB.root, join(other, "mira.fcrpg-art.json"));
+  assert.equal(fromFile.name, "Mira");
+  assert.ok(storeB.load().party.some((c) => c.name === "Mira"));
+});
