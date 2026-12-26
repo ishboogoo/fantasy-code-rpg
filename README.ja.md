@@ -90,6 +90,10 @@ fcrpg spawn bug-42 --name "Login crashes on empty email" --kind goblin --level 3
 
 英語版 README に、コマンド一覧・操作方法・世界観の表があります。
 
+## クレジット
+
+- アートは、このゲームのために AI 画像ツールとコードで作りました（[キャラクターの制作記録（英語）](docs/character-art-journey.md)）。`assets/generators/`、`assets/scenes/`、`assets/sprites/` にあります。
+
 ## ライセンス
 
 MIT。[LICENSE](LICENSE) を見てください。

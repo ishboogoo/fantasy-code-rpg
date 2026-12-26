@@ -149,7 +149,7 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 ## Credits
 
 - Pixel font: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by the DotGothic16 Project Authors, under the SIL Open Font License 1.1.
-- Every sprite, portrait, and backdrop is original. The art lives in `assets/generators/`.
+- The art was made for this game with AI image tools and code ([how the characters were made](docs/character-art-journey.md)). It lives in `assets/generators/`, `assets/scenes/` and `assets/sprites/`.
 - The game nods to the 16-bit RPGs that inspired it. It is not affiliated with or endorsed by their makers.
 
 ## Licence
