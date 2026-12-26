@@ -301,12 +301,14 @@ export function readySpells(home: string, hero: Character): ShelfSpell[] {
     .filter((s) => !families.has(familyOf(s)) && families.add(familyOf(s))).slice(0, MAX_READY);
 }
 
+/** What a hero with these spells ready reads before it acts. */
+export function spellPrompt(home: string, hero: Character): string[] { return quoteSpells(readySpells(home, hero)); }
+
 /**
- * What a hero reads. Every line of a spell is quoted, so no spell can pose as the quest, its
- * conditions or a message from the game.
+ * Spells as a hero reads them. Every line is quoted, so no spell can pose as the quest, its conditions
+ * or a message from the game. Also for trying a spell that isn't on the shelf yet.
  */
-export function spellPrompt(home: string, hero: Character): string[] {
-  const spells = readySpells(home, hero);
+export function quoteSpells(spells: Spell[]): string[] {
   if (!spells.length) return [];
   return [
     "## Spells you have ready",
