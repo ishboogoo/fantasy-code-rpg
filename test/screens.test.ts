@@ -65,7 +65,7 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
       await send("Page.navigate", { url }, sessionId);
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => /CONTINUE|NEW GAME|つづきから|はじめから/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
+      await waitFor(async () => /CONTINUE|NEW QUEST|ENTER GUILD TOWN|つづきから|ギルドの町へ/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
       await run(evalPage);
     } finally {
       ws.close();
@@ -155,8 +155,9 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
   try {
     await withGame(server.url, async (evalPage) => {
       assert.equal(await evalPage("G.current()"), "title");
-      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /CONTINUE|NEW GAME/);
-      assert.equal(await evalPage("Boolean(document.querySelector('#scene img'))"), true, "the title shows the cover");
+      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /CONTINUE|NEW QUEST|ENTER GUILD TOWN/);
+      assert.equal(await evalPage("Boolean(document.querySelector('#scene canvas'))"), true, "the title paints the opening vista");
+      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /WORLD MAP|World Map|TROPHY HALL|RAID BOARD|GUILD SETUP/);
 
       await evalPage("G.go('town')");
       await waitFor(async () => /Guild Town/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "Guild Town");
@@ -170,7 +171,8 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       })()`);
       assert.ok(Number(painted) > 1000, "Guild Town draws its map");
 
-      await evalPage("document.querySelector('#scene .win[title]') && document.querySelector('#scene .win[title]').click()");
+      assert.equal(await evalPage("Town.W >= 900 && Town.H >= 500 && Town.VW === 480 && Town.VH === 270"), true, "Guild Town is a large scrollable map");
+      await evalPage("G.go('party', { from: 'town' })");
       await waitFor(async () => /Aria/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "party", 8000, "the party screen");
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
       await waitFor(async () => /Guild Town/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "town", 8000, "leaving the party screen");
