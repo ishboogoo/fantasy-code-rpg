@@ -7,12 +7,12 @@ import { createRequire } from "node:module";
 const { listProcesses, descendants } = createRequire(import.meta.url)("../../src/tree.js");
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export async function until(what, fn, timeoutMs = 60_000) {
+export async function until(what, fn, timeoutMs = 60_000, everyMs = 100) {
   const end = Date.now() + timeoutMs;
   let last;
   while (Date.now() < end) {
     try { const v = await fn(); if (v) return v; } catch (e) { last = e; }
-    await wait(300);
+    await wait(everyMs);
   }
   throw new Error(`Timed out waiting for ${what}${last ? ` (${last.message})` : ""}`);
 }
