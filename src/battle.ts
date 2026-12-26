@@ -32,6 +32,7 @@ import { comboBanner, comboForTurn, comboPrompt, eligibleCombos, scoreAdversaria
 import { CheckpointBook, answerFrom, commandWord, type BattleCommand } from "./commands.ts";
 import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gear.ts";
 import { fitDiff, reasonsFor } from "./judging.ts";
+import { oldCodeEvidence, oldCodeNote, tryOnOldCode } from "./old-code.ts";
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
@@ -236,7 +237,9 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
   const met = await runChecks(enemy, cwd, inst?.base);
   const awaitingYou = enemy.criteria.filter((k) => !k.met && proofOf(k) === "human").map((k) => k.id);
   const forJudges = enemy.criteria.filter((k) => !k.met && !k.check && proofOf(k) === "judge");
-  let notes = met.size ? `Tests confirmed: ${[...met].join(", ")}.` : "";
+  // Tests written in this battle are tried on the code from before it: a test that can't fail proves nothing.
+  const tries = await tryOnOldCode(enemy, inst, met);
+  let notes = met.size ? `Tests confirmed: ${[...met].join(", ")}.${oldCodeNote(tries)}` : "";
   const judgedBy: string[] = enemy.criteria.some((k) => k.check) ? ["tests"] : [];
   let costGold = 0;
   const qualities: number[] = [];
@@ -248,7 +251,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
   if (judges.length) {
     const diff = inst ? (await runProcess("git", ["diff", `${inst.base}..HEAD`], { cwd, timeoutMs: 60_000 })).stdout : "";
     const shown = fitDiff(diff, 20_000, " Open the file in the project to read the rest.");
-    const evidence = anonymize([store.scroll(enemy.id), diff ? `\n## Changes\n\n${shown.text}` : ""].join(""), fighters);
+    const evidence = anonymize([store.scroll(enemy.id), diff ? `\n## Changes\n\n${shown.text}` : "", oldCodeEvidence(tries)].join(""), fighters);
     const votes = new Map<string, boolean[]>(forJudges.map((k) => [k.id, []]));
     for (const [i, j] of judges.entries()) {
       // Each judge sees the conditions in a different order, so position can't sway the vote.
