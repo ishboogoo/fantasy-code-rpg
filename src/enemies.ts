@@ -57,6 +57,18 @@ export function failedAttempts(world: World, enemyId: string): number {
   return battlesFor(world, enemyId).filter((b) => b.review !== "pending" && !keptVictory(b)).length;
 }
 
+/**
+ * How far the enemy has evolved. Read from the same settled failures as the state machine:
+ * stage 0 before any loss, stage 1 after one, stage 2 after two. A result still at the Vault
+ * does not advance the stage. Three losses make the enemy escape, so stage 2 is the last form on the board.
+ */
+export function enemyStage(world: World, enemyId: string): 0 | 1 | 2 {
+  const failed = failedAttempts(world, enemyId);
+  if (failed >= 2) return 2;
+  if (failed >= 1) return 1;
+  return 0;
+}
+
 /** Old guilds stored fled / defeated without a close record. Recover that player action once. */
 export function migrateEnemyCloses(world: World): void {
   for (const enemy of world.enemies) {

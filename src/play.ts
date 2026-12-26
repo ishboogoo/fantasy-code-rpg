@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { Store } from "./store.ts";
 import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
-import { battleBlocked, syncEnemy } from "./enemies.ts";
+import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
@@ -83,7 +83,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       const level = knowledgeOf(w.settings);
       return {
       id: e.id, name: e.name, kind: e.kind, type: QUEST_TYPES[questTypeOf(e)].label, proofRule: QUEST_TYPES[questTypeOf(e)].proof,
-      level: e.level, status: e.status, budget: e.budget.gold ?? QUEST_TYPES[questTypeOf(e)].gold,
+      level: e.level, status: e.status, stage: enemyStage(w, e.id), budget: e.budget.gold ?? QUEST_TYPES[questTypeOf(e)].gold,
       hp: e.criteria.filter((k) => !k.met).length, maxHp: e.criteria.length, approved: e.approved !== false,
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,

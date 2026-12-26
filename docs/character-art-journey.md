@@ -198,3 +198,116 @@ Sizes stayed the same: battle heroes 42×54, portraits 66×66 including the outl
 - Portraits: the four demo seeds stay the shipped portraits. 84 other exact looks use converted pixel art. Hair and skin are hashed from the hero id, and about one in five hashed looks hits one of those portraits. A look with no exact portrait still uses the earlier drawer, including dwarf women clerics and bards, so a mixed party can still mix styles.
 - Foes: converted pixel art for every kind, including the nurikabe wall. Evolved stages keep that art and add a scar or a crown.
 - The converted sprites are softer than main's clean shapes. They read at player size, and they are closer to early-2000s RPG character art than the earlier drawer.
+
+## Style survey after the converted art shipped
+Alex asked for stages 0, 1, and 2 that are easy to tell apart from a distance, and for the rest of the artwork to match the converted pixel art. Judged at player size: portraits at 1×, battle heroes at 3×, foes at 2× on the quest-board parchment and 3× on the battle background, plus a half-size far view, and the title cover at 1152×648.
+
+Already the new style:
+- Stage 0 foes, including the nurikabe wall.
+- Demo portraits and the 84 exact converted portrait looks.
+- Guild Town and the battle background. Both are the current pixel scenes. The rain overlay is the same green code rain.
+
+Still the older style, or out of date:
+- Battle heroes and hero cards. Cards draw the first-rebuild battle sprite. Those sprites are readable, and they are flatter and simpler than the converted portraits and foes.
+- The shipped title cover still showed the heroes from before the first rebuild. A fresh render of the cover generator showed the first-rebuild heroes. The cover dragon is a poster silhouette, not the converted battle dragon.
+- Portraits with no exact converted look used the earlier drawer. That included dwarf women clerics and bards, the guild clerk, and most hashed hair and skin combinations. About one hashed look in five hit an exact portrait.
+- Evolved foes kept the converted art, but stage 1 was a faint scar and stage 2 was a small crown. From a distance the three stages looked the same.
+- The play screen still asks for stage 0. Quests do not store an evolution stage, and this pass does not change the enemy state machine.
+
+### 25. Lighten the body for later foe stages
+- Method: keep the converted sprite, lighten the body one palette step at stage 1 and two steps at stage 2, add an ember outline and then a gold outline, and put moss and holes on the nurikabe.
+- Result: the far view told the stages apart, but stage 2 washed the creatures pale and lost their colors.
+- Verdict: failed. Not shipped.
+- Lesson: a stage mark has to change the silhouette or the outline. Lightening the body destroys the creature.
+
+### 26. Sash, aura, and crown
+- Method: keep body colors. Stage 1 adds a gold sash and a 2px ember aura. Stage 2 adds a purple sash, a gold aura, and a large crown. The nurikabe gets a wider crack and moss.
+- Result: stages read from a distance, and the creatures stay recognizable. The sash crosses faces on the slime, goblin, lich, dragon, and phoenix.
+- Verdict: failed. Not shipped.
+- Lesson: a band across the body can mark a stage and still ruin the face. Keep the mark off the eyes.
+
+### 27. Aura, crown, and wall damage
+- Method: stage 1 is a 2px ember aura. Stage 2 is a 2px gold aura and a large gold crown. The nurikabe stays a wall: stage 1 adds a moss cap, a wider crack, and a chipped edge; stage 2 adds a heavier moss cap, a broken corner, holes, and darker lower stones.
+- Result: on parchment, on the battle background, and in the far view, stages 0, 1, and 2 are easy to tell apart. Faces stay clear. The nurikabe still reads as a wall with a face.
+- Verdict: kept.
+- Lesson: an outline color and a crown can mark a stage without covering the creature. A wall stage should change moss, cracks, and the outline of the wall.
+
+### 28. Dwarf woman cleric and bard portraits
+- Method: draw two adult dwarf women with no beards, brighten, and convert to 66×66. Key them as `dwarf|feminine|cleric|ember|skin` and `dwarf|feminine|bard|gold|umber`.
+- Result: at 1× both beat the earlier drawer, which still drew those looks as bearded figures, and they match the converted portraits.
+- Verdict: kept.
+- Lesson: a missing look needs its own drawing. The drawer is not a stand-in once the converted portraits are the style.
+
+### 29. Converted portrait when the exact hair and skin were not drawn
+- Method: after an exact look misses, use a converted portrait of the same race, build, and job. Prefer the same hair when that portrait exists. Do not recolor a finished portrait.
+- Result: at 1× the clerk, a hashed fighter, and the other unmatched looks show converted portraits instead of the drawer. A sample of 1500 hashed looks no longer falls through to the drawer. Hair on the portrait can differ from the battle sprite, because the sprite still uses the hashed colors.
+- Verdict: kept.
+- Lesson: an unmatched look should stay in the converted style. Recoloring a finished portrait already failed, so the fallback uses a portrait that was actually drawn.
+
+### 30. Battle hero redraw in the converted style
+- Method: draw the five jobs as chunky battle figures in the portrait style, then convert each to 42×54. A second pass brightened the source first.
+- Result: at battle size the figures are closer to the portraits, but faces are smaller, weapons are thinner, and the thief is darker than the first rebuild. Brightening did not fix that.
+- Verdict: failed. Battle heroes stay the first rebuild.
+- Lesson: a converted battle sprite can look right on a large sheet and still lose at 42×54. Do not ship it unless it beats the first rebuild at battle size.
+
+### 31. Rim light on the first-rebuild heroes
+- Method: lighten the upper-left edge of each color region on the first-rebuild sprites, without changing the silhouette.
+- Result: at battle size the change is barely visible. The heroes still look like the first rebuild, not like the converted portraits.
+- Verdict: failed. Not shipped.
+- Lesson: a small edge light does not move the battle heroes into the converted style.
+
+### 32. Converted dragon on the title cover
+- Method: replace the poster silhouette with the converted battle dragon, first at native size and then at 2×, and move the fire breath.
+- Result: the native dragon is readable and matches the battle dragon, but the fire no longer leaves its mouth and the poster fight is weaker. The 2× dragon covers the title and the fire misses the mouth.
+- Verdict: failed. The silhouette stays.
+- Lesson: the title dragon has to keep the fire and the title readable. Matching the battle sprite is not enough if the poster fight gets worse.
+
+### 33. Refresh the title cover party
+- Method: render the cover again from the current generator, so the party is the first-rebuild battle heroes.
+- Result: at title size the party matches the heroes the player sees in battle. The shipped cover still showed the older hero drawings.
+- Verdict: kept.
+- Lesson: a stale cover can keep an older style after the battle sprites have already changed.
+
+### 34. Mixed pixel size on the pose sheets
+- Method: measure the source pose sheets. Fighter idle runs were about 7–8 pixels across, while fighter attack and victory were about 4. Mage idle was about 8, against 4–5 on attack and victory. Thief poses were closer. The old conversion fitted each pose on its own, so a chunky idle and a finer attack could both land on the 42×54 grid.
+- Result: the before sheet shows the idle poses blockier than the poses beside them. Blurring the finer poses would hide the mismatch without putting every pose on one grid.
+- Verdict: failed. Not shipped.
+- Lesson: matching the output canvas is not the same as matching the pixel size. Convert every pose with one scale and one sampling.
+
+### 35. One pixel grid for every battle pose
+- Method: redraw the pose sheets so idle, attack, and victory share one source pixel size, using the fighter sheet as the reference. Cut each figure out as its own shape, so a sword that crosses the gap is not clipped. Convert all fifteen poses with one BOX scale, limited by the tallest figure, bottom-center them on 42×54, snap to the portrait palette, and add the same 1px outline. No blur.
+- Result: at battle size, 3×, the pixel blocks are the same square on idle, attack, and victory, and across the five jobs. Faces, weapons, and silhouettes read on the battle screen and on the hero card at 6×. The shared scale makes the figures a little shorter than a per-pose fit, because victory has to fit the same grid. Each job has one baked look, so hashed race, hair, and skin do not change the battle sprite. The demo party still reads: pink-haired fighter, beastkin thief, elf mage, elf cleric.
+- Verdict: kept for fighter, mage, cleric, thief, and bard.
+- Lesson: one scale and one sampling keep a character from changing pixel density when the pose changes.
+
+### 36. Title cover from the unified heroes
+- Method: render the cover again from the unified battle heroes. Keep the poster silhouette dragon, the fire, and the title.
+- Result: at title size the party matches the heroes on the battle screen and the card. The dragon, fire, and title stay readable.
+- Verdict: kept.
+- Lesson: the cover party has to be stamped from the heroes the player actually sees.
+
+### 37. Horns and spikes on evolved foes
+- Method: keep the converted stage 0 art. On stage 1, add one ember horn, side spikes, and an ember outline. On stage 2, add two gold horns, longer spikes, and a gold outline. If the sprite already touches the canvas edge, shrink it just enough for the horns and spikes to fit. The nurikabe keeps the wall damage. Faces stay uncovered.
+- Result: at board size, stage 2 horns and spikes change the outline, and stage 1 is readable by the single horn and the ember marks. At half-size far view, stage 2 horns still read on the slime, goblin, golem, wyvern, lich, hydra, dragon, kitsune, chimera, and sphinx. Stage 1 is clearer than the old thin aura, but the single horn is still small at half size. The nurikabe stages stay distinct by moss, cracks, and damage. The play screen still asks for stage 0, and quests do not store an evolution stage, so a player never sees stage 1 or stage 2.
+- Verdict: kept. Stage 2 now changes the silhouette. Stage 1 is still the weaker far-view mark.
+- Lesson: a rim color does not survive shrinking. A horn or a spike does, if it is large enough to change the outline.
+
+### 38. Show evolution stages in live play
+- Method: read the stage from the same settled failures as the enemy state machine. No losses is stage 0, one settled loss is stage 1, two settled losses is stage 2. A result still at the Treasure Vault does not advance the stage. The play state sends that stage with each quest, the battle start event carries it, and the quest board and the battle screen draw `foe2` with that stage.
+- Result: a fresh quest appears as stage 0. After a settled loss it returns as stage 1, and after a second settled loss as stage 2. The board and the battle screen both show the matching sprite and the stage number.
+- Verdict: kept.
+- Lesson: the stage has to come from the battle ledger. A hardcoded stage 0 hid every later form, even after the art existed.
+
+### 39. Slime stages that change silhouette, mass, and color
+- Method: leave the stage 0 slime as the converted blob. Stage 1 grows three short spikes and side spikes, cuts valleys in the outline, and shifts the body toward olive, with an ember rim. Stage 2 grows a tall gold crown joined to the head, longer spikes, a teal body, and a gold rim. Eyes, mouth, and the dark outline stay. The marks are drawn on the same pixel grid. No blur, and the slime is not shrunk to make room.
+- Result: at battle size, board size, and half-size far view, stage 0 is a smooth green blob, stage 1 is a spiked olive slime, and stage 2 is a crowned teal slime. The face stays clear.
+- Verdict: kept.
+- Lesson: a small horn on a round slime disappears at half size. The stage has to change the outline, the height, and the body color together.
+
+## What is on the branch now
+- Battle heroes and cards: converted poses on one 42×54 grid. Idle, attack, and victory use the same scale and the same sampling. One baked look per job.
+- Portraits: demo seeds stay. Exact converted looks stay. Dwarf women clerics and bards now have converted portraits. Any other look uses a converted portrait of the same race, build, and job.
+- Foes: converted art. Most kinds use horns and spikes on later stages. The slime stages change silhouette, height, and body color. The nurikabe stages differ by moss, cracks, and damage. The quest board and the battle screen draw the stage from settled failures, so a player can see stage 0, stage 1, and stage 2.
+- Cover: the party matches the unified battle heroes. The poster dragon stays the silhouette.
+- Town, battle background, rain, and the party portraits already matched the converted style and were left as they were.
+- Settings, library, and the treasure vault are text on the rain background. There is no separate ledger scene.
