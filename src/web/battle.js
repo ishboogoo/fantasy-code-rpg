@@ -26,21 +26,22 @@
       for (var x3 = 0; x3 < W; x3++) px(x3, horizon, '#7dff9a');
     })(field.getContext('2d'));
     root.appendChild(field);
-    var foeHolder = el('div'); foeHolder.style.cssText = 'position:absolute;left:120px;top:150px'; root.appendChild(foeHolder);
-    var heroes = el('div'); heroes.style.cssText = 'position:absolute;right:36px;top:200px;display:flex;gap:10px;align-items:flex-end'; root.appendChild(heroes);
-    var quest = G.win(12, 40, 500, 168, 'scroll'); quest.classList.add('battle-quest');
-    quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap"></div><div class="aff"></div><div class="st"></div>';
-    var gold = G.win(1012, 40, 128); gold.innerHTML = '<span class="gold"></span> G'; gold.firstChild.textContent = G.state.treasury.gold;
-    var od = G.win(860, 40, 140); od.innerHTML = '<div class="quiet"></div><div class="bar od"><b></b></div>';
-    function drawOd(v) { od.children[0].textContent = 'OD ' + (v || 0) + '%'; od.querySelector('b').style.width = (v || 0) + '%'; }
+    var QUEST_TOP = 36, QUEST_H = 104, FOE_TOP = 152, PARTY_TOP = 396, FOE_GAP = 8;
+    var foeHolder = el('div', 'foe-holder'); foeHolder.style.cssText = 'position:absolute;left:96px;top:' + FOE_TOP + 'px'; root.appendChild(foeHolder);
+    var heroes = el('div'); heroes.style.cssText = 'position:absolute;right:36px;top:198px;display:flex;gap:10px;align-items:flex-end'; root.appendChild(heroes);
+    var quest = G.win(12, QUEST_TOP, 500, QUEST_H); quest.classList.add('battle-quest');
+    quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap"></div><div class="aff"></div><div class="st"></div>';
+    var gold = G.win(1012, QUEST_TOP, 128); gold.innerHTML = '<span class="gold"></span> G'; gold.firstChild.textContent = G.state.treasury.gold;
+    var od = G.win(860, QUEST_TOP, 140); od.innerHTML = '<div class="quiet"></div><div class="bar od"><b></b></div>';
+    function drawOd(v) { od.children[0].textContent = t('odMeter', { n: v || 0 }); od.querySelector('b').style.width = (v || 0) + '%'; }
     drawOd(G.state.overdrive || 0);
-    var hud = G.win(524, 40, 324, 112, 'scroll'); hud.classList.add('battle-hud');
+    var hud = G.win(524, QUEST_TOP, 324, QUEST_H, 'scroll'); hud.classList.add('battle-hud');
     hud.innerHTML = '<div class="label"></div><div class="combo"></div><div class="tel quiet"></div>';
     hud.children[0].textContent = t('telegraph');
-    var banner = G.win(0, 156, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
+    var banner = G.win(0, 148, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
     banner.classList.add('battle-banner');
-    var party = G.win(12, 396, 660, 176); party.classList.add('battle-party');
-    var log = G.win(684, 396, 456, 176); log.classList.add('battle-log');
+    var party = G.win(12, PARTY_TOP, 660, 176); party.classList.add('battle-party');
+    var log = G.win(684, PARTY_TOP, 456, 176); log.classList.add('battle-log');
     log.setAttribute('aria-live', 'polite');
     var result = null;
     var hint = el('div', 'battle-hint', t('keys')); G.stage.appendChild(hint);
@@ -49,7 +50,7 @@
     var b = null; // the battle on screen
     var VIT_HP = 5;   // a hero's HP: tries left this battle (a Gatekeeper block or an error costs one)
     function say(text, cls) {
-      var d = el('div', cls || '', text);
+      var d = el('div', cls || '', window.tBattle ? tBattle(text) : text);
       log.appendChild(d);
       while (log.children.length > 12) log.removeChild(log.firstChild);
       log.scrollTop = log.scrollHeight;
@@ -79,7 +80,7 @@
     }
     function showResult(outcome, xp, goldSpent) {
       if (result) result.remove();
-      result = G.win(0, 148, 560, null, 'scroll');
+      result = G.win(0, 156, 560, null, 'scroll');
       result.classList.add('battle-result');
       var win = outcome === 'victory';
       result.appendChild(el('div', 'h2', win ? t('victory') : t('defeat')));
@@ -88,7 +89,7 @@
       var ids = (b && b.party && b.party.length) ? b.party : Object.keys(xp || {});
       ids.forEach(function (id) {
         var c = G.hero(id);
-        if (c) xpRow.appendChild(el('div', 'gold', c.name + ' +' + ((xp && xp[id]) || 0) + ' EXP'));
+        if (c) xpRow.appendChild(el('div', 'gold', t('xpGain', { name: c.name, n: (xp && xp[id]) || 0 })));
       });
       result.appendChild(xpRow);
       if (goldSpent != null) result.appendChild(el('div', 'quiet', t('goldSpent', { n: goldSpent })));
@@ -96,9 +97,20 @@
     }
     function sfx(name) { if (name && G.playSfx) G.playSfx(name); }
     var foeEl = null;
+    function riskWord(risk) {
+      var key = { contained: 'contained', 'high fan-in': 'highFanIn', 'fragile tests': 'fragileTests', 'large surface': 'largeSurface' }[risk];
+      return key ? t('risks.' + key) : (risk || '');
+    }
+    function foeScale(q) {
+      var spr = G.foeSprite(q);
+      var room = PARTY_TOP - FOE_TOP - FOE_GAP;
+      var k = 3;
+      while (k > 1 && spr.H * k > room) k--;
+      return k;
+    }
     function drawQuest(q, hp, maxHp) {
       quest.children[0].textContent = q ? q.name : t('noBattle');
-      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) : '';
+      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) : '';
       var liveQ = q && G.quest(q.id);
       quest.children[3].innerHTML = ((liveQ && liveQ.affinities) || []).map(function (a) { return '<span class="badge" title="' + (a.text || '') + '">' + a.label + '</span>'; }).join('');
       drawHpBar(hp, maxHp);
@@ -106,7 +118,7 @@
       if (q) {
         var live = G.quest(q.id);
         if (live && live.stage != null) q.stage = live.stage;
-        foeEl = el('div', 'foe'); foeEl.appendChild(G.foeCanvas(q, 3)); foeHolder.appendChild(foeEl);
+        foeEl = el('div', 'foe'); foeEl.appendChild(G.foeCanvas(q, foeScale(q))); foeHolder.appendChild(foeEl);
       }
     }
     function drawHpBar(hp, maxHp) {
@@ -183,11 +195,12 @@
         var aq = G.quest(e.quest); if (aq) aq.affinities = (e.affinities || []).map(function (a) { return a; });
         if (b) drawQuest(b.q, b.hp, b.maxHp);
       } else if (e.type === 'combo_ready' || e.type === 'combo') {
-        hud.children[1].innerHTML = '<span class="badge combo">⚡ ' + (e.name || e.id) + '</span>';
-        if (live) { sfx('combo'); flash(t('comboPop') + ' ' + (e.name || e.id), true); pop(t('comboPop'), 'combo', 520, 200); }
-        say('⚡ ' + (e.name || e.id), 'gold');
+        var comboLabel = G.comboName(e.name || e.id, e.id);
+        hud.children[1].innerHTML = '<span class="badge combo">⚡ ' + comboLabel + '</span>';
+        if (live) { sfx('combo'); flash(t('comboPop') + ' ' + comboLabel, true); pop(t('comboPop'), 'combo', 520, 200); }
+        say('⚡ ' + comboLabel, 'gold');
       } else if (e.type === 'telegraph') {
-        hud.children[2].textContent = t('telegraph') + ': ' + (e.files || 0) + ' files · fan-in ' + (e.callers || 0) + ' · tests ' + (e.tests || 0) + ' · ' + (e.risk || '');
+        hud.children[2].textContent = t('telegraph') + (G.lang() === 'ja' ? '：' : ': ') + t('telegraphLine', { files: e.files || 0, fanIn: e.callers || 0, tests: e.tests || 0, risk: riskWord(e.risk) });
       } else if (e.type === 'status') {
         var st = quest.children[4];
         if (![].some.call(st.children, function (n) { return n.dataset.id === e.id; })) {
@@ -196,11 +209,11 @@
         if (live) { sfx('status'); pop(e.label, 'hurt', 240, 180); }
         say('✦ ' + e.label, 'warn');
       } else if (e.type === 'libra') {
-        say('🔮 Libra: ' + e.predict + ' · ' + (e.detail || ''), 'label');
+        say('🔮 ' + t('libra') + ': ' + e.predict + ' · ' + (e.detail || ''), 'label');
       } else if (e.type === 'esuna') {
         quest.children[4].innerHTML = '';
         if (live) { sfx('heal'); pop(t('cleansedPop'), 'cleanse', 260, 170); flash(t('cleansedPop'), true); }
-        say('✚ Esuna', 'gold');
+        say('✚ ' + t('esuna'), 'gold');
       } else if (!b) {
         return;
       } else if (e.type === 'turn_limit') {
@@ -244,14 +257,14 @@
         say(t('rally', { name: b.q.name }), 'label');
       } else if (e.type === 'verdict') {
         var dmg = b.hp - e.hp; b.hp = e.hp; drawHpBar(e.hp, e.maxHp);
-        if (live) { if (dmg > 0) { pop(Juice.popupDamage(dmg), dmg >= 2 ? 'crit' : 'dmg', 280, 210); anim(foeEl, 'hurt', 600); anim(foeEl, 'hitflash', 180); sfx(dmg >= 2 ? 'crit' : 'slash'); } else if (e.outcome !== 'victory') pop('MISS', 'miss'); }
-        say(t('judgedBy', { who: e.judgedBy, outcome: e.outcome.toUpperCase() }), e.outcome === 'victory' ? 'gold' : '');
+        if (live) { if (dmg > 0) { pop(Juice.popupDamage(dmg), dmg >= 2 ? 'crit' : 'dmg', 280, 210); anim(foeEl, 'hurt', 600); anim(foeEl, 'hitflash', 180); sfx(dmg >= 2 ? 'crit' : 'slash'); } else if (e.outcome !== 'victory') pop(t('miss'), 'miss'); }
+        say(t('judgedBy', { who: e.judgedBy, outcome: t('outcomes.' + e.outcome) || e.outcome }), e.outcome === 'victory' ? 'gold' : '');
         b.party.forEach(function (id) { think(id, false); });
         if (e.outcome === 'victory') { drawHeroes('victory'); if (live) { sfx('victory'); flash(t('victory')); anim(foeEl, 'defeat', 1600); setTimeout(function () { if (foeEl) foeEl.style.opacity = 0; }, motion() ? pace(1500) : 0); } else if (foeEl) foeEl.style.opacity = 0; }
         else if (live && (e.outcome === 'defeat' || e.outcome === 'critical')) { sfx('defeat'); flash(t('defeat')); }
       } else if (e.type === 'battle_end') {
         b.party.forEach(function (id) { think(id, false); });
-        Object.keys(e.xp || {}).forEach(function (id) { var c = G.hero(id); if (c && e.xp[id]) say(c.name + ' +' + e.xp[id] + ' EXP', 'gold'); });
+        Object.keys(e.xp || {}).forEach(function (id) { var c = G.hero(id); if (c && e.xp[id]) say(t('xpGain', { name: c.name, n: e.xp[id] }), 'gold'); });
         (e.promotions || []).forEach(function (id) { var c = G.hero(id); flash(t('promoted', { who: c ? c.name : id })); });
         G.refresh().then(function () {
           var last = (G.state.battles || []).filter(function (x) { return !b || x.quest === (b.q && b.q.id); }).slice(-1)[0];

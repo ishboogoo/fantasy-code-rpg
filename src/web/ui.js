@@ -19,6 +19,7 @@
     document.body.classList.toggle('classic', G.pref('window') === 'classic');
     document.body.classList.toggle('reduce', G.pref('reduce') === 'on' || matchMedia('(prefers-reduced-motion: reduce)').matches);
     document.body.classList.toggle('battle-fast', G.pref('battleSpeed') === 'fast');
+    if (G.syncBgm) G.syncBgm(G.current && G.current());
   };
   G.battleFast = function () { return G.pref('battleSpeed') === 'fast'; };
   G.pace = function (ms) { return G.battleFast() ? Math.max(80, Math.round(ms * 0.5)) : ms; };
@@ -37,6 +38,29 @@
   addEventListener('pointerdown', unlockSfx, { once: true });
   addEventListener('keydown', unlockSfx, { once: true });
   G.playSfx = function (name) { try { return G.sfx.play(name); } catch (e) { return false; } };
+
+  // ---- Optional chiptune BGM: default off, unlocks on the first gesture ----
+  G.bgm = (window.Bgm && Bgm.create) ? Bgm.create({
+    enabled: G.pref('bgm') === 'on',
+    volume: G.pref('bgmVolume') || 'med',
+  }) : { play: function () { return false; }, stop: function () {}, unlock: function () { return false; }, setEnabled: function () {}, setVolume: function () {}, enabled: function () { return false; }, volume: function () { return 'med'; }, theme: function () { return null; }, playing: function () { return false; } };
+  G.applyBgm = function () {
+    G.bgm.setEnabled(G.pref('bgm') === 'on');
+    G.bgm.setVolume(G.pref('bgmVolume') || 'med');
+    G.syncBgm(G.current && G.current());
+  };
+  G.syncBgm = function (scene) {
+    if (!G.bgm) return;
+    if (G.reduceMotion() || G.pref('bgm') !== 'on') { G.bgm.stop(); return; }
+    var name = scene === 'battle' ? 'battle' : (scene ? 'town' : null);
+    if (!name) { G.bgm.stop(); return; }
+    G.bgm.play(name);
+  };
+  function unlockBgm() { if (G.bgm && G.bgm.unlock) { G.bgm.unlock(); G.syncBgm(G.current && G.current()); } }
+  addEventListener('pointerdown', unlockBgm, { once: true });
+  addEventListener('keydown', unlockBgm, { once: true });
+  addEventListener('pagehide', function () { if (G.bgm && G.bgm.stop) G.bgm.stop(); });
+  addEventListener('beforeunload', function () { if (G.bgm && G.bgm.stop) G.bgm.stop(); });
 
   // ---- Words ----
   G.lang = function () { return (G.state && G.state.settings && G.state.settings.language) || 'en'; };
@@ -172,7 +196,9 @@
     cv.setAttribute('aria-label', c.name);
     return cv;
   };
-  G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id }), k || 3, false); };
+  G.foeSprite = function (q) { return foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id }); };
+  G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), G.foeSprite(q), k || 3, false); };
+  G.kind = function (x) { var d = G.t('kindsMon'); return (d && d[x]) || x; };
 
   // ---- DOM helpers ----
   G.el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -234,6 +260,7 @@
     return G.refresh().then(function () {
       G.scenes[name](params || {});
       G.drawKnowledge();
+      if (G.syncBgm) G.syncBgm(name);
       if (!G.reduceMotion()) {
         G.sceneEl.classList.remove('scene-in');
         void G.sceneEl.offsetWidth;
@@ -278,7 +305,16 @@
   };
   /** Rank titles and quest types arrive in English from the engine; show them in the chosen language. */
   G.title = function (x) { var d = G.t('titles'); return (d && d[x]) || x; };
-  G.type = function (x) { var d = G.t('types'); return (d && d[x]) || x; };
+  G.type = function (x) {
+    var d = G.t('types');
+    if (!x) return x;
+    var cap = String(x).charAt(0).toUpperCase() + String(x).slice(1);
+    return (d && (d[x] || d[cap])) || x;
+  };
+  G.comboName = function (name, id) {
+    var d = G.t('comboNames');
+    return (d && ((id && d[id]) || (name && d[name]))) || name;
+  };
   G.stars = function (trust) { var n = Math.round(trust * 5); return '●●●●●'.slice(0, n) + '○○○○○'.slice(0, 5 - n); };
   G.proofWords = function (p) { return G.t(p === 'command' ? 'proofCommand' : p === 'human' ? 'proofHuman' : 'proofJudge'); };
   /** Knowledge-level blurbs come from the engine in English; show the matching line in the chosen language. */

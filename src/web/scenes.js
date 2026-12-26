@@ -776,7 +776,7 @@
 
   // ---------------- Settings ----------------
   S.settings = function (params) {
-    var w = G.win(136, 8, 880, 576, 'scroll');
+    var w = G.win(136, 4, 880, 584, 'scroll');
     w.classList.add('settings-win');
     w.appendChild(el('div', 'h2', t('settings')));
     var st = G.state.settings;
@@ -815,10 +815,14 @@
       function (v) { G.pref('sfx', v); G.applySfx(); if (v === 'on') G.playSfx('confirm'); G.go('settings', params); }, t('soundFxHelp'));
     row(t('sfxVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('sfxVol') || 'med',
       function (v) { G.pref('sfxVol', v); G.applySfx(); G.playSfx('blip'); G.go('settings', params); });
+    row(t('music'), [{ label: t('on'), value: 'on' }, { label: t('off'), value: 'off' }], G.pref('bgm') === 'on' ? 'on' : 'off',
+      function (v) { G.pref('bgm', v); if (G.bgm && G.bgm.unlock) G.bgm.unlock(); G.applyBgm(); G.go('settings', params); }, t('musicHelp'));
+    row(t('musicVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('bgmVolume') || 'med',
+      function (v) { G.pref('bgmVolume', v); G.applyBgm(); G.go('settings', params); });
     G.menu(w, [
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
       { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
-    ], { small: true });
+    ], { small: true, row: true });
   };
 
   function statusLabel(st) {
