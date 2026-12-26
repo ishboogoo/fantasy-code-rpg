@@ -1,16 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { convertImage, evolveEnemy, fingerprint, NATIVE, solidCount, spriteFromGrid, type Sprite } from "../src/forge/convert.ts";
 import { loadPalette } from "../src/forge/palette.ts";
 import { decodePng, encodePng, type RgbaImage } from "../src/forge/png.ts";
 import { parseEnemyRemix, parseHeroRemix, remixEnemy, remixHero } from "../src/forge/remix.ts";
-import { generateAiArt, hasImageKey, stylePrompt } from "../src/forge/ai.ts";
-import { loadCatalog, loadEnemyArt, loadHeroArt } from "../src/forge/persist.ts";
+import { GEMINI_IMAGE_MODEL, generateAiArt, hasImageKey, OPENAI_IMAGE_MODEL, stylePrompt } from "../src/forge/ai.ts";
+import { loadCatalog, loadEnemyArt, loadHeroArt, saveHeroArt } from "../src/forge/persist.ts";
 import { applyCustomArt, exportArt, forgeAndSave, importArt, previewForge } from "../src/forge/index.ts";
-import { decodeShareCode, encodeShareCode, validateArtFile, toArtFile } from "../src/forge/share.ts";
+import { decodeShareCode, encodeShareCode, HERO_PREFIX, MAX_SHARE_BYTES, validateArtFile, toArtFile } from "../src/forge/share.ts";
 import { Store } from "../src/store.ts";
 
 function blobPng(w: number, h: number, bg: [number, number, number], fill: [number, number, number]): Buffer {
@@ -197,4 +198,63 @@ test("share codes round-trip, reject bad palettes, and import into custom-art", 
   const fromFile = importArt(storeB.root, join(other, "mira.fcrpg-art.json"));
   assert.equal(fromFile.name, "Mira");
   assert.ok(storeB.load().party.some((c) => c.name === "Mira"));
+});
+
+test("a share code can't write outside custom-art, whatever id it carries", async () => {
+  const box = mkdtempSync(join(tmpdir(), "fcrpg-share-id-"));
+  mkdirSync(join(box, "project"));
+  const store = new Store(join(box, "project"));
+  store.init();
+  const hero = (await previewForge("hero", "elf mage", { mode: "remix", name: "Eve" })).hero!;
+  const enemy = (await previewForge("enemy", "small goblin", { mode: "remix", name: "Nix" })).enemy!;
+  const badIds = ["../../../../outside", "..", "h-../../x", "h-a/b", "h-a\\b", "/tmp/outside", "C:\\outside", "h-", "H-Upper-0001", "h-" + "a".repeat(200), "e-nix-0001"];
+  for (const id of badIds) {
+    assert.throws(() => importArt(store.root, encodeShareCode({ ...hero, id })), /id the game doesn't allow/, id);
+    assert.throws(() => importArt(store.root, JSON.stringify(toArtFile({ ...hero, id }))), /id the game doesn't allow/, id);
+    assert.throws(() => saveHeroArt(store.root, { ...hero, id }), /id the game doesn't allow/, id);
+    assert.equal(loadHeroArt(store.root, id), undefined);
+  }
+  assert.throws(() => importArt(store.root, encodeShareCode({ ...enemy, id: "../../../../outside" })), /id the game doesn't allow/);
+  assert.deepEqual(readdirSync(box), ["project"], "nothing was written beside the project");
+  assert.equal(existsSync(join(store.root, "custom-art")), false, "nothing was saved at all");
+});
+
+test("a shared hero or enemy keeps only values the game knows", async () => {
+  const hero = (await previewForge("hero", "elf mage", { mode: "remix", name: "Eve" })).hero!;
+  const h = validateArtFile({ ...toArtFile(hero), name: "Eve\u001b[2J\nX", remix: { race: "../x", job: "root", build: 7, extra: "y" }, description: "a\n".repeat(900) });
+  assert.equal(h.name, "Eve [2J X");
+  assert.ok(h.description.length <= 300 && !h.description.includes("\n"));
+  assert.deepEqual(h.remix, { race: "human", job: "fighter", build: "feminine" });
+  const enemy = (await previewForge("enemy", "small goblin", { mode: "remix", name: "Nix" })).enemy!;
+  const e = validateArtFile({ ...toArtFile(enemy), chassis: "constructor", unlock: { level: 9999, territory: "x".repeat(500) } });
+  assert.ok(e.kind === "enemy");
+  if (e.kind === "enemy") {
+    assert.equal(e.chassis, "goblin");
+    assert.equal(e.unlock.level, 10, "a stranger's enemy can't carry a level that pays huge XP");
+    assert.equal(e.unlock.territory.length, 60);
+  }
+});
+
+test("a share code that unpacks to far too much is refused", () => {
+  const bomb = HERO_PREFIX + deflateSync(Buffer.alloc(MAX_SHARE_BYTES + 1, 32)).toString("base64url");
+  assert.throws(() => decodeShareCode(bomb), /damaged or incomplete/);
+});
+
+test("AI mode asks each provider for a PNG from a current image model", async () => {
+  const png = blobPng(64, 64, [255, 0, 255], [80, 90, 200]).toString("base64");
+  const calls: Array<{ url: string; headers: Record<string, string>; body: Record<string, any> }> = [];
+  const reply = (json: unknown): typeof fetch => async (url, init) => {
+    calls.push({ url: String(url), headers: init!.headers as Record<string, string>, body: JSON.parse(String(init!.body)) });
+    return { ok: true, json: async () => json } as Response;
+  };
+  const a = await generateAiArt("hero", "elf", { keys: { openai: "sk-test" }, fetch: reply({ data: [{ b64_json: png }] }) });
+  const b = await generateAiArt("hero", "elf", { keys: { gemini: "g-test" }, fetch: reply({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: png } }] } }] }) });
+  assert.ok(a.ok && b.ok);
+  assert.equal(calls[0]!.body.model, OPENAI_IMAGE_MODEL);
+  assert.equal(calls[0]!.body.output_format, "png");
+  assert.ok(calls[1]!.url.endsWith(`/${GEMINI_IMAGE_MODEL}:generateContent`), "the key is not in the address");
+  assert.equal(calls[1]!.headers["x-goog-api-key"], "g-test");
+  assert.equal(calls[1]!.body.generationConfig.responseFormat.image.mimeType, "IMAGE_PNG");
+  const retired = ["gpt-image-1", "dall-e-3", "gemini-2.0-flash-preview-image-generation"];
+  assert.ok(!retired.includes(OPENAI_IMAGE_MODEL) && !retired.includes(GEMINI_IMAGE_MODEL));
 });

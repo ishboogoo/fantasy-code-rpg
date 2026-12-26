@@ -82,8 +82,9 @@ export function xpToNext(level: number): number {
   return Math.round(50 * Math.pow(level, 1.8));
 }
 
-export function baseXp(enemy: Pick<Enemy, "level" | "criteria">): number {
-  return 20 * enemy.level * (1 + 0.15 * enemy.criteria.length);
+/** XP follows the level the quest was given, not the level scaling, evolution or reinforcements show. */
+export function baseXp(enemy: Pick<Enemy, "level" | "baseLevel" | "criteria">): number {
+  return 20 * (enemy.baseLevel ?? enemy.level) * (1 + 0.15 * enemy.criteria.length);
 }
 
 export function clamp01(n: number): number {

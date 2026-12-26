@@ -124,3 +124,22 @@ test("a failing guard turns the battle into a critical failure", async () => {
   assert.equal(r.verdict.outcome, "critical");
   assert.equal(r.xpAwarded.hero, 0);
 });
+
+test("losing first doesn't make the win pay more", async () => {
+  const win = async (losses: number): Promise<{ xp: number; level: number }> => {
+    const { world, store, dir } = setup();
+    const quest: World["enemies"][number] = { id: "again", name: "Fix typo", kind: "orc", level: 1, description: "", status: "lurking",
+      criteria: [{ id: "ok", description: "passes", check: "false", met: false }], budget: { gold: 1, maxTurns: 12 } };
+    world.enemies.push(quest);
+    const fight = () => battle({ world, store, enemyId: "again", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
+    for (let i = 0; i < losses; i++) assert.equal((await fight()).verdict.outcome, "defeat");
+    quest.criteria[0]!.check = "true";
+    const r = await fight();
+    assert.equal(r.verdict.outcome, "victory");
+    return { xp: r.xpAwarded.hero!, level: quest.level };
+  };
+  const first = await win(0), third = await win(2);
+  assert.ok(first.xp > 0);
+  assert.ok(third.xp <= first.xp, `a win after two losses pays ${third.xp} XP, a first win ${first.xp}`);
+  assert.ok(third.level <= first.level + 1);
+});
