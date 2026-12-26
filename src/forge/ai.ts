@@ -3,12 +3,15 @@
 
 import { convertImage, evolveEnemy, type Sprite } from "./convert.ts";
 import { loadPalette } from "./palette.ts";
-import { decodePng, isPng } from "./png.ts";
+import { checkStyle } from "./style.ts";
+import { isPng } from "./png.ts";
 
 // Image models get retired. When AI mode always falls back, check the providers' deprecation pages first:
 // https://developers.openai.com/api/docs/deprecations and https://ai.google.dev/gemini-api/docs/deprecations
 export const OPENAI_IMAGE_MODEL = "gpt-image-2.5-flare";
 export const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
+
+const NAMES = { openai: "OpenAI", gemini: "Google" } as const;
 
 export type ForgeKind = "hero" | "enemy";
 
@@ -22,7 +25,9 @@ export interface AiResult {
   message: string;
   provider?: "openai" | "gemini";
   image?: Buffer;
+  /** A monster's first stage. */
   sprite?: Sprite;
+  /** A hero's face. Battle bodies are always the game's own (docs/character-art-journey.md, 14 and 15). */
   portrait?: Sprite;
   stages?: [Sprite, Sprite, Sprite];
 }
@@ -42,16 +47,16 @@ export function hasImageKey(env: NodeJS.ProcessEnv = process.env): boolean {
 export function stylePrompt(kind: ForgeKind, description: string): string {
   const pal = loadPalette();
   const ramps = Object.entries(pal.ramps).map(([n, cols]) => `${n}: ${cols.join(" ")}`).join("; ");
-  const size = kind === "hero" ? "full-body battle sprite facing right, three-quarter view, adult hero, about 42x54 pixels of readable silhouette"
-    : "monster facing right toward the heroes, about 64x64 pixels of readable silhouette";
+  const size = kind === "hero" ? "head-and-shoulders portrait of one adult hero, three-quarter view facing left, the face large and clear, readable at 64x64 pixels"
+    : "one whole monster facing right toward the heroes, big simple shapes, readable at 64x64 pixels";
   return [
     "16-bit late-SNES Japanese RPG pixel art, original design, never a copy of an existing game.",
-    "Top-left key light, 3 to 4 shaded tones per surface, coloured outlines, clean silhouette.",
+    "Bright enough to read on a dark battlefield. Top-left key light, 3 to 4 shaded tones per surface, coloured outlines, clean silhouette.",
     "Solid chroma background (pure magenta #FF00FF) or fully transparent. No scenery, no text, no UI.",
     size + ".",
     "Limited palette only: " + ramps + ".",
     kind === "hero"
-      ? "Match Fantasy Code RPG hero proportions: adult, glamorous 90s JRPG styling, never explicit."
+      ? "Adult, glamorous 90s JRPG styling, never explicit."
       : "Match Fantasy Code RPG monster proportions. Folklore creature, readable at small size.",
     "Subject: " + description.trim(),
   ].join(" ");
@@ -109,7 +114,7 @@ export async function generateAiArt(
   const keys = opts.keys ?? imageKeys(opts.env);
   const fetchFn = opts.fetch ?? fetch;
   if (!keys.openai && !keys.gemini) {
-    return { ok: false, message: "No image API key is configured. Set OPENAI_API_KEY or GEMINI_API_KEY, or switch to Offline Remix." };
+    return { ok: false, message: "No image API key is configured. Set OPENAI_API_KEY or GEMINI_API_KEY, or let a hero or your own words pick the parts." };
   }
   const prompt = stylePrompt(kind, description);
   try {
@@ -117,17 +122,13 @@ export async function generateAiArt(
     let provider: "openai" | "gemini";
     if (keys.openai) { image = await openaiImage(prompt, keys.openai, fetchFn); provider = "openai"; }
     else { image = await geminiImage(prompt, keys.gemini!, fetchFn); provider = "gemini"; }
-    if (!isPng(image)) {
-      // Some providers wrap PNG in another container; try decoding anyway after a PNG check.
-      try { decodePng(image); } catch { throw new Error("The image API did not return a PNG the Art Forge can convert."); }
-    }
-    if (kind === "hero") {
-      const sprite = convertImage(image, "hero");
-      const portrait = convertImage(image, "portrait");
-      return { ok: true, message: `Forged with ${provider}.`, provider, image, sprite, portrait };
-    }
-    const base = convertImage(image, "enemy");
-    return { ok: true, message: `Forged with ${provider}.`, provider, image, sprite: base, stages: evolveEnemy(base) };
+    if (!isPng(image)) throw new Error("The image API did not return a PNG the Art Forge can convert.");
+    const art = convertImage(image, kind === "hero" ? "portrait" : "enemy");
+    const style = checkStyle(art, kind === "hero" ? "portrait" : "enemy");
+    // A picture costs money, so a poor one is never quietly redone: say why, and let the player decide.
+    if (!style.ok) return { ok: false, provider, image, message: `The picture from ${NAMES[provider]} doesn't fit the game: ${style.reasons.join("; ")}.` };
+    const done = { ok: true, message: `Painted by ${NAMES[provider]}.`, provider, image };
+    return kind === "hero" ? { ...done, portrait: art } : { ...done, sprite: art, stages: evolveEnemy(art) };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }
