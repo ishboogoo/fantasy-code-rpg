@@ -16,6 +16,7 @@ import { permissionsFor } from "../rules.ts";
 import type { Tier } from "../types.ts";
 import { withoutSavedKeys } from "../keys.ts";
 import { geminiSetup, isTrusted } from "../trust.ts";
+import { gitNotYours, heroGitEnv } from "../git.ts";
 import { claudeHooks, codexHookArgs, geminiHooks, type HookCommands } from "../hooks.ts";
 import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +47,7 @@ function hookSettings(home: string, name: string, settings: Record<string, unkno
  * Of the guild's saved keys a hero only gets the ones its own app needs.
  */
 function hookEnv(req: AdapterRequest, keys: string[]): NodeJS.ProcessEnv {
-  return { ...withoutSavedKeys(process.env, keys), FCRPG_CWD: req.cwd, FCRPG_CHARACTER: req.character.id, FCRPG_HOME: req.home ?? "", FCRPG_QUEST: req.questId ?? "", FCRPG_DESK: req.desk ? "1" : "", FCRPG_CRITERIA: req.criteria?.join(",") ?? "", FCRPG_BASE: req.base ?? "" };
+  return { ...heroGitEnv(req.cwd, withoutSavedKeys(process.env, keys)), FCRPG_CWD: req.cwd, FCRPG_CHARACTER: req.character.id, FCRPG_HOME: req.home ?? "", FCRPG_QUEST: req.questId ?? "", FCRPG_DESK: req.desk ? "1" : "", FCRPG_CRITERIA: req.criteria?.join(",") ?? "", FCRPG_BASE: req.base ?? "" };
 }
 
 /** The project a hero works for: the folder that holds the guild, not the battle's private copy of it. */
@@ -86,6 +87,8 @@ export const claudeCode: Adapter = {
   kind: "claude-code",
   enforcement: "Per-tool-call Gatekeeper hook + tool allowlist per tier (most precise adapter)",
   async run(req) {
+    const stop = await gitNotYours(req.cwd);
+    if (stop) return fail(stop);
     // Wait mode: a fighting hero gets the tools of one rank above its own, and the Gatekeeper hook pauses and
     // asks you before any of those runs. Two ranks up stays out of reach entirely. Desk jobs stay read-only.
     // Checked against Claude Code 2.1.309: -p, --output-format json, --max-turns, --permission-mode, --allowedTools, --settings <file>.
@@ -292,6 +295,8 @@ export const codex: Adapter = {
   enforcement: "T0 read-only sandbox · T1–T2 workspace-write sandbox · T3+ workspace-write + network (coarse: T1 can still run commands)",
   async run(req) {
     const p = req.permissions;
+    const stop = await gitNotYours(req.cwd);
+    if (stop) return fail(stop);
     // Codex skips a project's own .codex/ setup by itself unless you trusted that folder in Codex.
     // Checked against Codex CLI 0.180.0: `codex exec --help` lists --json, --sandbox read-only|workspace-write, -c, and --model.
     // `--json` prints JSONL (thread.started, item.*, turn.completed with usage). `--strict-config` accepts
@@ -322,6 +327,8 @@ export const geminiCli: Adapter = {
   enforcement: "T0 default approval (tools denied headless) · T1 auto_edit · T2+ yolo inside --sandbox",
   async run(req) {
     const p = req.permissions;
+    const stop = await gitNotYours(req.cwd);
+    if (stop) return fail(stop);
     // Gemini CLI loads a project's own settings (hooks and MCP servers too) and has no switch to skip them.
     const setup = trusted(req) ? [] : geminiSetup(req.cwd);
     if (setup.length) return fail(`this project brings its own Gemini setup (${setup.join(", ")}). Gemini heroes wait until you trust the project (fcrpg trust, or Settings)`);
@@ -355,7 +362,9 @@ export const shell: Adapter = {
     }
     const cmd = req.character.adapterConfig?.command;
     if (!cmd) return fail("shell adapter needs adapterConfig.command");
-    const r = await runShell(cmd, { cwd: req.cwd, input: req.prompt });
+    const stop = await gitNotYours(req.cwd);
+    if (stop) return fail(stop);
+    const r = await runShell(cmd, { cwd: req.cwd, input: req.prompt, env: heroGitEnv(req.cwd, process.env) });
     return { output: r.stdout + r.stderr, costGold: 0, costMp: 0, turns: 1, error: r.code === 0 ? undefined : `exit ${r.code}` };
   },
 };

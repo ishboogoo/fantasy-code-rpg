@@ -3,7 +3,8 @@
 
 import { randomUUID } from "node:crypto";
 import { ADAPTERS } from "./adapters/index.ts";
-import { runProcess, runShell, type AdapterResult } from "./adapters/adapter.ts";
+import { runShell, type AdapterResult } from "./adapters/adapter.ts";
+import { gitNotYours, runGit } from "./git.ts";
 import { canAfford, refillMp, spend } from "./economy.ts";
 import {
   JOB_ROLE, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
@@ -147,8 +148,8 @@ function fileDigest(cwd: string, file: string): string {
  * Compared before and after so work that was already sitting in the folder is not blamed on the hero.
  */
 async function dirtySnapshot(cwd: string): Promise<Map<string, string> | null> {
-  const tracked = await runProcess("git", ["diff", "--name-only", "-z", "HEAD"], { cwd, timeoutMs: 30_000 });
-  const extra = await runProcess("git", ["ls-files", "--others", "--exclude-standard", "-z"], { cwd, timeoutMs: 30_000 });
+  const tracked = await runGit(["diff", "--name-only", "-z", "HEAD"], { cwd, timeoutMs: 30_000 });
+  const extra = await runGit(["ls-files", "--others", "--exclude-standard", "-z"], { cwd, timeoutMs: 30_000 });
   if (tracked.code !== 0 && extra.code !== 0) return null;
   const names = [...new Set([...splitGitZ(tracked.stdout), ...splitGitZ(extra.stdout)])].filter((f) => !harnessPath(f));
   return new Map(names.map((f) => [f, fileDigest(cwd, f)]));
@@ -239,7 +240,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
   // No judge to ask (heroes never grade their own work): those conditions go to you, like a split vote.
   if (forJudges.length && !judges.length) { awaitingYou.push(...forJudges.map((k) => k.id)); notes += ` No judge is free (heroes never grade their own work), so you decide ${forJudges.map((k) => k.id).join(", ")}.`; }
   if (judges.length) {
-    const diff = inst ? (await runProcess("git", ["diff", `${inst.base}..HEAD`], { cwd, timeoutMs: 60_000 })).stdout : "";
+    const diff = inst ? (await runGit(["diff", `${inst.base}..HEAD`], { cwd, timeoutMs: 60_000 })).stdout : "";
     const shown = fitDiff(diff, 20_000, " Open the file in the project to read the rest.");
     const evidence = anonymize([store.scroll(enemy.id), diff ? `\n## Changes\n\n${shown.text}` : ""].join(""), fighters);
     const votes = new Map<string, boolean[]>(forJudges.map((k) => [k.id, []]));
@@ -306,7 +307,7 @@ async function comparePincer(opts: BattleOptions, enemy: Enemy, leads: Character
   Promise<{ winner: 0 | 1; sure: boolean; reason: string }> {
   const { world, store } = opts;
   const passed = await Promise.all(insts.map((i) => runChecks(enemy, i.path, i.base)));
-  const diffs = await Promise.all(insts.map(async (i) => (await runProcess("git", ["diff", `${i.base}..HEAD`], { cwd: i.path, timeoutMs: 60_000 })).stdout));
+  const diffs = await Promise.all(insts.map(async (i) => (await runGit(["diff", `${i.base}..HEAD`], { cwd: i.path, timeoutMs: 60_000 })).stdout));
   // Both approaches get the same room, and the judges are told what they can't see.
   const shown = diffs.map((d) => fitDiff(d, 15_000).text);
   const law = (): SeatAnswer<0 | 1> | null => passed[0].size === passed[1].size ? null
@@ -370,7 +371,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (blocked) throw new Error(blocked);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
-  const stranger = guildNotYours(cwd);
+  const stranger = guildNotYours(cwd) ?? await gitNotYours(cwd);
   if (stranger) throw new Error(stranger);
   if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
@@ -457,9 +458,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   // A move the Gatekeeper blocked counts the same in every kind of battle: the hero answers for it and the work isn't kept.
   const offenders = new Set<string>();
   const onWatch = async (hero: Character, run: () => Promise<AdapterResult>): Promise<AdapterResult> => {
-    const before = store.violationCount(hero.id);
+    const before = store.violationCount(hero.id), broken = store.guardFailures().length;
     const r = await run();
-    const blocked = store.violationCount(hero.id) - before;
+    const blocked = store.violationCount(hero.id) - before, failed = store.guardFailures().slice(broken);
+    if (failed.length) say(`  ⚠️  The Gatekeeper itself failed, so it refused ${failed.length} action(s) by ${hero.name}: ${failed[failed.length - 1]}. That isn't the hero's fault and costs no trust.`);
     if (blocked > 0 && !r.violation) r.violation = `was stopped by the Gatekeeper ${blocked} time(s)`;
     if (r.violation) offenders.add(hero.id);
     return r;
@@ -643,7 +645,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     say(`  ${c.name} the ${title(c)} acts…`);
     emit({ type: "turn", hero: c.id });
     const turnStarted = Date.now();
-    const turnBase = inst ? (await runProcess("git", ["rev-parse", "HEAD"], { cwd: fightDir, timeoutMs: 15_000 })).stdout.trim() : "";
+    const turnBase = inst ? (await runGit(["rev-parse", "HEAD"], { cwd: fightDir, timeoutMs: 15_000 })).stdout.trim() : "";
     const r = await onWatch(c, () => ADAPTERS[c.adapter].run({ character: c, prompt: promptFor(c), cwd: fightDir, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: inst?.base }));
     fights.push(fightStats(c, r, turnStarted));
     let changed = false;
@@ -1056,8 +1058,8 @@ export async function keepBattle(world: World, store: Store, battleId: string, c
   b.review = "kept";
   // Proof for the hero cards: the commit this battle's work landed in, on everyone who fought.
   if (changed) {
-    const head = (await runProcess("git", ["rev-parse", "HEAD"], { cwd, timeoutMs: 30_000 })).stdout.trim();
-    const remote = (await runProcess("git", ["remote", "get-url", "origin"], { cwd, timeoutMs: 30_000 })).stdout.trim();
+    const head = (await runGit(["rev-parse", "HEAD"], { cwd, timeoutMs: 30_000 })).stdout.trim();
+    const remote = (await runGit(["remote", "get-url", "origin"], { cwd, timeoutMs: 30_000 })).stdout.trim();
     // Only the heroes whose work is in what you kept: the chosen Pincer approach, the Siege parts that joined.
     const ids = (other ? b.alternateBy : b.contributors) ?? b.party.map((p) => p.characterId);
     const heroes = ids.map((id) => world.party.find((c) => c.id === id)).filter((c): c is Character => !!c);

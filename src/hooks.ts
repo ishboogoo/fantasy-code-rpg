@@ -58,6 +58,14 @@ export function denyOutput(cli: HookCli, reason: string): string {
 }
 
 /**
+ * What a hero reads when the Gatekeeper broke down. The hook ends with exit code 2 and this on stderr, which
+ * Claude Code, Codex and Gemini CLI all take as a refusal; any other exit code would let the action go ahead.
+ */
+export function guardFailure(why: string): string {
+  return `🛡️ The Gatekeeper itself failed, so this action was refused: ${why.split("\n")[0].slice(0, 200)}. This isn't about what you tried, and trying again won't help. Stop here and say in your reply that the guard needs the Guild Master's attention.`;
+}
+
+/**
  * What to print when you allowed a tool call once in Wait mode. An explicit "allow" (not silence) is needed,
  * because the CLI's own tool list for a lower rank would otherwise still refuse the call.
  */
@@ -108,7 +116,8 @@ export interface HookCommands { gate: string; stop: string }
 export function claudeHooks(c: HookCommands): Record<string, unknown> {
   return { hooks: {
     // Long timeouts: in Wait mode the hook holds the hero until you answer (or the ask timeout passes).
-    PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${c.gate} --cli claude`, timeout: 900 }] }],
+    // onFailure: no verdict means no. Claude Code 2.1.295 and later use it when the hook can't start or runs out of time.
+    PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${c.gate} --cli claude`, timeout: 900, onFailure: "block" }] }],
     Stop: [{ hooks: [{ type: "command", command: `${c.stop} --cli claude`, timeout: 900 }] }],
   } };
 }
@@ -124,7 +133,7 @@ export function geminiHooks(c: HookCommands): Record<string, unknown> {
 export function codexHookArgs(c: HookCommands): string[] {
   const t = (s: string) => `'${s.replace(/'/g, "")}'`;
   return [
-    "-c", `hooks.PreToolUse=[{matcher=".*",hooks=[{type="command",command=${t(`${c.gate} --cli codex`)},timeout=900}]}]`,
+    "-c", `hooks.PreToolUse=[{matcher=".*",hooks=[{type="command",command=${t(`${c.gate} --cli codex`)},timeout=900,onFailure="block"}]}]`,
     "-c", `hooks.Stop=[{hooks=[{type="command",command=${t(`${c.stop} --cli codex`)},timeout=900}]}]`,
   ];
 }

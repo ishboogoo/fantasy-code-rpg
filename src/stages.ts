@@ -12,6 +12,7 @@ import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { guildNotYours } from "./trust.ts";
+import { gitNotYours } from "./git.ts";
 import type { Store } from "./store.ts";
 import type { Character, Criterion, Enemy, EnemyKind, KnowledgeLevel, PlayStyle, QuestType, Settings, SiegePart, World } from "./types.ts";
 
@@ -63,7 +64,7 @@ export function pickHelper(world: World, prefer: Character["job"][], exclude: Se
 }
 
 async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
-  const stranger = guildNotYours(cwd);
+  const stranger = guildNotYours(cwd) ?? await gitNotYours(cwd);
   if (stranger) throw new Error(stranger);
   const r = await ADAPTERS[c.adapter].run({ character: c, prompt, cwd, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
   spend(world, c, r.costGold, r.costMp);

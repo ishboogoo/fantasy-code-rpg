@@ -5,6 +5,7 @@
 
 import { spawn } from "node:child_process";
 import { withoutSavedKeys } from "../keys.ts";
+import { findOnWindows } from "../programs.ts";
 import type { AdapterKind, Character, Permissions } from "../types.ts";
 
 export interface AdapterRequest {
@@ -78,7 +79,9 @@ export function adapterTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
 export async function runProcess(
   cmd: string, args: string[], opts: ProcOpts,
 ): Promise<ProcResult> {
-  const [bin, pre] = process.platform === "win32" ? await resolveWindows(cmd) : [cmd, [] as string[]];
+  const found = process.platform === "win32" ? await resolveWindows(cmd) : [cmd, [] as string[]] as const;
+  if (!found) return { code: 127, stdout: "", stderr: `spawn ${cmd} ENOENT`, timedOut: false, aborted: false };
+  const [bin, pre] = found;
   return spawnAndCollect(bin, [...pre, ...args], opts, false);
 }
 
@@ -93,9 +96,8 @@ export function runShell(command: string, opts: ProcOpts): Promise<ProcResult> {
 
 /** Where a program is installed, or null. */
 export async function findProgram(name: string): Promise<string | null> {
-  const r = process.platform === "win32"
-    ? await spawnAndCollect("where", [name], { cwd: process.cwd(), timeoutMs: 5000 }, false)
-    : await runShell(`command -v ${name}`, { cwd: process.cwd(), timeoutMs: 5000 });
+  if (process.platform === "win32") return findOnWindows(name);
+  const r = await runShell(`command -v ${name}`, { cwd: process.cwd(), timeoutMs: 5000 });
   return r.code === 0 ? r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] ?? null : null;
 }
 
@@ -111,21 +113,19 @@ export function npmShimTarget(cmdFile: string, contents: string): string | null 
 }
 
 const resolved = new Map<string, [string, string[]]>();
-/** Windows: Node can start .exe programs by name, but not npm's .cmd wrappers; run their script with Node instead. */
-async function resolveWindows(cmd: string): Promise<[string, string[]]> {
-  if (/[\\/]/.test(cmd) || /\.(exe|com)$/i.test(cmd)) return [cmd, []];
+/** Windows: start the installed program by its full path. Node can't start npm's .cmd wrappers, so run their script with Node instead. Null when it isn't installed. */
+async function resolveWindows(cmd: string): Promise<[string, string[]] | null> {
+  if (/[\\/]/.test(cmd)) return [cmd, []];
   const hit = resolved.get(cmd);
   if (hit) return hit;
-  const r = await spawnAndCollect("where", [cmd], { cwd: process.cwd(), timeoutMs: 5000 }, false);
-  const paths = r.code === 0 ? r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
-  let out: [string, string[]] = [cmd, []];
-  const exe = paths.find((p) => /\.(exe|com)$/i.test(p));
-  const shim = paths.find((p) => /\.cmd$/i.test(p));
-  if (exe) out = [exe, []];
-  else if (shim) {
+  const path = findOnWindows(cmd);
+  if (!path) return null;
+  let out: [string, string[]] = [path, []];
+  if (/\.cmd$/i.test(path)) {
     const { readFileSync } = await import("node:fs");
-    const target = npmShimTarget(shim, readFileSync(shim, "utf8"));
-    if (target) out = [process.execPath, [target]];
+    const target = npmShimTarget(path, readFileSync(path, "utf8"));
+    if (!target) return null; // some other script: only a shell can start it
+    out = [process.execPath, [target]];
   }
   resolved.set(cmd, out);
   return out;
