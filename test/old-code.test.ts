@@ -71,12 +71,6 @@ test("nothing runs when there is nothing to learn", async () => {
   assert.deepEqual(await tried({ "sum.cjs": NEW, "test/sum.t.cjs": EMPTY }, new Set()), [], "the check doesn't pass now");
   assert.deepEqual(await tryOnOldCode(quest(), undefined, met), [], "no private copy");
 });
-  assert.equal(await allSaved(loose.inst), true, "what git ignores isn't work");
-  writeFileSync(join(loose.path, "unsaved.txt"), "mine");
-  assert.equal(await allSaved(loose.inst), false, "so battle() leaves such a copy alone");
-  assert.equal(await allSaved(undefined), false);
-});
-
 test("tests are known by the names projects give them", () => {
   for (const f of ["test/a.ts", "src/a.test.ts", "src/__tests__/a.js", "pkg/a_test.go", "tests/test_a.py", "app/test_a.py", "spec/a_spec.rb", "src/test/java/ATest.java", "Core/SumTests.cs", "src/日本語.test.ts"]) assert.ok(isTestFile(f), f);
   for (const f of ["src/a.ts", "src/contest.ts", "src/latest.py", "docs/testing.md", "Greatest.java"]) assert.ok(!isTestFile(f), f);

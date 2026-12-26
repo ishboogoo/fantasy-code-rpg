@@ -33,6 +33,8 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
   if (!tests.length || tests.length > 200 || !changed.some((c) => !isTestFile(c.file) && !WORDS_ONLY.test(c.file))) return [];
 
   const tries: OldCodeTry[] = [];
+  const tidy = async () => { await git("reset", "-q", "--hard", "HEAD"); await git("clean", "-qfd"); };
+  await tidy();
   try {
     const old = await git("restore", `--source=${inst.base}`, "--staged", "--worktree", "--", ".");
     const mixed = old.code === 0 ? await git("--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--", ...tests) : old;
@@ -43,8 +45,7 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
     }
   } finally {
     // The branch never moved, so this brings back the battle's work and drops anything the check left behind.
-    await git("reset", "-q", "--hard", "HEAD");
-    await git("clean", "-qfd");
+    await tidy();
   }
   return tries;
 }
