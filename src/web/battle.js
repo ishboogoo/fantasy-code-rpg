@@ -197,6 +197,8 @@
     var log = G.win(684, PARTY_TOP, 456, 154); log.classList.add('battle-log');
     log.setAttribute('aria-live', 'polite');
     var result = null;
+    var disposed = false;
+    G.cleanup(function () { disposed = true; if (result) { result.remove(); result = null; } });
     var hint = el('div', 'battle-hint', t('keys')); G.stage.appendChild(hint);
     G.cleanup(function () { hint.remove(); });
 
@@ -232,11 +234,12 @@
       }
     }
     function showResult(outcome, xp, goldSpent) {
+      if (disposed || G.current() !== 'battle') return;
       if (result) result.remove();
       result = G.win(0, 156, 560, null, 'scroll');
       result.classList.add('battle-result');
-      var win = outcome === 'victory';
-      result.appendChild(el('div', 'h2', win ? t('victory') : t('defeat')));
+      var heading = outcome === 'victory' ? t('victory') : outcome === 'retreat' ? t('retreat') : outcome === 'critical' ? t('critical') : t('defeat');
+      result.appendChild(el('div', 'h2', heading));
       result.appendChild(el('div', 'label', t('battleRewards')));
       var xpRow = el('div', 'xp');
       var ids = (b && b.party && b.party.length) ? b.party : Object.keys(xp || {});
@@ -513,12 +516,15 @@
         say(t('judgedBy', { who: e.judgedBy, outcome: t('outcomes.' + e.outcome) || e.outcome }), e.outcome === 'victory' ? 'gold' : '');
         b.party.forEach(function (id) { think(id, false); });
         if (e.outcome === 'victory') { drawHeroes('victory'); if (live) { sfx('victory'); flash(t('victory')); anim(foeEl, 'defeat', 1600); setTimeout(function () { if (foeEl) foeEl.style.opacity = 0; }, motion() ? pace(1500) : 0); } else if (foeEl) foeEl.style.opacity = 0; }
-        else if (live && (e.outcome === 'defeat' || e.outcome === 'critical')) { sfx('defeat'); flash(t('defeat')); }
+        else if (live && e.outcome === 'retreat') flash(t('retreat'));
+        else if (live && e.outcome === 'critical') { sfx('defeat'); flash(t('critical')); }
+        else if (live && e.outcome === 'defeat') { sfx('defeat'); flash(t('defeat')); }
       } else if (e.type === 'battle_end') {
         b.party.forEach(function (id) { think(id, false); });
         Object.keys(e.xp || {}).forEach(function (id) { var c = G.hero(id); if (c && e.xp[id]) say(t('xpGain', { name: c.name, n: e.xp[id] }), 'gold'); });
         (e.promotions || []).forEach(function (id) { var c = G.hero(id); flash(t('promoted', { who: c ? c.name : id })); });
         G.refresh().then(function () {
+          if (disposed || G.current() !== 'battle') return;
           var last = (G.state.battles || []).filter(function (x) { return !b || x.quest === (b.q && b.q.id); }).slice(-1)[0];
           showResult(e.outcome, e.xp || (last && last.xp) || {}, last && last.costGold);
           gold.firstChild.textContent = G.state.treasury.gold;
