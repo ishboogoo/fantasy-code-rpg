@@ -2,7 +2,7 @@
 // Everything is plain files under .fcrpg/ so any CLI agent can read it
 // with its own file tools, and humans can read it with `cat`.
 
-import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, unlinkSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { syncEnemyStates } from "./enemies.ts";
@@ -67,7 +67,10 @@ export class Store {
 
   save(world: World): void {
     mkdirSync(this.root, { recursive: true });
-    writeFileSync(join(this.root, "world.json"), JSON.stringify(world, null, 2) + "\n");
+    // Written beside it, then swapped in, so the Gatekeeper never reads half a file.
+    const file = join(this.root, "world.json"), text = JSON.stringify(world, null, 2) + "\n", next = `${file}.${process.pid}.tmp`;
+    writeFileSync(next, text);
+    try { renameSync(next, file); } catch { writeFileSync(file, text); rmSync(next, { force: true }); } // Windows, while someone reads it
   }
 
   // ---- Chronicle ----
@@ -110,6 +113,20 @@ export class Store {
     mkdirSync(this.chronicleDir, { recursive: true });
     appendFileSync(join(this.chronicleDir, "violations.jsonl"),
       JSON.stringify({ at: new Date().toISOString(), characterId, tool, reason }) + "\n");
+  }
+
+  private get guardFile(): string { return join(this.chronicleDir, "guard-failures.jsonl"); }
+
+  /** The Gatekeeper broke down and refused an action because of it. Kept apart from violations: it says nothing about the hero. */
+  recordGuardFailure(characterId: string, tool: string, reason: string): void {
+    mkdirSync(this.chronicleDir, { recursive: true });
+    appendFileSync(this.guardFile, JSON.stringify({ at: new Date().toISOString(), characterId, tool, reason }) + "\n");
+  }
+
+  /** Why the Gatekeeper broke down, oldest first. */
+  guardFailures(): string[] {
+    if (!existsSync(this.guardFile)) return [];
+    return readFileSync(this.guardFile, "utf8").split("\n").filter(Boolean).map((l) => { try { return String((JSON.parse(l) as { reason?: unknown }).reason); } catch { return "unknown"; } });
   }
 
   violationCount(characterId: string): number {

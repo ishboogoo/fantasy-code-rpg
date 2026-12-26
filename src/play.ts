@@ -25,6 +25,7 @@ import { QUEST_TYPES, proofOf, questTypeOf } from "./quests.ts";
 import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
 import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { isTrusted, projectSetup, setTrust } from "./trust.ts";
+import { gitSetup } from "./git.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
@@ -65,13 +66,13 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 const COMPANY: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", google: "Gemini", mock: "Simulated", shell: "A command" };
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
-export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}): Record<string, unknown> {
+export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []): Record<string, unknown> {
   const w = store.load();
   for (const c of w.party) refillMp(c);
   return {
     ...extra,
     settings: settings(w),
-    trust: { on: isTrusted(dirname(store.root)), setup: projectSetup(dirname(store.root)) },
+    trust: { on: isTrusted(dirname(store.root)), setup: [...projectSetup(dirname(store.root)), ...gitSettings.map((k) => `git: ${k}`)] },
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -491,7 +492,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!file.startsWith(dir) || !existsSync(file)) return send(404, "text/plain", "Not found");
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
       }
-      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting })));
+      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []))));
       if (url.pathname === "/api/world-map") {
         const w = store.load();
         return send(200, "application/json", JSON.stringify(worldMapView(syncWorldMap(store.root, w))));

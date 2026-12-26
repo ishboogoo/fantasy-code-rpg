@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /** Your own config folder. Override with FCRPG_CONFIG. */
 export function configDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -34,6 +34,12 @@ function trustedList(): string[] {
 
 export function isTrusted(projectDir: string): boolean {
   return trustedList().includes(key(projectDir));
+}
+
+/** True when the player trusts this folder or one inside it. */
+export function trustedWithin(root: string): boolean {
+  const base = key(root);
+  return trustedList().some((t) => { const rel = relative(base, t); return rel === "" || (!/^\.\.([\\/]|$)/.test(rel) && !isAbsolute(rel)); });
 }
 
 export function setTrust(projectDir: string, on: boolean): void {
