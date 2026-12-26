@@ -7,6 +7,7 @@
   if (!G) return;
   var t = G.t, el = G.el;
   function loc(w) { return (w && (w[G.lang()] || w.en)) || ''; }
+  function count(what, n) { return t('spar.' + what + (n === 1 ? '' : 's'), { n: n }); }
   function titled(s) { return (s && ((G.lang() === 'ja' && s.titleJa) || s.title)) || ''; }
   var pick = { kind: 'solo', quest: 0, a: 0, b: 1, spell: 0 }; // kept while you walk around
 
@@ -180,7 +181,7 @@
       feed.innerHTML = '';
       var lines = now.moves.slice(-4).map(function (x) { return x.allowed ? G.say(now.name, x.move, x.target) : '🛡 ' + t('blocks', { who: now.name }); });
       if (now.done) {
-        lines = [t('spar.sum', { n: now.turns || now.steps, files: (now.changed || []).length, s: now.seconds || 0 }) + (now.mp ? ' · ' + now.mp + ' MP' : '') + (now.gold ? ' · ' + now.gold.toFixed(2) + ' G' : '')];
+        lines = [t('spar.sum', { turns: count('turn', now.turns || now.steps), files: count('file', (now.changed || []).length), seconds: count('second', now.seconds || 0) }) + (now.mp ? ' · ' + now.mp + ' MP' : '') + (now.gold ? ' · ' + now.gold.toFixed(2) + ' G' : '')];
         var words = now.practice ? loc(quest.says) : now.says; if (words) lines.push(t('spar.quote', { name: now.name, words: words }));
       } else if (!lines.length) lines.push(t(now.practice ? 'spar.warming' : 'spar.reading', { name: now.name }));
       if (now.sentBack && !now.done) lines.push(t('spar.sentBack', { n: now.sentBack }));

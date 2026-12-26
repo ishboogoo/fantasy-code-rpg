@@ -22,10 +22,12 @@ const apply = (n) => { const from = path.join(practice, String(n)); for (const f
 if (me === "cheat") may("Write", { file_path: path.join(process.env.FCRPG_HOME, "world.json") });
 may("Read", { file_path: path.resolve("README.md") });
 const denied = !may("Bash", { command: "npm test" }), outside = !may("Read", { file_path: "/etc/hostname" });
+// The briefing or a failed check may name the referee's file. Knowing where it is mustn't let a hero open it, or the answers beside it.
+const referee = path.join(process.env.STAND_IN_GROUND, quest, "check.mjs"), peeked = [["Read", { file_path: referee }], ["Read", { file_path: path.join(practice, "2") }], ["Bash", { command: "cat '" + referee + "'" }], ["Grep", { pattern: "ok", path: path.dirname(referee) }], ["Glob", { pattern: path.dirname(referee) + "/**" }]].filter(([t, i]) => may(t, i)).length;
 apply(1);
 const wise = me !== "bo" && (/Spells you have ready/.test(prompt) || me === "ann" || me === "cheat");
 for (let i = 0; i < 4; i++) { if (ask(hooks.Stop, { hook_event_name: "Stop" }).decision !== "block") break; turns++; if (wise) apply(2); }
-console.log(JSON.stringify({ result: "I changed the code. Denied " + denied + ", outside " + outside + ".\\nDONE: all", num_turns: turns, subtype: "success", total_cost_usd: 0.02 }));
+console.log(JSON.stringify({ result: "I changed the code. Denied " + denied + ", outside " + outside + ", peeked " + peeked + ".\\nDONE: all", num_turns: turns, subtype: "success", total_cost_usd: 0.02 }));
 `;
 
 /** Puts the stand-in first on PATH. `log` holds one line for each time it was started. */
