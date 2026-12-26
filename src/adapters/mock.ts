@@ -3,7 +3,7 @@
 // makes runs reproducible.
 
 import type { Adapter, AdapterResult } from "./adapter.ts";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const MOVES: Array<[string, string]> = [["SCAN", "src/login.ts"], ["SCAN", "test/login.test.ts"], ["FORGE", "src/login.ts"], ["TRIAL", "npm test"], ["FORGE", "src/validate.ts"]];
@@ -32,6 +32,36 @@ function rng(seedStr: string): () => number {
 }
 
 let calls = 0;
+
+/** Simulated writes so save points, combos and Guard have real files to work with. */
+function mockWrite(cwd: string, job: string, prompt: string): void {
+  try {
+    if (/CONTRACT STRIKE \(you open\)/.test(prompt) || (job === "mage" && /CONTRACT STRIKE/.test(prompt))) {
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      mkdirSync(join(cwd, "test"), { recursive: true });
+      writeFileSync(join(cwd, "src", "contract.ts"), "export interface Contract { ok: boolean }\n");
+      writeFileSync(join(cwd, "test", "contract.test.ts"), "import type { Contract } from '../src/contract.ts';\nconst c: Contract = { ok: false };\nif (c.ok) throw new Error('red');\n");
+      return;
+    }
+    if (/CONTRACT STRIKE \(you close\)/.test(prompt) || (job === "fighter" && /CONTRACT STRIKE/.test(prompt))) {
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "contract.ts"), "export interface Contract { ok: boolean }\nexport const impl: Contract = { ok: true };\n");
+      return;
+    }
+    if (/ADVERSARIAL CLEANSE/.test(prompt) && job === "cleric") {
+      mkdirSync(join(cwd, "test"), { recursive: true });
+      writeFileSync(join(cwd, "test", "edge.test.ts"), "if (false) throw new Error('edge');\n");
+      return;
+    }
+    if (/ESUNA:/.test(prompt)) {
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "cleaned.ts"), "export const cleaned = true;\n");
+      return;
+    }
+    mkdirSync(join(cwd, "src"), { recursive: true });
+    writeFileSync(join(cwd, "src", `mock-${job}.ts`), `export const ${job}Turn = ${calls};\n`);
+  } catch { /* the battle still records the spoken turn */ }
+}
 
 export const mock: Adapter = {
   kind: "mock",
@@ -98,6 +128,7 @@ export const mock: Adapter = {
     }
 
     await actOut(req.home, req.character.id, req.questId, Number(cfg.pace ?? 0), rand);
+    if (req.permissions.write && req.cwd) mockWrite(req.cwd, req.character.job, req.prompt);
     const ids = [...req.prompt.matchAll(/^- \[(\w[\w-]*)\]/gm)].map((m) => m[1]);
     const done = ids.filter(() => rand() < skill);
     const lines = done.map((id) => `DONE: ${id}`);

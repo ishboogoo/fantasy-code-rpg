@@ -137,6 +137,8 @@
   G.el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   G.win = function (x, y, w, h, cls) {
     var d = G.el('div', 'win' + (cls ? ' ' + cls : ''));
+    var maxH = (G.sceneEl && G.sceneEl.clientHeight) || 648;
+    if (h && y + h > maxH - 4) h = Math.max(48, maxH - y - 4);
     d.style.left = x + 'px'; d.style.top = y + 'px'; if (w) d.style.width = w + 'px'; if (h) d.style.height = h + 'px';
     G.sceneEl.appendChild(d); return d;
   };
@@ -186,8 +188,23 @@
     cleanups.forEach(function (f) { f(); }); cleanups = [];
     G.sceneEl.innerHTML = ''; activeMenu = null; sceneKey = null;
     current = name; currentParams = params || {}; G.showRain(name !== 'title');
+    document.body.classList.toggle('kbar-on', name !== 'title');
     G.pref('scene', name);
-    return G.refresh().then(function () { G.scenes[name](params || {}); });
+    return G.refresh().then(function () { G.scenes[name](params || {}); G.drawKnowledge(); });
+  };
+  G.drawKnowledge = function () {
+    var old = document.getElementById('kbar'); if (old) old.remove();
+    if (!G.state || G.current() === 'title') { document.body.classList.remove('kbar-on'); return; }
+    var bar = G.el('div', 'kbar'); bar.id = 'kbar';
+    ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].forEach(function (lv) {
+      var b = G.el('button', (G.state.knowledge || 'adventurer') === lv ? 'sel' : '', G.t(lv));
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        G.cmd('knowledge', { level: lv }).then(function () { return G.go(G.current(), currentParams); });
+      });
+      bar.appendChild(b);
+    });
+    G.stage.appendChild(bar);
   };
   var currentParams = {};
   G.current = function () { return current; };

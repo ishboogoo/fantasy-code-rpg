@@ -1,0 +1,85 @@
+// Mid-battle save-point commands. Checkpoints are atomic files, like Wait-mode asks,
+// so the CLI and the browser can answer the same pause.
+
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+
+export type BattleCommand = "continue" | "tag-in" | "guard" | "phoenix" | "libra" | "esuna" | "overdrive";
+
+export interface Checkpoint {
+  id: string;
+  battle: string;
+  quest: string;
+  turn: number;
+  hero: string;
+  sha: string;
+  commands: BattleCommand[];
+  bench: Array<{ id: string; name: string }>;
+  lockable: string[];
+  statuses: string[];
+  at: string;
+  status: "waiting" | "decided" | "expired";
+  decision?: BattleCommand;
+  to?: string;
+  files?: string[];
+  decidedAt?: string;
+}
+
+export class CheckpointBook {
+  readonly dir: string;
+  constructor(chronicleDir: string) { this.dir = join(chronicleDir, "checkpoints"); }
+
+  private file(id: string): string { return join(this.dir, `${id}.json`); }
+
+  private write(c: Checkpoint): void {
+    mkdirSync(this.dir, { recursive: true });
+    const tmp = this.file(c.id) + ".tmp";
+    writeFileSync(tmp, JSON.stringify(c, null, 2));
+    renameSync(tmp, this.file(c.id));
+  }
+
+  create(c: Omit<Checkpoint, "id" | "at" | "status">): Checkpoint {
+    const row: Checkpoint = { id: randomUUID().slice(0, 6), at: new Date().toISOString(), status: "waiting", ...c };
+    this.write(row);
+    return row;
+  }
+
+  get(id: string): Checkpoint | undefined {
+    const f = this.file(id);
+    return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) as Checkpoint : undefined;
+  }
+
+  all(): Checkpoint[] {
+    if (!existsSync(this.dir)) return [];
+    return readdirSync(this.dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(this.dir, f), "utf8")) as Checkpoint)
+      .sort((a, b) => a.at.localeCompare(b.at));
+  }
+
+  waiting(): Checkpoint[] { return this.all().filter((c) => c.status === "waiting"); }
+
+  decide(id: string, decision: BattleCommand, extra: { to?: string; files?: string[] } = {}): Checkpoint {
+    const c = this.get(id);
+    if (!c) throw new Error(`No checkpoint ${id}.`);
+    if (c.status !== "waiting") throw new Error("That checkpoint was already answered.");
+    if (!c.commands.includes(decision)) throw new Error(`Command ${decision} is not available here.`);
+    if (decision === "tag-in" && !extra.to) throw new Error("Tag-In needs a hero to bring in.");
+    const done: Checkpoint = { ...c, status: "decided", decision, to: extra.to, files: extra.files, decidedAt: new Date().toISOString() };
+    this.write(done);
+    return done;
+  }
+
+  async wait(id: string, timeoutMs: number, pollMs = 300): Promise<Checkpoint> {
+    const end = Date.now() + timeoutMs;
+    for (;;) {
+      const c = this.get(id);
+      if (c && c.status !== "waiting") return c;
+      if (Date.now() >= end) {
+        const expired: Checkpoint = { ...(c as Checkpoint), status: "expired", decision: "continue", decidedAt: new Date().toISOString() };
+        this.write(expired);
+        return expired;
+      }
+      await new Promise((r) => setTimeout(r, pollMs));
+    }
+  }
+}

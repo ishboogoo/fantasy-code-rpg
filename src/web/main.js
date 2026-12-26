@@ -8,6 +8,8 @@
       if (e.type === 'idle' && G.current() === 'town') G.go('town');
       if (e.type === 'ask') G.refresh().then(function (s) { G.showAsk(s.asks.filter(function (a) { return a.id === e.ask; })[0]); });
       if (e.type === 'answer') G.closeAsk(e.ask);
+      if (e.type === 'checkpoint') G.refresh().then(function (s) { if (G.showCheckpoint) G.showCheckpoint((s.checkpoints || []).filter(function (c) { return c.id === e.id; })[0] || e); });
+      if (e.type === 'checkpoint_end' && G.closeCheckpoint) G.closeCheckpoint();
     });
     G.connect();
     G.go('title').then(function () { if (G.state.asks && G.state.asks.length) G.showAsk(G.state.asks[0]); });

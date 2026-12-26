@@ -27,13 +27,19 @@
     root.appendChild(field);
     var foeHolder = el('div'); foeHolder.style.cssText = 'position:absolute;left:120px;top:150px'; root.appendChild(foeHolder);
     var heroes = el('div'); heroes.style.cssText = 'position:absolute;right:60px;top:200px;display:flex;gap:18px;align-items:flex-end'; root.appendChild(heroes);
-    var quest = G.win(12, 12, 560); quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:6px"></div>';
-    var gold = G.win(1012, 12, 128); gold.innerHTML = '<span class="gold"></span> G'; gold.firstChild.textContent = G.state.treasury.gold;
+    var quest = G.win(12, 40, 500); quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:6px"></div><div class="aff"></div><div class="st"></div>';
+    var gold = G.win(1012, 40, 128); gold.innerHTML = '<span class="gold"></span> G'; gold.firstChild.textContent = G.state.treasury.gold;
+    var od = G.win(860, 40, 140); od.innerHTML = '<div class="quiet"></div><div class="bar od"><b></b></div>';
+    function drawOd(v) { od.children[0].textContent = 'OD ' + (v || 0) + '%'; od.querySelector('b').style.width = (v || 0) + '%'; }
+    drawOd(G.state.overdrive || 0);
+    var hud = G.win(524, 40, 324, 88, 'scroll'); hud.innerHTML = '<div class="label"></div><div class="combo"></div><div class="tel quiet"></div>';
+    hud.children[0].textContent = t('telegraph');
     var banner = G.win(0, 96, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
-    var party = G.win(12, 440, 660, 196); party.style.display = 'flex'; party.style.flexDirection = 'column'; party.style.gap = '6px';
-    var log = G.win(684, 440, 456, 196); log.style.cssText += ';display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden';
+    var party = G.win(12, 428, 660, 160); party.style.display = 'flex'; party.style.flexDirection = 'column'; party.style.gap = '6px';
+    var log = G.win(684, 428, 456, 160); log.style.cssText += ';display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden';
     log.setAttribute('aria-live', 'polite');
-    var hint = el('div', 'quiet', t('keys')); hint.style.cssText = 'position:absolute;right:16px;top:84px;font-size:13px;text-shadow:2px 2px 0 #020806'; root.appendChild(hint);
+    var hint = el('div', 'battle-hint', t('keys')); G.stage.appendChild(hint);
+    G.cleanup(function () { hint.remove(); });
 
     var b = null; // the battle on screen
     var VIT_HP = 5;   // a hero's HP: tries left this battle (a Gatekeeper block or an error costs one)
@@ -54,6 +60,8 @@
     function drawQuest(q, hp, maxHp) {
       quest.children[0].textContent = q ? q.name : t('noBattle');
       quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) : '';
+      var liveQ = q && G.quest(q.id);
+      quest.children[3].innerHTML = ((liveQ && liveQ.affinities) || []).map(function (a) { return '<span class="badge" title="' + (a.text || '') + '">' + a.label + '</span>'; }).join('');
       drawHpBar(hp, maxHp);
       foeHolder.innerHTML = ''; foeEl = null;
       if (q) {
@@ -119,6 +127,28 @@
         b = { id: e.battle, q: e.quest, party: e.party, hp: e.quest.hp, maxHp: e.quest.maxHp, copies: {}, vit: {} };
         G.refresh().then(function () { drawParty(); drawHeroes(); });
         drawQuest(e.quest, e.quest.hp, e.quest.maxHp); drawHeroes(); if (live) { flash(t('appears', { name: e.quest.name })); anim(foeEl, 'enter', 700); }
+      } else if (e.type === 'overdrive') {
+        drawOd(e.value);
+      } else if (e.type === 'affinities') {
+        var aq = G.quest(e.quest); if (aq) aq.affinities = (e.affinities || []).map(function (a) { return a; });
+        if (b) drawQuest(b.q, b.hp, b.maxHp);
+      } else if (e.type === 'combo_ready' || e.type === 'combo') {
+        hud.children[1].innerHTML = '<span class="badge combo">⚡ ' + (e.name || e.id) + '</span>';
+        if (live) flash('⚡ ' + (e.name || e.id));
+        say('⚡ ' + (e.name || e.id), 'gold');
+      } else if (e.type === 'telegraph') {
+        hud.children[2].textContent = t('telegraph') + ': ' + (e.files || 0) + ' files · fan-in ' + (e.callers || 0) + ' · tests ' + (e.tests || 0) + ' · ' + (e.risk || '');
+      } else if (e.type === 'status') {
+        var st = quest.children[4];
+        if (![].some.call(st.children, function (n) { return n.dataset.id === e.id; })) {
+          var badge = el('span', 'badge smell', e.label); badge.dataset.id = e.id; st.appendChild(badge);
+        }
+        say('✦ ' + e.label, 'warn');
+      } else if (e.type === 'libra') {
+        say('🔮 Libra: ' + e.predict + ' · ' + (e.detail || ''), 'label');
+      } else if (e.type === 'esuna') {
+        quest.children[4].innerHTML = '';
+        say('✚ Esuna', 'gold');
       } else if (!b) {
         return;
       } else if (e.type === 'turn_limit') {
@@ -181,5 +211,28 @@
     G.cleanup(off);
     // (registered with replay: the latest battle is redrawn when you walk in mid-fight)
     G.onKey(function (e) { if (e.key === 'v' || e.key === 'V') { G.go('vault'); return true; } return false; });
+  };
+
+  var cpEl = null;
+  G.closeCheckpoint = function () { if (cpEl) { cpEl.remove(); cpEl = null; } };
+  G.showCheckpoint = function (cp) {
+    if (!cp) return;
+    G.closeCheckpoint();
+    var shade = G.el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(2,8,6,.55);z-index:40';
+    var w = G.el('div', 'win'); w.style.cssText = 'left:216px;top:80px;width:720px;z-index:41';
+    w.appendChild(G.el('div', 'h1 gold', G.t('saveCommands')));
+    w.appendChild(G.el('div', 'quiet', 'Save ' + (cp.sha || '') + ' · ' + (cp.commands || []).join(', ')));
+    var items = [];
+    (cp.commands || ['continue']).forEach(function (cmd) {
+      var label = { continue: G.t('continueTurn'), 'tag-in': G.t('tagIn'), guard: G.t('guard'), phoenix: G.t('phoenix'), libra: G.t('libra'), esuna: G.t('esuna') }[cmd] || cmd;
+      items.push({ label: label, action: function () {
+        var extra = { id: cp.id, decision: cmd };
+        if (cmd === 'tag-in' && cp.bench && cp.bench[0]) extra.to = cp.bench[0].id;
+        if (cmd === 'guard') extra.files = cp.lockable || [];
+        G.cmd('checkpoint', extra).then(function (r) { G.toast(r.message); G.closeCheckpoint(); });
+      } });
+    });
+    G.menu(w, items, { small: true });
+    cpEl = G.el('div'); cpEl.appendChild(shade); cpEl.appendChild(w); G.stage.appendChild(cpEl);
   };
 })();

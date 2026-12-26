@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { syncEnemyStates } from "./enemies.ts";
+import { ensureInventory } from "./gear.ts";
 import type { World } from "./types.ts";
 
 export class Store {
@@ -49,6 +50,9 @@ export class Store {
     // Status is a reading of the ledger, not a second source of truth. A crash mid-battle
     // cannot leave an enemy stuck as engaged.
     syncEnemyStates(world);
+    ensureInventory(world);
+    world.settings ??= { playStyle: "story" };
+    world.settings.knowledge ??= "adventurer";
     return world;
   }
 

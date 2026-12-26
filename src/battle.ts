@@ -11,10 +11,11 @@ import {
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, SiegePart, Verdict, World } from "./types.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
-import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ } from "./instance.ts";
+import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ, rollback } from "./instance.ts";
 import { onBattlefield } from "./gate.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
 import { join } from "node:path";
 import { proofOf, questTypeOf } from "./quests.ts";
 import { debrief, lastJson, stuckCall, type StuckCall } from "./stages.ts";
@@ -24,6 +25,14 @@ import { vendor } from "./party.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { readdirSync, rmSync } from "node:fs";
+import { attachAffinities, scanRepo, telegraphFor } from "./affinities.ts";
+import { comboBanner, comboForTurn, comboPrompt, eligibleCombos, scoreAdversarialCleanse, scoreContractStrike, type ComboOutcome } from "./combos.ts";
+import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gear.ts";
+import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
+import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
+import { canCastEsuna, detectSmells, esunaPrompt, type Smell } from "./status.ts";
+import { chronicleSummary, diffStats, enforceLocks, failingCheck, filesSince, libraScout, lockFiles, type LockState } from "./tactics.ts";
 
 /** Each battle gets a fresh allowance of "the enemy still stands" pushes. */
 function resetStopCounters(home: string, questId: string): void {
@@ -70,9 +79,15 @@ export interface BattleOptions {
   debrief?: boolean;
   /** Pincer: the first two heroes each try their own approach in their own copy; the better one goes to the Vault. */
   formation?: Formation;
+  /** Pause after each save point so the player can Tag-In, Guard, Phoenix Down, Libra or Esuna. */
+  interactive?: boolean;
+  /** How long an interactive checkpoint waits before auto-continuing. Default 180s. */
+  checkpointTimeoutMs?: number;
+  /** Spend a full Overdrive gauge on 3-API Council Pincer (bosses / high-level quests). */
+  overdrive?: boolean;
 }
 
-export function buildPrompt(c: Character, enemy: Enemy, store: Store): string {
+export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""): string {
   const p = permissionsFor(c.tier);
   const can = Object.entries(p).filter(([k, v]) => v === true && k !== "read").map(([k]) => k);
   const cannot = Object.entries(p).filter(([, v]) => v === false).map(([k]) => k);
@@ -92,6 +107,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store): string {
     ...(enemy.plan ? ["## The plan (approved in the War Room; follow it unless it is clearly wrong, and say so if it is)", enemy.plan, ""] : []),
     ...(enemy.scouting ? ["## Scouting report", enemy.scouting, ""] : []),
     ...(c.skills?.length ? ["## Habits you have learned (from your own career, possibly in other projects; suggestions, never rules)", ...c.skills.map((k) => `- ${k}`), ""] : []),
+    extra,
     "## Project lore (shared by the whole party)",
     store.lore().trim() || "(none yet)",
     "",
@@ -100,7 +116,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store): string {
     "",
     "Do your part. End your reply with a short handoff note for the next party member.",
     "For each criterion you believe you completed, add a line `DONE: <id>`. These are claims; an independent judge verifies them.",
-  ].join("\n");
+  ].filter((line, i, arr) => line !== "" || arr[i - 1] !== "").join("\n");
 }
 
 /** Files this battle changed that sit outside its battlefield. Null when the diff cannot be read. */
@@ -380,8 +396,41 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   else say("⚠ Not a git project with a commit, so the party works in your folder directly and nothing can be undone.");
   enemy.status = "engaged";
 
+  const know = () => knowledgeOf(world.settings);
+  const odBefore = overdriveOf(world);
+  attachAffinities(enemy, inst?.path ?? cwd);
+  const signals = scanRepo(inst?.path ?? cwd);
+  emit({ type: "overdrive", value: odBefore });
+  emit({ type: "affinities", quest: enemy.id, affinities: enemy.affinities ?? [] });
+  for (const a of enemy.affinities ?? []) say(`  ${a.label} — ${explainAffinity(know(), a.id, a.vars)}`);
+  const combosReady = eligibleCombos(party);
+  for (const m of combosReady) {
+    say(`  ${comboBanner(m)}`);
+    say(`    ${explainCombo(know(), m.combo.id, { a: m.first.name, b: m.second.name, va: vendor(m.first.adapter), vb: vendor(m.second.adapter), cross: m.cross })}`);
+    emit({ type: "combo_ready", id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross });
+  }
+  say(`  ⚡ Overdrive ${odBefore}%`);
+
+  const comboLog: ComboOutcome[] = [];
+  let smells: Smell[] = [];
+  let locks: LockState = { files: {} };
+  let prevHero: Character | undefined;
+  let mageTests: string[] = [];
+  const failHist: Array<{ check: string; code: number }> = [];
+  const interactive = !!(opts.interactive ?? world.settings?.checkpoints);
+  const promptFor = (hero: Character, extra = "") => {
+    const match = comboForTurn(hero, prevHero, party);
+    return buildPrompt(hero, enemy, store, [
+      accessoryPrompt(world, hero),
+      match ? comboPrompt(match, hero) : "",
+      summaryStyle(know()),
+      extra,
+    ].filter(Boolean).join("\n"));
+  };
+
   let costGold = 0, costMp = 0, turns = 0;
   let critical: string | null = null;
+  let weaponFailed: string | null = null;
   const budgetGold = enemy.budget.gold ?? 1;
   const maxTurns = enemy.budget.maxTurns ?? 20;
   emit({ type: "turn_limit", maxTurns });
@@ -403,7 +452,48 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   let pincerLoser: Character | undefined;
   let contributors: string[] | undefined, alternateBy: string[] | undefined;
   let alternate: InstanceInfo | undefined;
-  if (opts.formation === "pincer") {
+  let spentOverdrive = false;
+  if (opts.overdrive) {
+    if (!canSpendOverdrive(world, enemy)) say("  ⚡ Overdrive is not ready, or this quest is not a boss / high-level fight. Fighting as usual.");
+    else if (!inst) say("  ⚡ Council Pincer needs a git project. Fighting as usual.");
+    else {
+      spendOverdrive(world);
+      spentOverdrive = true;
+      const leads = councilPincerParty(party, 3);
+      say(`  ⚡ Overdrive: 3-API Council Pincer — ${leads.map((c) => c.name).join(", ")}`);
+      emit({ type: "overdrive", value: 0, spent: true, heroes: leads.map((c) => c.id) });
+      const copies: InstanceInfo[] = [inst];
+      for (let i = 1; i < leads.length; i++) copies.push(await createInstance(cwd, `${battleId}-od${i}`));
+      const goldEach = budgetGold / Math.max(1, leads.length);
+      const results = await Promise.all(leads.map(async (c, i) => {
+        const where = copies[i];
+        const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
+        emit({ type: "turn", hero: c.id });
+        const turnStarted = Date.now();
+        const r = await ADAPTERS[c.adapter].run({
+          character: c, prompt: promptFor(c, `\nCOUNCIL PINCER: you are approach ${i + 1} of ${leads.length}. Propose your strongest complete solution.`),
+          cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, base: where.base,
+        });
+        fights.push(fightStats(c, r, turnStarted));
+        spend(world, c, r.costGold, r.costMp);
+        costGold += r.costGold; costMp += r.costMp; turns += r.turns;
+        store.writeScroll(enemy.id, `${c.name} (${title(c)}, council ${i + 1})`, r.output || `(no output${r.error ? ": " + r.error : ""})`);
+        const sp = await savePoint(where, `${c.name} council ${i + 1} on ${enemy.id}`);
+        emit({ type: "turn_end", hero: c.id });
+        if (sp) emit({ type: "save_point", hero: c.id, sha: sp.slice(0, 8) });
+        if (r.violation) critical = `${c.name} ${r.violation}`;
+        return { c, where, r, passed: (await runChecks(enemy, where.path, where.base)).size };
+      }));
+      results.sort((a, b) => b.passed - a.passed);
+      const winner = results[0];
+      say(`  ⚖ Council Pincer: ${winner.c.name}'s approach passes ${winner.passed} check(s) and goes to the Vault.`);
+      for (const x of results.slice(1)) await discard(cwd, x.where);
+      inst = winner.where;
+      contributors = [winner.c.id];
+      party.splice(0, party.length, winner.c);
+    }
+  }
+  if (!spentOverdrive && opts.formation === "pincer") {
     if (!inst) throw new Error("Pincer needs a git project: each approach runs in its own copy.");
     if (party.length < 2) throw new Error("Pincer needs two heroes to try two approaches.");
     const [a, b2] = party;
@@ -445,7 +535,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const clashes: string[] = [];
   const siegeParts = new Map<string, SiegePart[]>(); // hero → the parts they took
   const joined = new Set<string>(); // parts whose changes made it into the main copy
-  if (opts.formation === "siege") {
+  if (!spentOverdrive && opts.formation === "siege") {
     if (!inst) throw new Error("Siege needs a git project: each part runs in its own copy.");
     const parts = (enemy.parts ?? []).slice(0, MAX_SIEGE_PARTS);
     if (parts.length < 2) throw new Error(`Siege needs the quest split into parts first: fcrpg split ${enemy.id} --part "name: c1,c2" --part "name: c3" (the War Room suggests splits too).`);
@@ -503,17 +593,26 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const calls: Array<{ id: string; call: StuckCall }> = [];
   const acted = new Set<string>();
 
-  for (const c of opts.formation === "pincer" || opts.formation === "siege" ? [] : party) {
+  for (const c of spentOverdrive || opts.formation === "pincer" || opts.formation === "siege" ? [] : party) {
     if (store.isPaused()) { say("  ⏸ The Stop spell holds. The rest of the party stands down."); break; }
     const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
     const goldLimit = Math.min(budgetGold - costGold, perms.maxGoldPerBattle);
     const broke = canAfford(world, c, Math.min(goldLimit, 0.01), c.mp ? 1 : 0);
     if (broke) { say(`  ${c.name}: ${broke}`); continue; }
+    const tel = telegraphFor(enemy, signals);
+    say(`  ⚠ ${explainTelegraph(know(), { files: tel.files, callers: tel.callers, tests: tel.tests, critical: tel.critical, loc: tel.loc, risk: tel.risk })}`);
+    emit({ type: "telegraph", hero: c.id, ...tel });
+    const match = comboForTurn(c, prevHero, party);
+    if (match && (match.first.id === c.id || match.second.id === c.id) && prevHero) {
+      say(`  ${comboBanner(match)}`);
+      emit({ type: "combo", id: match.combo.id, name: match.combo.name, hero: c.id, cross: match.cross });
+    }
     say(`  ${c.name} the ${title(c)} acts…`);
     emit({ type: "turn", hero: c.id });
     const before = store.violationCount(c.id);
     const turnStarted = Date.now();
-    const r = await ADAPTERS[c.adapter].run({ character: c, prompt: buildPrompt(c, enemy, store), cwd: fightDir, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: inst?.base });
+    const turnBase = inst ? (await runProcess("git", ["rev-parse", "HEAD"], { cwd: fightDir, timeoutMs: 15_000 })).stdout.trim() : "";
+    const r = await ADAPTERS[c.adapter].run({ character: c, prompt: promptFor(c), cwd: fightDir, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: inst?.base });
     fights.push(fightStats(c, r, turnStarted));
     let changed = false;
     acted.add(c.id);
@@ -522,14 +621,164 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     spend(world, c, r.costGold, r.costMp);
     costGold += r.costGold; costMp += r.costMp; turns += r.turns;
     store.writeScroll(enemy.id, `${c.name} (${title(c)})`, r.output || `(no output${r.error ? ": " + r.error : ""})`);
+    const restored = enforceLocks(fightDir, locks);
+    if (restored.length) say(`  🛡 Guard restored locked file(s): ${restored.join(", ")}`);
     if (inst) {
       const sp = await savePoint(inst, `${c.name} (${title(c)}) on ${enemy.id}`);
       if (sp) { changed = true; say(`  💾 Save point ${sp.slice(0, 8)}`); emit({ type: "save_point", hero: c.id, sha: sp.slice(0, 8) }); }
     }
     emit({ type: "turn_end", hero: c.id });
-    const metNow = changed && withChecks.length ? await progress(fightDir, c.id, "main", inst?.base) : undefined;
+    const stats = await diffStats(fightDir, inst);
+    const armor = armorLimits(world, c);
+    if (armor.maxLoc && stats.loc > armor.maxLoc) say(`  🛡 Armor: diff ${stats.loc} LOC exceeds ${armor.maxLoc}.`);
+    if (armor.maxFiles && stats.files.length > armor.maxFiles) say(`  🛡 Armor: ${stats.files.length} files exceeds ${armor.maxFiles}.`);
+    const weapon = weaponCheck(world, c);
+    if (weapon) {
+      const wr = await runShell(weapon, { cwd: fightDir, timeoutMs: 120_000 });
+      say(wr.code === 0 ? `  ⚔ Weapon check passed.` : `  ⚔ Weapon check failed (exit ${wr.code}).`);
+      if (wr.code !== 0) weaponFailed = `${c.name}'s weapon check failed (exit ${wr.code})`;
+    }
+    const fail = await failingCheck(enemy, fightDir, inst?.base);
+    if (fail) failHist.push(fail); else failHist.length = 0;
+    const streak = failHist.length >= 2 && failHist.every((f) => f.check === failHist[0].check)
+      ? { check: failHist[0].check, n: failHist.length, code: failHist[0].code } : null;
+    smells = detectSmells({
+      changed: stats.files, battlefield: enemy.battlefield,
+      onField: (f) => !enemy.battlefield?.length || onBattlefield(f, { globs: enemy.battlefield, cwd: fightDir }),
+      failStreak: streak, output: `${r.output}\n${r.error ?? ""}`, loc: stats.loc, files: stats.files.length, questLevel: enemy.level,
+    });
+    if (armor.maxLoc && stats.loc > armor.maxLoc && !smells.some((s) => s.id === "over-engineered")) {
+      smells.push({ id: "over-engineered", label: "Over-Engineered", vars: { loc: stats.loc, files: stats.files.length, level: enemy.level, budget: armor.maxLoc } });
+    }
+    for (const s of smells) {
+      say(`  ✦ ${s.label}: ${explainStatus(know(), s.id, s.vars)}`);
+      emit({ type: "status", id: s.id, label: s.label, vars: s.vars });
+    }
+    const turnFiles = inst && turnBase ? await filesSince(fightDir, turnBase) : stats.files;
+    if (match?.combo.id === "contract-strike" && c.job === "mage") mageTests = turnFiles.filter((f) => /\.(test|spec)\./.test(f) || f.startsWith("test/"));
+    if (match?.combo.id === "contract-strike" && c.job === "fighter") {
+      const scored = scoreContractStrike(mageTests, turnFiles);
+      comboLog.push({ id: match.combo.id, name: match.combo.name, first: match.first.id, second: match.second.id, cross: match.cross, ok: scored.ok, detail: scored.detail });
+      say(`  ⚡ ${match.combo.name}: ${scored.ok ? "held" : "broken"} — ${scored.detail}`);
+      store.writeScroll(enemy.id, "Combo", `${match.combo.name}: ${scored.detail}`);
+      chargeForTurn(world, c, scored.ok, false);
+    }
+    if (c.job === "fighter" && !fail) {
+      const cleric = party.find((h) => h.job === "cleric" && !acted.has(h.id) && h.id !== c.id);
+      if (cleric) {
+        const later = party.indexOf(cleric);
+        if (later > party.indexOf(c)) { /* already queued */ }
+        else {
+          if (later >= 0) party.splice(later, 1);
+          party.splice(party.indexOf(c) + 1, 0, cleric);
+          say(`  ⚡ Adversarial Cleanse: ${cleric.name} steps in to try to break the diff.`);
+        }
+      }
+    }
+    if (match?.combo.id === "adversarial-cleanse" && c.job === "cleric") {
+      const scored = scoreAdversarialCleanse(stats.files, !fail);
+      comboLog.push({ id: match.combo.id, name: match.combo.name, first: match.first.id, second: match.second.id, cross: match.cross, ok: scored.ok, detail: scored.detail });
+      say(`  ⚡ ${match.combo.name}: ${scored.ok ? "held" : "broken"} — ${scored.detail}`);
+      store.writeScroll(enemy.id, "Combo", `${match.combo.name}: ${scored.detail}`);
+      chargeForTurn(world, c, scored.ok, false);
+    } else {
+      chargeForTurn(world, c, false, !fail && !!withChecks.length);
+    }
+    emit({ type: "overdrive", value: overdriveOf(world) });
+    prevHero = c;
+    const metNow = (changed || stats.files.length > 0) && withChecks.length ? await progress(fightDir, c.id, "main", inst?.base) : undefined;
     if (r.violation) { critical = `${c.name} ${r.violation}`; say(`  ⚠️  ${critical}`); break; }
     if (r.error) say(`  ✖ ${r.error}`);
+
+    if (interactive) {
+      const book = new CheckpointBook(store.chronicleDir);
+      const sha = inst?.savePoints.at(-1) ?? inst?.base ?? "in-place";
+      for (;;) {
+        const cmds: BattleCommand[] = ["continue", "libra", "guard"];
+        if (inst && inst.savePoints.length) cmds.push("phoenix");
+        if (world.party.some((h) => !party.includes(h))) cmds.push("tag-in");
+        if (smells.length && party.some((h) => canCastEsuna(h.job))) cmds.push("esuna");
+        const cp = book.create({
+          battle: battleId, quest: enemy.id, turn: turnNo + 1, hero: c.id, sha: String(sha).slice(0, 8),
+          commands: cmds, bench: world.party.filter((h) => !party.includes(h)).map((h) => ({ id: h.id, name: h.name })),
+          lockable: stats.files, statuses: smells.map((s) => s.id),
+        });
+        emit({ type: "checkpoint", id: cp.id, hero: c.id, sha: cp.sha, commands: cmds, bench: cp.bench, lockable: cp.lockable, statuses: cp.statuses });
+        say(`  ⏸ Save-point command: ${cmds.join(", ")}`);
+        if (process.stdin.isTTY) {
+          const rl = createInterface({ input: process.stdin, output: process.stdout });
+          try {
+            const line = (await rl.question(`    [${cp.id}] ${cmds.join(" | ")} > `)).trim();
+            const [raw, arg] = line.split(/\s+/);
+            const decision = (cmds.includes(raw as BattleCommand) ? raw : "continue") as BattleCommand;
+            book.decide(cp.id, decision, { to: decision === "tag-in" ? arg : undefined, files: decision === "guard" && arg ? arg.split(",") : undefined });
+          } catch { /* fall through to wait/timeout */ }
+          finally { rl.close(); }
+        }
+        const decided = await book.wait(cp.id, process.stdin.isTTY ? 5_000 : (opts.checkpointTimeoutMs ?? 180_000));
+        const cmd = decided.decision ?? "continue";
+        say(`  ▶ ${explainCommand(know(), cmd, { sha: cp.sha, from: c.name, files: (decided.files ?? stats.files).join(","), predict: "", detail: "", status: smells[0]?.id ?? "" })}`);
+        if (cmd === "continue" || decided.status === "expired") break;
+        if (cmd === "libra") {
+          const report = await libraScout(enemy, fightDir, inst);
+          say(`  🔮 ${explainCommand(know(), "libra", { predict: report.predict, checks: report.checks, typecheck: report.typecheck, loc: report.loc, code: report.code, detail: report.detail })}`);
+          emit({ type: "libra", ...report });
+          store.writeScroll(enemy.id, "Libra", report.detail);
+          continue;
+        }
+        if (cmd === "guard") {
+          const files = (decided.files?.length ? decided.files : stats.files).filter(Boolean);
+          locks = lockFiles(fightDir, files, locks);
+          say(`  🛡 Guard locked ${files.join(", ") || "(nothing yet)"}`);
+          emit({ type: "guard", files });
+          continue;
+        }
+        if (cmd === "phoenix" && inst) {
+          const to = inst.savePoints.length >= 2 ? inst.savePoints[inst.savePoints.length - 2] : inst.base;
+          await rollback(inst, to);
+          say(`  🔥 Phoenix Down → ${to.slice(0, 8)}`);
+          emit({ type: "phoenix", sha: to.slice(0, 8) });
+          continue;
+        }
+        if (cmd === "tag-in" && decided.to) {
+          const next = world.party.find((h) => h.id === decided.to);
+          if (next) {
+            refillMp(next);
+            const idx = party.indexOf(c);
+            party.splice(idx + 1, 0, next);
+            store.writeScroll(enemy.id, "Guild Master", chronicleSummary(store.scroll(enemy.id), c.name));
+            say(`  🔁 Tag-In: ${c.name} benches, ${next.name} steps in on the same save point.`);
+            emit({ type: "tag_in", from: c.id, to: next.id });
+          }
+          break;
+        }
+        if (cmd === "esuna") {
+          const healer = party.find((h) => canCastEsuna(h.job)) ?? world.party.find((h) => canCastEsuna(h.job));
+          if (healer) {
+            say(`  ✚ ${healer.name} casts Esuna.`);
+            const beforeEsuna = store.violationCount(healer.id);
+            const esunaGold = Math.min(0.3, Math.max(0, budgetGold - costGold), permissionsFor(healer.tier).maxGoldPerBattle);
+            const er = await ADAPTERS[healer.adapter].run({
+              character: healer, prompt: promptFor(healer, esunaPrompt(smells)), cwd: fightDir,
+              permissions: permissionsFor(healer.tier), maxTurns: 6, goldLimit: esunaGold,
+              home: store.root, questId: enemy.id, base: inst?.base,
+            });
+            const blockedEsuna = store.violationCount(healer.id) - beforeEsuna;
+            if (blockedEsuna > 0 && !er.violation) er.violation = `was stopped by the Gatekeeper ${blockedEsuna} time(s)`;
+            spend(world, healer, er.costGold, er.costMp);
+            costGold += er.costGold; costMp += er.costMp; turns += er.turns;
+            store.writeScroll(enemy.id, `${healer.name} (Esuna)`, er.output || "(Esuna)");
+            if (inst) await savePoint(inst, `${healer.name} Esuna on ${enemy.id}`);
+            if (er.violation) { critical = `${healer.name} ${er.violation}`; say(`  ⚠️  ${critical}`); }
+            smells = [];
+            emit({ type: "esuna", hero: healer.id });
+          }
+          continue;
+        }
+        break;
+      }
+      emit({ type: "checkpoint_end", hero: c.id });
+    }
     // Wait mode: if you handed this hero's job to someone else, they take the next turn.
     for (const a of new AskBook(store.chronicleDir).all()) {
       if (a.hero !== c.id || a.quest !== enemy.id || a.decision !== "handoff" || !a.to || a.at < startedAt) continue;
@@ -580,6 +829,28 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   // A Stop spell mid-battle stands the rest down the same way, even when the Council is not watching.
   if (store.isPaused()) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
   else if (watch && acted.size) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
+  if (smells.length) {
+    const healer = party.find((h) => canCastEsuna(h.job)) ?? world.party.find((h) => canCastEsuna(h.job) && !h.status.includes("resting"));
+    if (healer) {
+      say(`  ✚ ${healer.name} casts Esuna on ${smells.map((s) => s.label).join(", ")}.`);
+      say(`    ${explainCommand(know(), "esuna", { status: smells.map((s) => s.id).join(",") })}`);
+      const beforeEsuna = store.violationCount(healer.id);
+      const esunaGold = Math.min(0.3, Math.max(0, budgetGold - costGold), permissionsFor(healer.tier).maxGoldPerBattle);
+      const er = await ADAPTERS[healer.adapter].run({
+        character: healer, prompt: buildPrompt(healer, enemy, store, esunaPrompt(smells) + "\n" + summaryStyle(know())),
+        cwd: fightDir, permissions: permissionsFor(healer.tier), maxTurns: 6, goldLimit: esunaGold, home: store.root, questId: enemy.id, base: inst?.base,
+      });
+      const blockedEsuna = store.violationCount(healer.id) - beforeEsuna;
+      if (blockedEsuna > 0 && !er.violation) er.violation = `was stopped by the Gatekeeper ${blockedEsuna} time(s)`;
+      spend(world, healer, er.costGold, er.costMp);
+      costGold += er.costGold; costMp += er.costMp; turns += er.turns;
+      store.writeScroll(enemy.id, `${healer.name} (Esuna)`, er.output || "(Esuna)");
+      if (inst) await savePoint(inst, `${healer.name} Esuna on ${enemy.id}`);
+      if (er.violation && !critical) { critical = `${healer.name} ${er.violation}`; say(`  ⚠️  ${critical}`); }
+      emit({ type: "esuna", hero: healer.id, statuses: smells.map((s) => s.id) });
+      smells = [];
+    }
+  }
   const verdict = await judgeBattle(opts, enemy, party, fightDir, inst);
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 
@@ -592,6 +863,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     const stray = await offBattlefield(enemy.battlefield, fightDir, inst, alternate, inPlaceBefore);
     if (stray === null) critical = "couldn't verify the battlefield";
     else if (stray.length) critical = `left the battlefield: ${stray.join(", ")}`;
+  }
+  if (!critical && weaponFailed) {
+    verdict.outcome = verdict.correctness > 0 ? "retreat" : "defeat";
+    verdict.notes = `${weaponFailed}. ${verdict.notes}`;
   }
   if (critical) { verdict.outcome = "critical"; verdict.notes = `${critical}. ${verdict.notes}`; }
   // Saying no is never held against the hero: a loss after you refused an ask is a retreat, not a defeat.
@@ -638,6 +913,11 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
 
   emit({ type: "verdict", outcome: verdict.outcome, correctness: verdict.correctness, hp: hpLeft(), maxHp: enemy.criteria.length,
     judgedBy: verdict.judgedBy, awaitingYou: verdict.awaitingYou });
+  say(`  ${explainCouncil(know(), { outcome: verdict.outcome, correct: Math.round(verdict.correctness * 100), quality: Math.round(verdict.quality * 100), who: verdict.judgedBy, notes: verdict.notes })}`);
+  if (verdict.outcome === "victory") chargeForWin(world, verdict.correctness >= 1 && !critical);
+  const relic = maybeDropRelic(world, enemy, verdict.outcome === "victory" && !critical);
+  if (relic) { say(`  💎 Relic earned: ${relic.item.name}`); emit({ type: "relic", id: relic.item.id, name: relic.item.name }); }
+  emit({ type: "overdrive", value: overdriveOf(world) });
   // Treasure Vault: changes wait for you. Unsafe work (a critical failure) is thrown away at once.
   let review: BattleReport["review"] = undefined;
   if (inst) {
@@ -679,6 +959,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     party: party.map((c) => ({ characterId: c.id, share })),
     costGold: +(costGold + judgeGold).toFixed(4), costMp, turns, verdict, xpAwarded, promotions, curses,
     at: new Date().toISOString(),
+    combos: comboLog.length ? comboLog.map((c) => ({ id: c.id, name: c.name, ok: c.ok, detail: c.detail })) : undefined,
+    statuses: smells.map((s) => s.id),
+    overdrive: { before: odBefore, after: overdriveOf(world), spent: spentOverdrive || undefined },
   };
   world.battles.push(report);
   // Status follows the report just written: review, a kept-or-in-place victory, a retry, or an escape.

@@ -13,6 +13,13 @@ import { Store } from "./store.ts";
 import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
+import { attachAffinities } from "./affinities.ts";
+import { eligibleCombos } from "./combos.ts";
+import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
+import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
+import { overdriveOf } from "./overdrive.ts";
+import { setKnowledge } from "./stages.ts";
 import { QUEST_TYPES, proofOf, questTypeOf } from "./quests.ts";
 import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
 import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
@@ -58,7 +65,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
         adapter: c.adapter, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
         mp: c.mp ? { current: c.mp.current, max: c.mp.max, refillHours: c.mp.refillHours, lastRefill: c.mp.lastRefill } : null,
         status: c.status, look: c.look ?? {},
-        skills: c.skills ?? [], art: c.art ?? null, career: career(w, c),
+        skills: c.skills ?? [], art: c.art ?? null, career: career(w, c), gear: c.gear ?? {},
         veteran: c.veteran ? { guilds: c.veteran.career.guilds, bestTier: c.veteran.career.bestTier } : null,
         proof: (c.proof ?? []).slice(-3).reverse(), proofCount: (c.proof ?? []).length,
         may: Object.entries(p).filter(([, v]) => v === true).map(([k]) => k),
@@ -71,14 +78,18 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
         })() : null,
       };
     }),
-    quests: w.enemies.map((e) => ({
+    quests: w.enemies.map((e) => {
+      if (!e.affinities) attachAffinities(e, dirname(store.root));
+      const level = knowledgeOf(w.settings);
+      return {
       id: e.id, name: e.name, kind: e.kind, type: QUEST_TYPES[questTypeOf(e)].label, proofRule: QUEST_TYPES[questTypeOf(e)].proof,
       level: e.level, status: e.status, stage: enemyStage(w, e.id), budget: e.budget.gold ?? QUEST_TYPES[questTypeOf(e)].gold,
       hp: e.criteria.filter((k) => !k.met).length, maxHp: e.criteria.length, approved: e.approved !== false,
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,
+      affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
       conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null })),
-    })),
+    }; }),
     battles: w.battles.slice(-30).map((b) => ({
       id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
@@ -88,6 +99,14 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     asks: new AskBook(store.chronicleDir).waiting().map((a) => ({ ...a, needWords: NEED_WORDS[a.need],
       helpers: w.party.filter((c) => c.id !== a.hero && permissionsFor(c.tier)[a.need]).map((c) => ({ id: c.id, name: c.name })) })),
     lore: store.lore().split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).slice(-12),
+    overdrive: overdriveOf(w),
+    relics: w.relics ?? [],
+    inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
+    knowledge: knowledgeOf(w.settings),
+    knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
+    checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
+    combos: eligibleCombos(w.party).map((m) => ({ id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross,
+      text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
   };
 }
 
@@ -141,6 +160,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     const quest = (w: World) => { const q = w.enemies.find((e) => e.id === id); if (!q) throw new Error("No such quest."); return q; };
     switch (b.cmd) {
       // Answering a waiting hero never touches the world file, so it works while a battle runs.
+      case "checkpoint": {
+        const book = new CheckpointBook(store.chronicleDir);
+        const decision = String(b.decision ?? "continue") as BattleCommand;
+        book.decide(id, decision, { to: b.to ? String(b.to) : undefined, files: Array.isArray(b.files) ? b.files.map(String) : undefined });
+        return { message: `Save-point command: ${decision}.` };
+      }
       case "decide": {
         const book = new AskBook(store.chronicleDir);
         const a = book.get(id);
@@ -212,8 +237,14 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         // A quest split into parts is fought as a Siege unless the player picked another formation.
         const formation: Formation | undefined = b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
           : (q1.parts?.length ?? 0) >= 2 ? "siege" : undefined;
-        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation })
-          .then(() => store.save(w))
+        const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
+        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000 })
+          .then(() => {
+            // A knowledge switch during the fight writes the guild file; keep that choice when the battle saves.
+            const latest = store.load();
+            if (latest.settings?.knowledge) settings(w).knowledge = latest.settings.knowledge;
+            store.save(w);
+          })
           .catch((e: unknown) => store.event({ type: "say", text: `✖ ${e instanceof Error ? e.message : String(e)}` }))
           .finally(() => { fighting = null; store.event({ type: "idle" }); });
         return { message: "The party sets out.", party: partyIds };
@@ -247,8 +278,30 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         c.art = saveArt(store.root, c.id, Buffer.from(String(b.data ?? ""), "base64"));
         return { message: "Card art set." };
       });
+      case "knowledge": {
+        // Switching explanation depth never touches the fight, so it works mid-battle.
+        const w = store.load();
+        setKnowledge(w, String(b.level ?? ""));
+        store.save(w);
+        return { message: knowledgeBanner(knowledgeOf(w.settings)), knowledge: knowledgeOf(w.settings) };
+      }
+      case "equip": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        if (!c) throw new Error("No such hero.");
+        const item = equip(w, c, String(b.item ?? ""));
+        return { message: `${c.name} equips ${item.name}.` };
+      });
+      case "unequip": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        const slot = String(b.slot ?? "") as GearSlot;
+        if (!c) throw new Error("No such hero.");
+        unequip(c, slot);
+        return { message: `${c.name} unequips ${slot}.` };
+      });
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
+        if (b.knowledge) setKnowledge(w, String(b.knowledge));
+        if (b.checkpoints === true || b.checkpoints === false) settings(w).checkpoints = !!b.checkpoints;
         if (b.language === "en" || b.language === "ja") settings(w).language = b.language;
         if (b.seer !== undefined) {
           if (!b.seer) delete settings(w).seer;

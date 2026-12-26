@@ -12,7 +12,7 @@ import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import type { Store } from "./store.ts";
-import type { Character, Criterion, Enemy, EnemyKind, PlayStyle, QuestType, Settings, SiegePart, World } from "./types.ts";
+import type { Character, Criterion, Enemy, EnemyKind, KnowledgeLevel, PlayStyle, QuestType, Settings, SiegePart, World } from "./types.ts";
 
 const KINDS: EnemyKind[] = ["slime", "goblin", "orc", "golem", "wyvern", "lich", "mimic", "dragon"];
 const READ_ONLY = permissionsFor(0);
@@ -41,6 +41,14 @@ export function setPlayStyle(world: World, style: string): PlayStyle {
   if (!["story", "adventurer", "tactician"].includes(style)) throw new Error("Play style must be story, adventurer or tactician.");
   settings(world).playStyle = style as PlayStyle;
   return style as PlayStyle;
+}
+
+export function setKnowledge(world: World, level: string): KnowledgeLevel {
+  if (!["beginner", "apprentice", "adventurer", "veteran", "hardcore"].includes(level)) {
+    throw new Error("Knowledge level must be beginner, apprentice, adventurer, veteran or hardcore.");
+  }
+  settings(world).knowledge = level as KnowledgeLevel;
+  return level as KnowledgeLevel;
 }
 
 // ---------- Helpers ----------
@@ -402,6 +410,8 @@ export async function warRoom(world: World, store: Store, quest: Enemy, cwd: str
   }
   if (needsApproval(world)) quest.approved = false; // a new plan needs your nod
   if (council) result.risk = await assessRisk(world, store, council, quest, cwd);
+  const { attachAffinities } = await import("./affinities.ts");
+  attachAffinities(quest, cwd);
   return result;
 }
 
