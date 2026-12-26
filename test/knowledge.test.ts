@@ -32,7 +32,7 @@ test("commands, statuses, combos and telegraphs all change with the knowledge le
     assert.ok(low.length > 20);
   }
   assert.match(explainCommand("beginner", "phoenix", { sha: "abc123" }), /rollback|undo|previous save/i);
-  assert.match(explainCommand("hardcore", "phoenix", { sha: "abc123" }), /CMD phoenix/);
+  assert.match(explainCommand("hardcore", "phoenix", { sha: "abc123" }), /CMD rewind/);
   assert.match(explainStatus("beginner", "scope-creep", { files: "README.md", scope: "src/**" }), /spilled|tape|wall/i);
   assert.match(explainCombo("hardcore", "adversarial-cleanse", { a: "A", b: "C", cross: true }), /COMBO/);
   assert.match(summaryStyle("beginner"), /plain everyday English/);

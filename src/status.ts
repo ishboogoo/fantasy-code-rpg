@@ -56,7 +56,7 @@ export function esunaPrompt(smells: Smell[]): string {
   const names = smells.map((s) => s.label).join(", ") || "noise";
   return [
     "",
-    `ESUNA: cure ${names}.`,
+    `CLEAN SWEEP: cure ${names}.`,
     "Do a focused cleanup only. Revert unrelated files, shrink the diff, restore missing imports to real symbols,",
     "and do not add new features. Keep passing tests passing.",
   ].join("\n");

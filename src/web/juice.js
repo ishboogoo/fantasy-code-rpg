@@ -6,7 +6,7 @@
   function popupDamage(n) { return '-' + Math.abs(n | 0); }
   function popupHeal(n) { return '+' + Math.abs(n | 0); }
   function popupCombo() { return 'COMBO!'; }
-  function popupOverdrive() { return 'OVERDRIVE!'; }
+  function popupOverdrive() { return 'RALLY!'; }
   function popupCleanse() { return 'CLEANSED!'; }
 
   /** Which visual effects a live battle event may play. Reduce Motion keeps static HUD only. */

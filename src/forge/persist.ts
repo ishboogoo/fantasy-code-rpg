@@ -30,6 +30,8 @@ export interface EnemyArt {
   folklore: string;
   stages: [Sprite, Sprite, Sprite];
   unlock: { level: number; territory: string };
+  /** Came from a share code or file: the picture is used, and the player writes the quest. */
+  shared?: boolean;
 }
 
 export type CustomArt = HeroArt | EnemyArt;
