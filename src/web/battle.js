@@ -5,43 +5,60 @@
 
   G.scenes.battle = function () {
     var root = G.sceneEl;
-    // A stone floor and a ridge, instead of an empty grid. Native 384 x 144, scaled with the stage.
-    var field = el('canvas', 'px'); field.width = 384; field.height = 144;
-    field.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:388px';
+    var Cam = window.BattleCamera;
+    var VIEW_W = 1152;
+    var QUEST_TOP = 36, QUEST_H = 112, HUD_BOTTOM = QUEST_TOP + QUEST_H;
+    var BANNER_TOP = HUD_BOTTOM + 2, BANNER_H = 34;
+    var FIELD_TOP = HUD_BOTTOM, PARTY_TOP = 418, FIELD_H = PARTY_TOP - FIELD_TOP;
+    var SPRITE_TOP = BANNER_TOP + BANNER_H + 4, SPRITE_H = PARTY_TOP - SPRITE_TOP - 26;
+    var NATIVE_W = 384, NATIVE_H = Math.max(72, Math.round(NATIVE_W * FIELD_H / VIEW_W));
+    // Full-bleed battlefield: the canvas always fills the arena between the HUD and the party windows.
+    var field = el('canvas', 'px battle-field'); field.width = NATIVE_W; field.height = NATIVE_H;
+    field.style.cssText = 'position:absolute;left:0;top:0;width:' + VIEW_W + 'px;height:' + FIELD_H + 'px';
     field.setAttribute('aria-hidden', 'true');
-    (function (ctx) {
-      var W = 384, H = 144, horizon = 90;
+    function paintField(zoom) {
+      var ctx = field.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      var W = field.width, H = field.height, z = zoom || 1;
+      var horizon = Math.round(H * 0.52);
       var INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
       var NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
       var STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
-      var EARTH = ['#4a2a18', '#6c4028', '#a07848', '#c8a070'];
       var UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
       var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
       var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
       var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
       function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
       function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
-      // Night sky with a moon, stars, and faint starlight behind the ridge
+      ctx.clearRect(0, 0, W, H);
       for (var sy = 0; sy < horizon + 8; sy++) for (var sx = 0; sx < W; sx++) {
-        var sky = sy < 22 ? INK[0] : sy < 48 ? NIGHT[0] : NIGHT[1];
-        if (sy > 56 && dith(sx, sy, (sy - 56) / 28)) sky = NIGHT[2];
+        var sky = sy < Math.round(H * 0.16) ? INK[0] : sy < Math.round(H * 0.34) ? NIGHT[0] : NIGHT[1];
+        if (sy > horizon - 28 && dith(sx, sy, (sy - (horizon - 28)) / 28)) sky = NIGHT[2];
         px(sx, sy, sky);
       }
-      for (var my = 8; my <= 20; my++) for (var mx = 28; mx <= 40; mx++) {
-        var md = Math.hypot(mx - 34, my - 14);
-        if (md <= 6.2) px(mx, my, md > 5.2 ? STEEL[1] : (mx + my < 46 ? STEEL[3] : STEEL[2]));
+      var moonX = Math.round(34 / z), moonY = Math.round(H * 0.12);
+      for (var my = moonY - 6; my <= moonY + 6; my++) for (var mx = moonX - 6; mx <= moonX + 6; mx++) {
+        var md = Math.hypot(mx - moonX, my - moonY);
+        if (md <= 6.2) px(mx, my, md > 5.2 ? STEEL[1] : (mx + my < moonX + moonY - 2 ? STEEL[3] : STEEL[2]));
       }
-      [[12, 6], [52, 10], [70, 4], [96, 14], [140, 7], [188, 11], [230, 5], [268, 13], [310, 8], [350, 12], [368, 4]].forEach(function (st) { px(st[0], st[1], STEEL[3]); });
-      for (var mote = 0; mote < 36; mote++) {
-        var mx2 = (mote * 29 + 11) % (W - 2), my2 = (mote * 17 + 5) % (horizon - 6);
+      var starN = Math.round(14 / z);
+      for (var st = 0; st < starN; st++) px((st * 29 + 12) % (W - 2), (st * 17 + 4) % Math.max(8, horizon - 18), STEEL[3]);
+      for (var mote = 0; mote < Math.round(36 / z); mote++) {
+        var mx2 = (mote * 29 + 11) % (W - 2), my2 = (mote * 17 + 5) % Math.max(6, horizon - 6);
         px(mx2, my2, mote % 3 ? STEEL[2] : GOLD[2]);
       }
-      // Far mountains, nearer ridge, moonlit citadel
+      // Soft pixel clouds so a zoomed-out sky still reads as open air, not a cropped box.
+      [[48, 18, 22], [130, 12, 28], [220, 20, 18], [300, 14, 24], [360, 22, 16]].forEach(function (cl, i) {
+        var cx = Math.round((cl[0] / z + i * 18) % (W + 20)) - 8, cy = Math.round(cl[1] * Math.min(1.2, H / 90)), cw = Math.round(cl[2] / Math.max(0.7, z));
+        for (var cy2 = 0; cy2 < 5; cy2++) for (var cx2 = 0; cx2 < cw; cx2++) {
+          if (dith(cx + cx2, cy + cy2, 0.55 - Math.abs(cx2 - cw / 2) / cw)) px(cx + cx2, cy + cy2, cy2 < 2 ? STEEL[2] : STEEL[1]);
+        }
+      });
       for (var x = 0; x < W; x++) {
-        var far = Math.round(52 + Math.sin(x * 0.02) * 7 + Math.sin(x * 0.07) * 3);
+        var far = Math.round(horizon - 28 + Math.sin(x * 0.02 / z) * 7 + Math.sin(x * 0.07 / z) * 3);
         for (var y = far; y < horizon + 4; y++) px(x, y, dith(x, y, (y - far) / 22) ? NIGHT[0] : INK[0]);
         px(x, far, NIGHT[2]);
-        var hy = Math.round(64 + Math.sin(x * 0.04) * 6 + Math.sin(x * 0.11) * 2);
+        var hy = Math.round(horizon - 16 + Math.sin(x * 0.04 / z) * 6 + Math.sin(x * 0.11 / z) * 2);
         for (var y2 = hy; y2 < horizon + 2; y2++) {
           var hc = dith(x, y2, (y2 - hy) / 16) ? INK[2] : INK[1];
           if (y2 - hy < 2) hc = STEEL[0];
@@ -49,14 +66,14 @@
         }
         px(x, hy, STEEL[1]);
       }
-      ctx.fillStyle = INK[1]; ctx.fillRect(318, 48, 28, 22);
-      ctx.fillRect(322, 36, 6, 14); ctx.fillRect(332, 40, 6, 12); ctx.fillRect(340, 34, 5, 16);
-      px(324, 42, GOLD[2]); px(334, 46, GOLD[1]); px(342, 40, GOLD[2]); px(341, 32, GOLD[3]);
-      // Weathered courtyard / bridge tiles with perspective depth and mossy cracks
+      var keepX = Math.round(W * 0.82);
+      ctx.fillStyle = INK[1]; ctx.fillRect(keepX, horizon - 32, 28, 22);
+      ctx.fillRect(keepX + 4, horizon - 44, 6, 14); ctx.fillRect(keepX + 14, horizon - 40, 6, 12); ctx.fillRect(keepX + 22, horizon - 46, 5, 16);
+      px(keepX + 6, horizon - 38, GOLD[2]); px(keepX + 16, horizon - 34, GOLD[1]); px(keepX + 24, horizon - 40, GOLD[2]); px(keepX + 23, horizon - 48, GOLD[3]);
       for (var y3 = horizon; y3 < H; y3++) {
-        var depth = (y3 - horizon) / (H - horizon);
-        var tileH = 4 + Math.round(depth * 5);
-        var tileW = 8 + Math.round(depth * 10);
+        var depth = (y3 - horizon) / Math.max(1, H - horizon);
+        var tileH = Math.max(2, Math.round((4 + depth * 5) * z));
+        var tileW = Math.max(4, Math.round((8 + depth * 10) * z));
         for (var x3 = 0; x3 < W; x3++) {
           var row = Math.floor((y3 - horizon) / tileH);
           var shift = (row % 2) * (tileW >> 1);
@@ -73,26 +90,27 @@
         }
       }
       for (var x4 = 0; x4 < W; x4++) { px(x4, horizon, STEEL[1]); px(x4, horizon + 1, INK[2]); }
-      // Low parapet so the courtyard reads as a bridge without covering sprites
-      for (var px0 = 0; px0 < W; px0 += 12) {
-        ctx.fillStyle = INK[1]; ctx.fillRect(px0, horizon - 5, 7, 6);
+      var parapet = Math.max(8, Math.round(12 * z));
+      for (var px0 = 0; px0 < W; px0 += parapet) {
+        ctx.fillStyle = INK[1]; ctx.fillRect(px0, horizon - 5, Math.max(4, parapet - 5), 6);
         px(px0, horizon - 5, STEEL[0]); px(px0 + 1, horizon - 4, STEEL[1]);
       }
-    })(field.getContext('2d'));
+    }
+    paintField(1);
     var battleLayer = el('div', 'battle-layer');
+    battleLayer.style.top = FIELD_TOP + 'px';
+    battleLayer.style.height = FIELD_H + 'px';
+    battleLayer.setAttribute('data-zoom', '1');
     battleLayer.appendChild(field);
     root.appendChild(battleLayer);
-    var QUEST_TOP = 36, QUEST_H = 112, FOE_TOP = 154, BATTLE_FLOOR = 388, PARTY_TOP = 418, FOE_GAP = 8;
-    battleLayer.style.height = BATTLE_FLOOR + 'px';
-    var foeHolder = el('div', 'foe-holder fleet-holder'); foeHolder.style.cssText = 'position:absolute;left:24px;top:' + FOE_TOP + 'px;width:520px;height:' + (BATTLE_FLOOR - FOE_TOP) + 'px'; battleLayer.appendChild(foeHolder);
-    var heroes = el('div', 'heroes-field'); battleLayer.appendChild(heroes);
-    var zoom = 1, autoZoom = true;
-    var zoomBar = el('div', 'zoom-bar');
-    [['zoomOut', 0.7], ['zoomFit', 0.82], ['zoomFull', 1]].forEach(function (pair) {
-      var btn = el('button', 'tinybtn', t(pair[0])); btn.type = 'button';
-      btn.addEventListener('click', function () { autoZoom = pair[0] === 'zoomFit'; applyZoom(pair[1]); });
-      zoomBar.appendChild(btn);
-    });
+    var foeHolder = el('div', 'foe-holder fleet-holder');
+    foeHolder.style.cssText = 'position:absolute;left:0;top:' + (SPRITE_TOP - FIELD_TOP) + 'px;width:' + VIEW_W + 'px;height:' + SPRITE_H + 'px';
+    battleLayer.appendChild(foeHolder);
+    var heroes = el('div', 'heroes-field');
+    heroes.style.cssText = 'position:absolute;left:0;top:' + (SPRITE_TOP - FIELD_TOP) + 'px;width:' + VIEW_W + 'px;height:' + SPRITE_H + 'px';
+    battleLayer.appendChild(heroes);
+    var zoom = 1, targetZoom = 1, zoomTick = 0;
+    var phaseBar = el('div', 'phase-bar');
     function questId() {
       return (b && b.q && b.q.id) || (G.state.quests.filter(function (q) { return G.isOpen(q); })[0] || {}).id;
     }
@@ -109,26 +127,65 @@
           }
         });
       });
-      zoomBar.appendChild(btn);
+      phaseBar.appendChild(btn);
     }
     phaseBtn('callReinforcements', 'reinforce');
     phaseBtn('callEvolve', 'evolve');
     phaseBtn('callHeal', 'healBoss');
     phaseBtn('callEnrage', 'enrage');
-    root.appendChild(zoomBar);
-    function applyZoom(z) {
-      zoom = Math.max(0.55, Math.min(1.2, z));
-      battleLayer.style.transform = 'scale(' + zoom + ')';
+    root.appendChild(phaseBar);
+    function viewport() { return { w: VIEW_W, h: SPRITE_H }; }
+    function fleetOf(q) {
+      if (!q) return [];
+      return (q.fleet && q.fleet.length) ? q.fleet : [{ id: q.id, name: q.name, kind: q.kind, stage: q.stage || 0, role: 'boss' }];
+    }
+    function applyZoom(z, relayout) {
+      zoom = Cam.clamp(z);
+      paintField(zoom);
+      battleLayer.setAttribute('data-zoom', String(Math.round(zoom * 100) / 100));
+      if (relayout !== false) {
+        if (b && b.q) drawQuest(b.q, b.hp, b.maxHp, true);
+        drawHeroes(lastPose, true);
+      }
+    }
+    function tickZoom() {
+      zoomTick = 0;
+      if (Math.abs(targetZoom - zoom) < 0.004) { if (zoom !== targetZoom) applyZoom(targetZoom); return; }
+      applyZoom(Cam.ease(zoom, targetZoom, motion() ? 0.22 : 1));
+      if (zoom !== targetZoom) zoomTick = requestAnimationFrame(tickZoom);
+    }
+    function setTargetZoom(z) {
+      targetZoom = Cam.clamp(z);
+      if (!motion()) { applyZoom(targetZoom); return; }
+      if (!zoomTick) zoomTick = requestAnimationFrame(tickZoom);
+    }
+    function classicBounds() {
+      var rects = [];
+      var fleet = fleetOf(b && b.q);
+      fleet.forEach(function (m, i) {
+        var slot = fleetSlot(m, i, fleet.length, 1);
+        var spr = G.foeSprite(m);
+        var k = m.role === 'boss' ? foeScale(m, 8, 1) : Math.max(1, foeScale(m, 8, 1) - 1);
+        rects.push({ x: slot.x, y: Math.max(2, SPRITE_H - spr.H * k - 10 - (slot.lift || 0)), w: spr.W * k + 8, h: spr.H * k + 10 });
+      });
+      var list = (b ? b.party : []).map(function (id) { return G.hero(id); }).filter(Boolean);
+      formationSlots(list, 1).forEach(function (slot) {
+        var sprH = 54 * heroScale, sprW = 48 * heroScale;
+        rects.push({ x: slot.x, y: slot.y - 32, w: Math.max(sprW, 72), h: sprH + 56 });
+      });
+      return Cam.unionBounds(rects);
     }
     function maybeAutoZoom() {
-      if (!autoZoom) return;
       var partyN = (b && b.party && b.party.length) || 0;
-      var fleetN = (b && b.q && b.q.fleet && b.q.fleet.length) || 1;
-      applyZoom(partyN > 4 || fleetN > 1 ? 0.74 : 1);
+      var fleetN = fleetOf(b && b.q).length || 1;
+      setTargetZoom(Cam.idealZoom({
+        partyCount: partyN,
+        enemyCount: fleetN,
+        viewport: viewport(),
+        bounds: classicBounds(),
+      }));
     }
-    battleLayer.addEventListener('wheel', function (e) {
-      e.preventDefault(); autoZoom = false; applyZoom(zoom + (e.deltaY > 0 ? -0.08 : 0.08));
-    }, { passive: false });
+    var lastPose = 'idle';
     var quest = G.win(12, QUEST_TOP, 500, QUEST_H); quest.classList.add('battle-quest');
     quest.innerHTML = '<div class="h1"></div><div class="quiet"></div><div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap"></div><div class="aff"></div><div class="st"></div>';
     var gold = G.win(1012, QUEST_TOP, 128); gold.innerHTML = '<span class="gold"></span> G'; gold.firstChild.textContent = G.state.treasury.gold;
@@ -138,7 +195,7 @@
     var hud = G.win(524, QUEST_TOP, 324, QUEST_H, 'scroll'); hud.classList.add('battle-hud');
     hud.innerHTML = '<div class="label"></div><div class="combo"></div><div class="tel quiet"></div>';
     hud.children[0].textContent = t('telegraph');
-    var banner = G.win(0, 156, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
+    var banner = G.win(0, BANNER_TOP, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:22px;opacity:0;transition:opacity .25s;white-space:nowrap;z-index:14';
     banner.classList.add('battle-banner');
     var party = G.win(12, PARTY_TOP, 660, 154); party.classList.add('battle-party');
     var log = G.win(684, PARTY_TOP, 456, 154); log.classList.add('battle-log');
@@ -201,14 +258,15 @@
       var key = { contained: 'contained', 'high fan-in': 'highFanIn', 'fragile tests': 'fragileTests', 'large surface': 'largeSurface' }[risk];
       return key ? t('risks.' + key) : (risk || '');
     }
-    function foeScale(q, slotY) {
+    function foeScale(q, slotY, z) {
       var spr = G.foeSprite(q);
-      var room = BATTLE_FLOOR - FOE_TOP - (slotY || 0) - 4;
+      var room = SPRITE_H - (slotY || 0) - 4;
       var k = 3;
       while (k > 1 && spr.H * k > room) k--;
+      if ((z || zoom) < 0.8 && k > 2) k--;
       return k;
     }
-    function drawQuest(q, hp, maxHp) {
+    function drawQuest(q, hp, maxHp, skipZoom) {
       quest.children[0].textContent = q ? q.name : t('noBattle');
       quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ATK ' + (q.atk || 1) + ' · DEF ' + (q.def || 1) + ' · ' + t('stage') + ' ' + (q.stage || 0) + (q.rage ? ' · ' + t('enragedBuff') : '') : '';
       var liveQ = q && G.quest(q.id);
@@ -219,26 +277,37 @@
         var live = G.quest(q.id);
         if (live && live.stage != null) q.stage = live.stage;
         if (live && live.fleet) q.fleet = live.fleet;
-        var fleet = (q.fleet && q.fleet.length) ? q.fleet : [{ id: q.id, name: q.name, kind: q.kind, stage: q.stage || 0, role: 'boss' }];
+        var fleet = fleetOf(q);
         fleet.forEach(function (m) { if ((m.role || 'boss') === 'boss') m.stage = Math.max(m.stage || 0, q.stage || 0); });
         fleet.forEach(function (m, i) {
           var foe = el('div', 'foe fleet-' + (m.role || 'boss'));
-          var slot = fleetSlot(m, i, fleet.length);
-          var scale = m.role === 'boss' ? foeScale(m, slot.y) : Math.max(1, foeScale(m, slot.y) - 1);
-          foe.appendChild(G.foeCanvas(m, scale));
-          foe.style.left = slot.x + 'px'; foe.style.top = slot.y + 'px';
+          var slot = fleetSlot(m, i, fleet.length, zoom);
+          var scale = m.role === 'boss' ? foeScale(m, 8, zoom) : Math.max(1, foeScale(m, 8, zoom) - 1);
+          var cv = G.foeCanvas(m, scale);
+          cv.style.position = 'absolute'; cv.style.left = '0'; cv.style.bottom = '0';
+          cv.style.transform = 'scale(' + zoom + ')';
+          cv.style.transformOrigin = 'bottom left';
+          foe.appendChild(cv);
+          var fh = Math.round(cv.height * zoom);
+          foe.style.left = slot.x + 'px';
+          foe.style.top = Math.max(2, SPRITE_H - fh - 10 - slot.lift) + 'px';
+          foe.style.width = Math.round(cv.width * zoom) + 'px';
+          foe.style.height = fh + 'px';
           if (q.rage) foe.classList.add('enraged');
           foeHolder.appendChild(foe);
           if ((m.role || 'boss') === 'boss') foeEl = foe;
         });
-        maybeAutoZoom();
+        if (!skipZoom) maybeAutoZoom();
       }
     }
-    function fleetSlot(m, i, n) {
-      if (n <= 1) return { x: 72, y: 8 };
-      if (m.role === 'boss') return { x: 28, y: 4 };
-      if (m.role === 'flanker') return { x: 168, y: 28 + (i % 2) * 12 };
-      return { x: 248 + (i % 2) * 28, y: 46 + (i % 3) * 14 };
+    function fleetSlot(m, i, n, z) {
+      var zz = z || 1;
+      var left = 20, span = Math.round(VIEW_W * (zz < 0.95 ? 0.48 : 0.40));
+      if (n <= 1) return { x: left + 48, y: 10, lift: 0 };
+      if (m.role === 'boss') return { x: left, y: 6, lift: 0 };
+      if (m.role === 'flanker') return { x: left + Math.round(span * 0.52), y: 28, lift: 26 };
+      var col = Math.max(0, i);
+      return { x: left + Math.round(span * 0.28) + col * 88, y: 48, lift: 10 + (i % 3) * 16 };
     }
     function drawHpBar(hp, maxHp) {
       var bar = quest.children[2]; bar.innerHTML = '';
@@ -247,7 +316,7 @@
     // Heroes on the field: one element each, so animations don't rebuild the scene.
     var heroEls = {}, heroScale = 3;
     var FRONT_JOBS = { fighter: 1, thief: 1 };
-    function formationSlots(list) {
+    function formationSlots(list, z) {
       var ordered = list.slice().sort(function (a, b) {
         return (FRONT_JOBS[b.job] ? 1 : 0) - (FRONT_JOBS[a.job] ? 1 : 0);
       });
@@ -255,33 +324,54 @@
       var cols = n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
       var rows = Math.ceil(n / cols) || 1;
       heroScale = n > 3 ? 2 : 3;
-      var sprH = 54 * heroScale;
-      var stepY = rows <= 1 ? 0 : Math.max(72, Math.min(sprH - 8, Math.floor((196 - sprH) / Math.max(1, rows - 1))));
-      var colW = cols === 1 ? 0 : Math.floor(400 / cols);
+      var zz = z || 1;
+      var sprH = Math.round(54 * heroScale * zz);
+      var sprW = Math.round(48 * heroScale * zz);
+      var areaW = Math.round(VIEW_W * (zz < 0.95 ? 0.50 : 0.42));
+      var originX = VIEW_W - areaW - 12;
+      var gapX = cols <= 1 ? 0 : Math.max(sprW + 10, Math.floor((areaW - 16) / cols));
+      var gapY = rows <= 1 ? 0 : Math.max(Math.round(sprH * 0.58), Math.floor((SPRITE_H - sprH - 20) / rows));
+      var floor = SPRITE_H - 8;
       return ordered.map(function (c, i) {
         var col = Math.floor(i / rows);
         var row = i % rows;
+        var y = floor - sprH - (rows - 1 - row) * gapY - (col % 2) * 6;
         return {
           c: c,
-          x: 8 + col * colW + (col % 2) * 12,
-          y: Math.min(2 + row * stepY + (col % 2) * 8, Math.max(2, 228 - sprH - 18)),
+          x: originX + col * gapX + (col % 2) * 8,
+          y: Math.max(4, y),
         };
       });
     }
-    function drawHeroes(pose) {
+    function drawHeroes(pose, skipZoom) {
+      lastPose = pose || lastPose || 'idle';
       heroes.innerHTML = ''; heroEls = {};
       var list = (b ? b.party : []).map(function (id) { return G.hero(id); }).filter(Boolean);
-      formationSlots(list).forEach(function (slot) {
+      formationSlots(list, zoom).forEach(function (slot) {
         var c = slot.c;
         var w = el('div', 'hero');
         w.style.left = slot.x + 'px'; w.style.top = slot.y + 'px';
-        var cv = G.battleHeroCanvas(c, pose || 'idle', heroScale); w.appendChild(cv);
+        var cv = G.battleHeroCanvas(c, lastPose || 'idle', heroScale);
+        cv.style.position = 'absolute'; cv.style.left = '50%'; cv.style.bottom = '0';
+        cv.style.transform = 'translateX(-50%) scale(' + zoom + ')';
+        cv.style.transformOrigin = 'bottom center';
+        w.style.width = Math.round(cv.width * zoom) + 'px';
+        w.style.height = Math.round(cv.height * zoom) + 'px';
+        w.appendChild(cv);
         var bubble = el('div', 'bubble'); w.appendChild(bubble);
         w.appendChild(el('div', 'tag', c.name)); heroes.appendChild(w);
         heroEls[c.id] = { w: w, cv: cv, bubble: bubble, c: c };
       });
+      if (!skipZoom) maybeAutoZoom();
     }
-    function setPose(id, pose) { var h = heroEls[id]; if (!h) return; var cv = G.battleHeroCanvas(h.c, pose, heroScale); h.w.replaceChild(cv, h.cv); h.cv = cv; }
+    function setPose(id, pose) {
+      var h = heroEls[id]; if (!h) return;
+      var cv = G.battleHeroCanvas(h.c, pose, heroScale);
+      cv.style.position = 'absolute'; cv.style.left = '50%'; cv.style.bottom = '0';
+      cv.style.transform = 'translateX(-50%) scale(' + zoom + ')';
+      cv.style.transformOrigin = 'bottom center';
+      h.w.replaceChild(cv, h.cv); h.cv = cv;
+    }
     function heroXY(id) { var h = heroEls[id]; if (!h) return [900, 260]; var r = h.w.getBoundingClientRect(), rr = root.getBoundingClientRect(), k = rr.width / 1152; return [(r.left - rr.left) / k + 20, (r.top - rr.top) / k + 10]; }
     function foeXY() { return [210 + Math.random() * 60, 230 + Math.random() * 60]; }
     function think(id, on, ask) { var h = heroEls[id]; if (!h) return; h.w.classList.toggle('thinking', !!on); h.w.classList.toggle('asking', !!ask); h.bubble.textContent = ask ? '?' : '…'; }
@@ -425,7 +515,7 @@
         else if (d > 0) { if (live) { pop(Juice.popupHeal(d), 'heal', 280, 210); anim(foeEl, 'healing', 900); flash(t('heals', { name: b.q.name })); sfx('heal'); } say(t('healsWhy', { name: b.q.name, n: d }), 'label'); }
       } else if (e.type === 'rally') {
         // The helper the Council called joins the field and the party panel.
-        if (e.hero && b.party.indexOf(e.hero) < 0) { b.party.push(e.hero); drawHeroes(); drawParty(); }
+        if (e.hero && b.party.indexOf(e.hero) < 0) { b.party.push(e.hero); drawHeroes(); drawParty(); maybeAutoZoom(); }
         if (live) { anim(foeEl, 'rally', 1200); flash(t('rally', { name: b.q.name })); }
         say(t('rally', { name: b.q.name }), 'label');
       } else if (e.type === 'verdict') {
@@ -454,12 +544,10 @@
       if (e.type === 'turn') b.last = e.hero;
     }, true);
     G.cleanup(off);
+    G.cleanup(function () { if (zoomTick) cancelAnimationFrame(zoomTick); });
     // (registered with replay: the latest battle is redrawn when you walk in mid-fight)
     G.onKey(function (e) {
       if (e.key === 'v' || e.key === 'V') { G.go('vault'); return true; }
-      if (e.key === '-' || e.key === '_') { autoZoom = false; applyZoom(zoom - 0.1); return true; }
-      if (e.key === '+' || e.key === '=') { autoZoom = false; applyZoom(zoom + 0.1); return true; }
-      if (e.key === '0') { autoZoom = false; applyZoom(1); return true; }
       return false;
     });
   };

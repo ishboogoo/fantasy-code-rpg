@@ -124,12 +124,18 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
       await evalPage("G.cmd('battle', { id: 's2', party: ['aria'] })");
       await evalPage("G.go('battle')");
       await waitFor(async () => /stage 2/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 10000, "the stage 2 battle");
-      const battlePrint = await evalPage(`(() => {
+      const battleStage = await evalPage(`(() => {
         const cv = document.querySelector('.fleet-boss canvas') || document.querySelector('.foe canvas');
-        return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.join(',');
-      })()`);
-      const stage2Print = await evalPage(`G.foeCanvas(G.quest('s2'), 3).getContext('2d').getImageData(0, 0, G.foeCanvas(G.quest('s2'), 3).width, G.foeCanvas(G.quest('s2'), 3).height).data.join(',')`);
-      assert.equal(battlePrint, stage2Print, "the battle screen draws the evolved slime");
+        const spr = G.foeSprite(G.quest('s2'));
+        const k = Math.max(1, Math.round(cv.width / spr.W));
+        const ref = G.foeCanvas(G.quest('s2'), k);
+        return {
+          battle: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.join(','),
+          stage2: ref.getContext('2d').getImageData(0, 0, ref.width, ref.height).data.join(','),
+          k,
+        };
+      })()`) as { battle: string; stage2: string; k: number };
+      assert.equal(battleStage.battle, battleStage.stage2, "the battle screen draws the evolved slime");
     });
   } finally {
     server.close();
@@ -329,7 +335,8 @@ test("battle enemies keep headroom under the Quest box and above the party panel
       const dragonGaps = await evalPage(`(() => {
         const q = { id: 'd1', kind: 'dragon', stage: 0 };
         const spr = G.foeSprite(q);
-        const room = 396 - 154 - 8 - 4;
+        const holder = document.querySelector('.fleet-holder');
+        const room = (holder ? holder.clientHeight : 200) - 4;
         let k = 3; while (k > 1 && spr.H * k > room) k--;
         return { h: spr.H * k, room: room, k: k };
       })()`) as { h: number; room: number; k: number };
