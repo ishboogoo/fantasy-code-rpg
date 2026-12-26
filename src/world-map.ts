@@ -273,9 +273,8 @@ function questsFor(world: World, territory: Territory): Enemy[] {
     const key = territory.guardianKind;
     return world.enemies.filter((e) => speciesOf(e) === key || e.id === key || e.name === territory.guardianName);
   }
-  if (territory.id === "starter-meadow") return world.enemies.filter((e) => e.kind === "slime" && e.level <= 1);
-  if (territory.id === "slime-marsh") return world.enemies.filter((e) => e.kind === "slime" && e.level > 1);
-  return world.enemies.filter((e) => e.kind === territory.guardianKind);
+  // One quest lives in one land, the same one the trophies count. A forged monster has a land of its own.
+  return world.enemies.filter((e) => landOf(e) === territory.id);
 }
 
 function refreshProgress(map: WorldMapState, world: World): void {

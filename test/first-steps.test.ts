@@ -43,13 +43,13 @@ test("a new player is led from an empty guild to a kept result, one step at a ti
       await town(/3 of 4[\s\S]*depart/);
 
       // A finished fight leaves a result at the Vault, and the bar says so on any screen.
+      await evalPage("G.go('library')"); await at("library");
       const w = store.load();
       const q = w.enemies.find((e) => e.id === asked)!;
       q.status = "review";
       w.battles.push({ id: "b1", enemyId: asked, party: [], review: "pending", awaitingYou: [], xpAwarded: {}, promotions: [], curses: [], at: new Date().toISOString(),
         verdict: { outcome: "victory", judgedBy: "checks", notes: "" } } as never);
       store.save(w);
-      await evalPage("G.go('library')"); await at("library");
       store.event({ type: "idle" });
       await waitFor(async () => /Vault 1/.test(await bar()), 5000, "the Vault's count on the bar");
       await town(/4 of 4[\s\S]*Treasure Vault/);
@@ -57,6 +57,10 @@ test("a new player is led from an empty guild to a kept result, one step at a ti
       // The Guild Hall opens on the room that waits, and Esc closes its menu without leaving town.
       await evalPage("G.townJump(748, 300)"); await press("e");
       assert.match(String(await evalPage("document.querySelector('.talk-box .sel').textContent")), /Treasure Vault \(1\)/);
+      // Another fight may end while the menu is open: the menu stays.
+      store.event({ type: "idle" });
+      await new Promise((r) => setTimeout(r, 600));
+      assert.equal(await evalPage("document.querySelector('.talk-box').style.display !== 'none'"), true, "the open menu stays");
       await press("Escape");
       assert.equal(await evalPage("G.current() + ' ' + document.querySelector('.talk-box').style.display"), "town none");
       await next("vault");
