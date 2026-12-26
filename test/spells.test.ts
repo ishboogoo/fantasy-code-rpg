@@ -153,7 +153,7 @@ test("only real, checked and settled battles count toward a spell, next to the s
     b("victory", "kept", { spells: undefined }), b("victory", "kept", { spells: undefined, questType: "build" }),
     b("victory", "kept", { spells: { aria: [{ ...used.aria[0], text: "older words" }] } }),
   ] } as unknown as World;
-  assert.deepEqual(spellRecord(w, s), { won: 1, lost: 2, withoutWon: 2, withoutLost: 0 });
+  assert.deepEqual(spellRecord(w, s), { won: 1, lost: 2, withoutWon: 2, withoutLost: 0, light: "unproven" });
 });
 
 test("a battle report remembers which spells were ready", async () => {
