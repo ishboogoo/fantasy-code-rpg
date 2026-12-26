@@ -99,6 +99,14 @@
         "victory"
       ]
     },
+    "walk": {
+      "w": 16,
+      "h": 24,
+      "view": "four-direction",
+      "posed": true,
+      "directions": ["down", "up", "left", "right"],
+      "frames": 3
+    },
     "portrait": {
       "w": 64,
       "h": 64,

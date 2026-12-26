@@ -125,6 +125,11 @@
     var l = G.look(c);
     return G.paint(G.el('canvas', 'px'), hero2({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, pose: pose || 'idle', cursed: (c.status || []).indexOf('cursed') >= 0 }), k || 3, flip);
   };
+  G.heroWalkSprite = function (c, dir, frame) {
+    var l = G.look(c);
+    return hero2.walk({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, dir: dir || 'down', frame: frame || 0, cursed: (c.status || []).indexOf('cursed') >= 0 });
+  };
+  G.reduceMotion = function () { return document.body.classList.contains('reduce'); };
   G.portraitCanvas = function (c) {
     var l = G.look(c);
     var cv = G.paint(G.el('canvas', 'px portrait'), portrait({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, mood: 'determined', age: 'adult', turn: '-1', gaze: 'ahead', facial: 'none', gear: 'none' }), 1);
@@ -219,7 +224,7 @@
     if (activeMenu && activeMenu.key(e)) return;
     if ((e.key === 'Escape' || e.key === 'x' || e.key === 'X') && current !== 'title') { G.go(current === 'town' ? 'title' : 'town'); e.preventDefault(); }
     if ((e.key === 'b' || e.key === 'B') && current !== 'battle') G.go('battle');
-    if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey && current !== 'title' && current !== 'party' && G.state && G.state.party.length) G.go('party', { from: current, fromParams: currentParams });
+    if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey && current !== 'title' && current !== 'party' && current !== 'town' && G.state && G.state.party.length) G.go('party', { from: current, fromParams: currentParams });
   });
 
   // ---- Common bits ----

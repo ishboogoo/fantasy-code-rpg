@@ -493,4 +493,155 @@ function hero2(pr) {
   return { W: baked.W, H: baked.H, grid: grid };
 }
 
-if (typeof module !== 'undefined') module.exports = hero2;
+// Overworld walk sprites, 16 x 24, four directions and three frames. Same palette as battle heroes.
+function heroWalk(pr) {
+  pr = pr || {};
+  var P = {
+    ink: ['#08081c', '#1a1428', '#3a3450', '#6a6488'],
+    night: ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'],
+    steel: ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'],
+    ember: ['#9a2a20', '#e05a38', '#ff9a70', '#ffd0b0'],
+    forest: ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'],
+    gold: ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'],
+    ocean: ['#2458a8', '#4890e0', '#90d0ff', '#d8f0ff'],
+    arcane: ['#2a1e44', '#5a38a0', '#9a68e0', '#d0a8ff'],
+    earth: ['#4a2a18', '#6c4028', '#a07848', '#c8a070'],
+    skin: ['#c07850', '#f0b088', '#ffd8b8', '#fff0e0'],
+    umber: ['#6c4428', '#a06840', '#c89068', '#e8b890'],
+    rose: ['#a03860', '#e06088', '#ff90b0', '#ffd0e0']
+  };
+  var job = pr.job || 'fighter';
+  if (job !== 'fighter' && job !== 'mage' && job !== 'cleric' && job !== 'thief' && job !== 'bard') job = 'fighter';
+  var tier = parseInt(pr.tier == null ? 2 : pr.tier, 10);
+  if (!(tier >= 0)) tier = 0;
+  var seed = String(pr.seed || 'aria');
+  var race = pr.race || 'human';
+  var dir = pr.dir || 'down';
+  if (dir !== 'up' && dir !== 'left' && dir !== 'right') dir = 'down';
+  var frame = parseInt(pr.frame == null ? 0 : pr.frame, 10);
+  if (!(frame >= 0)) frame = 0;
+  frame = frame % 3;
+  var cursed = String(pr.cursed) === 'true';
+  var h = 2166136261;
+  for (var i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+  if (h === 0) h = 7;
+  function rnd() { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }
+  function pick(a) { return a[Math.floor(rnd() * a.length)]; }
+  var W = 16, H = 24, g = [];
+  for (var y = 0; y < H; y++) { var row = []; for (var x = 0; x < W; x++) row.push(null); g.push(row); }
+  function set(x, y, c) { x = x | 0; y = y | 0; if (x >= 0 && x < W && y >= 0 && y < H && c) g[y][x] = c; }
+  function span(y, x0, x1, c) { if (x1 < x0) { var t = x0; x0 = x1; x1 = t; } for (var x = x0; x <= x1; x++) set(x, y, c); }
+  function rect(x0, y0, x1, y1, c) { for (var yy = y0; yy <= y1; yy++) span(yy, x0, x1, c); }
+
+  var skin = pick([P.skin, P.skin, P.umber, P.earth]);
+  var hair = pick([P.gold, P.ember, P.ink, P.steel, P.rose, P.ocean, P.arcane, P.earth]);
+  var named = function (n) { return n === 'demon' ? [P.ink[2], P.ink[3], P.steel[1], P.steel[2]] : P[n]; };
+  if (pr.hair && named(pr.hair)) hair = named(pr.hair);
+  if (pr.skin && named(pr.skin)) skin = named(pr.skin);
+  if (race === 'lizardfolk') skin = P.forest;
+  if (race === 'demonkin') skin = [P.ink[2], P.ink[3], P.steel[1], P.steel[2]];
+  if (race === 'automaton') { skin = P.steel; hair = P.steel; }
+  var outfit = tier === 0 ? ['#26342a', '#46584a', '#748a7a', '#b4c4b8'] : ({ fighter: P.steel, mage: P.arcane, cleric: P.steel, thief: P.forest, bard: P.ember })[job];
+  var pants = tier === 0 ? ['#141e18', '#26342a', '#46584a', '#748a7a'] : ({ fighter: P.night, mage: P.ink, cleric: P.night, thief: P.ink, bard: P.night })[job];
+  var fem = (pr.build || 'masculine') === 'feminine';
+  var step = frame === 1 ? -1 : frame === 2 ? 1 : 0;
+  var bob = frame === 0 ? 0 : 1;
+  var cx = 8, hy = 4 + bob, by = 11 + bob, ly = 17 + bob;
+
+  if (dir === 'left' || dir === 'right') {
+    var face = dir === 'right' ? 1 : -1;
+    var hx = cx + face;
+    // cape / hair behind
+    if (tier >= 2 || job === 'bard') rect(hx - face * 4, by - 1, hx - face * 2, ly + 2, job === 'fighter' || job === 'bard' ? P.ember[1] : outfit[0]);
+    if (fem) rect(hx - face * 3, hy + 2, hx - face * 2, by + 3, hair[1]);
+    // legs
+    span(ly, hx - 2, hx, pants[1]); span(ly + 1, hx - 2, hx, pants[0]);
+    span(ly, hx + 1, hx + 2, pants[1]); span(ly + 1, hx + 1, hx + 2, pants[0]);
+    set(hx - 2, 22, P.earth[0]); set(hx + 2 + step, 22, P.earth[0]);
+    set(hx - 1, 21 + (frame === 1 ? 1 : 0), P.earth[1]); set(hx + 1, 21 + (frame === 2 ? 1 : 0), P.earth[1]);
+    // body
+    rect(hx - 2, by, hx + 2, ly - 1, outfit[1]);
+    span(by, hx - 2, hx + 2, outfit[2]);
+    span(ly - 1, hx - 2, hx + 2, tier >= 2 ? P.gold[1] : P.earth[1]);
+    if (job === 'fighter' && tier > 0) { set(hx - 2, by, P.steel[2]); set(hx + 2, by, P.steel[3]); }
+    // head
+    rect(hx - 2, hy, hx + 2, hy + 5, skin[1]);
+    set(hx + face * 2, hy + 2, skin[2]);
+    span(hy - 1, hx - 2, hx + 2, hair[1]);
+    rect(hx - 2, hy - 2, hx + 1, hy, hair[1]);
+    set(hx - face, hy - 2, hair[2]);
+    if (dir === 'right') { set(hx + 1, hy + 2, P.ink[0]); set(hx + 2, hy + 2, P.ocean[1]); }
+    else { set(hx - 1, hy + 2, P.ink[0]); set(hx - 2, hy + 2, P.ocean[1]); }
+    if (race === 'elf' || race === 'fae') { set(hx - face * 3, hy + 1, skin[2]); set(hx - face * 4, hy, skin[1]); }
+    if (race === 'beastkin') { set(hx - 1, hy - 4, hair[1]); set(hx + 1, hy - 4, hair[1]); set(hx, hy - 5, hair[2]); }
+    if (race === 'demonkin') { set(hx - 2, hy - 3, P.steel[2]); set(hx + 2, hy - 3, P.steel[2]); }
+    if (job === 'mage' && tier > 0) { span(hy - 2, hx - 3, hx + 2, outfit[0]); set(hx, hy - 4, outfit[1]); }
+    if (job === 'thief' && tier > 0) rect(hx - 2, hy - 1, hx + 2, hy + 1, outfit[0]);
+    // arm
+    set(hx + face * 3, by + 2 + step, outfit[1]); set(hx + face * 3, by + 3 + step, skin[1]);
+  } else if (dir === 'up') {
+    rect(cx - 3, hy, cx + 2, hy + 5, hair[1]);
+    span(hy - 1, cx - 2, cx + 1, hair[2]);
+    if (fem) rect(cx - 3, hy + 3, cx + 2, by + 2, hair[0]);
+    rect(cx - 3, by, cx + 2, ly - 1, outfit[1]);
+    span(by, cx - 3, cx + 2, outfit[0]);
+    span(ly - 1, cx - 3, cx + 2, tier >= 2 ? P.gold[1] : P.earth[1]);
+    span(ly, cx - 3, cx - 1, pants[1]); span(ly, cx, cx + 2, pants[1]);
+    set(cx - 2, 22, P.earth[0]); set(cx + 1 + step, 22, P.earth[0]);
+    set(cx - 2, 21 + (frame === 1 ? 1 : 0), pants[0]); set(cx + 1, 21 + (frame === 2 ? 1 : 0), pants[0]);
+    set(cx - 4, by + 2 - step, outfit[1]); set(cx + 3, by + 2 + step, outfit[1]);
+    if (race === 'beastkin') { set(cx - 3, hy - 3, hair[1]); set(cx + 2, hy - 3, hair[1]); }
+    if (race === 'elf' || race === 'fae') { set(cx - 4, hy + 1, skin[1]); set(cx + 3, hy + 1, skin[1]); }
+    if (job === 'mage' && tier > 0) { span(hy - 1, cx - 3, cx + 2, outfit[0]); set(cx, hy - 3, outfit[2]); }
+    if (tier >= 2 || job === 'bard') rect(cx - 4, by, cx + 3, ly + 1, job === 'fighter' || job === 'bard' ? P.ember[0] : outfit[0]);
+  } else {
+    // down
+    rect(cx - 3, hy, cx + 2, hy + 5, skin[1]);
+    span(hy + 5, cx - 2, cx + 1, skin[0]);
+    set(cx - 1, hy + 2, P.ink[0]); set(cx + 1, hy + 2, P.ink[0]);
+    set(cx - 1, hy + 3, P.ocean[1]); set(cx + 1, hy + 3, '#ffffff');
+    set(cx, hy + 4, fem ? P.rose[1] : P.rose[0]);
+    span(hy - 1, cx - 3, cx + 2, hair[1]);
+    rect(cx - 3, hy - 2, cx + 2, hy, hair[1]);
+    set(cx - 2, hy - 2, hair[2]);
+    if (fem) { set(cx - 4, hy + 2, hair[1]); set(cx + 3, hy + 2, hair[1]); set(cx - 4, hy + 4, hair[0]); }
+    rect(cx - 3, by, cx + 2, ly - 1, outfit[1]);
+    span(by, cx - 3, cx + 2, outfit[2]);
+    span(ly - 1, cx - 3, cx + 2, tier >= 2 ? P.gold[1] : P.earth[1]);
+    if (job === 'cleric') { set(cx, by + 1, P.gold[2]); set(cx, by + 2, P.gold[1]); }
+    span(ly, cx - 3, cx - 1, pants[1]); span(ly, cx, cx + 2, pants[1]);
+    set(cx - 2, 22, P.earth[0]); set(cx + 1 + step, 22, P.earth[0]);
+    set(cx - 2, 21 + (frame === 1 ? 1 : 0), pants[0]); set(cx + 1, 21 + (frame === 2 ? 1 : 0), pants[0]);
+    set(cx - 4, by + 2 + step, outfit[1]); set(cx - 4, by + 3 + step, skin[1]);
+    set(cx + 3, by + 2 - step, outfit[1]); set(cx + 3, by + 3 - step, skin[2]);
+    if (race === 'elf' || race === 'fae') { set(cx - 4, hy + 1, skin[2]); set(cx + 3, hy + 1, skin[2]); set(cx - 5, hy, skin[1]); set(cx + 4, hy, skin[1]); }
+    if (race === 'beastkin') { set(cx - 3, hy - 4, hair[1]); set(cx + 2, hy - 4, hair[1]); set(cx - 3, hy - 3, P.rose[2]); set(cx + 2, hy - 3, P.rose[2]); }
+    if (race === 'demonkin') { set(cx - 3, hy - 3, P.steel[2]); set(cx + 2, hy - 3, P.steel[2]); }
+    if (race === 'dwarf') rect(cx - 2, hy + 4, cx + 1, hy + 7, hair[1]);
+    if (job === 'mage' && tier > 0) { span(hy - 1, cx - 4, cx + 3, outfit[0]); set(cx - 1, hy - 3, outfit[2]); set(cx - 1, hy - 4, P.gold[1]); }
+    if (job === 'thief' && tier > 0) { rect(cx - 3, hy - 1, cx + 2, hy + 1, outfit[0]); set(cx - 1, hy + 2, P.ink[0]); set(cx + 1, hy + 2, P.ink[0]); }
+    if (job === 'bard' && tier > 0) { span(hy - 2, cx - 3, cx + 2, P.ember[1]); set(cx - 4, hy - 3, P.ember[2]); }
+    if (job === 'fighter' && tier > 0) { set(cx - 3, by, P.steel[3]); set(cx + 2, by, P.steel[2]); }
+  }
+
+  if (cursed) { set(2, 3, P.arcane[3]); set(1, 4, P.arcane[2]); }
+
+  var line = cursed ? P.arcane[1] : P.ink[1];
+  var out = [];
+  for (var yy = 0; yy < H; yy++) {
+    var r2 = [];
+    for (var xx = 0; xx < W; xx++) {
+      var c3 = g[yy][xx];
+      if (!c3) {
+        var n = (yy > 0 && g[yy - 1][xx]) || (yy < H - 1 && g[yy + 1][xx]) || (xx > 0 && g[yy][xx - 1]) || (xx < W - 1 && g[yy][xx + 1]);
+        if (n) c3 = line;
+      }
+      r2.push(c3);
+    }
+    out.push(r2);
+  }
+  return { W: W, H: H, grid: out };
+}
+hero2.walk = heroWalk;
+
+if (typeof module !== 'undefined') { module.exports = hero2; module.exports.walk = heroWalk; }

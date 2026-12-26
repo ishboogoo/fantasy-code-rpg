@@ -50,6 +50,7 @@ Monsters face **left**, toward the party. Sizes: 32, 48, 64 or 96 px (a boss may
 | Part | The rule |
 | --- | --- |
 | Battle sprite | 42 × 54 px, three-quarter view, poses: idle, attack, victory |
+| Walk sprite | 16 × 24 px, four directions, 2–3 frames, from `hero.cjs` (`hero2.walk`) |
 | Portrait | 64 × 64 px |
 | Jobs | Fighter (builds), Mage (plans), Cleric (reviews and tests), Thief (scouts and debugs), Bard (writes docs). A new job must map to real coding work. |
 | Ranks | Each job has a title per rank (Fighter → Knight → Paladin → Champion); outfits get grander with rank. Novices wear a plain grey-green tunic. |

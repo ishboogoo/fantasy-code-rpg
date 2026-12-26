@@ -189,5 +189,5 @@
     outlineGlow(p, b, w.inn);
   }
 
-  window.Town = { W: W, H: H, buildings: B, paint: paintTown };
+  window.Town = { W: W, H: H, buildings: B, paint: paintTown, doors: function () { return window.Walk ? Walk.doorsOf(B) : []; } };
 })();
