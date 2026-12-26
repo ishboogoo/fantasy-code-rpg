@@ -191,6 +191,7 @@
     params = params || {};
     var from = params.from || 'town';
     G.api('/api/world-map').then(function (map) {
+      if (G.current() !== 'worldmap') return; // the player already walked on
       if (!map || !map.territories) { G.toast(G.t('mapLoadFail'), true); G.go(from); return; }
       paintScene(map, from, params);
     }).catch(function () { G.toast(G.t('mapLoadFail'), true); G.go(from); });
@@ -204,17 +205,17 @@
     head.children[1].textContent = '· ' + t('mapKeys');
 
     var wrap = el('div');
-    wrap.style.cssText = 'position:absolute;left:12px;top:64px;width:780px;height:500px;overflow:hidden;border:3px solid #e8dcc4;border-radius:3px;box-shadow:0 0 0 2px #c8a45c, 0 0 0 5px #090d1a;background:#0a1026';
+    wrap.style.cssText = 'position:absolute;left:12px;top:68px;width:780px;height:460px;overflow:hidden;border:3px solid #e8dcc4;border-radius:3px;box-shadow:0 0 0 2px #c8a45c, 0 0 0 5px #090d1a;background:#0a1026';
     G.sceneEl.appendChild(wrap);
     var cv = el('canvas', 'px');
-    cv.width = 384; cv.height = 246;
-    cv.style.cssText = 'width:780px;height:498px;display:block;cursor:grab';
+    cv.width = 384; cv.height = 226;
+    cv.style.cssText = 'width:780px;height:458px;display:block;cursor:grab';
     cv.setAttribute('aria-label', t('worldMap'));
     wrap.appendChild(cv);
     var ctx = cv.getContext('2d');
 
-    var detail = G.win(804, 8, 336, 500, 'scroll world-detail');
-    var foot = G.win(12, 572, 1128, 40);
+    var detail = G.win(804, 8, 336, 520, 'scroll world-detail');
+    var foot = G.win(12, 538, 1128);
     var cam = fitCamera(map, cv);
     var selected = map.territories.filter(function (x) { return x.id === (params.id || map.current); })[0] || map.territories[0];
     var sprites = {};
@@ -256,7 +257,7 @@
           });
         } });
       }
-      items.push({ label: t('mapExpand'), action: function () {
+      if (G.state.practice) items.push({ label: t('mapExpand'), action: function () {
         G.api('/api/world-map/expand', { frontier: true }).then(function (next) {
           map = next; map.territories.forEach(function (n) { sprites[n.id] = spriteFor(n); });
           cam = fitCamera(map, cv);
@@ -291,7 +292,9 @@
     }
 
     cv.addEventListener('mousedown', function (e) { dragging = true; lx = e.clientX; ly = e.clientY; cv.style.cursor = 'grabbing'; });
-    addEventListener('mouseup', function () { dragging = false; cv.style.cursor = 'grab'; });
+    function drop() { dragging = false; cv.style.cursor = 'grab'; }
+    addEventListener('mouseup', drop);
+    G.cleanup(function () { removeEventListener('mouseup', drop); });
     cv.addEventListener('mousemove', function (e) {
       if (!dragging) return;
       cam.x -= (e.clientX - lx) / 3 / cam.zoom;

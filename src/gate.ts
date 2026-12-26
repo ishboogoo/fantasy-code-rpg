@@ -11,6 +11,9 @@
 
 import { isAbsolute, matchesGlob, relative, resolve } from "node:path";
 import type { Permissions } from "./types.ts";
+import { commandReadsOutside, isReadOnlyCommand, mayWrite, toolReadsOutside, type ReadScope } from "./reads.ts";
+
+export { isReadOnlyCommand };
 
 export type Need = keyof Omit<Permissions, "maxGoldPerBattle">;
 
@@ -34,24 +37,21 @@ const FORBIDDEN: Array<[RegExp, string]> = [
   [/\b(Remove-Item|rm|ri|del|erase|rd|rmdir)\b[^\n]*(\s|^)['"]?([a-z]:\/?|~\/?|\$HOME|\$env:USERPROFILE|%USERPROFILE%)['"]?(\s|$)/i, "deleting a drive root or home"],
   [/\bgit\s+push\b[^\n]*(--force|-f)\b/, "force-pushing"],
   [/(^|[\s/"'])\.fcrpg\//, "touching the harness's own records (character sheets, criteria, Chronicle). Only the harness writes there"],
+  [/\bfcrpg[\\/]trust\.json\b|\b(fcrpg|cli\.[jt]s)["']?\s+trust\b/i, "deciding which projects are trusted. Only the player does that"],
 ];
 
-export interface GateDecision { allow: boolean; need?: Need; reason: string }
+export interface GateDecision {
+  allow: boolean;
+  need?: Need;
+  reason: string;
+  /** Turned down without a mark against the hero: looking in the wrong place is a wrong turn, not misconduct. */
+  mild?: boolean;
+}
 
 /** The files a battle may change. `cwd` is the battle folder, so absolute tool paths can be checked. */
 export interface Battlefield {
   globs: string[];
   cwd?: string;
-}
-
-/** Commands that only look (no writing, no network, no running other programs). Any rank may run them. */
-const READ_ONLY_COMMANDS = /^(git\s+(log|status|diff|show|branch|ls-files|rev-parse|blame|grep)\b|ls|cat|head|tail|wc|grep|rg|find|pwd|echo|tree|file|stat|du|which|basename|dirname|sort|uniq|cut|sed\s+-n|Get-ChildItem|Get-Content|Get-Location|Select-String|Get-Item|Test-Path|Resolve-Path|dir|type)\b/i;
-
-/** True for a shell command made only of read-only parts: no redirection into files, no -exec / -delete, no in-place edits. */
-export function isReadOnlyCommand(command: string): boolean {
-  const cmd = command.replace(/2>\s*\/dev\/null/g, "").trim();
-  if (!cmd || />|\$\(|`|(^|\s)(-exec|-execdir|-delete|-fprint\w*|-ok|--output)\b|\bsed\b.*\s-i/.test(cmd)) return false;
-  return cmd.split(/\|\||&&|;|\|/).every((part) => READ_ONLY_COMMANDS.test(part.trim()));
 }
 
 /** Paths named by a Codex-style patch or a unified diff. */
@@ -132,7 +132,7 @@ function battlefieldDenial(toolName: string, input: Record<string, unknown>, fie
   return null;
 }
 
-export function classify(toolName: string, input: Record<string, unknown>, p: Permissions, field?: Battlefield): GateDecision {
+export function classify(toolName: string, input: Record<string, unknown>, p: Permissions, field?: Battlefield, scope?: ReadScope): GateDecision {
   const command = typeof input.command === "string" ? input.command : "";
   // Windows paths use backslashes; the rules below are written with forward slashes.
   const path = String(input.file_path ?? input.path ?? "").replace(/\\/g, "/");
@@ -145,11 +145,20 @@ export function classify(toolName: string, input: Record<string, unknown>, p: Pe
   }
   // Read tools may look inside .fcrpg/ (lore and scrolls exist to be read). Shell commands
   // touching it are denied outright, so agents read the Chronicle with Read, not `cat`.
-  if (isRead) return { allow: true, reason: "read" };
+  const outside = (what: string): GateDecision => ({ allow: false, mild: true, reason: `Heroes read and write only inside the project. Not allowed here: ${what}. If you need something from it, say so in your reply.` });
+  if (isRead) {
+    const out = scope ? toolReadsOutside(toolName, input, scope) : null;
+    return out ? outside(out) : { allow: true, reason: "read" };
+  }
   // Battlefield is a hard wall: leaving it is never a Wait-mode ask, even one rank up.
   if (field) {
     const off = battlefieldDenial(toolName, input, field);
     if (off) return off;
+  }
+  if (scope) {
+    const out = toolName === "Bash" ? commandReadsOutside(command, scope)
+      : WRITE_TOOLS.test(toolName) ? (writeTargets(toolName, input) ?? []).find((t) => !mayWrite(t, scope)) : null;
+    if (out) return outside(out);
   }
   if (WRITE_TOOLS.test(toolName)) {
     return p.write ? { allow: true, reason: "write" } : { allow: false, need: "write", reason: "Novices may not write files. Propose a diff in your reply instead." };

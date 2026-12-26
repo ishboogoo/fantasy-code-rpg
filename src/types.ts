@@ -195,6 +195,8 @@ export interface BattleReport {
   combos?: Array<{ id: string; name: string; ok: boolean; detail: string }>;
   statuses?: string[];
   overdrive?: { before: number; after: number; spent?: boolean };
+  /** Knowledge level when the battle report was written, so later setting changes cannot rewrite it. */
+  knowledge?: KnowledgeLevel;
 }
 
 export type PlayStyle = "story" | "adventurer" | "tactician";
@@ -251,6 +253,10 @@ export interface Settings {
 
 export interface World {
   version: 1;
+  /** Made with the guild. Matched with a record in the player's own folder (trust.ts). */
+  id?: string;
+  /** The practice guild of `fcrpg play --demo`, where bosses and lands can be changed for show. Never set in a real guild. */
+  practice?: boolean;
   settings?: Settings;
   party: Character[];
   enemies: Enemy[];

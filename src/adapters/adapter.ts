@@ -4,6 +4,7 @@
 // tool allowlists, or by refusing), never just stated in the prompt.
 
 import { spawn } from "node:child_process";
+import { withoutSavedKeys } from "../keys.ts";
 import type { AdapterKind, Character, Permissions } from "../types.ts";
 
 export interface AdapterRequest {
@@ -84,9 +85,10 @@ export async function runProcess(
 /**
  * Run a command line through the system shell: /bin/sh on macOS and Linux, cmd.exe on Windows.
  * Only for commands the player wrote (victory-condition checks, guards), never for prompts.
+ * They are the project's commands, not an AI app, so they always run without the guild's saved AI keys.
  */
 export function runShell(command: string, opts: ProcOpts): Promise<ProcResult> {
-  return spawnAndCollect(command, [], opts, true);
+  return spawnAndCollect(command, [], { ...opts, env: withoutSavedKeys(opts.env ?? process.env) }, true);
 }
 
 /** Where a program is installed, or null. */

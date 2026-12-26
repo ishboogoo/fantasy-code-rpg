@@ -11,6 +11,7 @@ import { QUEST_TYPES, classifyByRules, questTypeOf } from "./quests.ts";
 import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
 import type { Council, SeatAnswer } from "./council.ts";
+import { guildNotYours } from "./trust.ts";
 import type { Store } from "./store.ts";
 import type { Character, Criterion, Enemy, EnemyKind, KnowledgeLevel, PlayStyle, QuestType, Settings, SiegePart, World } from "./types.ts";
 
@@ -62,6 +63,8 @@ export function pickHelper(world: World, prefer: Character["job"][], exclude: Se
 }
 
 async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
+  const stranger = guildNotYours(cwd);
+  if (stranger) throw new Error(stranger);
   const r = await ADAPTERS[c.adapter].run({ character: c, prompt, cwd, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
   spend(world, c, r.costGold, r.costMp);
   // A cut-off or failed desk job is not a finished report, even if Claude Code left partial text.
@@ -160,7 +163,8 @@ export async function request(world: World, store: Store, council: Council, text
     description: text, request: text, source: hint.source, criteria: conditions,
     budget: { gold: Number.isFinite(reply?.goldBudget) && reply!.goldBudget! > 0 ? Math.min(reply!.goldBudget!, 20) : QUEST_TYPES[questType ?? questTypeOf({ kind })].gold, maxTurns: 20 },
     questions: (reply?.questions ?? []).filter((q) => typeof q === "string" && q.trim()).slice(0, 3),
-    approved: !needsApproval(world),
+    // A quest in someone else's words (an imported issue) waits for your nod in every play style.
+    approved: !needsApproval(world) && !hint.source,
     status: "lurking",
   };
   if (!quest.questions!.length) delete quest.questions;
