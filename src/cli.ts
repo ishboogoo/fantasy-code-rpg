@@ -38,6 +38,7 @@ import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, Ques
 import { discoverProviders, loadSecrets, preflightParty } from "./providers.ts";
 import { practiceOnly } from "./practice.ts";
 import { trophyLines } from "./achievements.ts";
+import { MassLoss, lossLines } from "./losses.ts";
 import { runDoctor, runSetup, runTest, setupHint } from "./setup.ts";
 import { exportBountyMarkdown, inviteCode, joinRaid, leaderboard, listViews, loadRaids, pitchIn, postBounty, saveRaids, seedDemoRaids, shortCode } from "./raids.ts";
 
@@ -92,7 +93,7 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
                      [--interactive]  pause at each save point for Tag-In, Guard, Rewind, Foresight, Clean Sweep
                      [--rally]  spend a full Rally gauge on 3-API Council Pincer (bosses / high-level)
   fcrpg trust [--off]                      Let this project's own setup for AI apps run. Off until you say so
-  fcrpg keep <battle-id> [--other]         Treasure Vault: bring a battle's changes into your project (--other: the Pincer's other approach)
+  fcrpg keep <battle-id> [--other] [--loses n]  Treasure Vault: bring a battle's changes into your project (--other: the Pincer's other approach; --loses: your yes when it takes away n files)
   fcrpg undo <battle-id> [--why "..."]      Treasure Vault: throw a battle's changes away (counts as a loss); your reason becomes a house rule
   fcrpg seer <hero> | --off                Seat a hero as the Seer: a cheap, fast model the Council asks three times
   fcrpg council                            How each Council seat has decided, and how often it was right
@@ -133,7 +134,7 @@ const { values, positionals } = parseArgs({
     file: { type: "string" }, party: { type: "string" }, judge: { type: "string" },
     battles: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
     type: { type: "string" }, "in-place": { type: "boolean" },
-    port: { type: "string" }, demo: { type: "boolean" }, why: { type: "string" }, off: { type: "boolean" }, drop: { type: "boolean" }, formation: { type: "string" }, other: { type: "boolean" },
+    port: { type: "string" }, demo: { type: "boolean" }, why: { type: "string" }, off: { type: "boolean" }, drop: { type: "boolean" }, formation: { type: "string" }, other: { type: "boolean" }, loses: { type: "string" },
     part: { type: "string", multiple: true }, from: { type: "string" }, yes: { type: "boolean" },
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
     json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
@@ -574,8 +575,15 @@ async function main(): Promise<void> {
       return;
     }
     case "keep": {
+      if (process.env.FCRPG_CHARACTER) throw new Error("Only the player decides what is kept.");
       if (!rest[0]) throw new Error("Usage: keep <battle-id>");
-      console.log(`📦 ${await keepBattle(world, store, rest[0], cwd, !!values.other)}`);
+      try { console.log(`📦 ${await keepBattle(world, store, rest[0], cwd, !!values.other, values.loses ? Number(values.loses) : undefined)}`); }
+      catch (e) {
+        if (!(e instanceof MassLoss)) throw e;
+        console.log(box("LOOK BEFORE YOU KEEP", [e.message, ...lossLines(e.losses), `Keep it anyway: fcrpg keep ${rest[0]}${values.other ? " --other" : ""} --loses ${e.losses.total}`, `Throw it away: fcrpg undo ${rest[0]}`]));
+        process.exitCode = 1;
+        return;
+      }
       const offer = adventurerOffer(world);
       if (offer) console.log(`💡 ${offer}`);
       save();

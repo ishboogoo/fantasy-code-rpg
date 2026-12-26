@@ -37,6 +37,7 @@ import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
 import { isPractice, practiceOnly } from "./practice.ts";
+import { MassLoss } from "./losses.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
@@ -249,7 +250,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         store.event({ type: "enrage", quest: q.id, name: q.name, atk: buff.atk, def: buff.def, rage: true });
         return { message: `${q.name} powers up.`, ...buff };
       }
-      case "keep": return { message: await change((w) => keepBattle(w, store, id, projectDir, !!b.other)) };
+      case "keep": {
+        try { return { message: await change((w) => keepBattle(w, store, id, projectDir, !!b.other, typeof b.agreed === "number" ? b.agreed : undefined)) }; }
+        catch (e) { if (e instanceof MassLoss) return { message: e.message, losses: e.losses }; throw e; }
+      }
       case "undo": return { message: await change((w) => undoBattle(w, store, id, projectDir, council, b.why ? String(b.why).slice(0, 300) : undefined)) };
       case "approve": return change(async (w) => {
         const q = quest(w);
