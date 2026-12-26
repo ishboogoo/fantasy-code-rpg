@@ -44,7 +44,9 @@ export interface Spell {
   author?: string; licence?: string; source?: string;
   version: string;
   /** In one line: what is different from its parent, or from the author's original. */
-  changes?: string;
+  changes?: string; changesJa?: string;
+  /** What the text says, in Japanese, for a player who can't read it. Heroes never see this. */
+  summaryJa?: string;
   /** Everyone whose work is in it besides the author. */
   credits?: string;
   body: string;
@@ -123,13 +125,13 @@ export function parseSpell(raw: string): Spell {
     ...(parent ? { parent, root: root && KEY.test(root) ? root : parent.key } : {}), title, titleJa: line("title-ja", 60),
     plain: line("description", 300) ?? "", plainJa: line("description-ja", 300),
     author, licence: line("licence", 40) ?? line("license", 40), source,
-    version: line("version", 20) ?? "1", changes: line("changes", 300), credits: line("credits", 300), body,
+    version: line("version", 20) ?? "1", changes: line("changes", 300), changesJa: line("changes-ja", 300), summaryJa: line("summary-ja", 600), credits: line("credits", 300), body,
   };
 }
 
 export function writeSpell(s: Spell): string {
   const rows: Array<[string, string | undefined]> = [["name", s.id], ["key", s.key], ["parent", s.parent && `${s.parent.key}@${s.parent.version}`], ["root", s.root], ["title", s.title], ["title-ja", s.titleJa], ["description", s.plain], ["description-ja", s.plainJa],
-    ["author", s.author], ["licence", s.licence], ["source", s.source], ["version", s.version], ["changes", s.changes], ["credits", s.credits]];
+    ["author", s.author], ["licence", s.licence], ["source", s.source], ["version", s.version], ["changes", s.changes], ["changes-ja", s.changesJa], ["summary-ja", s.summaryJa], ["credits", s.credits]];
   return ["---", ...rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), "---", "", s.body, ""].join("\n");
 }
 
