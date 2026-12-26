@@ -5,6 +5,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ## [Unreleased]
 
 ### Added
+- **Guild Setup.** `fcrpg doctor`, `fcrpg setup` and `fcrpg test` scan local coding CLIs and API keys, show Ready / needs login / missing / unreachable / quota / invalid key, and print copy-paste install or login commands for macOS, Linux and Windows. The browser game has the same Guild Setup screen, a Test Connection action, local key storage under `.fcrpg/` (never shown again), a starter party mapped to ready providers, and Practice Mode when nothing is wired yet. Battles fail fast with that same fix card when a hero's CLI or key is not ready.
 - **Tactical battle layer.** Cross-API combo techs, save-point commands (Tag-In, Guard, Phoenix Down, Libra), enemy affinities and telegraphs, live code-smell statuses with Esuna, Overdrive / 3-API Council Pincer, equipment and relics, and knowledge-level modes from Beginner to Hardcore.
 - **Enemy states.** A quest now moves lurking → engaged → review → defeated, or enraged when a fight can be retried, or escaped after you drop it or after three settled failures. The state is read from the battle ledger and the Treasure Vault, so a victory stays in review until you Keep it, and an undo counts as a retry.
 - **Enemy evolution stages.** The quest board and the battle screen show stage 0, 1, or 2 from the same settled failures: none, one, or two. A result still at the Treasure Vault does not advance the stage.
