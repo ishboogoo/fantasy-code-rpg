@@ -64,6 +64,7 @@ jobs:
           exe=$(find /tmp/cc/node_modules -name "claude.exe" -size +1M | head -1); echo "$exe"
           to="$APPDATA/Claude/claude-code/$("$exe" --version | cut -d' ' -f1)"; mkdir -p "$to"; cp "$exe" "$to/claude.exe"; rm -rf /tmp/cc
       - shell: cmd
+        continue-on-error: true # stopping at the sign-in is the right end here
         run: bench\Try-Windows.cmd < NUL > "%GITHUB_WORKSPACE%\out.txt" 2>&1
       - shell: bash
         run: cat out.txt; grep -q "its own Claude Code sign-in" out.txt && grep -q "can't take a sign-in" out.txt
