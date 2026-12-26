@@ -114,6 +114,11 @@ window.I18N = {
       veteran: 'Knowledge: Veteran — architecture and risk.',
       hardcore: 'Knowledge: Hardcore — metrics, paths, exit codes.',
     },
+    trophyHall: 'TROPHY HALL', trophyShelf: 'Trophy Shelf', trophyHelp: 'Earned trophies stay on the shelf. Filter the board to browse each tale.',
+    trophiesCount: '{n} / {total} Trophies · {p}%', trophiesLoading: 'Counting trophies…', trophyFail: 'The Trophy Hall is closed just now.',
+    trophyAll: 'All', trophyLocked: 'Locked', unlockedOn: 'Unlocked {d}', achievementUnlocked: 'ACHIEVEMENT UNLOCKED',
+    trophyCat: { combat: 'Combat & Quests', bestiary: 'Bestiary & Bosses', exploration: 'Exploration & Territories', party: 'Party & Tactics', craft: 'Craft & Mastery' },
+    tier: { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', mythic: 'Mythic' },
     titles: {},
 
   },
@@ -234,6 +239,11 @@ window.I18N = {
     titles: { Novice: '見習い', Fighter: 'ファイター', Knight: 'ナイト', Paladin: 'パラディン', Champion: 'チャンピオン', Mage: 'メイジ', Wizard: 'ウィザード',
       Archmage: 'アークメイジ', Sage: '賢者', Cleric: 'クレリック', Priest: 'プリースト', Bishop: 'ビショップ', Saint: '聖者', Thief: 'シーフ', Ranger: 'レンジャー',
       Ninja: '忍者', Shadowmaster: 'シャドウマスター', Bard: 'バード', Minstrel: 'ミンストレル', Troubadour: 'トルバドール', Maestro: 'マエストロ' },
+    trophyHall: 'トロフィーホール', trophyShelf: 'トロフィーの棚', trophyHelp: '得たトロフィーは棚に残ります。分類でしぼって、それぞれの物語を読めます。',
+    trophiesCount: '{n} / {total} トロフィー · {p}%', trophiesLoading: 'トロフィーを数えています…', trophyFail: 'いまトロフィーホールは閉まっています。',
+    trophyAll: 'すべて', trophyLocked: '未解除', unlockedOn: '{d}に解除', achievementUnlocked: '実績解除',
+    trophyCat: { combat: '戦闘とクエスト', bestiary: '魔物とボス', exploration: '探索と領域', party: 'パーティと戦術', craft: '鍛冶と熟練' },
+    tier: { bronze: 'ブロンズ', silver: 'シルバー', gold: 'ゴールド', mythic: '神話' },
 
   },
 };

@@ -31,6 +31,7 @@ import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, pre
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
+import { evaluateAchievements } from "./achievements.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -107,6 +108,18 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
     combos: eligibleCombos(w.party).map((m) => ({ id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross,
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
+    ...achievementSlice(store, w),
+  };
+}
+
+function achievementSlice(store: Store, world: World): Record<string, unknown> {
+  const board = evaluateAchievements(world, store.root);
+  for (const trophy of board.newly) {
+    store.event({ type: "achievement", id: trophy.id, title: trophy.title.en, titleJa: trophy.title.ja, tier: trophy.tier, sprite: trophy.sprite });
+  }
+  return {
+    achievements: { unlocked: board.unlocked, total: board.total, percent: board.percent },
+    achievementsNew: board.newly,
   };
 }
 
@@ -374,6 +387,13 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
       }
       if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting })));
+      if (url.pathname === "/api/achievements") {
+        const board = evaluateAchievements(store.load(), store.root);
+        for (const trophy of board.newly) {
+          store.event({ type: "achievement", id: trophy.id, title: trophy.title.en, titleJa: trophy.title.ja, tier: trophy.tier, sprite: trophy.sprite });
+        }
+        return send(200, "application/json", JSON.stringify(board));
+      }
       if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections(projectDir)));
       if (url.pathname === "/api/providers") {
         loadSecrets(projectDir);
