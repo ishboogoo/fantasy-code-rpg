@@ -77,7 +77,9 @@ export function compare(numbers, budgets) {
     const b = budgets.numbers[k];
     if (b === undefined) return [];
     const room = budgets.room[unit(k) === "ms" ? "time" : ["idleMB", "titleMB", "battleMB"].includes(k) ? "memory" : "size"];
-    const limit = +(b * (1 + room / 100)).toFixed(1);
+    // A few percent of a small file is nothing, so sizes always get at least 1 MB (or 500 KB).
+    const least = k.endsWith("KB") ? 500 : room === budgets.room.size ? 1 : 0;
+    const limit = +(b + Math.max((b * room) / 100, least)).toFixed(1);
     return v > limit ? [`${LABELS[k] ?? k}: ${v} ${unit(k)}, recorded ${b} ${unit(k)}, limit ${limit}`] : [];
   });
 }
