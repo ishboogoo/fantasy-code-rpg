@@ -218,7 +218,9 @@ export function browserArgs(profile: string, port: number, wayOut?: number): str
 
 const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms).unref(); });
 /** One short line of what a page said, with nothing in it that could pass for formatting. */
-const said = (v: unknown): string => String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+const said = (v: unknown): string => String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/[“”„‟«»"]/g, "'").replace(/\s+/g, " ").trim().slice(0, 200);
+/** A page's own words, for a hero or a judge: one line, at most 200 characters, and no way to close the quotes itself. */
+const quoted = (v: unknown): string => `“${said(v)}”`;
 
 /** What the page looks like, asked from inside it. */
 const FACTS = `(() => {
@@ -338,8 +340,8 @@ async function stop(child: ChildProcess | undefined): Promise<void> {
 /** What a hero or a judge is told. The words in “” come from the page, so they are quoted. */
 export function describeLook(l: PageLook): string {
   const said = l.problems.map((p) => ({
-    error: `it reports an error: “${p.detail}”`, missing: `it asks for a file that isn't there: “${p.detail}”`, blank: "it shows nothing at all",
-    wide: `on a phone it runs off the side of the screen (the widest part is “${p.detail}”)`, slow: `it didn't finish loading within ${LOAD_MS / 1000} seconds`,
+    error: `it reports an error: ${quoted(p.detail)}`, missing: `it asks for a file that isn't there: ${quoted(p.detail)}`, blank: "it shows nothing at all",
+    wide: `on a phone it runs off the side of the screen (the widest part is ${quoted(p.detail)})`, slow: `it didn't finish loading within ${LOAD_MS / 1000} seconds`,
   })[p.kind]);
   return `${l.page}: ${l.skipped ? "not opened" : said.length ? said.join("; ") : "it opened without errors"}`
     + (l.outside?.length ? `. It also wants things from the internet that couldn't be loaded here (${l.outside.join(", ")}), so its looks can't be judged from this` : "") + ".";
