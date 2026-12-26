@@ -215,6 +215,7 @@ function faceFor(spec: HeroRemix): { portrait: Sprite; hair: RampName; skin: Ram
   const [, , , hair, skin] = (key ?? "").split("|");
   // The 66 px art carries a one-pixel margin for its outline; the game's portrait box is 64.
   const grid = art.grid.slice(1, 65).map((row) => row.slice(1, 65));
+  dropFrame(grid);
   const own = oneRamp(hair) ?? spec.hair, face = { W: 64, H: 64, grid };
   const restyled = spec.hairChosen && own !== spec.hair ? restyleHair(face, own, spec.hair, spec.race, spec.build, spec.job) : undefined;
   return {
@@ -222,6 +223,21 @@ function faceFor(spec: HeroRemix): { portrait: Sprite; hair: RampName; skin: Ram
     hair: restyled ? spec.hair : own,
     skin: skin === "demon" ? "arcane" : oneRamp(skin) ?? spec.skin,
   };
+}
+
+/**
+ * Some portraits still carry a dark line along the edge, from the picture they were made from. An outline always has
+ * a lit pixel beside it, so dark pixels near the edge with nothing lit around them are that line. Take them off.
+ */
+function dropFrame(grid: Array<Array<string | null>>): void {
+  const dark = new Set(["#08081c", "#1a1428", "#0a3a1e"]), was = grid.map((r) => r.slice()), edge = 7;
+  const lit = (x: number, y: number) => { const c = was[y]?.[x]; return !!c && !dark.has(c); };
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 64; x++) {
+    if ((x >= edge && x < 64 - edge && y >= edge) || !dark.has(was[y]![x] ?? "")) continue;
+    let near = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) near ||= lit(x + dx, y + dy);
+    if (!near) grid[y]![x] = null;
+  }
 }
 
 function oneRamp(name: string | undefined): RampName | undefined {
