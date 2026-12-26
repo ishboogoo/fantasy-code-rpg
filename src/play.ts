@@ -14,7 +14,7 @@ import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
-import { attachAffinities } from "./affinities.ts";
+import { attachAffinities, recentScan } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
@@ -49,9 +49,9 @@ const ASSETS: Record<string, string> = {
   "/gen/foe.js": join(ROOT, "assets", "generators", "foe.cjs"),
   "/brand/rain.png": join(ROOT, "assets", "brand", "rain.png"),
   "/brand/cover.png": join(ROOT, "assets", "brand", "cover.png"),
-  "/scenes/title-vista.png": join(ROOT, "assets", "scenes", "title-vista.png"),
-  "/scenes/title-logo.png": join(ROOT, "assets", "scenes", "title-logo.png"),
-  "/scenes/town-map.png": join(ROOT, "assets", "scenes", "town-map.png"),
+  "/scenes/title-vista.webp": join(ROOT, "assets", "scenes", "title-vista.webp"),
+  "/scenes/title-logo.webp": join(ROOT, "assets", "scenes", "title-logo.webp"),
+  "/scenes/town-map.webp": join(ROOT, "assets", "scenes", "town-map.webp"),
   "/sprites/npcs/npc-barkeep.png": join(ROOT, "assets", "sprites", "npcs", "npc-barkeep.png"),
   "/sprites/npcs/npc-blacksmith.png": join(ROOT, "assets", "sprites", "npcs", "npc-blacksmith.png"),
   "/sprites/npcs/npc-captain.png": join(ROOT, "assets", "sprites", "npcs", "npc-captain.png"),
@@ -100,7 +100,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       };
     }),
     quests: w.enemies.map((e) => {
-      if (!e.affinities) attachAffinities(e, dirname(store.root));
+      if (!e.affinities) attachAffinities(e, dirname(store.root), recentScan(dirname(store.root)));
       const scaled = scaleEnemy({ ...e, criteria: e.criteria, fleet: e.fleet ? e.fleet.map((m) => ({ ...m })) : undefined }, { keepKind: true });
       const level = knowledgeOf(w.settings);
       return {
@@ -459,26 +459,33 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    const send = (code: number, type: string, data: string | Buffer) => {
-      res.writeHead(code, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff",
+    const send = (code: number, type: string, data: string | Buffer, cache = "no-store") => {
+      res.writeHead(code, { "content-type": type, "cache-control": cache, "x-content-type-options": "nosniff",
         "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'" });
       res.end(data);
+    };
+    // The game's own files: the browser keeps them and asks each time whether they changed, so an update still shows at once.
+    const sendFile = (file: string) => {
+      const st = statSync(file), tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+      res.setHeader("etag", tag);
+      if (req.headers["if-none-match"] === tag) { res.writeHead(304, { "cache-control": "no-cache" }); res.end(); return; }
+      send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file), "no-cache");
     };
     const authed = url.searchParams.get("t") === token || req.headers["x-fcrpg-token"] === token;
     try {
       if (url.pathname === "/favicon.ico") { res.writeHead(204); res.end(); return; }
       // Art, styles and scripts carry no project data. The page and the API need the key.
-      if (url.pathname in ASSETS) return send(200, TYPES[extname(ASSETS[url.pathname])] ?? "application/octet-stream", readFileSync(ASSETS[url.pathname]));
+      if (url.pathname in ASSETS) return sendFile(ASSETS[url.pathname]);
       // Community card art that ships with the game (backgrounds and frames; see docs/ART_GUIDE.md).
       if (url.pathname.startsWith("/cards/")) {
         const file = normalize(join(CARDS, url.pathname.slice(7)));
         if (!file.startsWith(CARDS) || !existsSync(file)) return send(404, "text/plain", "Not found");
-        return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
+        return sendFile(file);
       }
       if (url.pathname.startsWith("/web/")) {
         const file = normalize(join(WEB, url.pathname.slice(5)));
         if (!file.startsWith(WEB) || !existsSync(file)) return send(404, "text/plain", "Not found");
-        return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
+        return sendFile(file);
       }
       if (!authed) return send(403, "text/plain", "Open the link printed by `fcrpg play` (it carries a one-time key).");
       if (url.pathname === "/") return send(200, TYPES[".html"], readFileSync(join(WEB, "index.html")));

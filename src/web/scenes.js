@@ -128,7 +128,7 @@
     var logo = el('div', 'title-logo');
     var mark = el('div', 'title-logo-mark');
     var emblem = el('img', 'px');
-    emblem.src = '/scenes/title-logo.png';
+    emblem.src = '/scenes/title-logo.webp';
     emblem.alt = 'Fantasy Code RPG';
     emblem.width = 512;
     emblem.height = 338;
@@ -1190,7 +1190,10 @@
     var mins = Math.round(((G.state.settings && G.state.settings.askTimeoutSec) || 300) / 60);
     w.appendChild(el('div', 'quiet', t('askWait', { m: mins })));
     function answer(decision, to) {
-      G.cmd('decide', { id: a.id, decision: decision, to: to }).then(function (r) { G.toast(r.message); G.closeAsk(a.id); }).catch(function () { G.closeAsk(a.id); });
+      G.cmd('decide', { id: a.id, decision: decision, to: to }).then(function (r) { G.toast(r.message); G.closeAsk(a.id); }).catch(function () {
+        // The answer didn't arrive: keep the question for another try, unless the hero has stopped waiting.
+        G.refresh().then(function (s) { if (!s.asks.some(function (x) { return x.id === a.id; })) G.closeAsk(a.id); }, function () { G.toast(t('notSent'), true); });
+      });
     }
     askEl = el('div'); askEl.appendChild(shade); askEl.appendChild(w); G.stage.appendChild(askEl); askId = a.id;
   };

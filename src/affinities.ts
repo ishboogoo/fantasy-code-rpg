@@ -122,8 +122,20 @@ export function telegraphFor(enemy: Enemy, sig: RepoSignals, touched: string[] =
   };
 }
 
-export function attachAffinities(enemy: Enemy, cwd: string): Affinity[] {
+// Screens ask for the state often, and reading a whole project takes a while, so one reading serves for half a minute.
+const SCAN_MS = 30_000;
+const scans = new Map<string, { at: number; sig: RepoSignals }>();
+
+/** The project's signals as they were at most half a minute ago. For showing, not for a fight about to start. */
+export function recentScan(cwd: string, now = Date.now()): RepoSignals {
+  const kept = scans.get(cwd);
+  if (kept && now - kept.at < SCAN_MS) return kept.sig;
   const sig = scanRepo(cwd);
+  scans.set(cwd, { at: now, sig });
+  return sig;
+}
+
+export function attachAffinities(enemy: Enemy, cwd: string, sig: RepoSignals = scanRepo(cwd)): Affinity[] {
   enemy.affinities = deriveAffinities(enemy, sig);
   return enemy.affinities;
 }
