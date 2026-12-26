@@ -32,6 +32,7 @@ import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } f
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
+import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = join(ROOT, "src", "web");
@@ -405,6 +406,50 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       if (url.pathname === "/api/cmd" && req.method === "POST") {
         const out = await command(await body(req));
         return send(200, "application/json", JSON.stringify({ ok: true, ...out }));
+      }
+      if (url.pathname === "/api/raids" && req.method === "GET") {
+        return send(200, "application/json", JSON.stringify({ ok: true, raids: listViews(loadRaids(projectDir)) }));
+      }
+      if (url.pathname === "/api/raids" && req.method === "POST") {
+        const b = await body(req);
+        const raid = await serial(() => {
+          const book = loadRaids(projectDir);
+          const posted = postBounty(book, {
+            title: String(b.title ?? ""), repo: b.repo ? String(b.repo) : undefined,
+            description: b.description ? String(b.description) : undefined, kind: b.kind ? String(b.kind) : undefined,
+            stage: b.stage !== undefined ? Number(b.stage) : undefined, hp: b.hp !== undefined ? Number(b.hp) : undefined,
+            bounty: b.bounty ? String(b.bounty) : undefined, note: b.note ? String(b.note) : undefined,
+            creator: b.creator ? String(b.creator) : undefined,
+          } satisfies PostInput);
+          saveRaids(projectDir, book);
+          return Promise.resolve(posted);
+        });
+        return send(200, "application/json", JSON.stringify({ ok: true, raid: raidView(raid) }));
+      }
+      if (url.pathname === "/api/raids/import" && req.method === "POST") {
+        const b = await body(req);
+        const raid = await serial(() => {
+          const book = loadRaids(projectDir);
+          const joined = importInvite(book, String(b.code ?? b.invite ?? ""));
+          saveRaids(projectDir, book);
+          return Promise.resolve(joined);
+        });
+        return send(200, "application/json", JSON.stringify({ ok: true, raid: raidView(raid) }));
+      }
+      const pitchMatch = url.pathname.match(/^\/api\/raids\/([^/]+)\/pitch$/);
+      if (pitchMatch && req.method === "POST") {
+        const b = await body(req);
+        const out = await serial(() => {
+          const book = loadRaids(projectDir);
+          const result = pitchIn(book, decodeURIComponent(pitchMatch[1]), {
+            by: String(b.by ?? ""), job: b.job ? String(b.job) : undefined, note: String(b.note ?? ""),
+            pr: b.pr ? String(b.pr) : undefined, damage: b.damage !== undefined ? Number(b.damage) : undefined,
+            look: b.look && typeof b.look === "object" ? b.look as PitchInput["look"] : undefined,
+          });
+          saveRaids(projectDir, book);
+          return Promise.resolve(result);
+        });
+        return send(200, "application/json", JSON.stringify({ ok: true, raid: raidView(out.raid), pitch: out.pitch }));
       }
       return send(404, "text/plain", "Not found");
     } catch (e) {

@@ -35,6 +35,7 @@ import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLin
 import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, QuestType, World } from "./types.ts";
 import { discoverProviders, loadSecrets, preflightParty } from "./providers.ts";
 import { runDoctor, runSetup, runTest, setupHint } from "./setup.ts";
+import { exportBountyMarkdown, inviteCode, joinRaid, leaderboard, listViews, loadRaids, pitchIn, postBounty, saveRaids, seedDemoRaids, shortCode } from "./raids.ts";
 
 const HELP = `
 Fantasy Code RPG — a 90s-RPG harness for AI agent teams
@@ -89,6 +90,10 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg fund <gold>                        Add gold to the treasury
   fcrpg demo [--battles 40]                Simulated campaign with mock characters
   fcrpg play [--port 4747] [--demo]        The game in your browser (local only). --demo: a practice guild with simulated heroes
+  fcrpg raid list                          Raid Bounty Board: shared Boss fights
+  fcrpg raid post "<title>" --hp <n> --bounty "<reward>" [--repo owner/name] [--desc "..."] [--kind dragon] [--stage 2] [--creator name]
+  fcrpg raid join <code>                   Import a Raid Invite Code (FCRPG-RAID-...)
+  fcrpg raid pitch <id> --by "<name>" --note "<contribution>" [--pr <url>] [--damage <n>] [--job fighter]
   fcrpg gate --cli claude|codex|gemini     Before-tool hook: one rulebook for all three CLIs (installed automatically)
   fcrpg stop-gate --cli claude|codex|gemini  Stop hook: no proof, no victory (installed automatically)
   fcrpg statusline                         One-line HUD for Claude Code's status line
@@ -117,6 +122,8 @@ const { values, positionals } = parseArgs({
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
     json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
     knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" },
+    hp: { type: "string" }, bounty: { type: "string" }, by: { type: "string" }, note: { type: "string" },
+    pr: { type: "string" }, damage: { type: "string" }, stage: { type: "string" }, desc: { type: "string" }, creator: { type: "string" },
   },
 });
 
@@ -557,6 +564,62 @@ async function main(): Promise<void> {
       }
       return;
     }
+    case "raid": {
+      const book = loadRaids(cwd);
+      const sub = rest[0] ?? "list";
+      if (sub === "list") {
+        const rows = listViews(book);
+        if (!rows.length) { console.log(box("RAID BOUNTY BOARD", ["No Boss Bounties yet.", 'Post one: fcrpg raid post "Boss name" --hp 5 --bounty "20 G"'])); return; }
+        console.log(box("RAID BOUNTY BOARD", rows.flatMap((r) => [
+          `${r.id} · ${r.title} · ${r.kind} stage ${r.stage} · HP ${r.hp}/${r.maxHp} · ${r.status}`,
+          `  bounty: ${r.bounty}${r.repo ? ` · ${r.repo}` : ""} · by ${r.creator}`,
+          `  invite: ${shortCode(r)}`,
+          ...leaderboard(r).slice(0, 4).map((h) => `  • ${h.by} (${h.job}) ${h.damage} dmg`),
+        ])));
+        return;
+      }
+      if (sub === "post") {
+        const title = rest.slice(1).join(" ").trim() || values.name || "";
+        const raid = postBounty(book, {
+          title, hp: values.hp ? Number(values.hp) : undefined, bounty: values.bounty, repo: values.repo,
+          description: values.desc, kind: values.kind, stage: values.stage ? Number(values.stage) : undefined,
+          creator: values.creator ?? world.party[0]?.name,
+        });
+        saveRaids(cwd, book);
+        console.log(box("BOSS BOUNTY POSTED", [
+          `${raid.id} · ${raid.title}`,
+          `${raid.kind} · stage ${raid.stage} · HP ${raid.hp}/${raid.maxHp}`,
+          `Bounty: ${raid.bounty}`,
+          `Invite: ${shortCode(raid)}`,
+          "Copy the full Raid Code below to share this fight.",
+        ]));
+        console.log(inviteCode(raid));
+        console.log(exportBountyMarkdown(raid));
+        return;
+      }
+      if (sub === "join") {
+        if (!rest[1]) throw new Error("Usage: raid join <FCRPG-RAID-...>");
+        const raid = joinRaid(book, rest.slice(1).join(""));
+        saveRaids(cwd, book);
+        console.log(box("JOINED THE RAID", [
+          `${raid.id} · ${raid.title} · HP ${raid.hp}/${raid.maxHp} · ${raid.status}`,
+          `Pitch in: fcrpg raid pitch ${raid.id} --by "YourName" --note "what you did"`,
+        ]));
+        return;
+      }
+      if (sub === "pitch") {
+        if (!rest[1] || !values.by || !values.note) throw new Error('Usage: raid pitch <id> --by "<name>" --note "<contribution>" [--pr <url>] [--damage <n>]');
+        const { raid, pitch } = pitchIn(book, rest[1], { by: values.by, note: values.note, pr: values.pr, damage: values.damage ? Number(values.damage) : undefined, job: values.job });
+        saveRaids(cwd, book);
+        console.log(box(raid.status === "defeated" ? "★ BOSS DEFEATED ★" : "PITCH-IN STRIKE", [
+          `${pitch.by} dealt ${pitch.damage} damage: ${pitch.note}`,
+          `${raid.title} HP ${raid.hp}/${raid.maxHp}`,
+          ...leaderboard(raid).map((h) => `  ${h.by}: ${h.damage} dmg (${Math.round(h.share * 100)}%)`),
+        ]));
+        return;
+      }
+      throw new Error("Usage: raid list | post | join | pitch");
+    }
     case "lore": store.addLore(rest.join(" ")); console.log("📜 Written into the Chronicle."); return;
     case "fund": world.treasury.gold += Number(rest[0] ?? 0); save(); console.log(`💰 Treasury now holds ${world.treasury.gold - world.treasury.spent} G`); return;
     default: console.log(HELP);
@@ -743,6 +806,7 @@ async function play(): Promise<void> {
     w.settings = { playStyle: "tactician", knowledge: "adventurer", checkpoints: true };
     w.overdrive = 40;
     s.save(w);
+    seedDemoRaids(dir);
   } else if (!store.exists()) {
     store.init();
     console.log("No world here yet, so a new guild was created. Guild Setup will scan your CLIs and APIs.");

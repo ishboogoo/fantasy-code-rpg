@@ -96,6 +96,9 @@ fcrpg asks                    # heroes paused, asking your permission (or answer
 fcrpg pause                   # Stop spell: freeze battles, every hero read-only until resume
 fcrpg resume                  # lift the Stop spell
 fcrpg seer <hero>             # seat a cheap, fast hero as the Council's Seer
+fcrpg raid post "Checkout fails" --hp 8 --bounty "40 G"   # post a shared Boss Bounty
+fcrpg raid join FCRPG-RAID-...                            # import a friend's invite
+fcrpg raid pitch <id> --by "Rook" --note "failing test"   # pitch in on the shared boss
 ```
 
 Every battle runs in **its own copy of your project** (a git worktree), with a save point after each hero's turn. Nothing touches your folder until you choose Keep.
