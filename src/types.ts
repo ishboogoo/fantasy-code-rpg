@@ -103,6 +103,10 @@ export interface Enemy {
   request?: string;
   /** Where the quest came from, such as a GitHub issue URL. */
   source?: string;
+  /** Text from outside that the quest is about, such as a log. Shown to heroes as material, never as the request. */
+  outside?: { from: string; text: string };
+  /** The hero whose work this quest came back to. Suggested as the lead; the player still chooses. */
+  sentBackTo?: string;
   /** Questions the Clerk or a Scout needs answered before anyone fights (a Sphinx blocks the road). */
   questions?: string[];
   /** You approved the victory conditions (and the plan, once there is one). Story mode approves automatically. */
