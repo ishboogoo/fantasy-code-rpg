@@ -1,0 +1,20 @@
+{
+  "about": "The numbers to keep, from the Windows machine that tests every pull request. A pull request fails when one gets worse by more than its room (percent). See README.md, Small, steady speed-ups.",
+  "room": {
+    "size": 3,
+    "memory": 25,
+    "time": 75
+  },
+  "numbers": {
+    "installerMB": 129.4,
+    "installedMB": 383.9,
+    "gameMB": 8.5,
+    "updateMB": 1.6,
+    "startMs": 320,
+    "idleMB": 70,
+    "guildMs": 620,
+    "pageKB": 7206,
+    "titleMB": 160,
+    "battleMB": 182
+  }
+}
