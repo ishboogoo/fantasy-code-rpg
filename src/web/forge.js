@@ -28,9 +28,9 @@
     var kind = params.kind === 'enemy' ? 'enemy' : 'hero';
     var helper = G.state.forgeHelper;
     // A wired hero picks best. With none, the player's own words do.
-    var mode = params.mode === 'ai' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
+    var mode = params.mode === 'ai' || params.mode === 'free' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
     var preview = null, picked = 0;
-    var savedId = params.id || null;
+    var savedId = params.id || null, horde = false, keyOpen = false;
 
     function field(parent, label, input) {
       var l = el('label'); l.style.cssText = 'display:grid;grid-template-columns:120px 1fr;align-items:center;margin:8px 0;gap:8px';
@@ -43,7 +43,42 @@
     var kindRow = el('div'); left.appendChild(kindRow);
     var modeRow = el('div'); left.appendChild(modeRow);
     var how = el('div', 'quiet'); how.id = 'forge-how'; left.appendChild(how);
-    var MODES = ['guided', 'remix', 'ai'];
+    var keyBox = el('div'); // placed under the buttons, so FORGE stays in view
+
+    /** Using a service means accepting its terms, so they are one press away. AI Horde publishes what it gets, so it waits for a tick. */
+    function drawTerms() {
+      var row = el('div', 'quiet', t('forgeTerms') + ' ');
+      [['Pollinations', 'https://pollinations.ai/terms'], ['AI Horde', 'https://aihorde.net/terms'], ['Cloudflare', 'https://www.cloudflare.com/terms/']].forEach(function (s, i) {
+        if (i) row.appendChild(document.createTextNode(' · '));
+        var a = el('a', '', s[0]); a.href = s[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.style.color = 'var(--gold)'; row.appendChild(a);
+      });
+      keyBox.appendChild(row);
+      var ask = el('label', 'quiet'); ask.style.cssText = 'display:flex;gap:8px;align-items:flex-start;margin:8px 0';
+      var tick = el('input'); tick.type = 'checkbox'; tick.style.cssText = 'width:auto;flex:none;margin-top:4px'; tick.id = 'forge-horde'; tick.checked = horde;
+      tick.addEventListener('change', function () { horde = tick.checked; });
+      ask.appendChild(tick); ask.appendChild(el('span', '', t('forgeHorde'))); keyBox.appendChild(ask);
+    }
+    /** Cloudflare's own free account makes free pictures far more reliable. Optional, and never asked twice. */
+    function drawFreeKey() {
+      if (G.state.forgeFreeKey) { keyBox.appendChild(el('div', 'quiet', t('forgeFreeKeyOn'))); return; }
+      // Folded away until asked for, so FORGE stays in reach.
+      if (!keyOpen) {
+        var open = el('button', 'tinybtn', t('forgeFreeKeyAdd')); open.type = 'button';
+        open.addEventListener('click', function () { keyOpen = true; refreshToggles(); });
+        keyBox.appendChild(open); return;
+      }
+      keyBox.appendChild(el('div', 'quiet', t('forgeFreeKeyHelp')));
+      var account = field(keyBox, t('forgeAccount'), el('input')), token = field(keyBox, t('forgeToken'), el('input'));
+      account.autocomplete = 'off'; token.type = 'password'; token.autocomplete = 'off';
+      var save = el('button', 'tinybtn', t('saveKey')); save.type = 'button';
+      save.addEventListener('click', function () {
+        G.cmd('freeKey', { account: account.value, token: token.value }).then(function (r) {
+          token.value = ''; G.toast(r.message); G.state.forgeFreeKey = true; refreshToggles();
+        }).catch(function (e) { G.toast(e.message, true); });
+      });
+      keyBox.appendChild(save);
+    }
+    var MODES = ['guided', 'remix', 'free', 'ai'];
     function refreshToggles() {
       kindRow.innerHTML = ''; modeRow.innerHTML = '';
       G.menu(kindRow, [
@@ -53,13 +88,16 @@
       G.menu(modeRow, [
         { label: t('forgeGuided'), action: function () { mode = 'guided'; refreshToggles(); } },
         { label: t('forgeRemix'), action: function () { mode = 'remix'; refreshToggles(); } },
+        { label: t('forgeFree'), action: function () { mode = 'free'; refreshToggles(); } },
         { label: t('forgeAi'), action: function () { mode = 'ai'; refreshToggles(); } },
       ], { row: true, small: true, start: MODES.indexOf(mode) });
       kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#f5efe0' : '#a8b8d8'; });
       modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = MODES[i] === mode ? '#f5efe0' : '#a8b8d8'; });
       var keys = G.state.forgeKeys || {}, painted = keys.openai || keys.gemini;
       how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp', { hero: helper }) : t('forgeGuidedNone'))
-        : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
+        : mode === 'free' ? t('forgeFreeHelp') : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
+      keyBox.innerHTML = '';
+      if (mode === 'free') { drawTerms(); drawFreeKey(); }
     }
     refreshToggles();
 
@@ -134,14 +172,48 @@
       }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); });
     }
 
+    /** Draw any picture the browser can read onto a canvas and hand back a PNG, no bigger than the converter needs. */
+    function toPng(src) {
+      return new Promise(function (done, fail) {
+        var img = new Image();
+        img.onload = function () {
+          var k = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+          var cv = el('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+          var x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, cv.width, cv.height);
+          done(cv.toDataURL('image/png').split(',')[1]);
+        };
+        img.onerror = function () { fail(new Error(t('forgeFail'))); };
+        img.src = src;
+      });
+    }
+
+    var job = null;
+    function paintFree() {
+      return G.cmd('freePaint', { kind: kind, description: desc.value, name: name.value, horde: horde }).then(function (r) {
+        job = r.job;
+        function look() {
+          // Leaving the forge gives the place in the queue back.
+          if (!document.body.contains(status)) { G.cmd('freeStop', {}); return null; }
+          return G.cmd('freeStatus', { job: job }).then(function (s) {
+            if (s.gone) return null;
+            if (!s.done) { status.textContent = say(s.message) || t('forgeWorking'); return new Promise(function (next) { setTimeout(next, 1500); }).then(look); }
+            if (!s.picture) return s;
+            return toPng(s.picture).catch(function () { return ''; }).then(function (png) { return G.cmd('freeFinish', { job: job, png: png }); });
+          });
+        }
+        return look();
+      }).then(function (r) { job = null; return r; });
+    }
+
     G.menu(left, [
       { label: t('forgeMake'), action: function () {
-        if (busy) return;
+        if (busy) { if (job) G.cmd('freeStop', {}).then(function () { status.textContent = t('forgeStopped'); }); return; }
         if (!desc.value.trim()) { desc.focus(); return; }
         busy = true;
         status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
-        G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value }).then(function (r) {
-          savedId = null; showPreview(r.preview);
+        (mode === 'free' ? paintFree() : G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value })).then(function (r) {
+          if (!r || !r.preview) return;
+          savedId = null; showPreview(r.preview); status.textContent = say(r.message || r.preview.message);
         }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
       } },
       { label: t('forgeShelf'), action: openShelf },
@@ -154,6 +226,7 @@
       } },
       { label: t('toTown'), action: function () { G.go(from === 'settings' ? 'settings' : from === 'tavern' ? 'tavern' : 'town', from === 'settings' ? { from: 'town' } : {}); } },
     ], { small: true });
+    left.appendChild(keyBox);
 
     G.menu(right, [
       { label: t('forgeShare'), action: function () {
