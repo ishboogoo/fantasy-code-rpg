@@ -15,10 +15,10 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 ### Changed
 - Title screen, Guild Town, battle arena, and interior backdrops now use the same shaded 16-bit palette as the converted hero and monster sprites: night sky, cobblestone plaza, timber-and-stone guild buildings, and a moonlit courtyard.
 - Windows, menus, the knowledge bar, and scene chrome now use royal indigo fills with ivory-and-gold pixel frames. Battle parties can field up to eight heroes in a staggered front/back formation, with stacked compact HP and MP bars.
-- Enemy strength scales with task size, reinforcements can join a live fleet, enemy groups stand in a staggered formation, and the battle camera can zoom out to fit large parties and fleets.
+- Enemy strength scales with task size, reinforcements can join a live fleet, enemy groups stand in a staggered formation, and the battle camera automatically zooms out to fit large parties and fleets.
 - Mid-battle boss moments: Next Form (`fcrpg evolve`), Cura (`fcrpg heal-boss`), Enrage (`fcrpg enrage`), and Reinforcements. The same beats fire when a large task escalates, a check fails twice, or a turn errors, and the battle screen has demo buttons for each.
 - Trophy Hall, Raid Bounties, World Map, and Art Forge use the same royal-indigo and ivory/gold windows as the rest of the guild.
-- World Map sits in the top nav beside Trophy Hall and Raid Board. The battle zoom and boss-phase toolbar sits between the battlefield and the party panel, and Guild Town keeps its top HUD in one non-overlapping row.
+- World Map sits in the top nav beside Trophy Hall and Raid Board. The battle camera fills the arena edge-to-edge and reframes itself when the party or enemy fleet grows; the boss-phase toolbar sits between the battlefield and the party panel, and Guild Town keeps its top HUD in one non-overlapping row. The mid-battle action banner sits in its own strip above the sprites.
 
 ## [0.3.0]
 
