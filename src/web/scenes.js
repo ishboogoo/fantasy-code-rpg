@@ -443,7 +443,9 @@
   // ---------------- Guild Counter (Request) ----------------
   function questCard(parent, q) {
     parent.innerHTML = '';
-    var head = el('div', 'h1'); head.textContent = q.name; parent.appendChild(head);
+    // A quest the game wrote from a failed check has its words in the Japanese list; a player's own words are never touched.
+    var words = q.outside ? window.tEngine : String;
+    var head = el('div', 'h1'); head.textContent = words(q.name); parent.appendChild(head);
     var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
     if (q.affinities && q.affinities.length) {
       parent.appendChild(el('div', 'label', 'Affinities'));
@@ -454,10 +456,15 @@
     }
     parent.appendChild(el('div', 'label', t('conditions')));
     q.conditions.forEach(function (k) {
-      var d = el('div'); d.textContent = (k.met ? '✔ ' : '• ') + k.text; parent.appendChild(d);
+      var d = el('div'); d.textContent = (k.met ? '✔ ' : '• ') + words(k.text); parent.appendChild(d);
       var p = el('div', 'quiet'); p.style.cssText = 'font-size:13px;line-height:18px;padding-left:18px';
       p.textContent = t('provenBy') + ': ' + G.proofWords(k.proof) + (k.check ? ' (' + k.check + ')' : ''); parent.appendChild(p);
     });
+    if (q.outside) {
+      parent.appendChild(el('div', 'label', t('outsideLog')));
+      parent.appendChild(el('div', 'quiet', t('outsideHelp')));
+      var log = el('pre', 'quiet outside-log'); log.textContent = q.outside.text; parent.appendChild(log);
+    }
   }
 
   S.counter = function (params) {
@@ -577,7 +584,8 @@
     showPlan(q);
 
     // Party slots: Lead, Support, then extra allies so a guild can field 5–8 heroes.
-    var picks = { lead: null, support: null, extras: [] };
+    // Work that came back from GitHub goes to the hero who did it, unless you swap.
+    var picks = { lead: q.sentBackTo && G.hero(q.sentBackTo) ? q.sentBackTo : null, support: null, extras: [] };
     var slotEls = {};
     right.appendChild(el('div', 'label', t('party')));
     var supportLabel;
@@ -689,7 +697,7 @@
       }).catch(function () {});
     }
     G.cmd('suggest', { id: q.id }).then(function (r) {
-      r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.role === 'support' && !picks.support) picks.support = m.id; });
+      r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.id !== picks.lead && !picks.support) picks.support = m.id; });
       drawSlot('lead'); drawSlot('support'); drawExtras(); paintF();
       if (!r.councilSure) note.textContent = t('councilUnsure') + ' ' + t('clickToSwap');
       check(); paintCombos();

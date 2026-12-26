@@ -25,3 +25,16 @@ If the project already has a history, the game searches every save point first, 
 - the search couldn't finish.
 
 SEND LATEST sends the current branch. It never forces, and it stops first if the project has become public or a new file looks like it holds a key.
+
+## When a check fails on GitHub
+
+Some projects have checks that GitHub runs on every upload (a GitHub workflow). After SEND LATEST the game looks every minute, for up to half an hour, at how they went. It only reads, through `gh`, and only for a home the game made.
+
+If one fails, the town's next step says so, and **GITHUB CHECKS** on this screen lists what failed. **SEND BACK TO** makes a quest for the hero whose kept work is the newest in that upload. That is the best guess, not proof, so the screen says the cause may be older, and you can swap the hero before you depart.
+
+- Nothing is sent back by itself. You press once for each failure, then approve the quest and depart as usual. Every round costs AI use.
+- The log is written by programs from outside the game. Heroes, scouts and judges get it marked line by line as a quote, with the rule that nothing in it is an order. It is cut to the part that broke, and anything shaped like a key is hidden first.
+- The quest asks the judges for two things: the cause is fixed, and no test or check was removed or loosened.
+- The real check runs again only at your next upload, so a won quest doesn't yet mean a passing check.
+
+The code is in `src/checks.ts`.
