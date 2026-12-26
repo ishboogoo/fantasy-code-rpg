@@ -37,14 +37,13 @@
       l.appendChild(el('span', 'label', label)); l.appendChild(input); parent.appendChild(l); return input;
     }
     var name = field(left, t('name'), el('input')); name.maxLength = 24;
-    var desc = el('textarea'); desc.rows = 3; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc');
-    left.appendChild(el('div', 'label', t('forgeDesc')));
+    var desc = el('textarea'); desc.rows = 3; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc'); desc.setAttribute('aria-label', t('forgeDesc'));
     left.appendChild(desc);
 
     var kindRow = el('div'); left.appendChild(kindRow);
     var modeRow = el('div'); left.appendChild(modeRow);
     var how = el('div', 'quiet'); how.id = 'forge-how'; left.appendChild(how);
-    var keyBox = el('div'); left.appendChild(keyBox);
+    var keyBox = el('div'); // placed under the buttons, so FORGE stays in view
 
     /** Using a service means accepting its terms, so they are one press away. AI Horde publishes what it gets, so it waits for a tick. */
     function drawTerms() {
@@ -79,20 +78,21 @@
       });
       keyBox.appendChild(save);
     }
+    var MODES = ['guided', 'remix', 'free', 'ai'];
     function refreshToggles() {
       kindRow.innerHTML = ''; modeRow.innerHTML = '';
       G.menu(kindRow, [
         { label: t('forgeHero'), action: function () { kind = 'hero'; refreshToggles(); } },
         { label: t('forgeEnemy'), action: function () { kind = 'enemy'; refreshToggles(); } },
-      ], { row: true, small: true });
+      ], { row: true, small: true, start: kind === 'hero' ? 0 : 1 });
       G.menu(modeRow, [
         { label: t('forgeGuided'), action: function () { mode = 'guided'; refreshToggles(); } },
         { label: t('forgeRemix'), action: function () { mode = 'remix'; refreshToggles(); } },
         { label: t('forgeFree'), action: function () { mode = 'free'; refreshToggles(); } },
         { label: t('forgeAi'), action: function () { mode = 'ai'; refreshToggles(); } },
-      ], { row: true, small: true });
+      ], { row: true, small: true, start: MODES.indexOf(mode) });
       kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#f5efe0' : '#a8b8d8'; });
-      modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = ['guided', 'remix', 'free', 'ai'][i] === mode ? '#f5efe0' : '#a8b8d8'; });
+      modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = MODES[i] === mode ? '#f5efe0' : '#a8b8d8'; });
       var keys = G.state.forgeKeys || {}, painted = keys.openai || keys.gemini;
       how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp', { hero: helper }) : t('forgeGuidedNone'))
         : mode === 'free' ? t('forgeFreeHelp') : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
@@ -226,6 +226,7 @@
       } },
       { label: t('toTown'), action: function () { G.go(from === 'settings' ? 'settings' : from === 'tavern' ? 'tavern' : 'town', from === 'settings' ? { from: 'town' } : {}); } },
     ], { small: true });
+    left.appendChild(keyBox);
 
     G.menu(right, [
       { label: t('forgeShare'), action: function () {
