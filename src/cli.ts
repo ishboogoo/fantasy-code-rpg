@@ -2,7 +2,7 @@
 // fcrpg — command-line entry point.
 
 import { parseArgs } from "node:util";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +28,7 @@ import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
+import { movedGround } from "./check-ground.ts";
 import type { Battlefield, GateDecision } from "./gate.ts";
 import { readRoots, type ReadScope } from "./reads.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "./trust.ts";
@@ -818,14 +819,24 @@ async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | unde
   if (!foe || foe.approved === false || !process.env.FCRPG_CWD) return no("There are no approved checks to run here.");
   const check = heroChecks(foe, at.only).find((k) => k.n === wish.n)!;
   const target = `check ${check.n}: ${check.check}`.slice(0, 80);
-  // Without a private copy the check would run in the player's own folder, so the player is asked first.
-  if (!process.env.FCRPG_BASE) {
+  // The player is asked first in two cases: there is no private copy, so the check would run in their own folder;
+  // or the hero may not run commands, and this battle has changed what the check starts from.
+  const base = process.env.FCRPG_BASE;
+  const moved = base && c.tier < tierFor("exec") ? await movedGround(at.battleDir, base, check.check) : { files: [], stamp: "" };
+  const agreed = join(s.root, "hooks", `check-${foe.id}-${c.id}-${check.n}.agreed`);
+  const settled = moved?.files.length && existsSync(agreed) && readFileSync(agreed, "utf8") === moved.stamp;
+  if (!base || !moved || (moved.files.length && !settled)) {
+    const why = !base ? "Runs one of this quest's checks in your own folder: this battle has no private copy."
+      : moved ? `This battle changed what the check starts from (${moved.files.slice(0, 3).join(", ")}${moved.files.length > 3 ? ` and ${moved.files.length - 3} more` : ""}), so it may not do what you approved.`
+      : "The game can't tell whether this battle changed what the check starts from.";
     const book = new AskBook(s.chronicleDir);
-    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: "Runs one of this quest's checks in your own folder: this battle has no private copy." });
+    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: why });
     s.event({ type: "ask", ask: ask.id, hero: c.id, quest: foe.id, move: "TRIAL", target, need: "exec", needWords: NEED_WORDS.exec });
     const answer = await book.wait(ask.id, (s.load().settings?.askTimeoutSec ?? 300) * 1000);
     s.event({ type: "answer", ask: ask.id, hero: c.id, decision: answer.decision, to: answer.to, expired: answer.status === "expired" });
-    if (answer.decision !== "allow") return no("The Guild Master didn't allow a check in their own folder. The game runs every check when you finish.");
+    if (answer.decision !== "allow") return no("The Guild Master didn't allow that check just now. The game runs every check when you finish.");
+    // The same files, unchanged since this yes, don't need asking about again in this battle.
+    if (moved?.files.length) { mkdirSync(join(s.root, "hooks"), { recursive: true }); writeFileSync(agreed, moved.stamp); }
   }
   const r = await runHeroCheck({ home: s.root, quest: foe, characterId: c.id, cwd: at.battleDir, n: wish.n, only: at.only });
   if (r.ran) s.event({ type: "action", hero: c.id, quest: foe.id, move: "TRIAL", target, allowed: true, passed: r.passed });
@@ -923,7 +934,6 @@ async function play(): Promise<void> {
     try {
       const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=Fantasy Code RPG", "-c", "user.email=fcrpg@localhost", ...a], { cwd: dir, stdio: "ignore" });
       g("init", "-q"); writeFileSync(join(dir, "README.md"), "# Demo project\n");
-      const { mkdirSync } = await import("node:fs");
       mkdirSync(join(dir, "src"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
       writeFileSync(join(dir, "src", "login.ts"), "export interface Login { email: string }\nexport function login(x: Login) { return x.email; }\n");
       writeFileSync(join(dir, "src", "app.ts"), "import { login } from './login.ts';\nexport const boot = () => login({ email: '' });\n");

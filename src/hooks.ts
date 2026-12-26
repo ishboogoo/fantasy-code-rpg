@@ -73,6 +73,11 @@ export function keepGoingOutput(cli: HookCli, reason: string): string {
   return JSON.stringify(cli === "gemini" ? { decision: "deny", reason } : { decision: "block", reason });
 }
 
+/** The end of a check's output, as a hero may see it: no colour codes, no keys, and not too much of it. */
+function lastWords(r: { stdout: string; stderr: string }, lines: number): string {
+  return redactSecrets(stripAnsi(r.stdout + r.stderr)).trim().split("\n").slice(-lines).join("\n").slice(-4000);
+}
+
 // ---------- No proof, no victory ----------
 
 export const MAX_PUSHES = 3;
@@ -95,7 +100,7 @@ export async function stopGate(opts: { home: string; quest: Enemy; characterId: 
   const failed: string[] = [];
   for (const k of checks) {
     const r = await runShell(k.check!, { cwd: opts.cwd, timeoutMs: 10 * 60_000 });
-    if (r.code !== 0) failed.push(`- ${k.id}: \`${k.check}\` failed.\n${(r.stdout + r.stderr).trim().split("\n").slice(-15).join("\n")}`);
+    if (r.code !== 0) failed.push(`- ${k.id}: \`${k.check}\` failed.\n${lastWords(r, 15)}`);
   }
   if (!failed.length) return { keepGoing: false, reason: "Every check passes." };
   writeFileSync(counter, String(pushes + 1));
@@ -106,11 +111,13 @@ export async function stopGate(opts: { home: string; quest: Enemy; characterId: 
 //
 // Any hero may ask for one of its quest's own checks by typing exactly `fcrpg check 2`. The hero never
 // runs a command: the game reads the number, runs the check you approved in the battle's own copy, and
-// answers with the result. It is the same run the stop gate does when a hero wants to finish, only earlier.
+// answers with the result. The stop gate already ran these checks up to MAX_PUSHES times when a hero wanted
+// to finish; this lets a hero have them run more often, and see what they print each time.
 
 /** Runs one hero may ask for in one battle, so nobody can keep your computer busy. */
 export const MAX_CHECK_RUNS = 12;
-const CHECK_LINES = 40, CHECK_CHARS = 4000;
+/** Shorter than the final check's limit: the AI app's whole turn, and the wait for your answer, must fit around it. */
+export const CHECK_MINUTES = 3;
 
 /** The quest's checks a hero may ask for, by number. In a Siege, only those of the hero's own part. */
 export function heroChecks(quest: Pick<Enemy, "criteria">, only?: string[]): Array<{ n: number; id: string; check: string }> {
@@ -141,10 +148,10 @@ export async function runHeroCheck(opts: { home: string; quest: Enemy; character
   const runs = existsSync(counter) ? Number(readFileSync(counter, "utf8")) || 0 : 0;
   if (runs >= MAX_CHECK_RUNS) return { ran: false, passed: false, text: `You have asked for ${runs} check runs in this battle, and that is the most. The game runs every check again when you finish.` };
   writeFileSync(counter, String(runs + 1));
-  const r = await runShell(k.check, { cwd: opts.cwd, timeoutMs: 10 * 60_000 });
-  const said = redactSecrets(stripAnsi(r.stdout + r.stderr)).trim().split("\n").slice(-CHECK_LINES).join("\n").slice(-CHECK_CHARS);
+  const r = await runShell(k.check, { cwd: opts.cwd, timeoutMs: CHECK_MINUTES * 60_000 });
+  const said = lastWords(r, 40);
   const passed = r.code === 0;
-  return { ran: true, passed, text: `The game ran check ${k.n} [${k.id}] for you: it ${passed ? "PASSES" : r.timedOut ? "ran out of time" : `FAILS (exit ${r.code})`}.${said ? `\nIts last words:\n${said}` : ""}` };
+  return { ran: true, passed, text: `The game ran check ${k.n} [${k.id}] for you: it ${passed ? "PASSES" : r.timedOut ? `didn't finish in ${CHECK_MINUTES} minutes, so it says nothing yet; the final check waits longer` : `FAILS (exit ${r.code})`}.${said ? `\nIts last words:\n${said}` : ""}` };
 }
 
 /**
