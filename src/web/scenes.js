@@ -136,11 +136,20 @@
     G.cleanup(function () { alive = false; cancelAnimationFrame(raf); });
 
     var logo = el('div', 'title-logo');
-    logo.innerHTML = '<div class="title-logo-main">FANTASY CODE</div><div class="title-logo-rpg">RPG</div>';
+    var mark = el('div', 'title-logo-mark');
+    var emblem = el('img', 'px');
+    emblem.src = '/scenes/title-logo.png';
+    emblem.alt = 'Fantasy Code RPG';
+    emblem.width = 512;
+    emblem.height = 338;
+    mark.appendChild(emblem);
+    var glint = el('div', 'title-logo-glint');
+    glint.setAttribute('aria-hidden', 'true');
+    mark.appendChild(glint);
+    logo.appendChild(mark);
+    logo.appendChild(el('div', 'title-sub', t('titleSub')));
     G.sceneEl.appendChild(logo);
-    var sub = el('div', 'title-sub', t('titleSub'));
-    G.sceneEl.appendChild(sub);
-    var lang = el('button', 'title-lang', G.lang() === 'ja' ? 'EN / JA' : 'EN / JA');
+    var lang = el('button', 'title-lang', 'EN / JA');
     lang.type = 'button';
     lang.addEventListener('click', function () {
       var next = G.lang() === 'ja' ? 'en' : 'ja';

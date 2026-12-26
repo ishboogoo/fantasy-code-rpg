@@ -224,15 +224,24 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
 .fleet-holder .foe canvas, .heroes-field .hero canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 .phase-bar { position: absolute; left: 12px; right: 12px; top: 392px; height: 24px; z-index: 16; display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 6px; }
 .phase-bar .tinybtn { font-size: 12px; padding: 2px 6px; background: rgba(10,16,38,.82); }
-.title-logo { position: absolute; left: 0; top: 20px; width: 1152px; text-align: center; pointer-events: none; z-index: 4; }
-.title-logo-main { font-size: 48px; line-height: 52px; letter-spacing: 6px; color: #ffe090;
-                   text-shadow: 0 2px 0 #fff6d0, 3px 3px 0 #9a7018, 5px 5px 0 #08081c; }
-.title-logo-rpg { font-size: 32px; line-height: 36px; letter-spacing: 10px; color: #e0e8f0;
-                  text-shadow: 0 2px 0 #ffffff, 3px 3px 0 #6c7890, 5px 5px 0 #08081c; }
-.title-sub { position: absolute; left: 0; top: 132px; width: 1152px; text-align: center; font-size: 18px; letter-spacing: 3px;
-             color: #e0e8f0; text-shadow: 2px 2px 0 #08081c; pointer-events: none; }
-.title-lang { position: absolute; right: 52px; top: 12px; z-index: 8; font: inherit; font-size: 16px; color: #ffe090;
+.title-logo { position: absolute; left: 50%; top: 2%; width: 15%; transform: translateX(-50%);
+              pointer-events: none; z-index: 4; text-align: center;
+              animation: title-logo-float 5.2s ease-in-out infinite; }
+.title-logo-mark { position: relative; width: 100%; }
+.title-logo img { display: block; width: 100%; height: auto; }
+.title-logo-glint { position: absolute; inset: 0; pointer-events: none;
+                    background: linear-gradient(118deg, transparent 38%, rgba(255,246,208,.0) 44%, rgba(255,246,208,.72) 50%, rgba(255,246,208,.0) 56%, transparent 62%);
+                    background-size: 240% 100%; background-position: 120% 0;
+                    -webkit-mask-image: url('/scenes/title-logo.png'); mask-image: url('/scenes/title-logo.png');
+                    -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+                    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+                    mix-blend-mode: screen; animation: title-logo-glint 6.4s ease-in-out infinite; }
+.title-sub { margin-top: 2px; font-size: 12px; line-height: 14px; letter-spacing: 2px;
+             color: #ffe090; text-shadow: 2px 2px 0 #08081c; pointer-events: none; white-space: nowrap; }
+.title-lang { position: absolute; right: 56px; top: 40px; z-index: 8; font: inherit; font-size: 16px; color: #ffe090;
               background: rgba(10,17,72,.72); border: 2px solid #e0b040; border-radius: 3px; padding: 4px 10px; cursor: pointer; }
+@keyframes title-logo-float { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-2px); } }
+@keyframes title-logo-glint { 0%, 62% { background-position: 120% 0; } 78% { background-position: -20% 0; } 100% { background-position: -20% 0; } }
 .title-menu { z-index: 6; }
 .title-menu .menu button { font-size: 16px; line-height: 24px; }
 .title-foot { position: absolute; left: 0; bottom: 8px; width: 1152px; text-align: center; font-size: 14px; letter-spacing: 1px;
