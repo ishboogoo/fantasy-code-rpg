@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -105,8 +105,8 @@ test("progress tracking unlocks from real world events and stays idempotent", ()
   assert.equal(byId["overdrive-master"].unlocked, true);
   assert.equal(byId["combo-artist"].unlocked, true);
   assert.equal(byId["dragonbane"].unlocked, true);
-  assert.equal(byId["cartographer"].unlocked, true);
-  assert.equal(byId["cartographer"].progress, 3);
+  assert.equal(byId["cartographer"].unlocked, false, "a quest nobody has fought opens nothing");
+  assert.equal(byId["cartographer"].progress, 2, "the goblin and dragon lands are cleared");
   assert.equal(byId["guild-founder"].unlocked, true);
   assert.equal(byId["quest-hunter"].unlocked, false);
   assert.equal(byId["quest-hunter"].progress, 2);
@@ -176,11 +176,11 @@ test("unlocks persist under .fcrpg and survive a later empty reading", () => {
   });
   const first = evaluateAchievements(won, root, "2026-04-01T00:00:00.000Z");
   assert.equal(first.trophies.find((t) => t.id === "artisan")?.unlocked, true);
-  assert.equal(first.trophies.find((t) => t.id === "master-blacksmith")?.unlocked, true);
+  assert.equal(first.trophies.find((t) => t.id === "master-blacksmith")?.unlocked, false, "nothing was forged");
   assert.equal(first.trophies.find((t) => t.id === "relic-hunter")?.unlocked, true);
   assert.equal(first.trophies.find((t) => t.id === "pathfinder")?.unlocked, true);
   assert.equal(first.trophies.find((t) => t.id === "hardcore-tactician")?.unlocked, true);
-  assert.equal(first.trophies.find((t) => t.id === "frontier-pioneer")?.unlocked, true);
+  assert.equal(first.trophies.find((t) => t.id === "frontier-pioneer")?.unlocked, false, "a long request and a knowledge level are not a frontier");
   assert.equal(existsSync(achievementsFile(root)), true);
   const disk = JSON.parse(readFileSync(achievementsFile(root), "utf8")) as { unlocked: Record<string, { at: string }> };
   assert.ok(disk.unlocked["artisan"]);
@@ -202,9 +202,60 @@ test("Art Forge heroes and enemies unlock craft and frontier trophies", async ()
   store.save(world);
   const board = evaluateAchievements(store.load(), store.root, "2026-06-01T00:00:00.000Z");
   assert.equal(board.trophies.find((t) => t.id === "master-blacksmith")?.unlocked, true);
-  assert.equal(board.trophies.find((t) => t.id === "artisan")?.unlocked, true);
-  assert.equal(board.trophies.find((t) => t.id === "frontier-pioneer")?.unlocked, true);
+  assert.equal(board.trophies.find((t) => t.id === "artisan")?.unlocked, false, "a forged hero is not artwork on a card");
+  assert.equal(board.trophies.find((t) => t.id === "frontier-pioneer")?.unlocked, false, "forging the monster is not beating it");
   assert.ok(foe.enemy?.unlock.territory);
+
+  const after = store.load();
+  const coil = after.enemies.find((e) => e.custom)!;
+  after.battles.push(battle("b-coil", coil.id, { kind: coil.kind }));
+  const won = evaluateAchievements(after, store.root, "2026-06-02T00:00:00.000Z");
+  assert.equal(won.trophies.find((t) => t.id === "frontier-pioneer")?.unlocked, true);
+});
+
+test("asking, choosing a setting or opening quests wins nothing but Guild Founder", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-ach-honest-"));
+  const w = worldOf({
+    party: [hero("aria")],
+    settings: { playStyle: "story", knowledge: "hardcore" },
+    enemies: (["fix", "build", "explore", "maintain"] as const).map((questType, i) => quest(`q${i}`, {
+      questType, kind: (["goblin", "dragon", "lich", "golem"] as const)[i], level: 9, status: "lurking", name: `Hydra ${i}`,
+      request: "Please rebuild the whole checkout flow, with tests, and explain every step of the change in detail.",
+    })),
+  });
+  const board = evaluateAchievements(w, join(dir, ".fcrpg"));
+  assert.deepEqual(board.trophies.filter((t) => t.unlocked).map((t) => t.id), ["guild-founder"]);
+});
+
+test("Cartographer remembers each cleared land, and a rematch wins Hydra Hunter", () => {
+  const root = join(mkdtempSync(join(tmpdir(), "fcrpg-ach-lands-")), ".fcrpg");
+  const w = worldOf({ party: [hero("aria")] });
+  for (const [i, kind] of (["goblin", "orc", "lich"] as const).entries()) {
+    w.enemies.push(quest(`q${i}`, { kind }));
+    w.battles.push(battle(`b${i}`, `q${i}`, { kind }));
+    evaluateAchievements(w, root);
+    w.enemies.push(quest(`next${i}`, { kind, status: "lurking" })); // a new quest reopens that land
+  }
+  const board = evaluateAchievements(w, root);
+  assert.equal(board.trophies.find((t) => t.id === "cartographer")?.unlocked, true);
+  assert.equal(board.trophies.find((t) => t.id === "hydra-hunter")?.unlocked, false);
+  w.battles.push(battle("lost", "next0", { kind: "goblin", verdict: { outcome: "defeat", correctness: 0, quality: 0, notes: "", judgedBy: "tests" }, review: "nothing" }), battle("rematch", "next0", { kind: "goblin" }));
+  const again = evaluateAchievements(w, root);
+  assert.equal(again.trophies.find((t) => t.id === "hydra-hunter")?.unlocked, true);
+  assert.equal(again.trophies.find((t) => t.id === "giant-slayer")?.unlocked, false, "that takes two losses first");
+  assert.equal(again.trophies.find((t) => t.id === "quest-hunter")?.progress, 4, "four different quests, not four battles");
+});
+
+test("a guild keeps trophies it already has; part-way counts from the old rules start over", () => {
+  const root = join(mkdtempSync(join(tmpdir(), "fcrpg-ach-old-")), ".fcrpg");
+  mkdirSync(root, { recursive: true });
+  const at = "2026-12-26T00:00:00.000Z";
+  writeFileSync(achievementsFile(root), JSON.stringify({ version: 1, unlocked: { "frontier-pioneer": { at, progress: 1 } }, progress: { "frontier-pioneer": 1, cartographer: 2 }, battleKnowledge: {} }));
+  const board = evaluateAchievements(worldOf({ party: [hero("aria")] }), root);
+  const kept = board.trophies.find((t) => t.id === "frontier-pioneer");
+  assert.equal(kept?.unlocked, true);
+  assert.equal(kept?.unlockedAt, at);
+  assert.equal(board.trophies.find((t) => t.id === "cartographer")?.progress, 0);
 });
 
 test("GET /api/achievements needs the play key and returns the board", async () => {

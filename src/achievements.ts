@@ -2,7 +2,8 @@
 // Progress is a reading of the guild's real world: battles, quests, party,
 // relics, card art and knowledge. Unlocks and counters persist in
 // `.fcrpg/achievements.json` so a trophy stays earned even if later play
-// would no longer show the same numbers.
+// would no longer show the same numbers. Every trophy checks the deed its
+// description names: nothing unlocks from asking for a quest or changing a setting.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import { loadCatalog } from "./forge/persist.ts";
 import { knowledgeOf } from "./knowledge.ts";
 import { questTypeOf } from "./quests.ts";
 import type { BattleReport, QuestType, World } from "./types.ts";
+import { clearedLands } from "./world-map.ts";
 
 export type TrophyTier = "bronze" | "silver" | "gold" | "mythic";
 export type AchievementCategory = "combat" | "bestiary" | "exploration" | "party" | "craft";
@@ -42,7 +44,13 @@ export interface AchievementSave {
   progress: Record<string, number>;
   /** Knowledge level stamped the first time a battle is seen, so later switches cannot rewrite history. */
   battleKnowledge: Record<string, string>;
+  /** Every World Map land cleared so far. A new quest can reopen a land; the deed still counts. */
+  clearedLands: string[];
+  /** Which set of trophy rules counted `progress`. Missing = the first set, which counted a few deeds that hadn't happened. */
+  rules: number;
 }
+
+const RULES = 2;
 
 export interface AchievementView {
   id: string;
@@ -92,7 +100,7 @@ export const CATALOG: AchievementDef[] = [
   {
     id: "giant-slayer", category: "bestiary", tier: "gold", sprite: "skull", target: 1,
     title: { en: "Giant Slayer", ja: "巨人殺し" },
-    description: { en: "Defeat a Stage 2 evolved monster.", ja: "段階2まで進化した魔物を倒す。" },
+    description: { en: "Win a quest that had beaten you twice.", ja: "2回負けたクエストに勝つ。" },
   },
   {
     id: "dragonbane", category: "bestiary", tier: "gold", sprite: "skull", target: 1,
@@ -107,17 +115,17 @@ export const CATALOG: AchievementDef[] = [
   {
     id: "hydra-hunter", category: "bestiary", tier: "silver", sprite: "skull", target: 1,
     title: { en: "Hydra Hunter", ja: "ヒドラハンター" },
-    description: { en: "Defeat a Hydra.", ja: "ヒドラを倒す。" },
+    description: { en: "Win a quest that came back after beating you.", ja: "一度負けて、よみがえったクエストに勝つ。" },
   },
   {
     id: "cartographer", category: "exploration", tier: "silver", sprite: "compass", target: 3,
     title: { en: "Cartographer", ja: "地図作り" },
-    description: { en: "Unlock 3 territories.", ja: "3つの領域を解放する。" },
+    description: { en: "Clear 3 lands on the World Map.", ja: "ワールドマップの土地を3つクリアする。" },
   },
   {
     id: "frontier-pioneer", category: "exploration", tier: "gold", sprite: "compass", target: 1,
     title: { en: "Frontier Pioneer", ja: "辺境の開拓者" },
-    description: { en: "Unlock a custom or frontier level.", ja: "カスタムか辺境の段階を解放する。" },
+    description: { en: "Win a quest in a frontier land, where forged monsters live.", ja: "アート工房の魔物がすむ、辺境の土地でクエストに勝つ。" },
   },
   {
     id: "pathfinder", category: "exploration", tier: "bronze", sprite: "compass", target: 1,
@@ -142,17 +150,17 @@ export const CATALOG: AchievementDef[] = [
   {
     id: "hardcore-tactician", category: "party", tier: "mythic", sprite: "crown", target: 1,
     title: { en: "Hardcore Tactician", ja: "ハードコア戦術家" },
-    description: { en: "Clear a quest on Veteran or Hardcore.", ja: "ベテランかハードコアでクエストを達成する。" },
+    description: { en: "Win a quest at Veteran or Hardcore knowledge.", ja: "知識レベルがベテランかハードコアのとき、クエストに勝つ。" },
   },
   {
     id: "master-blacksmith", category: "craft", tier: "gold", sprite: "anvil", target: 1,
     title: { en: "Master Blacksmith", ja: "鍛冶の名人" },
-    description: { en: "Forge a custom hero or enemy in the Art Forge.", ja: "アート工房でカスタムの仲間か敵を作る。" },
+    description: { en: "Add a hero or monster from the Art Forge.", ja: "アート工房から仲間か魔物を加える。" },
   },
   {
     id: "artisan", category: "craft", tier: "silver", sprite: "anvil", target: 1,
     title: { en: "Artisan", ja: "職人" },
-    description: { en: "Forge custom card art for a hero.", ja: "仲間のカードにカスタムの絵を飾る。" },
+    description: { en: "Set your own artwork on a hero's card.", ja: "仲間のカードに自分の絵を飾る。" },
   },
   {
     id: "relic-hunter", category: "craft", tier: "gold", sprite: "gem", target: 1,
@@ -169,7 +177,7 @@ export const CATALOG: AchievementDef[] = [
 const BY_ID = new Map(CATALOG.map((a) => [a.id, a]));
 
 export function emptySave(): AchievementSave {
-  return { version: 1, unlocked: {}, progress: {}, battleKnowledge: {} };
+  return { version: 1, unlocked: {}, progress: {}, battleKnowledge: {}, clearedLands: [], rules: RULES };
 }
 
 export function achievementsFile(root: string): string {
@@ -184,7 +192,10 @@ export function loadSave(root: string): AchievementSave {
     return {
       version: 1,
       unlocked: raw.unlocked && typeof raw.unlocked === "object" ? raw.unlocked : {},
-      progress: raw.progress && typeof raw.progress === "object" ? raw.progress : {},
+      // Trophies already won stay won. Part-way counts from older rules start again from what really happened.
+      progress: raw.rules === RULES && raw.progress && typeof raw.progress === "object" ? raw.progress : {},
+      clearedLands: Array.isArray(raw.clearedLands) ? raw.clearedLands.filter((x) => typeof x === "string") : [],
+      rules: RULES,
       battleKnowledge: raw.battleKnowledge && typeof raw.battleKnowledge === "object" ? raw.battleKnowledge : {},
     };
   } catch {
@@ -214,32 +225,6 @@ function failedBefore(world: World, battle: BattleReport): number {
   return prior.filter((b) => b.review !== "pending" && !keptVictory(b)).length;
 }
 
-function customQuest(world: World): boolean {
-  return world.enemies.some((e) => {
-    const req = (e.request ?? "").trim();
-    return req.length >= 40;
-  });
-}
-
-function territoriesOf(world: World, root?: string): Set<string> {
-  const seen = new Set<string>();
-  for (const e of world.enemies) seen.add(questTypeOf(e));
-  for (const b of world.battles) {
-    const t = battleQuestType(world, b);
-    if (t) seen.add(t);
-  }
-  if (root) {
-    const catalog = loadCatalog(root);
-    const defeatedCustom = new Set(
-      world.enemies.filter((e) => e.custom && (e.status === "defeated" || world.battles.some((b) => b.enemyId === e.id && keptVictory(b)))).map((e) => e.custom),
-    );
-    for (const enemy of catalog.enemies) {
-      if (defeatedCustom.has(enemy.id) || defeatedCustom.has(enemy.name)) seen.add(enemy.unlock.territory);
-    }
-  }
-  return seen;
-}
-
 function forgedCount(root?: string): { heroes: number; enemies: number } {
   if (!root) return { heroes: 0, enemies: 0 };
   const catalog = loadCatalog(root);
@@ -259,37 +244,32 @@ export function measureProgress(world: World, save: AchievementSave, root?: stri
   const wins = world.battles.filter(keptVictory);
   const kinds = new Set(wins.map((b) => battleKind(world, b)).filter(Boolean));
   const maxParty = world.battles.reduce((n, b) => Math.max(n, b.party.length), 0);
-  const knowledge = knowledgeOf(world.settings);
   const forgedArt = forgedCount(root);
-  const frontier = world.enemies.some((e) => e.level >= 8)
-    || knowledge === "veteran" || knowledge === "hardcore"
-    || customQuest(world)
-    || forgedArt.enemies > 0
-    || Object.values(save.battleKnowledge).some((k) => k === "veteran" || k === "hardcore");
-  const forged = world.party.some((c) => !!c.art || !!c.veteran) || customQuest(world) || forgedArt.heroes + forgedArt.enemies > 0;
+  const questOf = (b: BattleReport) => world.enemies.find((e) => e.id === b.enemyId);
+  for (const land of clearedLands(world)) if (!save.clearedLands.includes(land)) save.clearedLands.push(land);
   const hardcoreWin = wins.some((b) => {
-    const k = save.battleKnowledge[b.id] ?? knowledge;
+    const k = save.battleKnowledge[b.id];
     return k === "veteran" || k === "hardcore";
   });
 
   return {
     "first-blood": wins.length,
     "flawless-clear": wins.filter((b) => failedBefore(world, b) === 0).length,
-    "quest-hunter": wins.length,
+    "quest-hunter": new Set(wins.map((b) => b.enemyId)).size,
     "vault-keeper": world.battles.filter((b) => b.review === "kept").length,
     "giant-slayer": wins.filter((b) => failedBefore(world, b) >= 2).length,
     dragonbane: wins.filter((b) => battleKind(world, b) === "dragon").length,
     "bestiary-scout": kinds.size,
-    "hydra-hunter": wins.filter((b) => battleKind(world, b) === "hydra" || /hydra/i.test(world.enemies.find((e) => e.id === b.enemyId)?.name ?? "")).length,
-    cartographer: territoriesOf(world, root).size,
-    "frontier-pioneer": frontier ? 1 : 0,
+    "hydra-hunter": wins.filter((b) => failedBefore(world, b) >= 1).length,
+    cartographer: save.clearedLands.length,
+    "frontier-pioneer": wins.filter((b) => !!questOf(b)?.custom).length,
     pathfinder: wins.filter((b) => battleQuestType(world, b) === "explore").length,
     "full-party": maxParty,
     "overdrive-master": world.battles.filter((b) => b.overdrive?.spent).length,
     "combo-artist": world.battles.filter((b) => (b.combos ?? []).some((c) => c.ok)).length,
     "hardcore-tactician": hardcoreWin ? 1 : 0,
-    "master-blacksmith": forged ? 1 : 0,
-    artisan: world.party.filter((c) => !!c.art).length + forgedArt.heroes,
+    "master-blacksmith": forgedArt.heroes + forgedArt.enemies,
+    artisan: world.party.filter((c) => !!c.art).length,
     "relic-hunter": (world.relics ?? []).length,
     "guild-founder": world.party.length,
   };
