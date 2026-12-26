@@ -61,7 +61,7 @@ Monsters face **left**, toward the party. Sizes: 32, 48, 64 or 96 px (a boss may
 
 - Screen 384 × 216, scaled up in whole numbers only.
 - Light from the top left, 2–4 shades per surface, coloured (not black) outlines.
-- The code-green window skin is the default; a classic blue skin is a setting.
+- The royal-indigo and gold window skin is the default; a classic blue skin is a setting.
 - Use the palette below: 13 ramps of 4 shades, darkest first. Source of truth: `assets/style/style.json`.
 
 | Ramp | Shades |

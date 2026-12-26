@@ -36,7 +36,8 @@
       if (b.plate === 'above') return { x: b.x, y: b.y + 4, w: b.w, h: b.h - 2 };
       return { x: b.x, y: b.y, w: b.w, h: Math.max(8, b.h - 2) };
     });
-    solids.push({ x: 230, y: 126, w: 12, h: 30 }); // code spire
+    solids.push({ x: 230, y: 126, w: 12, h: 30 }); // plaza fountain
+    solids.push({ x: 328, y: 176, w: 40, h: 32 }); // art forge workshop
     return solids;
   }
 

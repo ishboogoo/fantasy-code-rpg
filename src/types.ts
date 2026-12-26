@@ -118,6 +118,20 @@ export interface Enemy {
   parts?: SiegePart[];
   /** Mechanical traits derived from repository signals (tests, coupling, types, size). */
   affinities?: Affinity[];
+  /** Task-size score used to scale species, level, ATK and fleet. */
+  might?: number;
+  /** Attack rating derived from task size. */
+  atk?: number;
+  /** Live enemy fleet: vanguard, flankers, and the boss. */
+  fleet?: Array<{ id: string; name: string; kind: EnemyKind; stage: 0 | 1 | 2; role: "vanguard" | "flanker" | "boss" }>;
+  /** Live evolution form. Raised by a mid-battle Next Form, on top of settled losses and task size. */
+  stage?: 0 | 1 | 2;
+  /** Extra HP from a recovery spell, on top of unmet victory conditions. */
+  bonusHp?: number;
+  /** Defense rating. Raised when the enemy enrages. */
+  def?: number;
+  /** Mid-battle Power-Up: glowing aura and ATK/DEF buff. */
+  rage?: boolean;
 }
 
 /** lurking → engaged → review → defeated, or enraged (retrying) / escaped. */

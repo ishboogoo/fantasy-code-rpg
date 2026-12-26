@@ -64,9 +64,11 @@ export function failedAttempts(world: World, enemyId: string): number {
  */
 export function enemyStage(world: World, enemyId: string): 0 | 1 | 2 {
   const failed = failedAttempts(world, enemyId);
-  if (failed >= 2) return 2;
-  if (failed >= 1) return 1;
-  return 0;
+  const enemy = world.enemies.find((e) => e.id === enemyId);
+  const fromSize = enemy?.might != null ? (enemy.might >= 12 ? 2 : enemy.might >= 7 ? 1 : 0) : 0;
+  const fromLoss = failed >= 2 ? 2 : failed >= 1 ? 1 : 0;
+  const stored = enemy?.stage ?? 0;
+  return Math.max(fromLoss, fromSize, stored) as 0 | 1 | 2;
 }
 
 /** Old guilds stored fled / defeated without a close record. Recover that player action once. */

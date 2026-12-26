@@ -2,7 +2,7 @@
 // Loaded after scenes.js; registers G.scenes.worldmap and a top-nav shortcut.
 (function () {
   var BIOME = {
-    town: ['#1a4a2c', '#3a6a4c', '#7dff9a', '#c8ffd4'],
+    town: ['#1c2c68', '#2a3c9c', '#c8a45c', '#f2c96b'],
     meadow: ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'],
     forest: ['#1a3a18', '#2c5020', '#4c8038', '#80b060'],
     marsh: ['#1a3a38', '#245858', '#3a7870', '#80b0a0'],
@@ -61,9 +61,9 @@
 
   function drawTownMark(ctx, x, y, scale) {
     var s = Math.max(2, Math.round(2 * scale));
-    ctx.fillStyle = '#1a4a2c'; ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 4 * s);
-    ctx.fillStyle = '#c8ffd4'; ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, s);
-    ctx.fillStyle = '#7dff9a'; ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
+    ctx.fillStyle = '#1c2c68'; ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 4 * s);
+    ctx.fillStyle = '#e8dcc4'; ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, s);
+    ctx.fillStyle = '#f2c96b'; ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
     ctx.fillStyle = '#ffe090'; ctx.fillRect(x - 1, y - 3 * s, 2, s);
   }
 
@@ -204,7 +204,7 @@
     head.children[1].textContent = '· ' + t('mapKeys');
 
     var wrap = el('div');
-    wrap.style.cssText = 'position:absolute;left:12px;top:64px;width:780px;height:500px;overflow:hidden;border:3px solid #c8ffd4;border-radius:9px;box-shadow:0 0 0 3px #020806, inset 0 0 0 3px #1f8a3c;background:#04140c';
+    wrap.style.cssText = 'position:absolute;left:12px;top:64px;width:780px;height:500px;overflow:hidden;border:3px solid #e8dcc4;border-radius:3px;box-shadow:0 0 0 2px #c8a45c, 0 0 0 5px #090d1a;background:#0a1026';
     G.sceneEl.appendChild(wrap);
     var cv = el('canvas', 'px');
     cv.width = 384; cv.height = 246;
@@ -345,20 +345,32 @@
   }
 
   function addNav() {
-    if (!G.state || G.current() === 'title' || G.current() === 'worldmap') return;
-    if (document.getElementById('mapnav')) return;
-    var b = G.el('button', 'mapnav', G.t('worldMap'));
-    b.id = 'mapnav'; b.type = 'button';
-    b.addEventListener('click', function () { G.playSfx('confirm'); G.go('worldmap', { from: G.current() }); });
-    G.stage.appendChild(b);
+    if (!G.state || G.current() === 'title') return;
+    var bar = document.getElementById('kbar');
+    if (!bar) return;
+    var b = document.getElementById('mapnav');
+    if (!b) {
+      b = G.el('button', G.current() === 'worldmap' ? 'sel' : '', G.t('worldMap'));
+      b.id = 'mapnav'; b.type = 'button';
+      b.addEventListener('click', function () { G.playSfx('confirm'); G.go('worldmap', { from: G.current() }); });
+    }
+    var trophy = [...bar.children].filter(function (n) { return n.textContent === G.t('trophyHall'); })[0];
+    if (trophy) bar.insertBefore(b, trophy);
+    else bar.appendChild(b);
   }
 
   G.scenes.worldmap = openWorldMap;
 
+  var draw = G.drawKnowledge;
+  G.drawKnowledge = function () {
+    draw();
+    addNav();
+  };
+
   var origGo = G.go;
   G.go = function (name, params) {
     var old = document.getElementById('mapnav'); if (old) old.remove();
-    return origGo(name, params).then(function () { addNav(); });
+    return origGo(name, params).then(function () { addNav(); setTimeout(addNav, 0); });
   };
 
   addEventListener('keydown', function (e) {

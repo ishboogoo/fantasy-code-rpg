@@ -13,6 +13,7 @@ import { Store } from "./store.ts";
 import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
+import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
@@ -84,11 +85,14 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     }),
     quests: w.enemies.map((e) => {
       if (!e.affinities) attachAffinities(e, dirname(store.root));
+      const scaled = scaleEnemy({ ...e, criteria: e.criteria, fleet: e.fleet ? e.fleet.map((m) => ({ ...m })) : undefined }, { keepKind: true });
       const level = knowledgeOf(w.settings);
       return {
-      id: e.id, name: e.name, kind: e.kind, custom: e.custom ?? null, type: QUEST_TYPES[questTypeOf(e)].label, proofRule: QUEST_TYPES[questTypeOf(e)].proof,
-      level: e.level, status: e.status, stage: enemyStage(w, e.id), budget: e.budget.gold ?? QUEST_TYPES[questTypeOf(e)].gold,
-      hp: e.criteria.filter((k) => !k.met).length, maxHp: e.criteria.length, approved: e.approved !== false,
+      id: e.id, name: e.name, kind: scaled.kind, custom: e.custom ?? null, type: QUEST_TYPES[questTypeOf(e)].label, proofRule: QUEST_TYPES[questTypeOf(e)].proof,
+      level: scaled.level, status: e.status, stage: Math.max(enemyStage(w, e.id), e.stage ?? 0, (scaled.might ?? 0) >= 12 ? 2 : (scaled.might ?? 0) >= 7 ? 1 : 0), budget: e.budget.gold ?? QUEST_TYPES[questTypeOf(e)].gold,
+      might: scaled.might ?? null, atk: scaled.atk ?? e.atk ?? null, def: e.def ?? 1, rage: !!e.rage,
+      fleet: (scaled.fleet ?? []).map((m) => m.role === "boss" ? { ...m, stage: Math.max(m.stage, enemyStage(w, e.id), e.stage ?? 0) as 0 | 1 | 2 } : m),
+      hp: enemyHp(e), maxHp: enemyMaxHp(e), approved: e.approved !== false,
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,
       affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
@@ -196,6 +200,38 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         book.decide(id, decision, decision === "handoff" ? String(b.to) : undefined);
         return { message: decision === "allow" ? "Allowed, just this once." : decision === "deny" ? "Denied." : "Handed over." };
       }
+      case "reinforce": {
+        const w = store.load();
+        const q = quest(w);
+        const fleet = reinforceEnemy(q);
+        store.save(w);
+        store.event({ type: "reinforcements", quest: q.id, fleet, name: q.name });
+        return { message: "Reinforcements appeared.", fleet };
+      }
+      case "evolve": {
+        const w = store.load();
+        const q = quest(w);
+        const form = evolveEnemy(q);
+        store.save(w);
+        store.event({ type: "evolution", quest: q.id, name: q.name, from: form.from, to: form.to, stage: form.to, kind: q.kind, fleet: q.fleet, atk: q.atk, might: q.might });
+        return { message: form.to === form.from ? "The enemy is already in its final form." : "The enemy reveals its true form.", ...form, fleet: q.fleet };
+      }
+      case "healBoss": {
+        const w = store.load();
+        const q = quest(w);
+        const heal = healEnemy(q);
+        store.save(w);
+        store.event({ type: "enemy_heal", quest: q.id, name: q.name, hp: heal.hp, maxHp: heal.maxHp, healed: heal.healed, spell: "Cura" });
+        return { message: `${q.name} casts Cura.`, ...heal };
+      }
+      case "enrage": {
+        const w = store.load();
+        const q = quest(w);
+        const buff = enrageEnemy(q);
+        store.save(w);
+        store.event({ type: "enrage", quest: q.id, name: q.name, atk: buff.atk, def: buff.def, rage: true });
+        return { message: `${q.name} powers up.`, ...buff };
+      }
       case "keep": return { message: await change((w) => keepBattle(w, store, id, projectDir, !!b.other)) };
       case "undo": return { message: await change((w) => undoBattle(w, store, id, projectDir, council, b.why ? String(b.why).slice(0, 300) : undefined)) };
       case "approve": return change(async (w) => {
@@ -235,7 +271,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       });
       case "battle": {
         if (fighting) throw new Error("A battle is already under way.");
-        const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 4);
+        const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 8);
         const w0 = store.load();
         const q = quest(w0);
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
@@ -263,6 +299,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
             // A knowledge switch during the fight writes the guild file; keep that choice when the battle saves.
             const latest = store.load();
             if (latest.settings?.knowledge) settings(w).knowledge = latest.settings.knowledge;
+            const live = w.enemies.find((e) => e.id === id);
+            const stored = latest.enemies.find((e) => e.id === id);
+            if (live && stored) absorbPhase(live, stored);
             store.save(w);
           })
           .catch((e: unknown) => store.event({ type: "say", text: `✖ ${e instanceof Error ? e.message : String(e)}` }))

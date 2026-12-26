@@ -329,9 +329,11 @@
   if (town) {
     G.scenes.town = function (params) {
       town(params);
-      var hall = G.win(868, 100, 272);
+      var hud = document.querySelector('.town-hud');
+      var hall = hud ? G.el('div', 'win town-trophy') : G.win(868, 118, 272);
+      if (hud) hud.appendChild(hall);
       hall.style.cursor = 'pointer';
-      hall.title = t('trophyHall');
+      hall.setAttribute('aria-label', t('trophyHall'));
       hall.appendChild(el('div', 'label', t('trophyHall')));
       var n = (G.state && G.state.achievements) ? G.state.achievements : { unlocked: 0, total: 0 };
       hall.appendChild(el('div', 'quiet', t('trophiesCount', { n: n.unlocked || 0, total: n.total || 0, p: n.percent || 0 })));

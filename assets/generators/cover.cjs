@@ -18,7 +18,7 @@ function tri(A, B, C, fn) {
 const poly = (pts, fn) => { for (let i = 1; i < pts.length - 1; i++) tri(pts[0], pts[i], pts[i + 1], fn); };
 const line = (a, b, c, t = 1) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2); for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; for (let k = 0; k < t; k++) cv.set(x + k * 0.5, y + k * 0.5, c); } };
 
-// ---------- Sky: deep twilight night, moon, stars, faint emerald code-rain ----------
+// ---------- Sky: deep twilight night, moon, stars, aurora and pixel clouds ----------
 const INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
 const NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
 const STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
@@ -27,7 +27,13 @@ const EARTH = ['#4a2a18', '#6c4028', '#a07848', '#c8a070'];
 const UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
 const FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
 const GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
-cv.gradient(0, 156, [INK[0], NIGHT[0], NIGHT[1], '#1a2878', NIGHT[2], '#1a3a6a']);
+const ARCANE = ['#2a1e44', '#5a38a0', '#9a68e0', '#d0a8ff'];
+const OCEAN = ['#2458a8', '#4890e0', '#90d0ff', '#d8f0ff'];
+cv.gradient(0, 156, [INK[0], NIGHT[0], NIGHT[1], '#1a2878', NIGHT[2], '#243878']);
+for (let y = 18; y < 70; y++) for (let x = 80; x < 300; x++) {
+  const wave = Math.sin(x * 0.04 + y * 0.08) * 8;
+  if (Math.abs(y - 38 - wave) < 5 && cv.dither(x, y, 0.45)) cv.set(x, y, y < 36 ? ARCANE[2] : OCEAN[2]);
+}
 // Moon with a cool halo and a warm rim on the lower-right
 const mx = 58, my = 38, mr = 14;
 cv.circle(mx, my, mr + 10, (x, y, d) => {
@@ -54,17 +60,11 @@ for (let y = 0; y < 150; y++) for (let x = 0; x < W; x++) {
     if (cur === NIGHT[0] || cur === NIGHT[1] || cur === INK[0]) cv.set(x, y, NIGHT[2]);
   }
 }
-// Digital rain: falling columns of rune glyphs, bright heads, fading tails
-const RUNES = [[7, 5, 7, 4, 7], [2, 7, 2, 2, 7], [5, 2, 7, 2, 5], [7, 1, 3, 1, 7], [4, 6, 5, 4, 4], [1, 7, 5, 7, 4], [6, 5, 6, 5, 6], [7, 2, 2, 2, 2], [5, 5, 7, 1, 1], [3, 4, 2, 1, 6]];
-for (let col = 0; col < 48; col++) {
-  const x = Math.floor(rnd() * (W / 4)) * 4, len = 4 + Math.floor(rnd() * 12), head = Math.floor(rnd() * 140);
-  for (let k = 0; k < len; k++) {
-    const gy = head - k * 6; if (gy < -5 || gy > 132) continue;
-    const glyph = RUNES[Math.floor(rnd() * RUNES.length)];
-    const c = k === 0 ? CODE[3] : k < 3 ? CODE[2] : k < len * 0.55 ? CODE[1] : CODE[0];
-    for (let r = 0; r < 5; r++) for (let b = 0; b < 3; b++) if (glyph[r] & (4 >> b)) {
-      if (cv.dither(x + b, gy + r, k === 0 ? 0.95 : 0.55)) cv.set(x + b, gy + r, c);
-    }
+// Soft pixel clouds drifting under the moon
+for (const [cx, cy, rw, rh] of [[110, 52, 28, 6], [168, 44, 22, 5], [250, 58, 34, 7], [300, 40, 18, 4]]) {
+  for (let y = cy - rh; y <= cy + rh; y++) for (let x = cx - rw; x <= cx + rw; x++) {
+    const d = ((x - cx) / rw) ** 2 + ((y - cy) / rh) ** 2;
+    if (d < 1 && cv.dither(x, y, 0.7 - d * 0.3)) cv.set(x, y, d < 0.45 ? STEEL[2] : NIGHT[3]);
   }
 }
 
@@ -94,7 +94,7 @@ for (let x = 0; x < W; x++) {
   }
   if (x % 14 === 0) for (let y = t; y < Math.min(H, t + 32); y++) cv.set(x + Math.round((y - t) * 0.18), y, NIGHT[1]);
 }
-const cx0 = 340, by = 132;
+const cx0 = 332, by = 128;
 function keep(x0, y0, x1, y1, lit) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const row = Math.floor((y - y0) / 3), off = row % 2 ? 2 : 0;
@@ -104,25 +104,26 @@ function keep(x0, y0, x1, y1, lit) {
     cv.set(x, y, c);
   }
 }
-keep(cx0 - 14, by - 6, cx0 + 14, by + 8, STEEL[0]);
-for (const [tx, tw, th] of [[-12, 4, 18], [-3, 6, 28], [8, 4, 20]]) {
+keep(cx0 - 22, by - 8, cx0 + 22, by + 12, STEEL[0]);
+for (const [tx, tw, th] of [[-20, 5, 22], [-10, 6, 34], [0, 8, 42], [12, 5, 26], [20, 4, 18]]) {
   keep(cx0 + tx, by - th, cx0 + tx + tw, by, STEEL[1]);
   for (let i = 0; i <= tw / 2; i++) cv.rect(cx0 + tx + i, by - th - (tw / 2 - i), cx0 + tx + tw - i, by - th - (tw / 2 - i), INK[1]);
-  cv.set(cx0 + tx, by - th - Math.floor(tw / 2), GOLD[2]);
+  cv.set(cx0 + tx + 1, by - th - Math.floor(tw / 2), GOLD[2]);
 }
-for (const [wx, wy] of [[-10, -10], [0, -20], [1, -12], [10, -12], [-6, 0], [6, 2]]) {
+for (const [wx, wy] of [[-16, -12], [-8, -24], [-2, -32], [2, -20], [8, -14], [16, -10], [-12, 0], [10, 2], [0, -8]]) {
   cv.set(cx0 + wx, by + wy, GOLD[2]);
   cv.set(cx0 + wx, by + wy + 1, GOLD[1]);
 }
-cv.set(cx0 - 3, by - 30, CODE[2]);
-cv.rect(cx0 - 3, by - 28, cx0 - 3, by - 22, CODE[1]);
+cv.set(cx0, by - 46, GOLD[3]);
+cv.rect(cx0, by - 44, cx0, by - 38, GOLD[1]);
+cv.set(cx0 - 1, by - 42, ARCANE[3]); cv.set(cx0 + 1, by - 42, OCEAN[2]);
 
 // ---------- The Dragon (realistic pass: skeleton, volume, scales, backlit wings) ----------
-const DK = '#04100a', RIM = '#7dff9a', RIM2 = '#1f8a3c';
-const PAL = { deep: '#020a06', dark: '#04100a', mid: '#0a1a12', base: '#122a1e', lit: '#1e3e2c', hi: '#3a6a4c',
-  belly: '#5a7462', bellyD: '#34463a', bellyL: '#86a48e' };
-const FAR = { deep: '#010604', dark: '#020a06', mid: '#06120c', base: '#0a1e14', lit: '#122a1e', hi: '#1e3e2c',
-  belly: '#34463a', bellyD: '#1e2c22', bellyL: '#4a6252' };
+const DK = '#08081c', RIM = '#e0e8f0', RIM2 = '#6c7890';
+const PAL = { deep: '#08081c', dark: '#1a1428', mid: '#2a1e44', base: '#3a3450', lit: '#6a6488', hi: '#a8b4c8',
+  belly: '#c8a070', bellyD: '#6c4428', bellyL: '#e8b890' };
+const FAR = { deep: '#08081c', dark: '#0a1148', mid: '#1a1428', base: '#2a3c9c', lit: '#3a3450', hi: '#6a6488',
+  belly: '#6c4428', bellyD: '#4a2a18', bellyL: '#a07848' };
 // Tube along a spine: per-pixel shading from the local cross-section, so the form reads as round.
 function tube(pts, radii, P, opt = {}) {
   const segs = []; let acc = 0;
@@ -157,7 +158,7 @@ function tube(pts, radii, P, opt = {}) {
 function claws(x, y, dir, P) { for (let k = 0; k < 3; k++) { const cx = x + dir * k * 2, cy = y + k; cv.set(cx, cy, '#a8b4c8'); cv.set(cx + dir, cy + 1, '#6a6488'); cv.set(cx + dir * 2, cy + 1, '#3a3450'); } }
 // Wing: arm (shoulder > elbow > wrist), fingers fanning from the wrist, membrane backlit by the code-glow sky.
 function wing(sh, el, wr, tips, flank, dim) {
-  const memA = dim ? '#020a06' : '#04100a', memB = dim ? '#06140c' : '#0a2416', memC = dim ? '#0a2416' : '#145a2c';
+  const memA = dim ? '#08081c' : '#0a1148', memB = dim ? '#1a1428' : '#142070', memC = dim ? '#2a3c9c' : '#2a1e44';
   const fill = (A, B, C) => tri(A, B, C, (x, y) => { const g = Math.min(1, Math.hypot(x - wr[0], y - wr[1]) / 70); cv.set(x, y, cv.dither(x, y, g * 0.6) ? (cv.dither(x + 1, y, g * 0.35) ? memC : memB) : memA); });
   const all = tips.concat([flank]);
   for (let i = 0; i < all.length - 1; i++) {
@@ -167,7 +168,7 @@ function wing(sh, el, wr, tips, flank, dim) {
   fill(wr, flank, sh); fill(el, wr, sh);
   // arm bones with a lit leading edge
   tube([sh, el, wr], [4, 3, 2], dim ? FAR : PAL);
-  tips.forEach((tp, i) => { line(wr, tp, dim ? '#020a06' : '#04100a', i === 0 ? 2 : 1); line([wr[0], wr[1] - 1], [tp[0], tp[1] - 1], dim ? '#0a1e14' : '#3a6a4c'); cv.set(tp[0], tp[1], '#a8b4c8'); });
+  tips.forEach((tp, i) => { line(wr, tp, dim ? '#08081c' : '#1a1428', i === 0 ? 2 : 1); line([wr[0], wr[1] - 1], [tp[0], tp[1] - 1], dim ? '#2a3c9c' : '#6a6488'); cv.set(tp[0], tp[1], '#a8b4c8'); });
   // wrist talon
   cv.set(wr[0], wr[1] - 2, '#a8b4c8'); cv.set(wr[0] - 1, wr[1] - 3, '#e0e8f0');
 }
@@ -291,12 +292,17 @@ for (const p of party) {
 // magic bolt from the mage toward the dragon
 for (let i = 0; i < 31; i++) { const x = 44 + i * 2.2, y = 112 - i * 0.27 + Math.sin(i * 0.8) * 1.5; cv.set(x, y, i % 3 ? '#d0a8ff' : '#ffffff'); if (i % 4 === 0) cv.set(x, y + 1, '#9a68e0'); }
 
-// fireflies and code-sparks drifting over the night
+// Ancient stones, a guild banner, and torchlight on the promontory
+cv.rect(18, 138, 22, 150, STEEL[0]); cv.rect(16, 136, 24, 138, STEEL[1]);
+cv.rect(150, 142, 154, 156, INK[2]); cv.rect(148, 140, 156, 142, STEEL[0]);
+cv.rect(158, 128, 159, 150, EARTH[1]);
+for (let fy = 0; fy < 10; fy++) cv.rect(160, 128 + fy, 168 - Math.floor(fy / 2), 128 + fy, fy < 3 ? GOLD[2] : '#9a2a20');
+cv.rect(8, 132, 10, 148, STEEL[0]); cv.set(9, 130, GOLD[3]); cv.set(9, 131, '#ff9a70');
 for (let i = 0; i < 70; i++) {
   const x = Math.floor(rnd() * W), y = 50 + Math.floor(rnd() * 140);
-  if (rnd() < 0.45) { cv.set(x, y, CODE[2]); cv.set(x, y + 1, CODE[1]); }
-  else if (rnd() < 0.7) { cv.set(x, y, GOLD[2]); }
-  else { cv.set(x, y, STEEL[3]); }
+  if (rnd() < 0.45) { cv.set(x, y, GOLD[2]); }
+  else if (rnd() < 0.7) { cv.set(x, y, STEEL[3]); }
+  else { cv.set(x, y, ARCANE[3]); }
 }
 
 // ---------- Rendered title: emblem + sword behind, beveled gold wordmark, ribbon ----------
@@ -339,9 +345,15 @@ function drawWord(word, PX, wy, palette) {
   }
   return { wx, ww, wh };
 }
-// sword behind the title
+// Ornate crest: heraldic wings, crystal, and a sword behind the title
 for (let y = 0; y <= 34; y++) { cv.set(191, y, y < 4 ? '#ffffff' : '#e0e8f0'); cv.set(192, y, '#a8b4c8'); cv.set(193, y, '#6c7890'); }
 for (let x = 184; x <= 200; x++) { cv.set(x, 35, '#e0b040'); cv.set(x, 36, '#9a7018'); }
+for (let i = 0; i < 18; i++) {
+  cv.set(168 - i, 18 + Math.floor(i / 3), GOLD[2]); cv.set(168 - i, 19 + Math.floor(i / 3), GOLD[1]);
+  cv.set(216 + i, 18 + Math.floor(i / 3), GOLD[2]); cv.set(216 + i, 19 + Math.floor(i / 3), GOLD[1]);
+}
+cv.rect(188, 8, 196, 14, ARCANE[2]); cv.set(192, 7, GOLD[3]); cv.set(192, 11, OCEAN[3]);
+cv.rect(176, 56, 208, 58, GOLD[1]); cv.set(192, 57, GOLD[3]);
 const GOLD4 = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
 const SILVER4 = ['#2458a8', '#90d0ff', '#e0e8f0', '#ffffff'];
 const L1 = drawWord('FANTASY CODE', 3, 12, GOLD4);
