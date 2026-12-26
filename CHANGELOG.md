@@ -6,6 +6,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Added
 - **Multiplayer Raid Bounties.** Post a tough issue as a shared Boss (`fcrpg raid post`), share a `FCRPG-RAID-...` invite, and let other players pitch in. Each strike lowers Boss HP, updates the contributor board, and marks the Boss defeated at 0. The Raid Board in `fcrpg play` works in English and Japanese; `.fcrpg/raids.json` keeps the fight local, with optional GitHub Issue markdown (`fcrpg-bounty` / `fcrpg-pitch`) when you want to sync.
+- **Achievement Board & Trophy Hall.** Persistent 16-bit trophies unlock from real play: quests, evolved monsters, territories, party tactics, and forged card art. Progress lives in `.fcrpg/achievements.json` and is served at `/api/achievements`. The Trophy Hall is reachable from Guild Town and the top bar, in English and Japanese, with an unlock banner when a new trophy is earned.
 
 ### Changed
 - Title screen, Guild Town, battle arena, and interior backdrops now use the same shaded 16-bit palette as the converted hero and monster sprites: night sky, cobblestone plaza, timber-and-stone guild buildings, and a moonlit courtyard.

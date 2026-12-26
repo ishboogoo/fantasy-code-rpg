@@ -135,6 +135,14 @@
       tone(ctx, dest, 'square', 311, ctx.currentTime, 0.1, 0.14, 196);
       tone(ctx, dest, 'square', 233, ctx.currentTime + 0.08, 0.14, 0.12, 147);
     },
+    trophy: function (ctx, dest) {
+      seq(ctx, dest, [
+        { f: 659, at: 0, d: 0.08, g: 0.14, type: 'triangle' },
+        { f: 784, at: 0.07, d: 0.08, g: 0.15 },
+        { f: 988, at: 0.14, d: 0.1, g: 0.16 },
+        { f: 1319, at: 0.24, d: 0.2, g: 0.16, type: 'triangle' },
+      ]);
+    },
     victory: function (ctx, dest) {
       seq(ctx, dest, [
         { f: 523, at: 0, d: 0.1, g: 0.16 },
