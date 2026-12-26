@@ -12,11 +12,11 @@ const { Settings } = require('./settings');
 const { Updates } = require('./updates');
 const { gameEnv } = require('./env');
 const { gitStatus, makeSavePoint, savePoints, startSavePoints, tooBroad, unsaved } = require('./folders');
+const { WIN } = require('./git');
 const { LINKS, commandText, openWindow } = require('./tools');
 const { say } = require('./shell/words');
 
 const BAR = 36;
-const WIN = process.platform === 'win32';
 const SHELL_PAGE = path.join(__dirname, 'shell', 'index.html');
 
 // Packaged: the npm package and Node sit beside the app. From source: this repository and your Node.
@@ -24,6 +24,9 @@ const root = app.isPackaged ? path.join(process.resourcesPath, 'game') : path.jo
 const where = app.isPackaged
   ? { node: path.join(process.resourcesPath, 'node', WIN ? 'node.exe' : 'node'), entry: path.join(root, 'dist', 'cli.js'), host: path.join(process.resourcesPath, 'host', 'host.mjs') }
   : { node: process.env.FCRPG_NODE || 'node', entry: path.join(root, 'src', 'cli.ts'), host: path.join(__dirname, 'host.mjs') };
+
+// Programs come from the PATH, not from the current folder (see env.js).
+if (WIN) process.env.NoDefaultCurrentDirectoryInExePath = '1';
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -221,26 +224,33 @@ async function start(dir, practice) {
   } finally { opening = false; push(); }
 }
 
+/** Where this computer keeps Desktop, Documents and so on, wherever OneDrive or the player moved them. */
+function catchAlls() {
+  return ['home', 'desktop', 'documents', 'downloads', 'pictures', 'music', 'videos', 'appData'].flatMap((n) => {
+    try { const d = app.getPath(n); return [d, fs.existsSync(d) ? fs.realpathSync(d) : d]; } catch { return []; }
+  });
+}
+
 async function openProject(dir) {
   if (opening || playing) return;
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { settings.forget(dir); return tell('goneTitle', 'goneBody', dir); }
-  if (tooBroad(fs.realpathSync(dir), { home: os.homedir() })) return tell('broadTitle', 'broadBody', dir);
-  const env = await gameEnv();
-  if ((await gitStatus(env)).status !== 'ready') {
+  if ([dir, fs.realpathSync(dir)].some((d) => tooBroad(d, { home: os.homedir(), known: catchAlls() }))) return tell('broadTitle', 'broadBody', dir);
+  const { status, git } = await gitStatus(await gameEnv());
+  if (status !== 'ready') {
     if ((await ask(t('needGitTitle'), t('needGitBody'), [t('gitGet'), t('cancel')])) === 0) getGit();
     return;
   }
-  if ((await savePoints(dir, env)) !== 'ready') {
+  if ((await savePoints(dir, git)) !== 'ready') {
     const pick = await ask(t('saveTitle'), t('saveBody'), [t('saveYes'), t('saveNo'), t('cancel')], dir);
     if (pick === 2) return;
     if (pick === 0) {
-      try { await startSavePoints(dir, env); } catch (e) { return tell('saveFailTitle', 'saveFailBody', e.message); }
+      try { await startSavePoints(dir, git); } catch (e) { return tell('saveFailTitle', 'saveFailBody', e.message); }
     } else if ((await ask(t('noSaveTitle'), t('noSaveBody'), [t('openAnyway'), t('cancel')], dir)) !== 0) return;
-  } else if (await unsaved(dir, env)) {
+  } else if (await unsaved(dir, git)) {
     const pick = await ask(t('latestTitle'), t('latestBody'), [t('latestYes'), t('latestNo'), t('cancel')], dir);
     if (pick === 2) return;
     if (pick === 0) {
-      try { await makeSavePoint(dir, env); } catch (e) { return tell('latestFailTitle', 'latestFailBody', e.message); }
+      try { await makeSavePoint(dir, git); } catch (e) { return tell('latestFailTitle', 'latestFailBody', e.message); }
     }
   }
   return start(dir, false);
@@ -261,7 +271,7 @@ async function check() {
     ),
   ]);
   checkedAt = Date.now();
-  checks = { git, ais, busy: false };
+  checks = { git: { status: git.status }, ais, busy: false };
   push();
 }
 

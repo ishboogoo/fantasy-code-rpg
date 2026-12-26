@@ -52,6 +52,18 @@ test('the commands the app can open are fixed, plain, and the ones the game itse
   for (const l of Object.values(LINKS)) assert.match(l, /^https:\/\/(git-scm\.com|code\.claude\.com)\//);
 });
 
+test('the pictures and font on the start page are where the game keeps them', () => {
+  for (const f of read('src', 'shell', 'shell.js').matchAll(/art\}\/([\w.-]+)`/g)) assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'assets', 'scenes', f[1])), f[1]);
+  assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'src', 'web', 'fonts', 'dotgothic16.css')));
+});
+
+test('no program is started by its bare name', () => {
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'src')).filter((n) => n.endsWith('.js'))) {
+    // `ps` is only for macOS and Linux, where the current folder is never searched.
+    for (const m of read('src', f).matchAll(/\b(?:spawn|execFile|run|exec)\('([^']+)'/g)) assert.equal(m[1], 'ps', `${f} starts ${m[1]}`);
+  }
+});
+
 test('the window stays locked down', () => {
   const main = read('src', 'main.js');
   assert.equal((main.match(/new (?:BrowserWindow|WebContentsView)\(/g) || []).length, 2);

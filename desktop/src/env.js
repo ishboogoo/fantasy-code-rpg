@@ -5,6 +5,7 @@
 // where Git, Claude Code, npm and WinGet put their commands.
 const { execFile } = require('node:child_process');
 const path = require('node:path');
+const { system } = require('./git');
 
 const DROP = /^(ELECTRON_|NODE_OPTIONS$|NODE_CHANNEL_FD$|FCRPG_(?:CHARACTER|HOME|QUEST|DESK|CWD|CRITERIA|BASE)$)/i;
 
@@ -52,7 +53,7 @@ function joinPaths(lists, platform) {
 
 function reg(key) {
   return new Promise((resolve) => {
-    execFile('reg.exe', ['query', key, '/v', 'Path'], { windowsHide: true, timeout: 5000 }, (e, out) => resolve(e ? '' : parseRegPath(String(out))));
+    execFile(system('reg.exe'), ['query', key, '/v', 'Path'], { windowsHide: true, timeout: 5000 }, (e, out) => resolve(e ? '' : parseRegPath(String(out))));
   });
 }
 
@@ -71,6 +72,8 @@ async function gameEnv({ env = process.env, platform = process.platform, home = 
     ])).map((p) => expandWindows(p, env))
     : [];
   out[pathKey] = joinPaths([env[pathKey], ...fresh, knownFolders(platform, env, home)], platform);
+  // Programs come from the PATH, not from the folder the game is working in.
+  if (platform === 'win32') out.NoDefaultCurrentDirectoryInExePath = '1';
   return out;
 }
 

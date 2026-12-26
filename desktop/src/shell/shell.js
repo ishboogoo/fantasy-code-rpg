@@ -31,8 +31,8 @@
       const l = document.createElement('link');
       l.id = 'font'; l.rel = 'stylesheet'; l.href = s.font;
       document.head.appendChild(l);
-      $('vista').src = `${s.art}/title-vista.png`;
-      $('logo').src = `${s.art}/title-logo.png`;
+      $('vista').src = `${s.art}/title-vista.webp`;
+      $('logo').src = `${s.art}/title-logo.webp`;
     }
     const open = !!s.playing;
     $('bar').hidden = !open;

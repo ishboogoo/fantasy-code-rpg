@@ -16,6 +16,7 @@ test('a tool installed a minute ago is found: fresh PATH, known folders, no repe
   assert.deepEqual(list.slice(0, 3), ['C:\\Windows', 'C:\\Tools\\', 'D:\\New']);
   assert.ok(list.includes('C:\\Users\\Mai\\.local\\bin'));
   assert.ok(list.includes('C:\\Program Files\\Git\\cmd'));
+  assert.equal(out.NoDefaultCurrentDirectoryInExePath, '1');
 });
 
 test('the game never inherits Electron or Node switches, or another battle\'s hero', async () => {

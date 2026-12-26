@@ -2,6 +2,7 @@
 // The two set-up steps a player can start from the app. Each command is fixed here, is shown to the
 // player first, and runs in a window they can see.
 const { spawn } = require('node:child_process');
+const { system } = require('./git');
 
 const COMMANDS = {
   install: { win32: 'winget install --id Anthropic.ClaudeCode -e', other: 'curl -fsSL https://claude.ai/install.sh | bash' },
@@ -20,7 +21,7 @@ function windowArgs(command) {
   return ['/d', '/c', 'start', '"Fantasy Code RPG"', 'cmd.exe', '/d', '/k', command];
 }
 function openWindow(what, { env, cwd }) {
-  const child = spawn('cmd.exe', windowArgs(commandText(what, 'win32')), { env, cwd, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
+  const child = spawn(system('cmd.exe'), windowArgs(commandText(what, 'win32')), { env, cwd, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
   child.on('error', () => {});
   child.unref();
 }

@@ -2,6 +2,7 @@
 // Stops a program together with everything it started. A battle is a chain of programs
 // (game → claude → hooks, tests, …), and stopping only the first can leave the rest running.
 const { execFile } = require('node:child_process');
+const path = require('node:path');
 
 function run(cmd, args, timeout = 15000) {
   return new Promise((resolve) => {
@@ -45,7 +46,7 @@ function descendants(list, root) {
 
 async function listProcesses() {
   if (process.platform === 'win32') {
-    const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    const r = await run(path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command',
       'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })" }']);
     return parseProcesses(r.out);
   }

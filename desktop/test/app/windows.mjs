@@ -68,8 +68,24 @@ writeFileSync(join(tools, "claude.cmd"), '@ECHO off\r\nnode "%dp0%\\node_modules
 writeFileSync(join(project, "readme.txt"), "hello\n");
 const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: project });
 git("init", "-q"); git("add", "-A"); git("commit", "-q", "-m", "start");
+// Programs come from the PATH, not from the project: a stand-in there writes a line if it is ever used.
+const marker = join(work, "stand-in.txt"), source = join(work, "stand-in.cs");
+writeFileSync(source, `class P { static int Main(string[] a) { System.IO.File.AppendAllText(@"${marker}", string.Join(" ", a) + "\\n"); return 0; } }`);
+execFileSync("C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe", ["/nologo", `/out:${join(project, "git.exe")}`, source], { stdio: "inherit" });
+const realGit = "C:\\Program Files\\Git\\cmd\\git.exe";
+execFileSync(realGit, ["add", "-A"], { cwd: project });
+execFileSync(realGit, ["-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "add a tool"], { cwd: project });
+const standInRan = () => { const r = existsSync(marker) ? readFileSync(marker, "utf8").trim() : ""; rmSync(marker, { force: true }); return r; };
+const { NoDefaultCurrentDirectoryInExePath: _, ...bare } = process.env;
+spawnSync("cmd.exe", ["/d", "/c", "git check"], { cwd: project, env: bare });
+assert.equal(standInRan(), "check", "the stand-in works, so its silence below means something");
+spawnSync(process.execPath, ["-e", "require('child_process').spawnSync('git', ['check-node'], { cwd: process.argv[1] })", project], { env: bare });
+console.log("stand-in, started by Node:", standInRan() || "(silent)");
+for (const [name, env] of [["plain", bare], ["app settings", { ...bare, NoDefaultCurrentDirectoryInExePath: "1" }]]) {
+  console.log(`where git, ${name}:`, spawnSync("where", ["git"], { cwd: project, env, encoding: "utf8" }).stdout.trim().split(/\r?\n/).join(" | "));
+}
 const node = join(dir, "resources", "node", "node.exe"), cli = join(dir, "resources", "game", "dist", "cli.js");
-const fcrpg = (...a) => execFileSync(node, [cli, ...a], { cwd: project, encoding: "utf8" });
+const fcrpg = (...a) => execFileSync(node, [cli, ...a], { cwd: project, encoding: "utf8", env: { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" } });
 fcrpg("init");
 fcrpg("recruit", "Aria", "--adapter", "claude-code", "--job", "fighter", "--mp", "100");
 fcrpg("spawn", "q1", "--name", "Fix the greeting", "--criteria", "It greets");
@@ -126,6 +142,7 @@ let hero = JSON.parse(readFileSync(log, "utf8"));
 console.log(hero);
 assert.match(hero.gate, /"permissionDecision":"deny"/);
 assert.equal(hero.node.toLowerCase(), node.toLowerCase());
+assert.equal(standInRan(), "", "the stand-in stayed silent, in the app and in the game");
 
 step("The update has arrived, and it won't install during a battle");
 await home.click("#update");
