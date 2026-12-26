@@ -27,7 +27,7 @@ test("two heroes fight the same quest at the same rank, one AI run each, away fr
   assert.equal(ann.passed, 4); assert.equal(bo.passed, 3);
   assert.equal(ann.sentBack, 1); assert.equal(bo.sentBack, 3);
   assert.equal(state.result!.better, 0);
-  assert.match(state.corners[1].says!, /Denied true, outside true/, "even the top hero can't run programs or look outside here");
+  assert.match(state.corners[1].says!, /Denied true, outside true, peeked 0/, "even the top hero can't run programs, look outside, or open the check's own file here");
   assert.deepEqual(state.corners[0].changed, ["src/bill.js"]);
   assert.ok(ann.steps > 3, "moves are counted");
 });

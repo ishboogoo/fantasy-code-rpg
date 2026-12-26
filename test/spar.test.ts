@@ -126,6 +126,7 @@ test("a new player walks up to the training dummy and wins a first fight with th
       for (let i = 0; i < 3; i++) await page(press("ArrowDown"));
       await page(press("Enter"));
       await waitFor(async () => /met all 3 conditions/.test(String(await page("document.querySelector('#scene').innerText"))), 20000, "the win");
+      assert.match(String(await page("document.querySelector('#scene').innerText")), /5 turns · 1 file changed · /);
       await page(press("Enter"));
       await waitFor(async () => (await page("G.current()")) === "setup", 5000, "the way on: a party of your own");
     });
