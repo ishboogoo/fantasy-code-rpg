@@ -352,3 +352,4 @@ test("Japanese battle HUD and Settings BGM controls stay translated and inside t
     server.close();
   }
 });
+
