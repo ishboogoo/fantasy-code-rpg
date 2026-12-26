@@ -372,7 +372,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
   const stranger = guildNotYours(cwd);
   if (stranger) throw new Error(stranger);
-  if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
+  if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
     const c = world.party.find((x) => x.id === id || x.name.toLowerCase() === id.toLowerCase());
     if (!c) throw new Error(`No character ${id}`);
@@ -627,7 +627,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   for (const c of spentOverdrive || opts.formation === "pincer" || opts.formation === "siege" ? [] : party) {
     const stored = store.load().enemies.find((e) => e.id === enemy.id);
     if (stored) absorbPhase(enemy, stored);
-    if (store.isPaused()) { say("  ⏸ The Stop spell holds. The rest of the party stands down."); break; }
+    if (store.isPaused()) { say("  ⏸ The guild is paused. The rest of the party stands down."); break; }
     const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
     const goldLimit = Math.min(budgetGold - costGold, perms.maxGoldPerBattle);
     const broke = canAfford(world, c, Math.min(goldLimit, 0.01), c.mp ? 1 : 0);
@@ -877,7 +877,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   }
 
   // Heroes who never got a turn (the party stood down or retreated early) share neither the reward nor the blame.
-  // A Stop spell mid-battle stands the rest down the same way, even when the Council is not watching.
+  // A pause mid-battle stands the rest down the same way, even when the Council is not watching.
   if (store.isPaused()) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
   else if (watch && acted.size) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
   if (smells.length) {

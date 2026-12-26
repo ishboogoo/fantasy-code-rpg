@@ -64,12 +64,16 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 
 const COMPANY: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", google: "Gemini", mock: "Simulated", shell: "A command" };
 
+/** From package.json, one folder up from here, whether run from source (src/) or installed (dist/). */
+const VERSION = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
+
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
 export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}): Record<string, unknown> {
   const w = store.load();
   for (const c of w.party) refillMp(c);
   return {
     ...extra,
+    version: VERSION,
     settings: settings(w),
     trust: { on: isTrusted(dirname(store.root)), setup: projectSetup(dirname(store.root)) },
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
@@ -293,7 +297,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const q = quest(w0);
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
-        if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
+        if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
         const blocked = battleBlocked(w0, q);
         if (blocked) throw new Error(blocked);
         await queue; // let any pending change land first
