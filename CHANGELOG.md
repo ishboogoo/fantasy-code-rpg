@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Changed
+- **Title screen and Guild Town rebuilt from scratch.** The opening is a full-bleed 16-bit vista: dithered twilight sky, parallax clouds, crystal citadel, airship, pixel crest, and a lower-center command window (`NEW QUEST / ENTER GUILD TOWN`, Continue, World Map, Trophy Hall, Raid Board, Guild Setup) with EN/JA. Guild Town is now a 960×540 scrollable JRPG map with camera follow, click-to-walk, Y-sorted buildings, district banners, NPCs, dialogue, a mini-map, and landmarks for the Tavern, Art Forge, Guild Hall, Boss Gate, Trophy Hall, and Airship Wharf.
+
 ### Added
 - **Ever-growing world map.** New enemy species, evolution stages, cleared territories, and custom-forged art in `.fcrpg/custom-art/` lift the fog of war and open the next 16-bit overworld level, from Starter Meadow through Dragon Caldera and into infinite Frontier Territories. The browser map pans and zooms, shows guardian sprites and a territory panel, and saves progress in `.fcrpg/world-map.json`.
 - **Multiplayer Raid Bounties.** Post a tough issue as a shared Boss (`fcrpg raid post`), share a `FCRPG-RAID-...` invite, and let other players pitch in. Each strike lowers Boss HP, updates the contributor board, and marks the Boss defeated at 0. The Raid Board in `fcrpg play` works in English and Japanese; `.fcrpg/raids.json` keeps the fight local, with optional GitHub Issue markdown (`fcrpg-bounty` / `fcrpg-pitch`) when you want to sync.

@@ -330,8 +330,9 @@
     G.scenes.town = function (params) {
       town(params);
       var hud = document.querySelector('.town-hud');
-      var hall = hud ? G.el('div', 'win town-trophy') : G.win(868, 118, 272);
-      if (hud) hud.appendChild(hall);
+      if (!hud) return;
+      var hall = G.el('div', 'win town-trophy');
+      hud.appendChild(hall);
       hall.style.cursor = 'pointer';
       hall.setAttribute('aria-label', t('trophyHall'));
       hall.appendChild(el('div', 'label', t('trophyHall')));

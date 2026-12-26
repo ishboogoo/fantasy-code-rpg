@@ -120,202 +120,251 @@
 
   // ---------------- Title ----------------
   S.title = function () {
-    var img = el('img', 'px'); img.src = '/brand/cover.png'; img.alt = 'Fantasy Code RPG';
-    img.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
-    G.sceneEl.appendChild(img);
-    var w = G.win(828, 430, 300);
+    var cv = el('canvas', 'px'); cv.width = Title.W; cv.height = Title.H;
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
+    cv.setAttribute('aria-label', 'Fantasy Code RPG');
+    G.sceneEl.appendChild(cv);
+    var ctx = cv.getContext('2d');
+    var tick = 0, alive = true, raf = 0;
+    function frame() {
+      if (!alive) return;
+      Title.paint(ctx, tick++);
+      raf = requestAnimationFrame(frame);
+    }
+    Title.paint(ctx, 0);
+    if (!G.reduceMotion()) raf = requestAnimationFrame(frame);
+    G.cleanup(function () { alive = false; cancelAnimationFrame(raf); });
+
+    var logo = el('div', 'title-logo');
+    logo.innerHTML = '<div class="title-logo-main">FANTASY CODE</div><div class="title-logo-rpg">RPG</div>';
+    G.sceneEl.appendChild(logo);
+    var sub = el('div', 'title-sub', t('titleSub'));
+    G.sceneEl.appendChild(sub);
+    var lang = el('button', 'title-lang', G.lang() === 'ja' ? 'EN / JA' : 'EN / JA');
+    lang.type = 'button';
+    lang.addEventListener('click', function () {
+      var next = G.lang() === 'ja' ? 'en' : 'ja';
+      G.cmd('settings', { language: next }).then(function () { G.go('title'); });
+    });
+    G.sceneEl.appendChild(lang);
+
+    var w = G.win(396, 392, 360);
+    w.classList.add('title-menu');
     var hasGame = G.state.party.length > 0;
-    var won = G.state.quests.filter(function (q) { return q.status === 'defeated'; }).length;
-    G.menu(w, [
-      { label: t('continue'), disabled: !hasGame, action: function () { G.go('town'); } },
-      { label: t('newGame'), action: function () { G.go('setup', { from: 'title', welcome: true }); } },
+    var items = [
+      { label: t('enterTown'), action: function () { G.go('town'); } },
+    ];
+    if (hasGame) items.push({ label: t('continue'), action: function () { G.go('town'); } });
+    items.push(
+      { label: t('worldMap'), action: function () { G.go('worldmap', { from: 'title' }); } },
+      { label: t('trophyHall'), action: function () { G.go('trophies'); } },
+      { label: t('raidBoard'), action: function () { G.go('raids'); } },
       { label: t('guildSetup'), action: function () { G.go('setup', { from: 'title' }); } },
-      { label: t('settings'), action: function () { G.go('settings', { from: 'title' }); } },
-    ], { memory: 'title' });
-    if (hasGame) w.appendChild(el('div', 'quiet', won + ' ' + t('chapterOf')));
-    var f = el('div', '', t('footer'));
-    f.style.cssText = 'position:absolute;left:0;bottom:10px;width:1152px;text-align:center;font-size:16px;color:#e0e8f0;letter-spacing:2px;text-shadow:2px 2px 0 #020806';
+    );
+    G.menu(w, items, { memory: 'title' });
+    var f = el('div', 'title-foot', t('titleFoot'));
     G.sceneEl.appendChild(f);
   };
 
   // ---------------- Guild Town ----------------
   S.town = function () {
-    var s = G.state, wt = waiting(s);
-    var cv = el('canvas', 'px'); cv.width = Town.W; cv.height = Town.H;
+    var s = G.state;
+    var cv = el('canvas', 'px'); cv.width = Town.VW; cv.height = Town.VH;
     cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:592px';
-    var townK = 592 / Town.H;
     cv.setAttribute('aria-label', t('town'));
     G.sceneEl.appendChild(cv);
-    var ctx = cv.getContext('2d');
-    var glow = { counter: wt.counter > 0, warroom: wt.warroom > 0, vault: wt.vault > 0, inn: wt.inn > 0 };
-    var tick = 0;
-    function drawTown() { Town.paint(ctx, { waiting: glow, fighting: s.fighting, openQuests: wt.open }, tick++); }
-    drawTown();
-    var timer = setInterval(drawTown, 500); G.cleanup(function () { clearInterval(timer); });
     G.rainPace = s.fighting ? 2.2 : 1; G.cleanup(function () { G.rainPace = 1; });
 
-    var hud = el('div', 'town-hud');
-    G.sceneEl.appendChild(hud);
-    function hudWin(cls) {
-      var w = G.win(0, 0, null);
-      w.classList.add(cls);
-      hud.appendChild(w);
-      return w;
-    }
-    var loc = hudWin('town-loc'); loc.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
-    loc.children[0].textContent = t('town');
-    loc.children[1].textContent = s.quests.filter(function (q) { return q.status === 'defeated'; }).length + ' ' + t('chapterOf');
-    loc.style.cursor = 'pointer';
-    loc.addEventListener('click', function () { G.go('worldmap', { from: 'town' }); });
-    var forgeBtn = el('button', 'forge-btn', t('artForge')); forgeBtn.type = 'button'; forgeBtn.style.cssText = 'margin-top:8px';
-    forgeBtn.addEventListener('click', function (ev) { ev.stopPropagation(); G.go('forge', { from: 'town' }); });
-    loc.appendChild(forgeBtn);
-    var info = hudWin('town-info'); info.innerHTML = '<div class="h1 gold"></div><div></div><div class="quiet" style="font-size:13px"></div>';
-    var gold = hudWin('town-gold'); gold.innerHTML = '<span class="gold"></span> ' + t('gold'); gold.firstChild.textContent = s.treasury.gold;
-    if (s.party.length) {
-      var pbox = G.win(12, 132, 250, null); pbox.style.cursor = 'pointer'; pbox.title = t('partyTitle') + ' (S)';
-      pbox.appendChild(el('div', 'label', t('partyTitle')));
-      var strip = el('div'); strip.style.cssText = 'display:flex;gap:10px;margin-top:4px'; pbox.appendChild(strip);
-      s.party.slice(0, 5).forEach(function (c) {
-        var r = el('div'); r.style.cssText = 'display:flex;flex-direction:column;align-items:center;font-size:12px;line-height:14px';
-        var pc = G.portraitCanvas(c); pc.style.cssText += ';width:36px;height:36px;border-radius:6px'; r.appendChild(pc);
-        r.appendChild(el('div', 'quiet', t('level') + ' ' + c.level)); r.title = c.name; strip.appendChild(r);
-      });
-      pbox.addEventListener('click', function () { G.go('party', { from: 'town' }); });
-    }
+    var badge = el('div', 'town-badge win');
+    badge.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
+    G.sceneEl.appendChild(badge);
+    var toast = el('div', 'district-toast win');
+    G.sceneEl.appendChild(toast);
+    var mini = el('canvas', 'px town-mini'); mini.width = 120; mini.height = 68;
+    mini.title = t('minimap');
+    G.sceneEl.appendChild(mini);
+    var miniOn = G.pref('town.minimap') !== 'off';
+    mini.style.display = miniOn ? 'block' : 'none';
+    var travel = el('button', 'town-travel', t('fastTravel')); travel.type = 'button';
+    G.sceneEl.appendChild(travel);
 
-    var status = {
-      counter: wt.counter ? t('counterWait', { n: wt.counter }) : t('counterIdle'),
-      board: wt.open ? t('boardOpen', { n: wt.open }) : t('boardIdle'),
-      warroom: wt.warroom ? t('warroomWait', { n: wt.warroom }) : t('warroomIdle'),
-      gate: s.fighting ? t('gateBusy') : t('gateIdle'),
-      vault: wt.vault ? t('vaultWait', { n: wt.vault }) : t('vaultIdle'),
-      library: t('libraryIdle'),
-      tavern: s.party.length ? t('tavernIdle', { n: s.party.length }) : t('tavernEmpty'),
-      inn: wt.inn ? t('innWait', { n: wt.inn }) : t('innIdle'),
-    };
-    var targets = { counter: 'counter', board: 'board', warroom: 'warroom', gate: 'battle', vault: 'vault', library: 'library', tavern: 'tavern', inn: 'inn' };
-    var plates = {}, cursor = el('div', 'cursor', '▼');
-    G.sceneEl.appendChild(cursor);
-    Town.buildings.forEach(function (b) {
-      var p = el('div', 'plate');
-      var waitingHere = (b.id === 'counter' && wt.counter) || (b.id === 'warroom' && wt.warroom) || (b.id === 'vault' && wt.vault) || (b.id === 'inn' && wt.inn) || (b.id === 'gate' && s.fighting);
-      p.textContent = (waitingHere ? '● ' : '') + t(b.id);
-      p.style.left = (b.x + b.w / 2) * 3 + 'px';
-      p.style.top = (b.plate === 'below' ? (b.y + b.h + 3) * townK : (b.y - 9) * townK) + 'px';
-      G.sceneEl.appendChild(p); plates[b.id] = p;
-    });
-
-    var overlay = el('canvas', 'px'); overlay.width = Town.W; overlay.height = Town.H;
-    overlay.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:592px;pointer-events:none';
-    G.sceneEl.appendChild(overlay);
-    var ox = overlay.getContext('2d');
     var prompt = el('div', 'door-prompt'); prompt.setAttribute('role', 'status'); prompt.setAttribute('aria-live', 'polite');
     G.sceneEl.appendChild(prompt);
+    var talk = el('div', 'talk-box win'); talk.style.display = 'none';
+    G.sceneEl.appendChild(talk);
 
     var party = s.party.length ? s.party.slice(0, 8) : [{ id: 'wanderer', name: 'Hero', job: 'fighter', tier: 0, adapter: 'mock', status: [] }];
     var reduce = G.reduceMotion();
     var savedX = parseFloat(G.pref('town.x') || '');
     var savedY = parseFloat(G.pref('town.y') || '');
+    var spawn = Town.spawn;
     var walk = Walk.create({
-      buildings: Town.buildings, W: Town.W, H: Town.H, partySize: party.length, reduce: reduce,
-      x: isFinite(savedX) ? savedX : 192, y: isFinite(savedY) ? savedY : 140,
-      cursor: Math.max(0, +(G.pref('cur.town') || 0)),
+      buildings: Town.buildings, W: Town.W, H: Town.H, spec: Town.walkSpec(),
+      partySize: party.length, reduce: reduce,
+      x: isFinite(savedX) ? savedX : spawn.x, y: isFinite(savedY) ? savedY : spawn.y,
       ignoreDoor: 0.45,
     });
-    var keys = {};
+    var keys = {}, tick = 0, cam = Town.camera(walk.x, walk.y);
     var spriteCache = {};
     function spriteOf(c, dir, frame) {
       var k = c.id + '|' + dir + '|' + frame;
       if (!spriteCache[k]) spriteCache[k] = G.heroWalkSprite(c, dir, frame);
       return spriteCache[k];
     }
-    function blit(sprite, x, y) {
-      var px = Math.round(x - sprite.W / 2), py = Math.round(y - sprite.H);
-      for (var yy = 0; yy < sprite.H; yy++) for (var xx = 0; xx < sprite.W; xx++) {
-        var col = sprite.grid[yy][xx]; if (!col) continue;
-        ox.fillStyle = col; ox.fillRect(px + xx, py + yy, 1, 1);
-      }
+    var district = Town.districtAt(walk.x, walk.y);
+    var toastUntil = 0;
+    function showDistrict(id) {
+      badge.children[0].textContent = t('town');
+      badge.children[1].textContent = t('district.' + id);
+      toast.textContent = t('district.' + id);
+      toast.style.display = 'block';
+      toastUntil = performance.now() + 2200;
     }
-    var cur = walk.cursor;
-    function select(i, syncLeader) {
-      cur = (i + Town.buildings.length) % Town.buildings.length;
-      walk.cursor = cur; G.pref('cur.town', cur);
-      var b = Town.buildings[cur];
-      Object.keys(plates).forEach(function (k) { plates[k].classList.toggle('sel', k === b.id); });
-      plates[b.id].classList.add('door-near');
-      cursor.style.left = (b.x + b.w / 2) * 3 + 'px';
-      cursor.style.top = Math.max(52, (b.y - 14) * townK - (b.plate === 'above' ? 30 : 0)) + 'px';
-      info.children[0].textContent = t(b.id); info.children[1].textContent = status[b.id]; info.children[2].textContent = t('townKeys');
-      if (syncLeader) {
-        if (reduce) Walk.jumpToDoor(walk, b.id);
-        else {
-          var d = Walk.doorById(walk.map, b.id);
-          Walk.walkTo(walk, d.x, d.side === 'south' ? d.y + 4 : d.y - 4, false);
-        }
-      }
-    }
-    select(cur, false);
+    showDistrict(district);
 
+    var targets = {
+      tavern: 'tavern', forge: 'forge', board: 'board', gate: 'battle',
+      trophies: 'trophies', airship: 'worldmap', raids: 'raids',
+    };
+    function savePos() { G.pref('town.x', String(walk.x)); G.pref('town.y', String(walk.y)); }
     function enterBuilding(id) {
-      G.pref('town.x', String(walk.x)); G.pref('town.y', String(walk.y));
-      G.playSfx('door');
-      G.go(targets[id] || id);
+      savePos(); G.playSfx('door');
+      if (id === 'guild') { openGuildHub(); return; }
+      if (id === 'airship') { G.go('worldmap', { from: 'town' }); return; }
+      G.go(targets[id] || id, id === 'worldmap' ? { from: 'town' } : {});
     }
+    function openGuildHub() {
+      talk.style.display = 'block';
+      talk.innerHTML = '';
+      talk.appendChild(el('div', 'label', t('guildHall')));
+      talk.appendChild(el('div', '', t('guildHubHelp')));
+      var box = el('div'); talk.appendChild(box);
+      G.menu(box, [
+        { label: t('counter'), action: function () { G.go('counter'); } },
+        { label: t('board'), action: function () { G.go('board'); } },
+        { label: t('warroom'), action: function () { G.go('warroom'); } },
+        { label: t('vault'), action: function () { G.go('vault'); } },
+        { label: t('library'), action: function () { G.go('library'); } },
+        { label: t('guildSetup'), action: function () { G.go('setup', { from: 'town' }); } },
+        { label: t('back'), action: function () { talk.style.display = 'none'; G.setMenu(null); } },
+      ], { small: true });
+    }
+    function openTalk(who, lines, action) {
+      talk.style.display = 'block';
+      talk.innerHTML = '';
+      talk.appendChild(el('div', 'label', who));
+      talk.appendChild(el('div', '', lines));
+      var box = el('div'); talk.appendChild(box);
+      var items = [];
+      if (action) items.push(action);
+      items.push({ label: t('back'), action: function () { talk.style.display = 'none'; G.setMenu(null); } });
+      G.menu(box, items, { small: true, row: true });
+    }
+    function interact() {
+      if (talk.style.display === 'block') return;
+      var npc = Town.nearNpc(walk.x, walk.y, 22);
+      if (npc) {
+        var act = null;
+        if (npc.id === 'barkeep') act = { label: t('openTavern'), action: function () { enterBuilding('tavern'); } };
+        if (npc.id === 'smith') act = { label: t('openForge'), action: function () { enterBuilding('forge'); } };
+        if (npc.id === 'captain') act = { label: t('boardAirship'), action: function () { enterBuilding('airship'); } };
+        if (npc.id === 'archivist') act = { label: t('openTrophies'), action: function () { enterBuilding('trophies'); } };
+        if (npc.id === 'crier') act = { label: t('openBoard'), action: function () { enterBuilding('board'); } };
+        openTalk(t('npc.' + npc.id), t('npcLine.' + npc.id), act);
+        return;
+      }
+      var obj = Town.nearInspect(walk.x, walk.y, 20);
+      if (obj) { openTalk(t('inspect.' + obj.id), t('inspectLine.' + obj.id)); return; }
+      var door = Walk.doorNear(walk.map, walk.x, walk.y, Walk.DOOR_REACH + 4);
+      if (door) enterBuilding(door.id);
+    }
+
     function nativeFromEvent(e) {
       var r = cv.getBoundingClientRect();
-      return { x: (e.clientX - r.left) / r.width * Town.W, y: (e.clientY - r.top) / r.height * Town.H };
+      return {
+        x: cam.x + (e.clientX - r.left) / r.width * Town.VW,
+        y: cam.y + (e.clientY - r.top) / r.height * Town.VH,
+      };
     }
     cv.style.pointerEvents = 'auto';
     cv.addEventListener('click', function (e) {
+      if (talk.style.display === 'block') return;
       var p = nativeFromEvent(e);
-      var hit = null;
-      Town.buildings.forEach(function (b) { if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) hit = b; });
-      if (hit) {
-        select(Town.buildings.indexOf(hit), false);
-        var d = Walk.doorById(walk.map, hit.id);
-        if (reduce) { Walk.jumpToDoor(walk, hit.id); enterBuilding(hit.id); }
-        else Walk.walkTo(walk, d.x, d.side === 'south' ? d.y + 3 : d.y - 3, hit.id);
+      var npc = Town.nearNpc(p.x, p.y, 16);
+      if (npc) {
+        if (reduce) { walk.x = npc.x; walk.y = npc.y + 16; interact(); }
+        else Walk.walkTo(walk, npc.x, npc.y + 14, false);
+        walk.thenTalk = npc.id;
         return;
       }
-      if (reduce) Walk.walkTo(walk, p.x, p.y, false);
-      else Walk.walkTo(walk, p.x, p.y, false);
+      var hit = Town.hitBuilding(p.x, p.y);
+      if (hit) {
+        var d = Walk.doorById(walk.map, hit.id);
+        if (reduce) { Walk.jumpToDoor(walk, hit.id); enterBuilding(hit.id); }
+        else Walk.walkTo(walk, d.x, d.y + 3, hit.id);
+        return;
+      }
+      Walk.walkTo(walk, p.x, p.y, false);
     });
 
-    function drawWalk() {
-      ox.clearRect(0, 0, Town.W, Town.H);
-      var near = Walk.doorNear(walk.map, walk.x, walk.y, Walk.DOOR_REACH + 2);
-      Town.buildings.forEach(function (b) { plates[b.id].classList.toggle('door-near', !!(near && near.id === b.id) || Town.buildings[cur] === b); });
-      if (near) {
-        var d = near;
-        ox.fillStyle = '#f2c96b';
-        ox.fillRect(Math.round(d.x) - 6, Math.round(d.y) - 1, 12, 2);
+    travel.addEventListener('click', function () {
+      talk.style.display = 'block'; talk.innerHTML = '';
+      talk.appendChild(el('div', 'label', t('fastTravel')));
+      var box = el('div'); talk.appendChild(box);
+      G.menu(box, Town.buildings.map(function (b) {
+        return { label: t('district.' + b.district), action: function () {
+          talk.style.display = 'none'; G.setMenu(null);
+          if (reduce) Walk.jumpToDoor(walk, b.id);
+          else Walk.walkTo(walk, b.door.x, b.door.y + 4, false);
+        } };
+      }).concat([{ label: t('back'), action: function () { talk.style.display = 'none'; G.setMenu(null); } }]), { small: true });
+    });
+    mini.addEventListener('click', function () {
+      miniOn = !miniOn; mini.style.display = miniOn ? 'block' : 'none';
+      G.pref('town.minimap', miniOn ? 'on' : 'off');
+    });
+
+    function draw() {
+      var folk = Walk.followersOf(walk).map(function (f, i) {
+        return { sprite: spriteOf(party[i + 1] || party[0], f.face, reduce ? 0 : f.frame), x: f.x, y: f.y };
+      });
+      folk.push({ sprite: spriteOf(party[0], walk.face, reduce ? 0 : walk.frame), x: walk.x, y: walk.y });
+      cam = Town.paint(cv, { x: walk.x, y: walk.y, tick: tick++, actors: folk });
+      if (miniOn) Town.paintMinimap(mini, walk);
+      var nowDistrict = Town.districtAt(walk.x, walk.y);
+      if (nowDistrict !== district) { district = nowDistrict; showDistrict(district); }
+      if (performance.now() > toastUntil) toast.style.display = 'none';
+      var npc = Town.nearNpc(walk.x, walk.y, 22);
+      var door = Walk.doorNear(walk.map, walk.x, walk.y, Walk.DOOR_REACH + 2);
+      var obj = Town.nearInspect(walk.x, walk.y, 18);
+      var label = '';
+      if (npc) label = t('talkPrompt', { name: t('npc.' + npc.id) });
+      else if (door) label = t('enterPrompt', { name: t(door.id === 'forge' ? 'artForge' : door.id === 'trophies' ? 'trophyHall' : door.id === 'airship' ? 'airship' : door.id === 'raids' ? 'raidBoard' : door.id === 'guild' ? 'guildHall' : door.id) });
+      else if (obj) label = t('lookPrompt', { name: t('inspect.' + obj.id) });
+      if (label && talk.style.display !== 'block') {
         prompt.style.display = 'block';
-        prompt.textContent = t('doorPrompt', { name: t(d.id) });
-        prompt.style.left = Math.max(8, Math.min(1040, walk.x * 3 - 54)) + 'px';
-        prompt.style.top = Math.max(48, (walk.y - 24) * townK - 26) + 'px';
-      } else {
-        prompt.style.display = 'none';
-        prompt.textContent = '';
-      }
-      var folk = Walk.followersOf(walk).map(function (f, i) { return { c: party[i + 1], x: f.x, y: f.y, face: f.face, frame: reduce ? 0 : f.frame }; });
-      folk.push({ c: party[0], x: walk.x, y: walk.y, face: walk.face, frame: reduce ? 0 : walk.frame });
-      folk.sort(function (a, b) { return a.y - b.y; });
-      folk.forEach(function (f) { blit(spriteOf(f.c, f.face, f.frame), f.x, f.y); });
+        prompt.textContent = label;
+        prompt.style.left = Math.max(8, Math.min(980, (walk.x - cam.x) * (1152 / Town.VW) - 70)) + 'px';
+        prompt.style.top = Math.max(36, (walk.y - cam.y - 28) * (592 / Town.VH) - 18) + 'px';
+      } else prompt.style.display = 'none';
     }
 
     var last = performance.now(), raf = 0, alive = true;
     function loop(now) {
       if (!alive) return;
       var dt = (now - last) / 1000; last = now;
-      Walk.tick(walk, dt, { left: keys.left, right: keys.right, up: keys.up, down: keys.down });
+      if (talk.style.display !== 'block') Walk.tick(walk, dt, { left: keys.left, right: keys.right, up: keys.up, down: keys.down });
       if (walk.moving) G.playSfx('step');
-      if (walk.enter) { enterBuilding(walk.enter); return; }
-      G.pref('town.x', String(walk.x)); G.pref('town.y', String(walk.y));
-      drawWalk();
+      if (walk.enter) walk.enter = null;
+      if (walk.thenTalk && !walk.path) {
+        var nid = walk.thenTalk; walk.thenTalk = null;
+        if (Town.nearNpc(walk.x, walk.y, 24)) interact();
+      }
+      savePos();
+      draw();
       raf = requestAnimationFrame(loop);
     }
-    drawWalk();
+    draw();
     raf = requestAnimationFrame(loop);
     G.cleanup(function () { alive = false; cancelAnimationFrame(raf); });
 
@@ -332,21 +381,23 @@
     function onUp(e) { setDir(e, false); }
     G.cleanup(function () { removeEventListener('keyup', onUp); });
 
+    G.townJump = function (x, y) { walk.x = x; walk.y = y; walk.path = null; draw(); };
+    G.townTalk = function (id) {
+      var n = Town.npcs.filter(function (p) { return p.id === id; })[0];
+      if (!n) return;
+      walk.x = n.x; walk.y = n.y + 14; interact(); draw();
+    };
+    G.cleanup(function () { G.townJump = null; G.townTalk = null; });
+
     G.onKey(function (e) {
-      var n = Town.buildings.length;
-      if (e.key === 'Tab') { e.preventDefault(); select((cur + (e.shiftKey ? n - 1 : 1)) % n, true); return true; }
-      if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z') {
-        var near = Walk.doorNear(walk.map, walk.x, walk.y, Walk.DOOR_REACH + 3);
-        enterBuilding(near ? near.id : Town.buildings[cur].id);
-        return true;
+      if (talk.style.display === 'block') return false;
+      if (e.key === 'e' || e.key === 'E' || e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') {
+        interact(); e.preventDefault(); return true;
       }
-      if (reduce) {
-        var dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], A: [-1, 0], d: [1, 0], D: [1, 0], w: [0, -1], W: [0, -1], s: [0, 1], S: [0, 1] }[e.key];
-        if (dir) {
-          var next = Walk.nearestDoorInDir(walk.map, Town.buildings[cur].id, dir[0], dir[1]);
-          select(Town.buildings.map(function (b) { return b.id; }).indexOf(next.id), true);
-          return true;
-        }
+      if (e.key === 'n' || e.key === 'N') {
+        miniOn = !miniOn; mini.style.display = miniOn ? 'block' : 'none';
+        G.pref('town.minimap', miniOn ? 'on' : 'off');
+        return true;
       }
       if (setDir(e, true)) { e.preventDefault(); return true; }
       return false;

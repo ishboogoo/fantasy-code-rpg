@@ -252,8 +252,9 @@
       el: box,
       key: function (e) {
         var next = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S') next = (e.key === 's' || e.key === 'S') ? 1 : -1;
         if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j, true); e.preventDefault(); return true; }
-        if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z') { if (!items[cur].disabled) { G.playSfx('confirm'); items[cur].action(); } e.preventDefault(); return true; }
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') { if (!items[cur].disabled) { G.playSfx('confirm'); items[cur].action(); } e.preventDefault(); return true; }
         return false;
       },
     };

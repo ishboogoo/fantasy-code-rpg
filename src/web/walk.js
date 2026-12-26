@@ -54,13 +54,18 @@
     return false;
   }
 
-  function makeMap(buildings, W, H) {
+  function makeMap(buildings, W, H, spec) {
     W = W || 384; H = H || 216;
+    spec = spec || {};
+    var wide = H > 216 || W > 384;
     return {
       W: W, H: H,
-      minX: 8, maxX: W - 8, minY: 126, maxY: H - 6,
-      solids: solidsOf(buildings),
-      doors: doorsOf(buildings),
+      minX: spec.minX != null ? spec.minX : 8,
+      maxX: spec.maxX != null ? spec.maxX : W - 8,
+      minY: spec.minY != null ? spec.minY : (wide ? 8 : 126),
+      maxY: spec.maxY != null ? spec.maxY : H - 6,
+      solids: spec.solids || solidsOf(buildings),
+      doors: spec.doors || doorsOf(buildings),
       buildings: buildings || [],
     };
   }
@@ -69,7 +74,7 @@
     x = clamp(x, map.minX, map.maxX); y = clamp(y, map.minY, map.maxY);
     if (!blocked(map, x, y)) return { x: x, y: y };
     var best = null, bestD = Infinity;
-    for (var r = CELL; r <= 48; r += CELL) {
+    for (var r = CELL; r <= (map.W > 384 ? 96 : 48); r += CELL) {
       for (var a = 0; a < 16; a++) {
         var ang = a / 16 * Math.PI * 2;
         var nx = clamp(x + Math.cos(ang) * r, map.minX, map.maxX);
@@ -94,13 +99,16 @@
     var open = [{ x: sx, y: sy, g: 0, f: 0 }];
     var came = {}, gScore = {};
     gScore[keyOf(sx, sy)] = 0;
-    var seen = 0;
+    var seen = 0, limit = map.W > 384 ? 24000 : 1800;
     function h(x, y) { return Math.abs(x - gx) + Math.abs(y - gy); }
-    while (open.length && seen < 1800) {
-      seen++;
+    function pop() {
       var bi = 0;
       for (var i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
-      var cur = open.splice(bi, 1)[0];
+      return open.splice(bi, 1)[0];
+    }
+    while (open.length && seen < limit) {
+      seen++;
+      var cur = pop();
       if (cur.x === gx && cur.y === gy) {
         var path = [{ x: goal.x, y: goal.y }];
         var k = keyOf(cur.x, cur.y);
@@ -226,8 +234,8 @@
 
   function create(opts) {
     opts = opts || {};
-    var map = makeMap(opts.buildings, opts.W, opts.H);
-    var start = nearestWalkable(map, opts.x == null ? 192 : opts.x, opts.y == null ? 140 : opts.y);
+    var map = makeMap(opts.buildings, opts.W, opts.H, opts.spec);
+    var start = nearestWalkable(map, opts.x == null ? (opts.W > 384 ? 480 : 192) : opts.x, opts.y == null ? (opts.H > 216 ? 280 : 140) : opts.y);
     var state = {
       map: map,
       x: start.x, y: start.y,
