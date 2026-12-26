@@ -3,7 +3,7 @@
 //   node run.mjs --try              one small task on both sides, to see that everything works
 //   node run.mjs --only 07,08       some tasks       --repeat 3       each task three times
 //   --model <name>   --minutes 30   --trained   --no-lessons        --game <folder or version>      --work <folder>
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -37,8 +37,13 @@ if (state === "signed out") {
 }
 
 // A trial has its own folder, so it never counts and never ties the real test to a version of the game.
+// Each trial starts afresh, so it empties that folder: only its own, and only when an earlier trial made it.
+if (o.try && o.work) stop("The trial always uses its own folder, so --work can't go with --try.");
 o.work ??= join(homedir(), o.try ? "fcrpg-comparison-trial" : "fcrpg-comparison");
-if (o.try) wipe(o.work);
+if (o.try && existsSync(o.work) && readdirSync(o.work).length) {
+  if (!existsSync(join(o.work, "results.json"))) stop(`${o.work} has files in it that this test didn't make. Move or rename that folder, then start again.`);
+  wipe(o.work);
+}
 mkdirSync(o.work, { recursive: true });
 const work = realpathSync.native(resolve(o.work));
 // Kept away from the work, because its history holds the real answers to six of the tasks.
