@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { convertImage, evolveEnemy, fingerprint, NATIVE, solidCount, spriteFromGrid, type Sprite } from "../src/forge/convert.ts";
 import { loadPalette } from "../src/forge/palette.ts";
+import { lookSheet } from "../src/forge/look.ts";
 import { decodePng, encodePng, type RgbaImage } from "../src/forge/png.ts";
 import { parseEnemyRemix, parseHeroRemix, remixEnemy, remixHero } from "../src/forge/remix.ts";
 import { GEMINI_IMAGE_MODEL, generateAiArt, hasImageKey, OPENAI_IMAGE_MODEL, stylePrompt } from "../src/forge/ai.ts";
@@ -271,6 +272,16 @@ test("AI mode asks each provider for a PNG from a current image model", async ()
   assert.ok(calls[1]!.url.endsWith(`/${GEMINI_IMAGE_MODEL}:generateContent`), "the key is not in the address");
   assert.equal(calls[1]!.headers["x-goog-api-key"], "g-test");
   assert.equal(calls[1]!.body.generationConfig.responseFormat.image.mimeType, "IMAGE_PNG");
+  // Both get the same example sheet, and are told not to copy from it.
+  const sheet = readFileSync(new URL("../assets/look/heroes.png", import.meta.url));
+  assert.equal(calls[0]!.url, "https://api.openai.com/v1/images/edits");
+  assert.equal(calls[0]!.body.images[0].image_url, `data:image/png;base64,${sheet.toString("base64")}`);
+  assert.equal(calls[1]!.body.contents[0].parts[1].inline_data.data, sheet.toString("base64"));
+  for (const words of [calls[0]!.body.prompt, calls[1]!.body.contents[0].parts[0].text]) assert.match(words, /never copy one from the sheet/);
+  for (const kind of ["hero", "enemy"] as const) {
+    const look = decodePng(lookSheet(kind)!);
+    assert.ok(look.w < 512 && look.h < 512, "some services refuse examples of 512 pixels or more");
+  }
   const retired = ["gpt-image-1", "dall-e-3", "gemini-2.0-flash-preview-image-generation"];
   assert.ok(!retired.includes(OPENAI_IMAGE_MODEL) && !retired.includes(GEMINI_IMAGE_MODEL));
 });

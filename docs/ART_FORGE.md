@@ -16,6 +16,14 @@ If a way fails, the game says why and uses the next free one. It never moves to 
 
 **Ready-made** is a shelf of 24 heroes and 24 monsters that ship with the game (`src/forge/shelf.ts`). They are recipes, not pictures, so they cost a few kilobytes and always match the current art.
 
+## The look, in pictures
+
+Alex picked eight pieces that define the look on 27 December 2026: the silver-haired elf mage, the red-haired bard, the dwarf in a helmet, the automaton with a lute, the nine-tailed fox, the purple dragon, the umbrella monster, and the town map.
+
+The first seven are on two small sheets, `assets/look/heroes.png` and `assets/look/monsters.png`. The matching sheet goes with the description to every image AI that takes examples, with the instruction to match the style and never copy a character. The town (`assets/scenes/town-map.png`) is the example for places, which the Art Forge doesn't make yet.
+
+A new pick replaces a sheet: keep it under 512 by 512 pixels, on plain magenta, with whole-number scaling.
+
 ## The parts
 
 - **Heroes:** 8 races, 5 jobs, 2 builds, 11 colours each for outfit and cape, and 8 companions. The face is the closest finished portrait, and the body follows its hair and skin. Hair on a portrait is only recoloured when someone chose a colour *and* that portrait's hair shares no shade with its skin or clothes.
