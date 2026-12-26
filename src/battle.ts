@@ -29,7 +29,7 @@ import { AskBook, NEED_WORDS } from "./asks.ts";
 import { readdirSync, rmSync } from "node:fs";
 import { attachAffinities, scanRepo, telegraphFor } from "./affinities.ts";
 import { comboBanner, comboForTurn, comboPrompt, eligibleCombos, scoreAdversarialCleanse, scoreContractStrike, type ComboOutcome } from "./combos.ts";
-import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import { CheckpointBook, answerFrom, commandWord, type BattleCommand } from "./commands.ts";
 import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gear.ts";
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
@@ -750,14 +750,12 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
           lockable: stats.files, statuses: smells.map((s) => s.id),
         });
         emit({ type: "checkpoint", id: cp.id, hero: c.id, sha: cp.sha, commands: cmds, bench: cp.bench, lockable: cp.lockable, statuses: cp.statuses });
-        say(`  ⏸ Save-point command: ${cmds.join(", ")}`);
+        say(`  ⏸ Save-point command: ${cmds.map(commandWord).join(", ")}`);
         if (process.stdin.isTTY) {
           const rl = createInterface({ input: process.stdin, output: process.stdout });
           try {
-            const line = (await rl.question(`    [${cp.id}] ${cmds.join(" | ")} > `)).trim();
-            const [raw, arg] = line.split(/\s+/);
-            const decision = (cmds.includes(raw as BattleCommand) ? raw : "continue") as BattleCommand;
-            book.decide(cp.id, decision, { to: decision === "tag-in" ? arg : undefined, files: decision === "guard" && arg ? arg.split(",") : undefined });
+            const { decision, ...extra } = answerFrom(await rl.question(`    [${cp.id}] ${cmds.map(commandWord).join(" | ")} > `), cmds);
+            book.decide(cp.id, decision, extra);
           } catch { /* fall through to wait/timeout */ }
           finally { rl.close(); }
         }
