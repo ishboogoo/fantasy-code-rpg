@@ -30,13 +30,13 @@ test("a player's own spell is just its name; versions of another one take numera
   assert.throws(() => makeSpell(home, { title: "", plain: "", body: base.body, changes: "x" }, base.id), /still says the same/);
   const two = makeSpell(home, { title: "ignored", plain: "For pages.", body: "Shorter.", changes: "Only for web pages" }, base.id);
   const three = makeSpell(home, { title: "", plain: "", body: "Shorter still.", changes: "Shorter" }, two.id);
-  assert.deepEqual([spellName(two), spellName(three)], ["Feather Step II", "Feather Step III"]);
+  assert.deepEqual([spellName(two), spellName(three)], ["Feather Step I", "Feather Step II"]);
   assert.deepEqual([two.parent?.key, three.parent?.key, three.root], ["feather-step", two.key, "feather-step"]);
   assert.equal(two.licence, base.licence);
   assert.ok(two.credits!.includes(base.author!), "the author's name stays on every version");
   assert.equal(two.author, undefined, "and the player's own name isn't guessed");
   assert.equal(findSpell(home, "feather-step").body, base.body, "the first one stays as it is");
-  assert.doesNotMatch(quoteSpells([two]).join("\n"), /Feather Step II/, "a numeral means nothing to a hero");
+  assert.doesNotMatch(quoteSpells([two]).join("\n"), /Feather Step I/, "a numeral means nothing to a hero");
   const c = hero("aria", "mock");
   teach(home, c, "feather-step");
   assert.equal(teach(home, c, two.id).ready, false, "one version of a spell at a time");
@@ -65,7 +65,7 @@ test("a friend's numbered version takes the next free numeral here, and isn't yo
   const { root: home } = player();
   makeSpell(home, { title: "", plain: "", body: "Mine.", changes: "b" }, "trap-sense");
   const got = addSpell(home, theirs);
-  assert.deepEqual([spellName(got), got.yours], ["Trap Sense III", false]);
+  assert.deepEqual([spellName(got), got.yours], ["Trap Sense II", false]);
 });
 
 test("the wizard is told only what the player said and what is on the shelf, and answers one of three ways", () => {
@@ -120,7 +120,7 @@ test("the Library's screen can keep, change and version a spell", async () => {
     const a = await cmd({ cmd: "makeSpell", draft: { title: "Quiet Hands", plain: "p", body: "one" } });
     assert.deepEqual([a.ok, a.id], [true, "quiet-hands"]);
     assert.equal((await cmd({ cmd: "makeSpell", edit: a.id, draft: { title: "Quiet Hands", plain: "p", body: "two" } })).ok, true);
-    assert.equal((await cmd({ cmd: "makeSpell", from: "trap-sense", draft: { body: "x", changes: "y" } })).mark, "II");
+    assert.equal((await cmd({ cmd: "makeSpell", from: "trap-sense", draft: { body: "x", changes: "y" } })).mark, "I");
     assert.equal((await cmd({ cmd: "makeSpell", edit: "trap-sense", draft: { body: "x" } })).ok, false);
     assert.match((await cmd({ cmd: "askWizard", ask: { wish: "x" } })).message, /real AI/);
     assert.match(readFileSync(join(store.root, "spells", "quiet-hands.md"), "utf8"), /two/);

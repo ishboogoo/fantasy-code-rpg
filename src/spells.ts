@@ -241,7 +241,7 @@ export function addSpell(home: string, input: string): ShelfSpell {
   const shelf = spellShelf(home);
   const twin = shelf.find((x) => spellHash(x) === spellHash(s));
   if (twin) { if (!twin.open) rememberOpened(twin); return { ...twin, open: true }; }
-  // A numeral only counts the versions in one guild, so a friend's II takes the next free one here.
+  // A numeral only counts the versions in one guild, so a friend's I takes the next free one here.
   return shelve(home, shelf, s.mark ? { ...s, mark: nextNumeral(shelf, familyOf(s)) } : s, false);
 }
 
@@ -266,15 +266,15 @@ export function numeral(n: number): string {
   return out;
 }
 
-/** The first spell of a family is just its name, so versions made here start at II. */
+/** The first spell of a family is just its name; its first version made here is I. */
 function nextNumeral(shelf: ShelfSpell[], family: string): string {
   const used = new Set(shelf.filter((s) => familyOf(s) === family).map((s) => s.mark));
-  let n = 2;
+  let n = 1;
   while (used.has(numeral(n))) n++;
   return numeral(n);
 }
 
-/** Its name as players see it: Feather Step, Feather Step II. */
+/** Its name as players see it: Feather Step, Feather Step I. */
 export function spellName(s: Spell): string { return s.mark ? `${s.title} ${s.mark}` : s.title; }
 
 /** Keep a spell the player made: a new one, or a version of `from`, which stays as it is. */
