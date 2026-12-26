@@ -70,7 +70,6 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
   return {
     ...extra,
     settings: settings(w),
-    practice: isPractice(w),
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -119,6 +118,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       helpers: w.party.filter((c) => c.id !== a.hero && permissionsFor(c.tier)[a.need]).map((c) => ({ id: c.id, name: c.name })) })),
     lore: store.lore().split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).slice(-12),
     overdrive: overdriveOf(w),
+    practice: isPractice(w),
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     knowledge: knowledgeOf(w.settings),
