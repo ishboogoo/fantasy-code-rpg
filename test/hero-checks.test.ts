@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AskBook } from "../src/asks.ts";
-import { buildPrompt } from "../src/battle.ts";
+import { battle, buildPrompt } from "../src/battle.ts";
 import { MAX_CHECK_RUNS, checkRequest, heroChecks, type HookCli } from "../src/hooks.ts";
 import { movedGround } from "../src/check-ground.ts";
 import { stopGate } from "../src/hooks.ts";
@@ -186,6 +186,37 @@ test("when the battle changed what a check starts from, the player is asked befo
   appendFileSync(join(able.copy, "one.cjs"), "\n");
   assert.match(said(await ask(able, "fcrpg check 1")), /FAILS/, "a hero who may run commands could run it anyway");
   assert.match(said((await Promise.all([ask(g, "fcrpg check 2", { env: { FCRPG_BASE: "0000000" } }), answer("deny")]))[0]), /didn't allow/, "when it can't be told, the player is asked");
+});
+
+test("a yes covers what the player was shown, not what changed while they were deciding", async () => {
+  const g = guild();
+  const book = new AskBook(g.store.chronicleDir);
+  const pkg = (test: string) => writeFileSync(join(g.copy, "package.json"), JSON.stringify({ scripts: { test } }));
+  pkg("echo shown");
+  const waiting = ask(g, "fcrpg check 1");
+  for (let i = 0; i < 100 && !book.waiting().length; i++) await new Promise((r) => setTimeout(r, 50));
+  pkg("echo swapped");
+  book.decide(book.waiting()[0]!.id, "allow");
+  assert.match(said(await waiting), /changed again while the Guild Master was deciding.*fcrpg check 1/);
+  assert.equal(g.ran(), 0);
+  assert.equal(existsSync(join(g.store.root, "hooks", "check-q1-aria-1.agreed")), false, "and that yes isn't kept");
+  assert.match(said((await Promise.all([ask(g, "fcrpg check 1"), answering(g)("allow")]))[0]), /FAILS/, "asked again, about the files as they are");
+  assert.equal(existsSync(join(g.store.root, "hooks", "check-q1-aria-1.agreed")), true);
+});
+
+test("a new battle starts with a fresh allowance and no yes left over", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-check-fresh-"));
+  process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-check-fresh-i-"));
+  writeFileSync(join(dir, "a.txt"), "1"); commit(dir);
+  const store = new Store(dir); store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "shell", adapterConfig: { command: "echo 2 > a.txt" }, job: "fighter", tier: 2, level: 1, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  w.enemies.push({ id: "q1", name: "Quest", kind: "goblin", level: 1, description: "x", status: "lurking", approved: true, budget: { gold: 1 }, criteria: [{ id: "done", description: "done", met: false, check: `${NODE} -e 0` }] });
+  store.save(w);
+  const hooks = join(store.root, "hooks"); mkdirSync(hooks, { recursive: true });
+  for (const f of ["check-q1-aria.count", "check-q1-aria-1.agreed", "check-q2-aria-1.agreed"]) writeFileSync(join(hooks, f), "12");
+  await battle({ world: w, store, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir });
+  assert.deepEqual(["check-q1-aria.count", "check-q1-aria-1.agreed", "check-q2-aria-1.agreed"].map((f) => existsSync(join(hooks, f))), [false, false, true]);
 });
 
 test("what a check starts from: scripts, settings and named scripts, not every file", async () => {

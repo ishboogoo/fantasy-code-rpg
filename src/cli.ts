@@ -835,7 +835,11 @@ async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | unde
     const answer = await book.wait(ask.id, (s.load().settings?.askTimeoutSec ?? 300) * 1000);
     s.event({ type: "answer", ask: ask.id, hero: c.id, decision: answer.decision, to: answer.to, expired: answer.status === "expired" });
     if (answer.decision !== "allow") return no("The Guild Master didn't allow that check just now. The game runs every check when you finish.");
-    // The same files, unchanged since this yes, don't need asking about again in this battle.
+    // The yes was for the files as they were when the question went up. A party member, or an edit sent along with
+    // this request, may have changed them while you were reading.
+    const nowMoved = base && moved ? await movedGround(at.battleDir, base, check.check) : null;
+    if (moved && base && nowMoved?.stamp !== moved.stamp) return no(`What this check starts from changed again while the Guild Master was deciding, so it didn't run. Ask for it again: fcrpg check ${check.n}.`);
+    // The same files, unchanged since this yes, don't need asking about again in this battle (battle() clears it).
     if (moved?.files.length) { mkdirSync(join(s.root, "hooks"), { recursive: true }); writeFileSync(agreed, moved.stamp); }
   }
   const r = await runHeroCheck({ home: s.root, quest: foe, characterId: c.id, cwd: at.battleDir, n: wish.n, only: at.only });
