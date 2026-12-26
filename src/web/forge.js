@@ -1,4 +1,4 @@
-// Art Forge: dual-mode hero/enemy generation, live pixel preview, share codes and import.
+// Art Forge: three ways to make a hero or enemy, a ready-made shelf, live previews, share codes and import.
 (function () {
   var S = G.scenes, t = G.t, el = G.el;
 
@@ -14,6 +14,9 @@
     return Promise.resolve();
   }
 
+  /** The server speaks English; its sentences are looked up for Japanese. */
+  function say(text) { return window.tEngine(text || ''); }
+
   S.forge = function (params) {
     params = params || {};
     var from = params.from || 'town';
@@ -23,8 +26,10 @@
     left.appendChild(el('div', 'quiet', t('artForgeHelp')));
 
     var kind = params.kind === 'enemy' ? 'enemy' : 'hero';
-    var mode = params.mode === 'ai' ? 'ai' : 'remix';
-    var preview = null;
+    var helper = G.state.forgeHelper;
+    // A wired hero picks best. With none, the player's own words do.
+    var mode = params.mode === 'ai' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
+    var preview = null, picked = 0;
     var savedId = params.id || null;
 
     function field(parent, label, input) {
@@ -32,31 +37,33 @@
       l.appendChild(el('span', 'label', label)); l.appendChild(input); parent.appendChild(l); return input;
     }
     var name = field(left, t('name'), el('input')); name.maxLength = 24;
-    var desc = el('textarea'); desc.rows = 4; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc');
-    left.appendChild(el('div', 'label', t('forgeDesc')));
+    var desc = el('textarea'); desc.rows = 3; desc.style.cssText = 'width:100%;margin:8px 0'; desc.placeholder = t('forgeDesc'); desc.setAttribute('aria-label', t('forgeDesc'));
     left.appendChild(desc);
 
     var kindRow = el('div'); left.appendChild(kindRow);
     var modeRow = el('div'); left.appendChild(modeRow);
+    var how = el('div', 'quiet'); how.id = 'forge-how'; left.appendChild(how);
+    var MODES = ['guided', 'remix', 'ai'];
     function refreshToggles() {
       kindRow.innerHTML = ''; modeRow.innerHTML = '';
       G.menu(kindRow, [
         { label: t('forgeHero'), action: function () { kind = 'hero'; refreshToggles(); } },
         { label: t('forgeEnemy'), action: function () { kind = 'enemy'; refreshToggles(); } },
-      ], { row: true, small: true });
+      ], { row: true, small: true, start: kind === 'hero' ? 0 : 1 });
       G.menu(modeRow, [
-        { label: t('forgeAi'), action: function () { mode = 'ai'; refreshToggles(); } },
+        { label: t('forgeGuided'), action: function () { mode = 'guided'; refreshToggles(); } },
         { label: t('forgeRemix'), action: function () { mode = 'remix'; refreshToggles(); } },
-      ], { row: true, small: true });
+        { label: t('forgeAi'), action: function () { mode = 'ai'; refreshToggles(); } },
+      ], { row: true, small: true, start: MODES.indexOf(mode) });
       kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#f5efe0' : '#a8b8d8'; });
-      modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? mode === 'ai' : mode === 'remix') ? '#f5efe0' : '#a8b8d8'; });
+      modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = MODES[i] === mode ? '#f5efe0' : '#a8b8d8'; });
+      var keys = G.state.forgeKeys || {}, painted = keys.openai || keys.gemini;
+      how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp', { hero: helper }) : t('forgeGuidedNone'))
+        : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
     }
     refreshToggles();
 
-    var keys = G.state.forgeKeys || {};
-    left.appendChild(el('div', 'quiet', (keys.openai || keys.gemini) ? t('forgeKeyReady') : t('forgeKeyMissing')));
-
-    var status = el('div', 'quiet'); left.appendChild(status);
+    var status = el('div', 'quiet'); status.setAttribute('role', 'status'); left.appendChild(status);
 
     var right = G.win(454, 8, 686, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('forgePreview')));
@@ -65,57 +72,92 @@
     var shareBox = el('textarea'); shareBox.rows = 3; shareBox.style.cssText = 'width:100%;margin:8px 0'; shareBox.placeholder = t('forgeShareHint');
     right.appendChild(shareBox);
 
+    /** Everything on offer: three takes, one painted picture, a shared piece or a saved one. */
+    function choices(p) { return !p ? [] : p.takes || [p.hero || p.enemy || p.art].filter(Boolean); }
+
+    function drawPiece(art, k) {
+      var box = el('div'); box.style.cssText = 'display:flex;align-items:flex-end;gap:8px';
+      if (art.stages) box.appendChild(paintSprite(art.stages[0], k));
+      else { box.appendChild(paintSprite(art.portrait, 1)); box.appendChild(paintSprite(art.sprite, k)); }
+      return box;
+    }
+
     function showPreview(p) {
-      preview = p; stage.innerHTML = '';
+      preview = p; picked = 0; stage.innerHTML = '';
       if (!p) { stage.appendChild(el('div', 'quiet', t('forgeEmpty'))); return; }
-      status.textContent = p.message || '';
-      if (p.hero) {
-        var port = paintSprite(p.hero.portrait, 3); port.setAttribute('aria-label', p.hero.name);
-        var spr = paintSprite(p.hero.sprite, 4);
-        stage.appendChild(port); stage.appendChild(spr);
-        stage.appendChild(el('div', 'h1', p.hero.name));
-      } else if (p.enemy) {
-        p.enemy.stages.forEach(function (s, i) {
+      status.textContent = say(p.message);
+      drawChoices();
+    }
+
+    function drawChoices() {
+      stage.innerHTML = '';
+      var list = choices(preview), art = list[picked];
+      if (!art) return;
+      var big = el('div'); big.style.cssText = 'display:flex;gap:18px;align-items:flex-end;justify-content:center;width:100%;min-height:210px';
+      if (art.stages) {
+        art.stages.forEach(function (s, i) {
           var col = el('div'); col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:6px';
           col.appendChild(paintSprite(s, 3));
           col.appendChild(el('div', 'quiet', t('stage') + ' ' + i));
-          stage.appendChild(col);
+          big.appendChild(col);
         });
-        stage.appendChild(el('div', 'h1', p.enemy.name));
-      } else if (p.art) {
-        showPreview(p.art.kind === 'hero' ? { hero: p.art, message: p.message } : { enemy: p.art, message: p.message });
+      } else {
+        var port = paintSprite(art.portrait, 3); port.setAttribute('aria-label', art.name);
+        big.appendChild(port); big.appendChild(paintSprite(art.sprite, 4));
       }
+      stage.appendChild(big);
+      stage.appendChild(el('div', 'h1', art.name));
+      if (art.mode === 'ai') stage.appendChild(el('div', 'quiet', t('forgeMadeWithAi')));
+      if (list.length < 2) return;
+      var row = el('div'); row.className = 'forge-takes'; row.style.cssText = 'display:flex;gap:10px;justify-content:center;width:100%;flex-wrap:wrap';
+      list.forEach(function (a, i) {
+        // Real battle size on the battle screen's own dark, because that is where it has to read.
+        var b = el('button'); b.type = 'button';
+        b.style.cssText = 'background:#0a1026;padding:8px;cursor:pointer;border:2px solid ' + (i === picked ? '#c8a45c' : '#2a3c6c');
+        b.setAttribute('aria-pressed', String(i === picked)); b.setAttribute('aria-label', (preview.shelf ? a.name : t('forgeTake') + ' ' + (i + 1)));
+        b.appendChild(drawPiece(a, preview.shelf ? 1 : 2));
+        b.addEventListener('click', function () { picked = i; savedId = null; drawChoices(); });
+        row.appendChild(b);
+      });
+      stage.appendChild(row);
     }
     showPreview(null);
 
-    function currentArt() {
-      if (preview && preview.hero) return preview.hero;
-      if (preview && preview.enemy) return preview.enemy;
-      if (preview && preview.art) return preview.art;
-      return null;
+    function currentArt() { return choices(preview)[picked] || null; }
+
+    var shelfPage = 0, shelfKind = null, busy = false;
+    function openShelf() {
+      if (shelfKind !== kind) { shelfKind = kind; shelfPage = 0; }
+      G.cmd('forgeShelf', { kind: kind, page: shelfPage }).then(function (r) {
+        shelfPage = (r.page + 1) % r.pages; savedId = null;
+        showPreview({ takes: r.arts, shelf: true, message: t('forgeShelfPage', { n: r.page + 1, of: r.pages }) });
+      }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); });
     }
 
     G.menu(left, [
       { label: t('forgeMake'), action: function () {
+        if (busy) return;
         if (!desc.value.trim()) { desc.focus(); return; }
-        status.textContent = t('forgeWorking');
+        busy = true;
+        status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
         G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value }).then(function (r) {
-          showPreview(r.preview); savedId = null;
-        }).catch(function (e) { status.textContent = e.message || t('forgeFail'); });
+          savedId = null; showPreview(r.preview);
+        }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
       } },
+      { label: t('forgeShelf'), action: openShelf },
       { label: t('forgeSave'), action: function () {
-        if (!desc.value.trim() && !currentArt()) { desc.focus(); return; }
-        G.cmd('forgeSave', { kind: kind, mode: mode, description: desc.value || (currentArt() && currentArt().description) || 'hero', name: name.value }).then(function (r) {
-          G.toast(r.message); savedId = r.id; showPreview(r.preview);
-        });
+        var art = currentArt();
+        if (!art) { G.toast(t('forgeEmpty'), true); return; }
+        if (savedId && savedId === art.id) { G.toast(t('forgeAlready')); return; }
+        G.cmd('forgeSave', { kind: art.kind, id: art.id }).then(function (r) { G.toast(r.message); savedId = r.id; })
+          .catch(function (e) { G.toast(e.message || t('forgeFail'), true); });
       } },
       { label: t('toTown'), action: function () { G.go(from === 'settings' ? 'settings' : from === 'tavern' ? 'tavern' : 'town', from === 'settings' ? { from: 'town' } : {}); } },
     ], { small: true });
 
     G.menu(right, [
       { label: t('forgeShare'), action: function () {
-        var art = currentArt();
-        var id = savedId || (art && art.id);
+        var id = savedId;
         if (!id) { G.toast(t('forgeNeedSave'), true); return; }
         G.cmd('forgeExport', { id: id }).then(function (r) {
           shareBox.value = r.code;

@@ -106,8 +106,8 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg raid post "<title>" --hp <n> --bounty "<reward>" [--repo owner/name] [--desc "..."] [--kind dragon] [--stage 2] [--creator name]
   fcrpg raid join <code>                   Import a Raid Invite Code (FCRPG-RAID-...)
   fcrpg raid pitch <id> --by "<name>" --note "<contribution>" [--pr <url>] [--damage <n>] [--job fighter]
-  fcrpg forge hero "<description>" [--mode ai|remix] [--name ...]
-  fcrpg forge enemy "<description>" [--mode ai|remix] [--name ...]
+  fcrpg forge hero "<description>" [--mode guided|remix|ai] [--name ...]   A wired hero, your words or an image AI makes it
+  fcrpg forge enemy "<description>" [--mode guided|remix|ai] [--name ...]
   fcrpg forge export <id> [--file name.fcrpg-art.json]   Print a share code, or write a .fcrpg-art.json file
   fcrpg forge import <code-or-file>        Validate and install shared art into .fcrpg/custom-art/
   fcrpg gate --cli claude|codex|gemini     Before-tool hook: one rulebook for all three CLIs (installed automatically)
@@ -861,8 +861,9 @@ async function forgeCmd(): Promise<void> {
   const sub = rest[0];
   if (sub === "hero" || sub === "enemy") {
     const description = rest.slice(1).join(" ").trim();
-    if (!description) throw new Error(`Usage: forge ${sub} "<description>" [--mode ai|remix] [--name ...]`);
-    const preview = await forgeAndSave(store.root, sub, description, { mode: values.mode, name: values.name, world });
+    if (!description) throw new Error(`Usage: forge ${sub} "<description>" [--mode guided|remix|ai] [--name ...]`);
+    const { artGuide } = await import("./forge/guide.ts");
+    const preview = await forgeAndSave(store.root, sub, description, { mode: values.mode, name: values.name, world, guide: values.mode === "guided" ? artGuide(world, store) : undefined });
     store.save(world);
     const art = preview.hero ?? preview.enemy;
     console.log(box("ART FORGE", [preview.message, `${preview.name} (${art?.id})`, `Saved in .fcrpg/custom-art/`]));

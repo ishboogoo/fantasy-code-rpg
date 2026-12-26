@@ -4,6 +4,7 @@
 // Every hero here works with read-only permissions, whatever their rank,
 // so these stages are safe to run automatically.
 
+import { dirname } from "node:path";
 import { ADAPTERS } from "./adapters/index.ts";
 import { classify } from "./gate.ts";
 import { permissionsFor } from "./rules.ts";
@@ -62,8 +63,10 @@ export function pickHelper(world: World, prefer: Character["job"][], exclude: Se
   return ok.sort((a, b) => rank(a) - rank(b))[0];
 }
 
-async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
-  const stranger = guildNotYours(cwd);
+/** Put one question to a hero, read-only, and pay for it. */
+export async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
+  // The guild is what has to be yours, wherever the hero sits: the Art Forge asks from an empty folder.
+  const stranger = guildNotYours(dirname(store.root)) ?? guildNotYours(cwd);
   if (stranger) throw new Error(stranger);
   const r = await ADAPTERS[c.adapter].run({ character: c, prompt, cwd, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
   spend(world, c, r.costGold, r.costMp);
