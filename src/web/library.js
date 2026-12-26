@@ -176,7 +176,7 @@
     if (c && !st) items.push({ label: t('lib.teach', { name: c.name }), action: function () { act('teachSpell', { hero: c.id, spell: s.id }, function (x) { return t(x.ready ? 'lib.learned' : 'lib.learnedAway', v); }, back); } });
     else if (c) items.push({ label: t(st === 'ready' ? 'lib.putAway' : 'lib.makeReady'), action: function () { act('readySpell', { hero: c.id, spell: s.id, on: st !== 'ready' }, t(st === 'ready' ? 'lib.wentAway' : 'lib.madeReady', v), back); } });
     if (G.scenes.spar) items.push({ label: t('lib.sparWith'), action: function () { G.go('spar', from ? { spell: s.id, against: from.id, hero: c && c.id } : { spell: s.id, hero: c && c.id }); } });
-    items.push({ label: t('lib.version'), action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { startOn({ from: s.id }, r.spell); }); } });
+    items.push({ label: t('lib.own'), action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { startOn({ from: s.id }, r.spell); }); } });
     items.push({ label: t('back'), action: function () { G.go('library'); } });
     var menu = G.menu(G.win(340, 536, 800, null), items, { row: true, small: true }), inFoot = params.foot || stars.length < 2;
     function mark() { menu.el.classList.toggle('idle', !inFoot); }
@@ -265,7 +265,7 @@
       if (s.open) items.push({ label: t('lib.share'), action: function () {
         G.cmd('shareSpell', { spell: id }).then(function (x) { G.go('library', { page: 'share', code: x.code, spell: id }); });
       } });
-      if (s.open) items.push({ label: t(dim ? 'lib.mend' : s.yours ? 'lib.edit' : 'lib.version'), action: function () {
+      if (s.open) items.push({ label: t(dim ? 'lib.mend' : s.yours ? 'lib.edit' : 'lib.own'), action: function () {
         startOn(s.yours && !dim ? { edit: id } : { from: id }, r.spell, dim ? s.trouble : null);
       } });
       if (!s.builtIn) items.push({ label: t('lib.remove'), action: function () { act('removeSpell', { spell: id }, t('lib.gone', v), {}); } });
@@ -348,7 +348,7 @@
       right.appendChild(el('div', 'gold', titleOf(s))); right.appendChild(el('div', '', plainOf(s)));
       if (w.why) right.appendChild(el('div', 'lib-gist', w.why));
       items = [{ label: t('lib.read'), disabled: !!w.busy, action: function () { G.go('library', { spell: s.id }); } },
-        { label: t('lib.version'), disabled: !!w.busy, action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { var said = w.wish; work = newWork({ from: s.id }, r.spell); work.wish = said; G.go('library', { page: 'make' }); }); } },
+        { label: t('lib.own'), disabled: !!w.busy, action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { var said = w.wish; work = newWork({ from: s.id }, r.spell); work.wish = said; G.go('library', { page: 'make' }); }); } },
         wizardButton('lib.another', function () { return { fresh: true }; })];
     } else {
       var d = w.draft;
