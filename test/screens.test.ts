@@ -75,6 +75,59 @@ async function withGame(url: string, run: (evalPage: (expression: string) => Pro
   }
 }
 
+test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-stage-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  for (const [id, fails] of [["s0", 0], ["s1", 1], ["s2", 2]] as const) {
+    w.enemies.push({ id, name: `Slime ${fails}`, kind: "slime", level: 1, description: id, status: "lurking", budget: {}, approved: true,
+      criteria: [{ id: "works", description: "it works", met: false }] });
+    for (let i = 0; i < fails; i++) {
+      w.battles.push({
+        id: `${id}-b${i}`, enemyId: id, party: [{ characterId: "aria", share: 1 }], costGold: 0, costMp: 0, turns: 1,
+        verdict: { outcome: "defeat", correctness: 0, quality: 0.5, notes: "", judgedBy: "tests" },
+        xpAwarded: {}, promotions: [], curses: [], at: "", review: "nothing",
+      });
+    }
+  }
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.go('board')");
+      await waitFor(async () => /stage 2/.test(String(await evalPage("document.body.innerText"))), 8000, "the quest board stages");
+      const text = String(await evalPage("document.body.innerText"));
+      assert.match(text, /stage 0/);
+      assert.match(text, /stage 1/);
+      assert.match(text, /stage 2/);
+      const prints = await evalPage(`(() => {
+        return G.state.quests.map((q) => {
+          const cv = G.foeCanvas(q, 2);
+          return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.join(',');
+        });
+      })()`) as string[];
+      assert.equal(prints.length, 3);
+      assert.notEqual(prints[0], prints[1]);
+      assert.notEqual(prints[1], prints[2]);
+      assert.notEqual(prints[0], prints[2]);
+
+      await evalPage("G.cmd('battle', { id: 's2', party: ['aria'] })");
+      await evalPage("G.go('battle')");
+      await waitFor(async () => /stage 2/.test(String(await evalPage("document.body.innerText"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 10000, "the stage 2 battle");
+      const battlePrint = await evalPage(`(() => {
+        const cv = document.querySelector('.foe canvas');
+        return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.join(',');
+      })()`);
+      const stage2Print = await evalPage(`G.foeCanvas(G.quest('s2'), 3).getContext('2d').getImageData(0, 0, G.foeCanvas(G.quest('s2'), 3).width, G.foeCanvas(G.quest('s2'), 3).height).data.join(',')`);
+      assert.equal(battlePrint, stage2Print, "the battle screen draws the evolved slime");
+    });
+  } finally {
+    server.close();
+  }
+});
+
 test("the browser screens draw the title, town, party and battle", { skip: !chromeBin || process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-"));
   const store = new Store(dir);

@@ -292,10 +292,22 @@ Still the older style, or out of date:
 - Verdict: kept. Stage 2 now changes the silhouette. Stage 1 is still the weaker far-view mark.
 - Lesson: a rim color does not survive shrinking. A horn or a spike does, if it is large enough to change the outline.
 
+### 38. Show evolution stages in live play
+- Method: read the stage from the same settled failures as the enemy state machine. No losses is stage 0, one settled loss is stage 1, two settled losses is stage 2. A result still at the Treasure Vault does not advance the stage. The play state sends that stage with each quest, the battle start event carries it, and the quest board and the battle screen draw `foe2` with that stage.
+- Result: a fresh quest appears as stage 0. After a settled loss it returns as stage 1, and after a second settled loss as stage 2. The board and the battle screen both show the matching sprite and the stage number.
+- Verdict: kept.
+- Lesson: the stage has to come from the battle ledger. A hardcoded stage 0 hid every later form, even after the art existed.
+
+### 39. Slime stages that change silhouette, mass, and color
+- Method: leave the stage 0 slime as the converted blob. Stage 1 grows three short spikes and side spikes, cuts valleys in the outline, and shifts the body toward olive, with an ember rim. Stage 2 grows a tall gold crown joined to the head, longer spikes, a teal body, and a gold rim. Eyes, mouth, and the dark outline stay. The marks are drawn on the same pixel grid. No blur, and the slime is not shrunk to make room.
+- Result: at battle size, board size, and half-size far view, stage 0 is a smooth green blob, stage 1 is a spiked olive slime, and stage 2 is a crowned teal slime. The face stays clear.
+- Verdict: kept.
+- Lesson: a small horn on a round slime disappears at half size. The stage has to change the outline, the height, and the body color together.
+
 ## What is on the branch now
 - Battle heroes and cards: converted poses on one 42×54 grid. Idle, attack, and victory use the same scale and the same sampling. One baked look per job.
 - Portraits: demo seeds stay. Exact converted looks stay. Dwarf women clerics and bards now have converted portraits. Any other look uses a converted portrait of the same race, build, and job.
-- Foes: converted art. Stage 1 has an ember horn, spikes, and outline. Stage 2 has two gold horns, spikes, and outline. The nurikabe stages differ by moss, cracks, and damage. The play screen still draws stage 0, so a player never sees stage 1 or stage 2.
+- Foes: converted art. Most kinds use horns and spikes on later stages. The slime stages change silhouette, height, and body color. The nurikabe stages differ by moss, cracks, and damage. The quest board and the battle screen draw the stage from settled failures, so a player can see stage 0, stage 1, and stage 2.
 - Cover: the party matches the unified battle heroes. The poster dragon stays the silhouette.
-- Town, battle background, rain, quest-board foes, and the party portraits already matched the converted style and were left as they were.
+- Town, battle background, rain, and the party portraits already matched the converted style and were left as they were.
 - Settings, library, and the treasure vault are text on the rain background. There is no separate ledger scene.

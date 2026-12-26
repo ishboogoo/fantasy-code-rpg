@@ -131,7 +131,7 @@
     cv.setAttribute('aria-label', c.name);
     return cv;
   };
-  G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), foe2({ kind: q.kind, stage: 0, biome: 'ui', seed: q.id }), k || 3, false); };
+  G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id }), k || 3, false); };
 
   // ---- DOM helpers ----
   G.el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };

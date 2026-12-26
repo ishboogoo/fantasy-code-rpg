@@ -210,7 +210,7 @@
       p.appendChild(el('div', 'wanted', t('wanted')));
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
       p.appendChild(el('div', '', q.name));
-      p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
+      p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
       p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
       p.addEventListener('mouseenter', function () { select(i); });

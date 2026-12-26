@@ -53,10 +53,14 @@
     var foeEl = null;
     function drawQuest(q, hp, maxHp) {
       quest.children[0].textContent = q ? q.name : t('noBattle');
-      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + q.kind + ' · Lv ' + q.level : '';
+      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) : '';
       drawHpBar(hp, maxHp);
       foeHolder.innerHTML = ''; foeEl = null;
-      if (q) { foeEl = el('div', 'foe'); foeEl.appendChild(G.foeCanvas(q, 3)); foeHolder.appendChild(foeEl); }
+      if (q) {
+        var live = G.quest(q.id);
+        if (live && live.stage != null) q.stage = live.stage;
+        foeEl = el('div', 'foe'); foeEl.appendChild(G.foeCanvas(q, 3)); foeHolder.appendChild(foeEl);
+      }
     }
     function drawHpBar(hp, maxHp) {
       var bar = quest.children[2]; bar.innerHTML = '';

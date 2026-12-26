@@ -8,7 +8,7 @@ import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
 import { battle, keepBattle, undoBattle } from "../src/battle.ts";
 import {
-  MAX_FAILED_ATTEMPTS, battleBlocked, canTransition, enemyState, failedAttempts, syncEnemyStates,
+  MAX_FAILED_ATTEMPTS, battleBlocked, canTransition, enemyStage, enemyState, failedAttempts, syncEnemyStates,
 } from "../src/enemies.ts";
 import type { BattleReport, Character, Enemy, World } from "../src/types.ts";
 
@@ -182,6 +182,18 @@ test("an explicit close-as-done beats a cached escaped status with no battles", 
   enemy.closed = "done";
   const world: World = { version: 1, party: [], enemies: [enemy], treasury: { gold: 1, spent: 0 }, battles: [] };
   assert.equal(enemyState(world, enemy), "defeated");
+});
+
+test("evolution stage follows settled failures, and a result at the Vault does not advance it", () => {
+  const enemy = quest();
+  const world: World = { version: 1, party: [], enemies: [enemy], treasury: { gold: 1, spent: 0 }, battles: [] };
+  assert.equal(enemyStage(world, "q1"), 0);
+  world.battles.push(report({ id: "b1", enemyId: "q1", review: "nothing" }));
+  assert.equal(enemyStage(world, "q1"), 1);
+  world.battles.push(report({ id: "b2", enemyId: "q1", review: "pending", verdict: { outcome: "defeat", correctness: 0, quality: 0.5, notes: "", judgedBy: "tests" } }));
+  assert.equal(enemyStage(world, "q1"), 1, "a fight still at the Vault is not a settled loss");
+  world.battles[1].review = "undone";
+  assert.equal(enemyStage(world, "q1"), 2);
 });
 
 test("an old guild that stored fled or a hand-closed defeat still reads correctly", () => {

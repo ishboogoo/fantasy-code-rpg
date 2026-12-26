@@ -39,6 +39,34 @@ test("the browser server needs its one-time key, and never sends hero settings",
   }
 });
 
+test("the play state reports enemy evolution stages from settled failures", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-play-stage-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  for (const [id, fails] of [["s0", 0], ["s1", 1], ["s2", 2]] as const) {
+    w.enemies.push({ id, name: id, kind: "slime", level: 1, description: id, status: "lurking", budget: {},
+      criteria: [{ id: "works", description: "it works", met: false }] });
+    for (let i = 0; i < fails; i++) {
+      w.battles.push({
+        id: `${id}-b${i}`, enemyId: id, party: [], costGold: 0, costMp: 0, turns: 1,
+        verdict: { outcome: "defeat", correctness: 0, quality: 0.5, notes: "", judgedBy: "tests" },
+        xpAwarded: {}, promotions: [], curses: [], at: "", review: "nothing",
+      });
+    }
+  }
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    const token = new URL(server.url).searchParams.get("t")!;
+    const base = server.url.split("?")[0];
+    const state = await (await fetch(`${base}api/state`, { headers: { "x-fcrpg-token": token } })).json() as { quests: Array<{ id: string; stage: number }> };
+    assert.deepEqual(state.quests.map((q) => [q.id, q.stage]), [["s0", 0], ["s1", 1], ["s2", 2]]);
+  } finally {
+    server.close();
+  }
+});
+
 test("tool calls become named moves", () => {
   assert.deepEqual(moveFor("claude", "Edit", { file_path: "src/a.ts" }), { move: "FORGE", target: "src/a.ts" });
   assert.equal(moveFor("claude", "Bash", { command: "npm test" }).move, "TRIAL");
