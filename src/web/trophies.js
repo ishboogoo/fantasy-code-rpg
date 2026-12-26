@@ -263,20 +263,20 @@
     var help = el('div', 'quiet trophy-help', t('trophyHelp'));
     head.appendChild(help);
 
-    var shelfWin = G.win(12, 102, 1128, 128);
+    var shelfWin = G.win(12, 102, 1128, 150);
     shelfWin.classList.add('trophy-shelf-win');
     shelfWin.appendChild(el('div', 'label', t('trophyShelf')));
     var shelf = el('div', 'trophy-shelf');
     shelfWin.appendChild(shelf);
 
-    var board = G.win(12, 236, 1128, 306, 'scroll');
+    var board = G.win(12, 258, 1128, 272, 'scroll');
     board.classList.add('trophy-board');
     var filters = el('div', 'trophy-filters');
     board.appendChild(filters);
     var grid = el('div', 'trophy-grid');
     board.appendChild(grid);
 
-    var back = G.win(12, 548, 240, 40);
+    var back = G.win(12, 538, 240);
     G.menu(back, [{ label: t('toTown'), action: function () { G.go('town'); } }], { small: true });
 
     var current = 'all';
