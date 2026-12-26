@@ -29,13 +29,15 @@ This is the playable guild on `main`, version **0.4.0**.
 - **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter.
 - **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Engineer, Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
 - **Diagonal formations and automatic camera zoom.** Heroes stand on the right in a diagonal echelon. Enemy fleets stand on the left and face the party. When the field grows past a classic 4v1, the camera zooms out so every rank stays on screen.
-- **Mid-battle boss phases.** A boss can evolve into a truer form, heal, enrage, or call reinforcements. The fleet and the camera update while the battle is still going.
-- **Dual-mode Art Forge and one-click sharing.** Forge a hero or an enemy with AI art or a remix, then export or import a share code so another guild can recruit that art.
+- **Mid-battle boss phases.** A boss can evolve into a truer form, heal, enrage, or call reinforcements. In a real guild that happens when the work grows, a check fails twice, or a turn errors. The practice guild also has a button for each.
+- **Art Forge.** A recipe of the game's own parts comes first, with a ready-made shelf. Offline is the default. Optional online painters: Cloudflare with your own key, and AI Horde behind its warning. Share a hero or an enemy by code. See [docs/ART_FORGE.md](docs/ART_FORGE.md).
 - **Ever-growing World Map.** Board the airship, pan and zoom a territory map that expands as the guild ventures out, and pick where the next quest lands.
 - **Achievement Board and Trophy Hall.** Bronze through mythic trophies track party feats, knowledge-level wins, forged art, and hardcore tactics.
 - **Raid Board.** Post a boss, send a friend an invite code, and trade codes as you both chip away at it. It isn't live multiplayer yet.
 - **WebAudio 16-bit sound.** Battle effects and background music are generated in the browser. No audio files to download.
 - **Guild Setup, on the CLI and in the browser.** Scan Claude Code, Codex, Gemini CLI, and API keys, wire a starter party, and open the practice guild with `fcrpg play --demo`.
+- **Spells, the Sparring Ground, and Page Check.** The Library teaches working habits. The Sparring Ground tries a hero or a spell where nothing counts. At the Treasure Vault, heroes can show a picture of a page they made, and you can write on it.
+- **Windows desktop app.** Double-click to play. Until the app is code-signed, a new release is only a notice with a link. See [desktop/README.md](desktop/README.md).
 
 Under the paint, Fantasy Code RPG is still a progressive-trust harness. Agents start as Novices. Reliable wins earn more autonomy. Sloppy work curses a rank back down. Permissions are enforced by adapters, and a character never grades its own battle.
 
@@ -148,7 +150,7 @@ See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided
 
 ## Status and safety
 
-**v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
+**v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. `main` also has the Windows desktop app, spells, the Sparring Ground, and Page Check. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 

@@ -8,6 +8,7 @@ Closes #
 - [ ] `npm test` passes
 - [ ] `npm run typecheck` passes
 - [ ] `npm run demo` still runs
+- [ ] Players will notice this: `docs/DECISIONS.md` and `ROADMAP.md` are updated (or not needed)
 
 ## For rules/balance changes
 - Behaviour this encourages:
