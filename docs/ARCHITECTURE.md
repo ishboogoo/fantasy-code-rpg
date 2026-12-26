@@ -72,6 +72,8 @@ flowchart LR
 | `src/instance.ts` | A git worktree per battle (one per approach in a Pincer, one per part in a Siege), save point commits, joining Siege parts, Keep (merge) and Undo (discard). | git |
 | `src/battle.ts` | Instance → turns with save points (Relay, Pincer or Siege) → judge → rewards → Treasure Vault → Debrief. | via the above |
 | `src/render.ts` | Terminal windows and bars. | no |
+| `src/providers.ts` | Discover CLIs and API keys, health-check them, OS install/login commands, local secrets, starter-party assembly, battle preflight. | processes, network, `.fcrpg/secrets.env` |
+| `src/setup.ts` | Terminal doctor / setup / test. Non-interactive when stdin is not a TTY. | stdout |
 | `src/cli.ts` | Commands. | stdout |
 
 Keep `rules.ts` and `economy.ts` pure. Balance changes should be one-file PRs with a test.

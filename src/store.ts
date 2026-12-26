@@ -35,6 +35,8 @@ export class Store {
 
   init(): void {
     mkdirSync(this.scrollsDir, { recursive: true });
+    const ignore = join(this.root, ".gitignore");
+    if (!existsSync(ignore)) writeFileSync(ignore, "secrets.env\n");
     if (!existsSync(join(this.chronicleDir, "lore.md"))) {
       writeFileSync(join(this.chronicleDir, "lore.md"),
         "# Lore\n\nDurable facts every character should know about this project.\n\n");

@@ -64,6 +64,11 @@ Walk around Guild Town, ask the Clerk for a quest, plan it in the War Room, send
 ```bash
 cd your-project
 fcrpg init
+fcrpg doctor                 # scan Claude Code, Codex, Gemini CLI and API keys
+fcrpg setup                  # guided wiring; --yes applies a starter party
+fcrpg test claude-code       # cheap connection check, no model tokens
+fcrpg play                   # Guild Setup in the browser, including Practice Mode
+# Or recruit by hand:
 fcrpg recruit Aria --adapter claude-code --job fighter --mp 200 --refill 5
 fcrpg recruit Cass --adapter anthropic-api --job cleric --billing api
 fcrpg fund 5                                  # 5 G = $5 of API budget
