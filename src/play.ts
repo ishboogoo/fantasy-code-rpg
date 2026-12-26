@@ -174,12 +174,11 @@ async function connections(projectDir: string): Promise<Record<string, boolean>>
 
 export interface PlayServer { url: string; close(): void }
 
-  /** Signing in to GitHub, one at a time. The page asks how it goes. */
-  let signing: ReturnType<typeof signIn> | undefined;
-
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
   const store = new Store(projectDir);
+  /** Signing in to GitHub, one at a time. The page asks how it goes. */
+  let signing: ReturnType<typeof signIn> | undefined;
   const council = new Council(store.chronicleDir);
   const token = randomBytes(16).toString("hex");
   let fighting: string | null = null; // one battle at a time from the browser
