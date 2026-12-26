@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enemyStage } from "../src/enemies.ts";
+import { baseXp } from "../src/rules.ts";
 import { enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "../src/threat.ts";
 import type { Enemy, World } from "../src/types.ts";
 
@@ -58,4 +59,27 @@ test("a stored next-form stage raises the board evolution stage", () => {
   const enemy = quest({ stage: 2 });
   const world: World = { version: 1, party: [], enemies: [enemy], treasury: { gold: 1, spent: 0 }, battles: [] };
   assert.equal(enemyStage(world, "q1"), 2);
+});
+
+test("scaling, phases and retries never raise the XP a quest pays", () => {
+  const enemy = quest({ budget: { gold: 1, maxTurns: 12 } });
+  const asked = baseXp(enemy);
+  scaleEnemy(enemy, { keepKind: true });
+  const level = enemy.level, might = enemy.might;
+  for (let i = 0; i < 8; i++) scaleEnemy(enemy, { keepKind: true });
+  assert.equal(enemy.level, level, "fighting again does not raise the level");
+  assert.equal(enemy.might, might);
+  for (let i = 0; i < 8; i++) { evolveEnemy(enemy); reinforceEnemy(enemy); enrageEnemy(enemy); }
+  assert.ok(enemy.level <= level + 1, "phases add one level at most, however often they fire");
+  assert.equal(enemy.baseLevel, 1);
+  assert.equal(baseXp(enemy), asked, "XP stays on the level the quest was given");
+});
+
+test("a quest saved before baseLevel existed keeps paying for its own level", () => {
+  const old = quest({ level: 3 });
+  assert.equal(old.baseLevel, undefined);
+  const before = baseXp(old);
+  scaleEnemy(old, { keepKind: true });
+  assert.equal(old.baseLevel, 3);
+  assert.equal(baseXp(old), before);
 });

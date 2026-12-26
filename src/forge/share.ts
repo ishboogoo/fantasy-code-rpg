@@ -5,11 +5,14 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { NATIVE, type Sprite } from "./convert.ts";
 import { loadPalette } from "./palette.ts";
-import type { CustomArt, EnemyArt, HeroArt } from "./persist.ts";
+import { isArtId, type CustomArt, type EnemyArt, type HeroArt } from "./persist.ts";
+import { CHASSIS, JOBS, RACES } from "./remix.ts";
 
 export const ART_FORMAT = "fantasy-code-rpg/art";
 export const HERO_PREFIX = "FCRPG-HERO-";
 export const FOE_PREFIX = "FCRPG-FOE-";
+/** A real share unpacks to about 200 KB; anything far bigger is refused while it unpacks. */
+export const MAX_SHARE_BYTES = 2 * 1024 * 1024;
 
 export interface ArtFile {
   format: typeof ART_FORMAT;
@@ -96,21 +99,43 @@ function assertSprite(sprite: Sprite, kind: "hero" | "portrait" | "enemy", label
   if (solid < 20) throw new Error(`${label} is empty.`);
 }
 
+/** One short line of plain text: no control characters, no newlines. */
+function line(s: unknown, max: number): string {
+  return String(s ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function oneOf<T extends string>(list: readonly T[], value: unknown, fallback: T): T {
+  return list.find((x) => x === value) ?? fallback;
+}
+
+/** Keep only what the game reads from a shared hero's remix, and only values it knows. */
+function cleanHeroRemix(raw: unknown): HeroArt["remix"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  return {
+    race: oneOf(RACES, r.race, "human"), job: oneOf(JOBS, r.job, "fighter"),
+    build: r.build === "masculine" ? "masculine" : "feminine",
+  } as HeroArt["remix"];
+}
+
+/** Read shared art strictly: it may come from a stranger, so ids, text and levels are checked or clamped. */
 export function validateArtFile(raw: unknown): CustomArt {
   if (!raw || typeof raw !== "object") throw new Error("That share data is not Art Forge JSON.");
   const o = raw as ArtFile;
   if (o.format !== ART_FORMAT) throw new Error("That file is not a Fantasy Code RPG art share.");
   if (o.kind !== "hero" && o.kind !== "enemy") throw new Error("Share data must be a hero or an enemy.");
-  if (!o.id || !o.name) throw new Error("Share data needs an id and a name.");
+  const name = line(o.name, o.kind === "hero" ? 24 : 40);
+  if (!o.id || !name) throw new Error("Share data needs an id and a name.");
+  if (!isArtId(o.kind, o.id)) throw new Error("That share has an id the game doesn't allow, so nothing was saved.");
+  const description = line(o.description, 300), createdAt = line(o.createdAt, 40) || new Date().toISOString();
   if (o.kind === "hero") {
     const sprite = expandSprite(o.sprite, "Hero sprite");
     const portrait = expandSprite(o.portrait, "Hero portrait");
     assertSprite(sprite, "hero", "Hero sprite");
     assertSprite(portrait, "portrait", "Hero portrait");
     const art: HeroArt = {
-      kind: "hero", id: String(o.id), name: String(o.name).slice(0, 24), mode: o.mode === "ai" ? "ai" : "remix",
-      description: String(o.description ?? ""), createdAt: String(o.createdAt ?? new Date().toISOString()),
-      remix: o.remix as HeroArt["remix"], sprite, portrait,
+      kind: "hero", id: o.id, name, mode: o.mode === "ai" ? "ai" : "remix",
+      description, createdAt, remix: cleanHeroRemix(o.remix), sprite, portrait,
     };
     return art;
   }
@@ -118,10 +143,9 @@ export function validateArtFile(raw: unknown): CustomArt {
   const stages = o.stages.map((s, i) => expandSprite(s, `Enemy stage ${i}`)) as [Sprite, Sprite, Sprite];
   stages.forEach((s, i) => assertSprite(s, "enemy", `Enemy stage ${i}`));
   const art: EnemyArt = {
-    kind: "enemy", id: String(o.id), name: String(o.name).slice(0, 40), mode: o.mode === "ai" ? "ai" : "remix",
-    description: String(o.description ?? ""), createdAt: String(o.createdAt ?? new Date().toISOString()),
-    remix: o.remix as EnemyArt["remix"], chassis: String(o.chassis ?? "goblin"), folklore: String(o.folklore ?? o.description ?? ""),
-    stages, unlock: o.unlock ?? { level: 3, territory: "the Near Meadow" },
+    kind: "enemy", id: o.id, name, mode: o.mode === "ai" ? "ai" : "remix",
+    description, createdAt, chassis: oneOf(CHASSIS, o.chassis, "goblin"), folklore: line(o.folklore, 300) || description,
+    stages, unlock: { level: Math.min(10, Math.max(1, Math.floor(Number(o.unlock?.level)) || 3)), territory: line(o.unlock?.territory, 60) || "the Near Meadow" },
   };
   return art;
 }
@@ -133,7 +157,7 @@ export function decodeShareCode(code: string): CustomArt {
   else if (text.startsWith(FOE_PREFIX)) body = text.slice(FOE_PREFIX.length);
   else throw new Error("A share code starts with FCRPG-HERO- or FCRPG-FOE-.");
   let json: unknown;
-  try { json = JSON.parse(inflateSync(fromB64url(body)).toString("utf8")); }
+  try { json = JSON.parse(inflateSync(fromB64url(body), { maxOutputLength: MAX_SHARE_BYTES }).toString("utf8")); }
   catch { throw new Error("That share code is damaged or incomplete."); }
   const art = validateArtFile(json);
   if (text.startsWith(HERO_PREFIX) && art.kind !== "hero") throw new Error("That code is not a hero.");

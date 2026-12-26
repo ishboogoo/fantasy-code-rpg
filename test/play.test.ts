@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
 import { moveFor } from "../src/hooks.ts";
+import { baseXp } from "../src/rules.ts";
 
 test("the browser server needs its one-time key, and never sends hero settings", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-play-"));
@@ -105,6 +106,32 @@ test("the browser can run the whole loop: request, approve, battle, keep", async
     assert.equal(rec.ok, true, rec.message);
     assert.equal((await cmd({ cmd: "settings", language: "ja" })).settings.language, "ja");
     assert.equal((await cmd({ cmd: "nonsense" })).ok, false);
+  } finally {
+    server.close();
+  }
+});
+
+test("the battle screen's boss buttons change the fight, not the XP it pays", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-play-phases-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.enemies.push({ id: "q1", name: "Fix typo", kind: "slime", level: 1, description: "Fix typo", status: "lurking", budget: { gold: 1, maxTurns: 12 },
+    criteria: [{ id: "works", description: "it works", met: false }] });
+  store.save(w);
+  const asked = baseXp(store.load().enemies[0]!);
+  const server = await startPlay(dir, 0);
+  try {
+    const base = server.url.split("?")[0];
+    const headers = { "x-fcrpg-token": new URL(server.url).searchParams.get("t")!, "content-type": "application/json" };
+    for (let i = 0; i < 6; i++) for (const cmd of ["reinforce", "evolve", "enrage", "healBoss"]) {
+      const r = await (await fetch(`${base}api/cmd`, { method: "POST", headers, body: JSON.stringify({ cmd, id: "q1" }) })).json() as { ok: boolean };
+      assert.equal(r.ok, true, cmd);
+    }
+    const q = store.load().enemies[0]!;
+    assert.equal(q.stage, 2, "the buttons really ran");
+    assert.ok((q.fleet?.length ?? 0) > 6);
+    assert.equal(baseXp(q), asked);
   } finally {
     server.close();
   }

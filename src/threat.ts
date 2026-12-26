@@ -14,9 +14,9 @@ export interface FleetMember {
 
 const LADDER: EnemyKind[] = ["slime", "goblin", "orc", "wyvern", "golem", "lich", "dragon"];
 
-export function taskScore(enemy: Pick<Enemy, "level" | "criteria" | "parts" | "battlefield" | "budget" | "request" | "description" | "name" | "risk">): number {
+export function taskScore(enemy: Pick<Enemy, "level" | "baseLevel" | "criteria" | "parts" | "battlefield" | "budget" | "request" | "description" | "name" | "risk">): number {
   const text = `${enemy.request ?? ""} ${enemy.description ?? ""} ${enemy.name ?? ""}`;
-  let score = Math.max(1, enemy.level || 1);
+  let score = Math.max(1, enemy.baseLevel ?? (enemy.level || 1));
   score += Math.max(0, (enemy.criteria?.length ?? 1) - 1) * 1.4;
   score += (enemy.parts?.length ?? 0) * 2.2;
   score += Math.min(5, enemy.battlefield?.length ?? 0);
@@ -59,12 +59,16 @@ export function seedFleet(enemy: Enemy): FleetMember[] {
   return fleet;
 }
 
-/** Raise kind, level, ATK and fleet to match the task. Explicit spawn kinds stay unless the task outranks them. */
+/**
+ * Raise kind, level, ATK and fleet to match the task. Explicit spawn kinds stay unless the task outranks them.
+ * The score always starts from the level the quest was given, so scaling again (every battle does) changes nothing.
+ */
 export function scaleEnemy(enemy: Enemy, opts: { keepKind?: boolean } = {}): Enemy {
+  enemy.baseLevel ??= Math.max(1, enemy.level || 1);
   const score = taskScore(enemy);
   enemy.might = score;
   enemy.atk = 1 + Math.floor(score / 4);
-  enemy.level = Math.max(enemy.level || 1, Math.min(10, Math.round(score)));
+  enemy.level = Math.max(enemy.baseLevel, Math.min(10, Math.round(score)));
   if (!opts.keepKind) enemy.kind = strongerKind(enemy.kind, kindForScore(score));
   seedFleet(enemy);
   const stage = Math.max(stageForScore(score), enemy.stage ?? 0) as 0 | 1 | 2;
