@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { syncEnemyStates } from "./enemies.ts";
 import { ensureInventory } from "./gear.ts";
 import { applyCustomArt } from "./forge/index.ts";
+import { MADE_HERE } from "./trust.ts";
 import type { World } from "./types.ts";
 
 export class Store {
@@ -37,12 +38,14 @@ export class Store {
   init(): void {
     mkdirSync(this.scrollsDir, { recursive: true });
     const ignore = join(this.root, ".gitignore");
-    if (!existsSync(ignore)) writeFileSync(ignore, "secrets.env\n");
+    if (!existsSync(ignore)) writeFileSync(ignore, `secrets.env\n${MADE_HERE}\n`);
     if (!existsSync(join(this.chronicleDir, "lore.md"))) {
       writeFileSync(join(this.chronicleDir, "lore.md"),
         "# Lore\n\nDurable facts every character should know about this project.\n\n");
     }
     if (!this.exists()) {
+      // Forged monsters that were here before the guild came with the project, so the guild isn't all the player's.
+      if (!existsSync(join(this.root, "custom-art"))) writeFileSync(join(this.root, MADE_HERE), "The game made this guild on this computer.\n");
       this.save({ version: 1, party: [], enemies: [], treasury: { gold: 5, spent: 0 }, battles: [] });
     }
   }
@@ -82,6 +85,7 @@ export class Store {
   }
 
   writeScroll(enemyId: string, author: string, text: string): void {
+    mkdirSync(this.scrollsDir, { recursive: true }); // git doesn't carry empty folders, so a cloned guild may lack it
     const p = join(this.scrollsDir, `${enemyId}.md`);
     appendFileSync(p, `\n## ${author} — ${new Date().toISOString()}\n\n${text.trim()}\n`);
   }

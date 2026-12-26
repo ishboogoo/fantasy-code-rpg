@@ -23,6 +23,8 @@ import { addProof } from "./heroes.ts";
 import { QUEST_TYPES } from "./quests.ts";
 import { vendor } from "./party.ts";
 import { preflightParty } from "./providers.ts";
+import { withoutSavedKeys } from "./keys.ts";
+import { guildNotYours, isTrusted, projectSetup } from "./trust.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { readdirSync, rmSync } from "node:fs";
@@ -96,7 +98,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""
   return [
     `You are ${c.name}, a Tier ${c.tier} ${title(c)} in a software party.`,
     `Role: ${JOB_ROLE[c.job]}`,
-    `Permissions this battle: read${can.length ? ", " + can.join(", ") : ""}. Not permitted: ${cannot.join(", ") || "nothing"}.`,
+    `Permissions this battle: read (inside the project only)${can.length ? ", " + can.join(", ") : ""}. Not permitted: ${cannot.join(", ") || "nothing"}.`,
     `(The harness enforces these. If you need something one rank above yours, just do it: the Gatekeeper pauses and asks the Guild Master, and asking is never held against you. Forbidden actions, such as touching .fcrpg/ or force-pushing, are critical failures.)`,
     "",
     `# Quest: ${enemy.name}`,
@@ -176,7 +178,8 @@ async function battleChangedFiles(fightDir: string, inst: InstanceInfo | undefin
 /** Run the command checks. FCRPG_BASE is the commit the battle started from, so a check can ask what changed. */
 async function runChecks(enemy: Enemy, cwd: string, base?: string): Promise<Set<string>> {
   const met = new Set<string>();
-  const env = { ...process.env, FCRPG_BASE: base ?? "" };
+  // Checks are the project's own commands: they run without the guild's saved AI keys.
+  const env = { ...withoutSavedKeys(process.env), FCRPG_BASE: base ?? "" };
   for (const k of enemy.criteria) {
     if (!k.check) continue;
     const r = await runShell(k.check, { cwd, timeoutMs: 10 * 60_000, env });
@@ -362,6 +365,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (blocked) throw new Error(blocked);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
+  const stranger = await guildNotYours(cwd);
+  if (stranger) throw new Error(stranger);
   if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
     const c = world.party.find((x) => x.id === id || x.name.toLowerCase() === id.toLowerCase());
@@ -385,7 +390,6 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   // In-place: remember the folder as it was, so later dirt is not blamed on the hero.
   const inPlaceBefore = !inst && enemy.battlefield ? await dirtySnapshot(cwd) : null;
   const workdir = inst?.path ?? cwd;
-  void workdir;
   const metBefore = new Set(enemy.criteria.filter((k) => k.met).map((k) => k.id));
   const startedAt = new Date().toISOString();
   const battleStartedMs = Date.now();
@@ -402,6 +406,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   say(`${enemy.name} appears! (Lv ${enemy.level}, ${enemy.criteria.filter((k) => !k.met).length} HP)`);
   if (inst) say(`💾 Save point ${inst.base.slice(0, 8)} · the party fights in its own copy of the project`);
   else say("⚠ Not a git project with a commit, so the party works in your folder directly and nothing can be undone.");
+  const setup = projectSetup(workdir);
+  if (setup.length && !isTrusted(cwd)) say(`🔒 This project brings its own setup for AI apps (${setup.join(", ")}). Heroes don't use it until you trust the project: fcrpg trust, or Settings.`);
   enemy.status = "engaged";
 
   const know = () => knowledgeOf(world.settings);
@@ -891,7 +897,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 
   if (!critical && enemy.guard) {
-    const g = await runShell(enemy.guard, { cwd: fightDir, timeoutMs: 15 * 60_000 });
+    const g = await runShell(enemy.guard, { cwd: fightDir, timeoutMs: 15 * 60_000, env: withoutSavedKeys(process.env) });
     if (g.code !== 0) critical = "guard check failed (regression)";
   }
   if (!critical && costGold > budgetGold + 1e-9) critical = `overspent: ${costGold.toFixed(3)}G of ${budgetGold}G`;

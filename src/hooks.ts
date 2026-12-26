@@ -11,7 +11,9 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { classify, type Battlefield, type GateDecision } from "./gate.ts";
+import type { ReadScope } from "./reads.ts";
 import { runShell } from "./adapters/adapter.ts";
+import { withoutSavedKeys } from "./keys.ts";
 import type { Enemy, Permissions } from "./types.ts";
 
 export type HookCli = "claude" | "codex" | "gemini";
@@ -31,7 +33,11 @@ export function normalizeTool(cli: HookCli, toolName: string, input: Record<stri
   }
   // Gemini CLI
   const path = String(input.file_path ?? input.absolute_path ?? input.path ?? input.dir_path ?? "");
-  if (/^(read_file|read_many_files|list_directory|glob|search_file_content|grep|ls)$/.test(toolName)) return { tool: "Read", input: { file_path: path } };
+  if (/^(read_file|read_many_files|list_directory|glob|search_file_content|grep|ls)$/.test(toolName)) {
+    // read_many_files takes lists, and glob takes a pattern that can itself name a folder.
+    const paths = [input.include, input.paths, toolName === "glob" ? input.pattern : undefined].filter((x) => x !== undefined);
+    return { tool: "Read", input: { file_path: path, ...(paths.length ? { paths } : {}) } };
+  }
   if (/^(write_file|replace|edit)$/.test(toolName)) return { tool: "Write", input: { file_path: path } };
   if (toolName === "run_shell_command") return { tool: "Bash", input: { command: String(input.command ?? "") } };
   if (/^(web_fetch|google_web_search)$/.test(toolName)) return { tool: "WebFetch", input };
@@ -40,9 +46,9 @@ export function normalizeTool(cli: HookCli, toolName: string, input: Record<stri
   return { tool: toolName, input };
 }
 
-export function decideTool(cli: HookCli, toolName: string, input: Record<string, unknown>, p: Permissions, field?: Battlefield): GateDecision {
+export function decideTool(cli: HookCli, toolName: string, input: Record<string, unknown>, p: Permissions, field?: Battlefield, scope?: ReadScope): GateDecision {
   const n = normalizeTool(cli, toolName, input);
-  return classify(n.tool, n.input, p, field);
+  return classify(n.tool, n.input, p, field, scope);
 }
 
 /** What to print to deny a tool call, in each CLI's own words. */
@@ -88,7 +94,7 @@ export async function stopGate(opts: { home: string; quest: Enemy; characterId: 
   if (pushes >= MAX_PUSHES) return { keepGoing: false, reason: `Already sent back ${pushes} times; the judges take it from here.` };
   const failed: string[] = [];
   for (const k of checks) {
-    const r = await runShell(k.check!, { cwd: opts.cwd, timeoutMs: 10 * 60_000 });
+    const r = await runShell(k.check!, { cwd: opts.cwd, timeoutMs: 10 * 60_000, env: withoutSavedKeys(process.env) });
     if (r.code !== 0) failed.push(`- ${k.id}: \`${k.check}\` failed.\n${(r.stdout + r.stderr).trim().split("\n").slice(-15).join("\n")}`);
   }
   if (!failed.length) return { keepGoing: false, reason: "Every check passes." };
