@@ -115,6 +115,25 @@ window.I18N = {
       hardcore: 'Knowledge: Hardcore — metrics, paths, exit codes.',
     },
     titles: {},
+    worldMap: 'World Map', mapKeys: 'Arrows: pan · +/-: zoom · M: map · Enter: venture',
+    mapBiome: 'Biome', mapGuardian: 'Guardian Enemy', mapQuests: 'Quests Cleared',
+    mapCleared: 'Cleared', mapExplored: 'Explored', mapFogged: 'Fog of war',
+    mapVenture: 'Venture / Set Quest Here', mapSetMarker: 'Set marker here',
+    mapExpand: 'Scout the frontier', mapExpanded: 'The frontier stretches farther.',
+    mapMarkerSet: 'Marker set: {name}', mapNoGuardian: 'None',
+    mapUnlockBanner: 'NEW TERRITORY UNLOCKED — Lv. {n} {name}',
+    mapLoadFail: 'The world map could not be read.',
+    mapZoomIn: 'ZOOM IN', mapZoomOut: 'ZOOM OUT',
+    territories: {
+      'guild-town': 'Guild Town', 'starter-meadow': 'Starter Meadow', 'goblin-hollow': 'Goblin Hollow',
+      'slime-marsh': 'Slime Marsh', 'orc-stronghold': 'Orc Stronghold', 'wyvern-crags': 'Wyvern Crags',
+      'golem-quarry': 'Golem Quarry', 'lich-catacombs': 'Lich Catacombs', 'mimic-vault': 'Mimic Vault',
+      'dragon-caldera': 'Dragon Caldera',
+    },
+    biomes: {
+      town: 'Guild Town', meadow: 'Meadow', forest: 'Forest', marsh: 'Marsh', stronghold: 'Stronghold',
+      crags: 'Crags', quarry: 'Quarry', catacombs: 'Catacombs', vault: 'Vault', caldera: 'Caldera', frontier: 'Arcane Frontier',
+    },
 
   },
   ja: {
@@ -234,6 +253,25 @@ window.I18N = {
     titles: { Novice: '見習い', Fighter: 'ファイター', Knight: 'ナイト', Paladin: 'パラディン', Champion: 'チャンピオン', Mage: 'メイジ', Wizard: 'ウィザード',
       Archmage: 'アークメイジ', Sage: '賢者', Cleric: 'クレリック', Priest: 'プリースト', Bishop: 'ビショップ', Saint: '聖者', Thief: 'シーフ', Ranger: 'レンジャー',
       Ninja: '忍者', Shadowmaster: 'シャドウマスター', Bard: 'バード', Minstrel: 'ミンストレル', Troubadour: 'トルバドール', Maestro: 'マエストロ' },
+    worldMap: 'ワールドマップ', mapKeys: '矢印：移動 · +/-：拡大 · M：地図 · Enter：進む',
+    mapBiome: 'バイオーム', mapGuardian: '守護モンスター', mapQuests: 'クリアしたクエスト',
+    mapCleared: 'クリア済み', mapExplored: '探索済み', mapFogged: '戦争の霧',
+    mapVenture: 'ここへ行く／クエストを出す', mapSetMarker: 'ここにマーカー',
+    mapExpand: '辺境を偵察', mapExpanded: '辺境がさらに広がった。',
+    mapMarkerSet: 'マーカー：{name}', mapNoGuardian: 'なし',
+    mapUnlockBanner: '新領域解放 — Lv. {n} {name}',
+    mapLoadFail: 'ワールドマップを読めませんでした。',
+    mapZoomIn: '拡大', mapZoomOut: '縮小',
+    territories: {
+      'guild-town': 'ギルドの町', 'starter-meadow': 'はじまりの草原', 'goblin-hollow': 'ゴブリンのほら穴',
+      'slime-marsh': 'スライムの沼', 'orc-stronghold': 'オークの砦', 'wyvern-crags': 'ワイバーンの岩場',
+      'golem-quarry': 'ゴーレムの採石場', 'lich-catacombs': 'リッチの地下墓所', 'mimic-vault': 'ミミックの宝物庫',
+      'dragon-caldera': 'ドラゴンのカルデラ',
+    },
+    biomes: {
+      town: 'ギルドの町', meadow: '草原', forest: '森', marsh: '沼', stronghold: '砦',
+      crags: '岩場', quarry: '採石場', catacombs: '地下墓所', vault: '宝物庫', caldera: 'カルデラ', frontier: '魔導の辺境',
+    },
 
   },
 };

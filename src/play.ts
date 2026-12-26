@@ -31,6 +31,7 @@ import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, pre
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
+import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -105,6 +106,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
     checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
+    worldMap: (() => { const m = syncWorldMap(store.root, w); return { current: m.current, unlocked: m.unlocked.length, pending: m.pendingUnlocks.length }; })(),
     combos: eligibleCombos(w.party).map((m) => ({ id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross,
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
   };
@@ -374,6 +376,20 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
       }
       if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting })));
+      if (url.pathname === "/api/world-map") {
+        const w = store.load();
+        return send(200, "application/json", JSON.stringify(worldMapView(syncWorldMap(store.root, w))));
+      }
+      if (url.pathname === "/api/world-map/select" && req.method === "POST") {
+        const b = await body(req);
+        const w = store.load();
+        return send(200, "application/json", JSON.stringify(worldMapView(selectTerritory(store.root, w, String(b.id ?? "")))));
+      }
+      if (url.pathname === "/api/world-map/expand" && req.method === "POST") {
+        const b = await body(req);
+        const w = store.load();
+        return send(200, "application/json", JSON.stringify(worldMapView(expandWorldMap(store.root, w, { ack: !!b.ack, frontier: !!b.frontier }))));
+      }
       if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections(projectDir)));
       if (url.pathname === "/api/providers") {
         loadSecrets(projectDir);

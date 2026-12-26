@@ -193,3 +193,9 @@ body.kbar-on #toast { top: 40px; }
 .setup-know button { font: inherit; font-size: 13px; background: rgba(2,8,6,.7); color: var(--steel); border: 2px solid var(--code2); border-radius: 6px; cursor: pointer; padding: 2px 6px; }
 .setup-know button.sel { color: var(--gold); border-color: var(--gold); }
 #snap:hover, #snap:focus-visible { opacity: 1; }
+.mapnav { position: absolute; left: 12px; top: 40px; z-index: 40; font: inherit; font-size: 14px; line-height: 1; padding: 3px 8px;
+          cursor: pointer; background: rgba(2,8,6,.7); color: var(--gold); border: 2px solid var(--gold2); border-radius: 6px; }
+.map-banner { left: 50%; top: 72px; transform: translateX(-50%); z-index: 45; max-width: 720px; text-align: center;
+              color: var(--gold); font-size: 20px; line-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+.world-detail .h1 { overflow-wrap: anywhere; }
+.world-detail { overflow-x: hidden; }

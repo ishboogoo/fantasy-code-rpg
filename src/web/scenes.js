@@ -53,6 +53,8 @@
     var loc = G.win(12, 12, 250); loc.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
     loc.children[0].textContent = t('town');
     loc.children[1].textContent = s.quests.filter(function (q) { return q.status === 'defeated'; }).length + ' ' + t('chapterOf');
+    loc.style.cursor = 'pointer';
+    loc.addEventListener('click', function () { G.go('worldmap', { from: 'town' }); });
     var gold = G.win(1012, 12, 128); gold.innerHTML = '<span class="gold"></span> ' + t('gold'); gold.firstChild.textContent = s.treasury.gold;
     if (s.party.length) {
       var pbox = G.win(12, 100, 250, null); pbox.style.cursor = 'pointer'; pbox.title = t('partyTitle') + ' (S)';
@@ -318,7 +320,7 @@
     var open = G.state.quests.filter(function (q) { return G.isOpen(q); }).slice(0, 6);
     if (!open.length) {
       var w = G.win(300, 240, 552); w.appendChild(el('div', 'h1', t('noQuests')));
-      G.menu(w, [{ label: t('counter'), action: function () { G.go('counter'); } }, { label: t('toTown'), action: function () { G.go('town'); } }], { small: true });
+      G.menu(w, [{ label: t('worldMap'), action: function () { G.go('worldmap', { from: 'board' }); } }, { label: t('counter'), action: function () { G.go('counter'); } }, { label: t('toTown'), action: function () { G.go('town'); } }], { small: true });
       return;
     }
     var posters = open.map(function (q, i) {
@@ -338,7 +340,7 @@
     var cur = 0;
     function select(i) { cur = i; posters.forEach(function (p, j) { p.classList.toggle('sel', j === i); }); }
     select(0);
-    var foot = G.win(12, 528, 1128); G.backButton(foot);
+    var foot = G.win(12, 528, 1128); G.menu(foot, [{ label: t('worldMap'), action: function () { G.go('worldmap', { from: 'board' }); } }, { label: t('toTown'), action: function () { G.go('town'); } }], { row: true, small: true });
     G.onKey(function (e) {
       if (e.key === 'ArrowRight') { select((cur + 1) % open.length); return true; }
       if (e.key === 'ArrowLeft') { select((cur - 1 + open.length) % open.length); return true; }
