@@ -6,10 +6,10 @@
 //
 // The answer is kept in your own config folder, never in the project: a project can't vouch for itself.
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { runProcess } from "./adapters/adapter.ts";
 
 /** Your own config folder. Override with FCRPG_CONFIG. */
 export function configDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -58,20 +58,30 @@ export function geminiSetup(dir: string): string[] {
   return found;
 }
 
-/** Left in .fcrpg/ when the game makes a guild here. Git never carries it, so a copy of the project doesn't have it. */
-export const MADE_HERE = "made-here";
+// ---------- Whose guild is it? ----------
+
+/** One small record per guild, named after the folder and the guild's own id, so a copy elsewhere doesn't match. */
+function guildRecord(projectDir: string, guildId: string): string {
+  return join(configDir(), "guilds", createHash("sha256").update(`${key(projectDir)}\0${guildId}`).digest("hex"));
+}
+
+/** Remember that the game made this guild here. The record stays with the player: nothing inside a project counts. */
+export function rememberGuild(projectDir: string, guildId: string): void {
+  const file = guildRecord(projectDir, guildId);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${key(projectDir)}\n`, { mode: 0o600 });
+}
 
 /**
- * A guild that arrived with the project's files was made by someone else: its heroes, quests and checks
- * aren't yours until you trust the project. Returns what to tell the player, or null.
+ * A guild the game has no record of making may have arrived with the project's files: its heroes, quests and
+ * checks aren't the player's until they trust the project. Returns what to tell the player, or null.
+ * A guild from before these records is asked about once.
  */
-export async function guildNotYours(projectDir: string): Promise<string | null> {
-  const guild = join(projectDir, ".fcrpg");
-  if (!existsSync(join(guild, "world.json")) || isTrusted(projectDir)) return null;
-  const r = await runProcess("git", ["ls-files", "--", ".fcrpg/world.json", ".fcrpg/custom-art", `.fcrpg/${MADE_HERE}`], { cwd: projectDir, timeoutMs: 15_000 });
-  const carried = r.code === 0 ? r.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : null;
-  if (existsSync(join(guild, MADE_HERE)) && !carried?.some((f) => f.endsWith(MADE_HERE))) return null;
-  // In a git project, a guild git doesn't track can't have come with a clone. Without git there is no way to tell.
-  if (carried && !carried.length) return null;
-  return "This guild may have come with the project's files, so its heroes and quests may not be yours. Look them over, then trust the project: fcrpg trust (or Settings, Trust this project).";
+export function guildNotYours(projectDir: string): string | null {
+  const file = join(projectDir, ".fcrpg", "world.json");
+  if (!existsSync(file) || isTrusted(projectDir)) return null;
+  let id: unknown;
+  try { id = (JSON.parse(readFileSync(file, "utf8")) as { id?: unknown }).id; } catch { /* unreadable: not known */ }
+  if (typeof id === "string" && id && existsSync(guildRecord(projectDir, id))) return null;
+  return "The game has no record of making this guild on this computer, so its heroes and quests may have come with the project. Look them over, then trust the project: fcrpg trust (or Settings, Trust this project).";
 }

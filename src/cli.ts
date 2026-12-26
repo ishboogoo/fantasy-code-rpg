@@ -798,7 +798,7 @@ async function gate(): Promise<void> {
 async function trustCmd(): Promise<void> {
   if (process.env.FCRPG_CHARACTER) throw new Error("Only the player decides which projects are trusted.");
   if (values.off || rest[0] === "off") { setTrust(cwd, false); console.log("🔒 This project isn't trusted. Heroes ignore any setup it brings."); return; }
-  const setup = projectSetup(cwd), guild = await guildNotYours(cwd);
+  const setup = projectSetup(cwd), guild = guildNotYours(cwd);
   if (isTrusted(cwd)) { console.log(`🔓 You already trust this project${setup.length ? ` (${setup.join(", ")})` : ""}. Undo: fcrpg trust --off`); return; }
   setTrust(cwd, true);
   console.log(box("TRUST", ["You trust this project.",

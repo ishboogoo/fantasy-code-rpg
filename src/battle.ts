@@ -23,7 +23,6 @@ import { addProof } from "./heroes.ts";
 import { QUEST_TYPES } from "./quests.ts";
 import { vendor } from "./party.ts";
 import { preflightParty } from "./providers.ts";
-import { withoutSavedKeys } from "./keys.ts";
 import { guildNotYours, isTrusted, projectSetup } from "./trust.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
@@ -178,8 +177,7 @@ async function battleChangedFiles(fightDir: string, inst: InstanceInfo | undefin
 /** Run the command checks. FCRPG_BASE is the commit the battle started from, so a check can ask what changed. */
 async function runChecks(enemy: Enemy, cwd: string, base?: string): Promise<Set<string>> {
   const met = new Set<string>();
-  // Checks are the project's own commands: they run without the guild's saved AI keys.
-  const env = { ...withoutSavedKeys(process.env), FCRPG_BASE: base ?? "" };
+  const env = { ...process.env, FCRPG_BASE: base ?? "" };
   for (const k of enemy.criteria) {
     if (!k.check) continue;
     const r = await runShell(k.check, { cwd, timeoutMs: 10 * 60_000, env });
@@ -365,7 +363,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (blocked) throw new Error(blocked);
   if (enemy.questions?.length) throw new Error(`A Sphinx blocks the road: ${enemy.name} has open questions. Answer them first (fcrpg answer ${enemy.id} "...").`);
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
-  const stranger = await guildNotYours(cwd);
+  const stranger = guildNotYours(cwd);
   if (stranger) throw new Error(stranger);
   if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
@@ -903,7 +901,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 
   if (!critical && enemy.guard) {
-    const g = await runShell(enemy.guard, { cwd: fightDir, timeoutMs: 15 * 60_000, env: withoutSavedKeys(process.env) });
+    const g = await runShell(enemy.guard, { cwd: fightDir, timeoutMs: 15 * 60_000 });
     if (g.code !== 0) critical = "guard check failed (regression)";
   }
   if (!critical && costGold > budgetGold + 1e-9) critical = `overspent: ${costGold.toFixed(3)}G of ${budgetGold}G`;

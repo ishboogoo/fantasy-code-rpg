@@ -251,6 +251,8 @@ export interface Settings {
 
 export interface World {
   version: 1;
+  /** Made with the guild. Matched with a record in the player's own folder (trust.ts). */
+  id?: string;
   settings?: Settings;
   party: Character[];
   enemies: Enemy[];

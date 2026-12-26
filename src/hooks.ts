@@ -13,7 +13,6 @@ import { join } from "node:path";
 import { classify, type Battlefield, type GateDecision } from "./gate.ts";
 import type { ReadScope } from "./reads.ts";
 import { runShell } from "./adapters/adapter.ts";
-import { withoutSavedKeys } from "./keys.ts";
 import type { Enemy, Permissions } from "./types.ts";
 
 export type HookCli = "claude" | "codex" | "gemini";
@@ -94,7 +93,7 @@ export async function stopGate(opts: { home: string; quest: Enemy; characterId: 
   if (pushes >= MAX_PUSHES) return { keepGoing: false, reason: `Already sent back ${pushes} times; the judges take it from here.` };
   const failed: string[] = [];
   for (const k of checks) {
-    const r = await runShell(k.check!, { cwd: opts.cwd, timeoutMs: 10 * 60_000, env: withoutSavedKeys(process.env) });
+    const r = await runShell(k.check!, { cwd: opts.cwd, timeoutMs: 10 * 60_000 });
     if (r.code !== 0) failed.push(`- ${k.id}: \`${k.check}\` failed.\n${(r.stdout + r.stderr).trim().split("\n").slice(-15).join("\n")}`);
   }
   if (!failed.length) return { keepGoing: false, reason: "Every check passes." };

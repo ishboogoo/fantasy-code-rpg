@@ -3,11 +3,12 @@
 // with its own file tools, and humans can read it with `cat`.
 
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { syncEnemyStates } from "./enemies.ts";
 import { ensureInventory } from "./gear.ts";
 import { applyCustomArt } from "./forge/index.ts";
-import { MADE_HERE } from "./trust.ts";
+import { rememberGuild } from "./trust.ts";
 import type { World } from "./types.ts";
 
 export class Store {
@@ -38,15 +39,16 @@ export class Store {
   init(): void {
     mkdirSync(this.scrollsDir, { recursive: true });
     const ignore = join(this.root, ".gitignore");
-    if (!existsSync(ignore)) writeFileSync(ignore, `secrets.env\n${MADE_HERE}\n`);
+    if (!existsSync(ignore)) writeFileSync(ignore, "secrets.env\n");
     if (!existsSync(join(this.chronicleDir, "lore.md"))) {
       writeFileSync(join(this.chronicleDir, "lore.md"),
         "# Lore\n\nDurable facts every character should know about this project.\n\n");
     }
     if (!this.exists()) {
       // Forged monsters that were here before the guild came with the project, so the guild isn't all the player's.
-      if (!existsSync(join(this.root, "custom-art"))) writeFileSync(join(this.root, MADE_HERE), "The game made this guild on this computer.\n");
-      this.save({ version: 1, party: [], enemies: [], treasury: { gold: 5, spent: 0 }, battles: [] });
+      const id = randomUUID();
+      if (!existsSync(join(this.root, "custom-art"))) rememberGuild(dirname(this.root), id);
+      this.save({ version: 1, id, party: [], enemies: [], treasury: { gold: 5, spent: 0 }, battles: [] });
     }
   }
 

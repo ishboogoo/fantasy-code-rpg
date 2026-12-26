@@ -4,17 +4,19 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeCode, geminiCli } from "../src/adapters/cli.ts";
+import { claudeCode, geminiCli, shell } from "../src/adapters/cli.ts";
 import { battle } from "../src/battle.ts";
 import { Council } from "../src/council.ts";
+import { stopGate } from "../src/hooks.ts";
 import { withoutSavedKeys } from "../src/keys.ts";
 import { loadSecrets } from "../src/providers.ts";
 import { recruit } from "../src/roster.ts";
 import { permissionsFor } from "../src/rules.ts";
 import { request } from "../src/stages.ts";
 import { Store } from "../src/store.ts";
+import { failingCheck, libraScout } from "../src/tactics.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "../src/trust.ts";
-import type { Character } from "../src/types.ts";
+import type { Character, Enemy } from "../src/types.ts";
 
 const posix = process.platform !== "win32";
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
@@ -92,7 +94,7 @@ test("a guild that came with the project's files doesn't fight until the player 
     criteria: [{ id: "a", description: "x", check: "echo ran > ran.txt", met: false }] });
   store.save(w);
   git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", "x");
-  assert.equal(await guildNotYours(dir), null, "a guild made here is the player's, even when it is committed");
+  assert.equal(guildNotYours(dir), null, "a guild made here is the player's, even when it is committed");
 
   const copy = folder(); rmSync(copy, { recursive: true });
   git(dir, "clone", "-q", dir, copy);
@@ -101,16 +103,78 @@ test("a guild that came with the project's files doesn't fight until the player 
   const fight = () => battle({ world: tw, store: theirs, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: copy, isolate: false });
   await assert.rejects(fight, /trust the project/);
   assert.equal(existsSync(join(copy, "ran.txt")), false, "none of its checks ran");
-  const zip = folder(); cpSync(copy, zip, { recursive: true, filter: (p) => !p.endsWith(".git") });
-  assert.ok(await guildNotYours(zip), "a downloaded folder without git is asked about too");
-  const art = folder(); git(art, "init", "-q");
+  const art = folder();
   mkdirSync(join(art, ".fcrpg", "custom-art"), { recursive: true }); writeFileSync(join(art, ".fcrpg", "custom-art", "x.json"), "{}");
-  git(art, "add", "-A"); git(art, "commit", "-q", "-m", "x");
   new Store(art).init();
-  assert.ok(await guildNotYours(art), "monsters that were in the project before the guild count as well");
+  assert.ok(guildNotYours(art), "monsters that were in the project before the guild count as well");
   setTrust(copy, true);
   await fight();
   assert.equal(existsSync(join(copy, "ran.txt")), true);
+});
+
+test("nothing inside a project can say the guild is the player's own", () => {
+  const made = folder(); new Store(made).init();
+  assert.equal(guildNotYours(made), null);
+
+  // A plain folder, as a ZIP download leaves it: the whole guild, any note it carries, and no git to ask.
+  const zip = folder(); cpSync(made, zip, { recursive: true });
+  writeFileSync(join(zip, ".fcrpg", "made-here"), "The game made this guild on this computer.\n");
+  assert.ok(guildNotYours(zip));
+
+  // An archive that carries its own git folder, with the guild left out of what git tracks.
+  const archive = folder(); cpSync(made, archive, { recursive: true });
+  git(archive, "init", "-q"); writeFileSync(join(archive, ".git", "info", "exclude"), ".fcrpg/\n");
+  writeFileSync(join(archive, "README.md"), "x\n"); git(archive, "add", "-A"); git(archive, "commit", "-q", "-m", "x");
+  assert.equal(execFileSync("git", ["ls-files", ".fcrpg"], { cwd: archive, encoding: "utf8" }), "");
+  assert.ok(guildNotYours(archive));
+
+  // The same folder with another guild in it doesn't match the record either.
+  const file = join(made, ".fcrpg", "world.json"), world = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...world, id: "another" }));
+  assert.ok(guildNotYours(made));
+
+  // A guild from before the records has no id: the game asks once.
+  delete world.id; writeFileSync(file, JSON.stringify(world));
+  assert.ok(guildNotYours(made));
+  setTrust(made, true);
+  assert.equal(guildNotYours(made), null);
+});
+
+test("no command of the project gets the guild's saved keys, whoever runs it", { skip: !posix }, async () => {
+  const dir = folder(), seen = join(dir, "seen.txt");
+  const old = { ...process.env };
+  const look = `printf '%s,%s ' "\${OPENAI_API_KEY:-none}" "\${GEMINI_API_KEY:-none}" >> '${seen}'`;
+  const quest = { id: "q1", name: "x", kind: "slime", level: 1, description: "", status: "lurking", approved: true, budget: { gold: 1, maxTurns: 2 },
+    criteria: [{ id: "a", description: "x", check: look, met: false }] } as Enemy;
+  try {
+    delete process.env.OPENAI_API_KEY; process.env.GEMINI_API_KEY = "exported";
+    const store = new Store(dir); store.init();
+    writeFileSync(join(store.root, "secrets.env"), "OPENAI_API_KEY=saved\n");
+    loadSecrets(dir);
+    assert.equal(process.env.OPENAI_API_KEY, "saved");
+    const ran = async (what: string, run: () => Promise<unknown>) => {
+      rmSync(seen, { force: true });
+      await run();
+      assert.ok(existsSync(seen), `${what} ran`);
+      assert.deepEqual([...new Set(readFileSync(seen, "utf8").trim().split(" "))], ["none,exported"], what);
+    };
+    await ran("the scouting look", () => libraScout(quest, dir));
+    await ran("the live HP check", () => failingCheck(quest, dir));
+    await ran("the stop check", () => stopGate({ home: store.root, quest, characterId: "aria", cwd: dir }));
+    await ran("a hero that is a command", () => shell.run({ character: { ...hero, adapter: "shell", adapterConfig: { command: look } }, prompt: "hi", cwd: dir, permissions: permissionsFor(2), maxTurns: 1, goldLimit: 1 }));
+    // A whole battle: the weapon runs the project's tests, and the guard runs at the end.
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: { test: `sh -c "$LOOK"` } }));
+    process.env.LOOK = look;
+    const w = store.load();
+    const aria = recruit(w, "Aria", "mock", "fighter"); aria.gear = { weapon: "weapon-tests" };
+    w.enemies.push({ ...quest, criteria: [{ id: "a", description: "x", check: "true", met: false }] });
+    await ran("the weapon", () => battle({ world: w, store, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir, isolate: false }));
+    aria.gear = {}; w.enemies.push({ ...quest, id: "q2", guard: look, criteria: [{ id: "a", description: "x", check: "true", met: false }] });
+    await ran("the guard", () => battle({ world: w, store, enemyId: "q2", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir, isolate: false }));
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in old)) delete process.env[k];
+    Object.assign(process.env, old);
+  }
 });
 
 test("checks run without the guild's saved keys, and a project's .env only gives keys", async () => {
