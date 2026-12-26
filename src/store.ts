@@ -3,10 +3,12 @@
 // with its own file tools, and humans can read it with `cat`.
 
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { syncEnemyStates } from "./enemies.ts";
 import { ensureInventory } from "./gear.ts";
 import { applyCustomArt } from "./forge/index.ts";
+import { rememberGuild } from "./trust.ts";
 import type { World } from "./types.ts";
 
 export class Store {
@@ -43,7 +45,10 @@ export class Store {
         "# Lore\n\nDurable facts every character should know about this project.\n\n");
     }
     if (!this.exists()) {
-      this.save({ version: 1, party: [], enemies: [], treasury: { gold: 5, spent: 0 }, battles: [] });
+      // Forged monsters that were here before the guild came with the project, so the guild isn't all the player's.
+      const id = randomUUID();
+      if (!existsSync(join(this.root, "custom-art"))) rememberGuild(dirname(this.root), id);
+      this.save({ version: 1, id, party: [], enemies: [], treasury: { gold: 5, spent: 0 }, battles: [] });
     }
   }
 
@@ -82,6 +87,7 @@ export class Store {
   }
 
   writeScroll(enemyId: string, author: string, text: string): void {
+    mkdirSync(this.scrollsDir, { recursive: true }); // git doesn't carry empty folders, so a cloned guild may lack it
     const p = join(this.scrollsDir, `${enemyId}.md`);
     appendFileSync(p, `\n## ${author} — ${new Date().toISOString()}\n\n${text.trim()}\n`);
   }

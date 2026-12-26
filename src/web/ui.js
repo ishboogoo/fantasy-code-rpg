@@ -264,10 +264,20 @@
     return m;
   };
   G.setMenu = function (m) { activeMenu = m; };
+  /** A menu in a window that floats above every scene (a hero's question, a save point). It keeps the
+   *  keyboard while the player walks between scenes, and the scene's own menu is untouched when it closes. */
+  var modalMenu = null;
+  G.modalMenu = function (parent, items, opts) {
+    var scene = activeMenu;
+    modalMenu = G.menu(parent, items, opts);
+    activeMenu = scene;
+    return modalMenu;
+  };
+  G.closeModal = function (m) { if (!m || modalMenu === m) modalMenu = null; };
 
   // ---- Scenes and keys ----
   G.scenes = {};
-  var current = null, sceneKey = null, cleanups = [];
+  var current = null, sceneKey = null, cleanups = [], trip = 0;
   G.cleanup = function (fn) { cleanups.push(fn); };
   G.go = function (name, params) {
     cleanups.forEach(function (f) { f(); }); cleanups = [];
@@ -275,7 +285,9 @@
     current = name; currentParams = params || {}; G.showRain(name !== 'title');
     document.body.classList.toggle('kbar-on', name !== 'title');
     G.pref('scene', name);
+    var mine = ++trip;
     return G.refresh().then(function () {
+      if (mine !== trip) return; // a second key press already went somewhere else; draw only that scene
       G.scenes[name](params || {});
       G.drawKnowledge();
       if (G.syncBgm) G.syncBgm(name);
@@ -308,6 +320,7 @@
       if (e.key === 'Escape') e.target.blur();
       return;
     }
+    if (modalMenu) { modalMenu.key(e); return; }
     if (document.querySelector('[role=alertdialog]')) { if (activeMenu) activeMenu.key(e); return; }
     if (sceneKey && sceneKey(e)) return;
     if (activeMenu && activeMenu.key(e)) return;

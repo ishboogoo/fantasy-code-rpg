@@ -1,87 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
-
-const chromeBin = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"]
-  .find((p) => existsSync(p));
-
-async function waitFor(fn: () => Promise<boolean>, ms: number, label: string): Promise<void> {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`timed out waiting for ${label}`);
-}
-
-/** A tiny Chrome DevTools client: open the game, run page script, read the screen. */
-async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>): Promise<void> {
-  const port = 9300 + Math.floor(Math.random() * 500);
-  const profile = mkdtempSync(join(tmpdir(), "fcrpg-chrome-"));
-  const chrome: ChildProcess = spawn(chromeBin!, [
-    "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
-    `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank",
-  ], { stdio: "ignore" });
-  try {
-    await waitFor(async () => {
-      try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
-    }, 30000, "Chrome");
-    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string };
-    const ws = new WebSocket(version.webSocketDebuggerUrl);
-    await new Promise<void>((resolve, reject) => { ws.addEventListener("open", () => resolve()); ws.addEventListener("error", () => reject(new Error("Chrome socket"))); });
-    let nextId = 0;
-    const pending = new Map<number, (msg: { error?: unknown; result?: Record<string, unknown> }) => void>();
-    ws.addEventListener("message", (ev) => {
-      const msg = JSON.parse(String(ev.data)) as { id?: number; error?: unknown; result?: Record<string, unknown> };
-      if (msg.id && pending.has(msg.id)) pending.get(msg.id)!(msg);
-    });
-    const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
-      const id = ++nextId;
-      pending.set(id, (msg) => {
-        pending.delete(id);
-        if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
-        else resolve(msg.result ?? {});
-      });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-    try {
-      const { targetId } = await send("Target.createTarget", { url: "about:blank" }) as { targetId: string };
-      const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
-      await send("Page.enable", {}, sessionId);
-      await send("Runtime.enable", {}, sessionId);
-      const evalPage = async (expression: string) => {
-        const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId) as {
-          exceptionDetails?: { text?: string; exception?: { description?: string } };
-          result?: { value?: unknown };
-        };
-        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text || "page script failed");
-        return r.result?.value;
-      };
-      await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
-      await send("Page.navigate", { url }, sessionId);
-      // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => /CONTINUE|NEW QUEST|ENTER GUILD TOWN|つづきから|ギルドの町へ/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
-      await run(evalPage);
-    } finally {
-      ws.close();
-    }
-  } finally {
-    if (chrome.exitCode === null && chrome.signalCode === null) {
-      chrome.kill("SIGTERM");
-      await Promise.race([
-        new Promise<void>((resolve) => chrome.once("exit", () => resolve())),
-        new Promise<void>((resolve) => setTimeout(resolve, 2000)),
-      ]);
-      if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
-    }
-    try { rmSync(profile, { recursive: true, force: true }); } catch { /* profile cleanup is best-effort */ }
-  }
-}
+import { chromeBin, waitFor, withGame } from "./support/browser.ts";
 
 test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: !chromeBin || process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-stage-"));
@@ -459,3 +383,36 @@ test("Japanese battle HUD and Settings BGM controls stay translated and inside t
   }
 });
 
+
+test("a retreat and a critical failure get their own heading, and trophy banners wait their turn", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-result-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  const heading = "(document.querySelector('.battle-result .h2') || {}).textContent || ''";
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.go('battle')");
+      for (const [language, outcome, expected] of [["en", "retreat", /^RETREAT$/], ["en", "critical", /^CRITICAL FAILURE$/], ["en", "defeat", /DEFEAT/], ["ja", "retreat", /^撤退$/]] as const) {
+        await evalPage(`G.cmd('settings', { language: '${language}' }).then(() => G.go('battle'))`);
+        store.event({ type: "battle_start", battle: `b-${outcome}-${language}`, quest: { id: "q1", name: "Login crashes", kind: "slime", level: 1, hp: 2, maxHp: 2 }, party: ["aria"] });
+        store.event({ type: "verdict", outcome, correctness: 0.5, hp: 1, maxHp: 2, judgedBy: "tests" });
+        store.event({ type: "battle_end", outcome, xp: { aria: 3 }, promotions: [] });
+        await waitFor(async () => expected.test(String(await evalPage(heading))), 8000, `the ${outcome} heading (${language})`);
+      }
+
+      await evalPage("G.showAchievementToast({ id: 'one', title: { en: 'First' }, tier: 'gold' }); G.showAchievementToast({ id: 'two', title: { en: 'Second' }, tier: 'gold' }); G.showAchievementToast({ id: 'one', title: { en: 'First' }, tier: 'gold' })");
+      const banner = "(document.querySelector('#ach-toast .h1') || {}).textContent || ''";
+      const first = String(await evalPage(banner));
+      const seen = new Set<string>([first]);
+      await waitFor(async () => { const now = String(await evalPage(banner)); if (now) seen.add(now); return now === "Second"; }, 16000, "the second banner");
+      assert.ok(seen.has("First") && seen.has("Second"), "each banner is shown, one after another: " + [...seen].join(", "));
+      assert.equal(await evalPage("document.querySelectorAll('.ach-toast').length"), 1, "never two banners at once");
+    });
+  } finally {
+    server.close();
+  }
+});

@@ -10,6 +10,7 @@ import { decodePng, encodePng, type RgbaImage } from "../src/forge/png.ts";
 import { parseEnemyRemix, parseHeroRemix, remixEnemy, remixHero } from "../src/forge/remix.ts";
 import { GEMINI_IMAGE_MODEL, generateAiArt, hasImageKey, OPENAI_IMAGE_MODEL, stylePrompt } from "../src/forge/ai.ts";
 import { loadCatalog, loadEnemyArt, loadHeroArt, saveHeroArt } from "../src/forge/persist.ts";
+import { answer } from "../src/stages.ts";
 import { applyCustomArt, exportArt, forgeAndSave, importArt, previewForge } from "../src/forge/index.ts";
 import { decodeShareCode, encodeShareCode, HERO_PREFIX, MAX_SHARE_BYTES, validateArtFile, toArtFile } from "../src/forge/share.ts";
 import { Store } from "../src/store.ts";
@@ -272,4 +273,25 @@ test("AI mode asks each provider for a PNG from a current image model", async ()
   assert.equal(calls[1]!.body.generationConfig.responseFormat.image.mimeType, "IMAGE_PNG");
   const retired = ["gpt-image-1", "dall-e-3", "gemini-2.0-flash-preview-image-generation"];
   assert.ok(!retired.includes(OPENAI_IMAGE_MODEL) && !retired.includes(GEMINI_IMAGE_MODEL));
+});
+
+test("a shared monster arrives as a picture with no approved quest, and none of the sharer's words", async () => {
+  const from = new Store(mkdtempSync(join(tmpdir(), "fcrpg-foe-a-"))); from.init();
+  const mine = from.load();
+  const made = (await forgeAndSave(from.root, "enemy", "a rusty drawbridge that will not open", { mode: "remix", name: "Rust Gate", seed: "gate" })).enemy!;
+  applyCustomArt(mine, from.root);
+  assert.equal(mine.enemies.find((e) => e.id === made.id)!.approved, true, "a monster you forged is still ready to fight");
+
+  const to = new Store(mkdtempSync(join(tmpdir(), "fcrpg-foe-b-"))); to.init();
+  const w = to.load();
+  importArt(to.root, encodeShareCode({ ...made, description: "sharer text one", folklore: "sharer text two" }), w);
+  to.save(w);
+  const quest = to.load().enemies.find((e) => e.id === made.id)!;
+  assert.equal(quest.name, "Rust Gate");
+  assert.equal(quest.approved, false);
+  assert.equal(quest.questions?.length, 1, "it asks the player what it stands for");
+  assert.doesNotMatch(JSON.stringify(quest), /sharer text/);
+  answer(quest, "Make the gate open on phones");
+  assert.match(quest.description, /open on phones/);
+  assert.equal(quest.approved, false, "and still waits for the player's approval");
 });
