@@ -33,7 +33,7 @@ test("every screen keeps its windows, buttons and quest names in view, in both l
     await withGame(server.url, async (evalPage) => {
       for (const language of ["en", "ja"]) {
         await evalPage(`G.cmd('settings', { language: '${language}' })`);
-        for (const scene of ["title", "town", "counter", "board", "warroom", "vault", "tavern", "party", "card", "gear", "inn", "library", "settings", "forge", "worldmap", "trophies", "raids", "battle"]) {
+        for (const scene of ["title", "town", "counter", "board", "warroom", "vault", "tavern", "party", "card", "gear", "inn", "library", "settings", "forge", "home", "worldmap", "trophies", "raids", "battle"]) {
           await evalPage(`G.go('${scene}', { id: '${scene === "card" ? "aria" : ""}' })`);
           await waitFor(async () => Boolean(await evalPage(`G.current() === '${scene}' && document.querySelector('#scene .win')`)), 5000, scene);
           await new Promise((r) => setTimeout(r, 250));

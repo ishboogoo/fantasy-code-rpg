@@ -249,6 +249,8 @@ export interface Settings {
   knowledge?: KnowledgeLevel;
   /** Pause at save points so the player can Tag-In, Guard, Phoenix Down, or Libra. */
   checkpoints?: boolean;
+  /** Where the project lives: a private home on GitHub that the game made, or only this computer. Unset until asked. */
+  home?: { on: "github" | "here"; url?: string };
 }
 
 export interface World {

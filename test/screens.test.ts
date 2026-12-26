@@ -386,3 +386,22 @@ test("a retreat and a critical failure get their own heading, and trophy banners
     server.close();
   }
 });
+
+test("a new project is asked where it should live, and staying here goes to town", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-home-"));
+  new Store(dir).init();
+  const game = await startPlay(dir);
+  try {
+    await withGame(game.url, async (evalPage) => {
+      const press = async (label: string) => await evalPage(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      const text = async () => String(await evalPage("document.getElementById('scene').innerText"));
+      await waitFor(async () => (await press("ENTER GUILD TOWN")) === true, 5000, "the title menu");
+      await waitFor(async () => /WHERE SHOULD THIS PROJECT LIVE/.test(await text()), 5000, "the question");
+      await waitFor(async () => (await press("ONLY ON THIS COMPUTER")) === true, 30000, "the answers");
+      await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "the town");
+      assert.equal(await evalPage("G.state.askHome"), false);
+      await evalPage("G.cmd('settings', { language: 'ja' }).then(() => G.go('home', { from: 'settings' }))");
+      await waitFor(async () => /どこに置きますか/.test(await text()), 5000, "the question in Japanese");
+    });
+  } finally { game.close(); }
+});
