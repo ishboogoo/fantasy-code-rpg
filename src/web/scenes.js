@@ -154,7 +154,15 @@
     var timer = setInterval(drawTown, 500); G.cleanup(function () { clearInterval(timer); });
     G.rainPace = s.fighting ? 2.2 : 1; G.cleanup(function () { G.rainPace = 1; });
 
-    var loc = G.win(12, 12, 250); loc.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
+    var hud = el('div', 'town-hud');
+    G.sceneEl.appendChild(hud);
+    function hudWin(cls) {
+      var w = G.win(0, 0, null);
+      w.classList.add(cls);
+      hud.appendChild(w);
+      return w;
+    }
+    var loc = hudWin('town-loc'); loc.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
     loc.children[0].textContent = t('town');
     loc.children[1].textContent = s.quests.filter(function (q) { return q.status === 'defeated'; }).length + ' ' + t('chapterOf');
     loc.style.cursor = 'pointer';
@@ -162,13 +170,10 @@
     var forgeBtn = el('button', 'forge-btn', t('artForge')); forgeBtn.type = 'button'; forgeBtn.style.cssText = 'margin-top:8px';
     forgeBtn.addEventListener('click', function (ev) { ev.stopPropagation(); G.go('forge', { from: 'town' }); });
     loc.appendChild(forgeBtn);
-    var gold = G.win(1012, 12, 128); gold.innerHTML = '<span class="gold"></span> ' + t('gold'); gold.firstChild.textContent = s.treasury.gold;
-    var raidBox = G.win(1012, 58, 128); raidBox.style.cursor = 'pointer'; raidBox.setAttribute('aria-label', t('raidBoard'));
-    var raidLab = el('div', 'label', t('raidBoard')); raidLab.style.cssText = 'font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-    raidBox.appendChild(raidLab);
-    raidBox.addEventListener('click', function () { G.go('raids'); });
+    var info = hudWin('town-info'); info.innerHTML = '<div class="h1 gold"></div><div></div><div class="quiet" style="font-size:13px"></div>';
+    var gold = hudWin('town-gold'); gold.innerHTML = '<span class="gold"></span> ' + t('gold'); gold.firstChild.textContent = s.treasury.gold;
     if (s.party.length) {
-      var pbox = G.win(12, 100, 250, null); pbox.style.cursor = 'pointer'; pbox.title = t('partyTitle') + ' (S)';
+      var pbox = G.win(12, 132, 250, null); pbox.style.cursor = 'pointer'; pbox.title = t('partyTitle') + ' (S)';
       pbox.appendChild(el('div', 'label', t('partyTitle')));
       var strip = el('div'); strip.style.cssText = 'display:flex;gap:10px;margin-top:4px'; pbox.appendChild(strip);
       s.party.slice(0, 5).forEach(function (c) {
@@ -178,7 +183,6 @@
       });
       pbox.addEventListener('click', function () { G.go('party', { from: 'town' }); });
     }
-    var info = G.win(300, 12, 680); info.innerHTML = '<div class="h1 gold"></div><div></div><div class="quiet" style="font-size:13px"></div>';
 
     var status = {
       counter: wt.counter ? t('counterWait', { n: wt.counter }) : t('counterIdle'),

@@ -7,7 +7,7 @@
     var root = G.sceneEl;
     // A stone floor and a ridge, instead of an empty grid. Native 384 x 144, scaled with the stage.
     var field = el('canvas', 'px'); field.width = 384; field.height = 144;
-    field.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:432px';
+    field.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:388px';
     field.setAttribute('aria-hidden', 'true');
     (function (ctx) {
       var W = 384, H = 144, horizon = 90;
@@ -82,8 +82,9 @@
     var battleLayer = el('div', 'battle-layer');
     battleLayer.appendChild(field);
     root.appendChild(battleLayer);
-    var QUEST_TOP = 36, QUEST_H = 112, FOE_TOP = 154, PARTY_TOP = 396, FOE_GAP = 8;
-    var foeHolder = el('div', 'foe-holder fleet-holder'); foeHolder.style.cssText = 'position:absolute;left:24px;top:' + FOE_TOP + 'px;width:520px;height:230px'; battleLayer.appendChild(foeHolder);
+    var QUEST_TOP = 36, QUEST_H = 112, FOE_TOP = 154, BATTLE_FLOOR = 388, PARTY_TOP = 418, FOE_GAP = 8;
+    battleLayer.style.height = BATTLE_FLOOR + 'px';
+    var foeHolder = el('div', 'foe-holder fleet-holder'); foeHolder.style.cssText = 'position:absolute;left:24px;top:' + FOE_TOP + 'px;width:520px;height:' + (BATTLE_FLOOR - FOE_TOP) + 'px'; battleLayer.appendChild(foeHolder);
     var heroes = el('div', 'heroes-field'); battleLayer.appendChild(heroes);
     var zoom = 1, autoZoom = true;
     var zoomBar = el('div', 'zoom-bar');
@@ -139,8 +140,8 @@
     hud.children[0].textContent = t('telegraph');
     var banner = G.win(0, 156, null, null); banner.style.cssText += ';left:50%;transform:translateX(-50%);font-size:24px;opacity:0;transition:opacity .25s;white-space:nowrap';
     banner.classList.add('battle-banner');
-    var party = G.win(12, PARTY_TOP, 660, 176); party.classList.add('battle-party');
-    var log = G.win(684, PARTY_TOP, 456, 176); log.classList.add('battle-log');
+    var party = G.win(12, PARTY_TOP, 660, 154); party.classList.add('battle-party');
+    var log = G.win(684, PARTY_TOP, 456, 154); log.classList.add('battle-log');
     log.setAttribute('aria-live', 'polite');
     var result = null;
     var hint = el('div', 'battle-hint', t('keys')); G.stage.appendChild(hint);
@@ -202,7 +203,7 @@
     }
     function foeScale(q, slotY) {
       var spr = G.foeSprite(q);
-      var room = PARTY_TOP - FOE_TOP - (slotY || 0) - 4;
+      var room = BATTLE_FLOOR - FOE_TOP - (slotY || 0) - 4;
       var k = 3;
       while (k > 1 && spr.H * k > room) k--;
       return k;
@@ -263,7 +264,7 @@
         return {
           c: c,
           x: 8 + col * colW + (col % 2) * 12,
-          y: 2 + row * stepY + (col % 2) * 8,
+          y: Math.min(2 + row * stepY + (col % 2) * 8, Math.max(2, 228 - sprH - 18)),
         };
       });
     }

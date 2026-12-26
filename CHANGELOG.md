@@ -15,6 +15,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - Enemy strength scales with task size, reinforcements can join a live fleet, enemy groups stand in a staggered formation, and the battle camera can zoom out to fit large parties and fleets.
 - Mid-battle boss moments: Next Form (`fcrpg evolve`), Cura (`fcrpg heal-boss`), Enrage (`fcrpg enrage`), and Reinforcements. The same beats fire when a large task escalates, a check fails twice, or a turn errors, and the battle screen has demo buttons for each.
 - Trophy Hall, Raid Bounties, World Map, and Art Forge use the same royal-indigo and ivory/gold windows as the rest of the guild.
+- World Map sits in the top nav beside Trophy Hall and Raid Board. The battle zoom and boss-phase toolbar sits between the battlefield and the party panel, and Guild Town keeps its top HUD in one non-overlapping row.
 
 ## [0.3.0]
 

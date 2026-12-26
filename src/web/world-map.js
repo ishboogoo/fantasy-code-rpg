@@ -345,20 +345,32 @@
   }
 
   function addNav() {
-    if (!G.state || G.current() === 'title' || G.current() === 'worldmap') return;
-    if (document.getElementById('mapnav')) return;
-    var b = G.el('button', 'mapnav', G.t('worldMap'));
-    b.id = 'mapnav'; b.type = 'button';
-    b.addEventListener('click', function () { G.playSfx('confirm'); G.go('worldmap', { from: G.current() }); });
-    G.stage.appendChild(b);
+    if (!G.state || G.current() === 'title') return;
+    var bar = document.getElementById('kbar');
+    if (!bar) return;
+    var b = document.getElementById('mapnav');
+    if (!b) {
+      b = G.el('button', G.current() === 'worldmap' ? 'sel' : '', G.t('worldMap'));
+      b.id = 'mapnav'; b.type = 'button';
+      b.addEventListener('click', function () { G.playSfx('confirm'); G.go('worldmap', { from: G.current() }); });
+    }
+    var trophy = [...bar.children].filter(function (n) { return n.textContent === G.t('trophyHall'); })[0];
+    if (trophy) bar.insertBefore(b, trophy);
+    else bar.appendChild(b);
   }
 
   G.scenes.worldmap = openWorldMap;
 
+  var draw = G.drawKnowledge;
+  G.drawKnowledge = function () {
+    draw();
+    addNav();
+  };
+
   var origGo = G.go;
   G.go = function (name, params) {
     var old = document.getElementById('mapnav'); if (old) old.remove();
-    return origGo(name, params).then(function () { addNav(); });
+    return origGo(name, params).then(function () { addNav(); setTimeout(addNav, 0); });
   };
 
   addEventListener('keydown', function (e) {
