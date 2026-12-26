@@ -62,6 +62,7 @@ const ASSETS: Record<string, string> = {
   "/sprites/npcs/npc-archivist.png": join(ROOT, "assets", "sprites", "npcs", "npc-archivist.png"),
   "/sprites/npcs/npc-crier.png": join(ROOT, "assets", "sprites", "npcs", "npc-crier.png"),
   "/sprites/npcs/npc-bard.png": join(ROOT, "assets", "sprites", "npcs", "npc-bard.png"),
+  "/sprites/town-library.png": join(ROOT, "assets", "sprites", "town-library.png"),
   "/sprites/npcs/npc-wizard.png": join(ROOT, "assets", "sprites", "npcs", "npc-wizard.png"),
 };
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".cjs": "text/javascript; charset=utf-8",

@@ -46,7 +46,7 @@ test("Guild Town is a large multi-district map with the requested landmarks", ()
   assert.ok(Town.W >= Town.VW * 2, "the town is wider than the viewport");
   assert.ok(Town.H >= Town.VH * 2, "the town is taller than the viewport");
   const ids = Town.buildings.map((b) => b.id).sort();
-  assert.deepEqual(ids, ["airship", "board", "forge", "gate", "guild", "raids", "tavern", "trophies"]);
+  assert.deepEqual(ids, ["airship", "board", "forge", "gate", "guild", "library", "raids", "tavern", "trophies"]);
   assert.equal(Town.npcs.length, 6);
   assert.equal(Town.spawn.x, 478);
   assert.equal(Town.spawn.y, 295);
@@ -71,4 +71,8 @@ test("the hero can walk the plaza and path around the crystal fountain", () => {
   const path = Walk.findPath(map, 478, 295, 198, 378);
   assert.ok(path.length >= 2, "a path from the plaza to the smithy exists");
   path.forEach((p) => assert.equal(Walk.blocked(map, p.x, p.y), false));
+  const library = Town.buildings.find((b) => b.id === "library")!.door;
+  assert.equal(Walk.blocked(map, library.x, library.y), false, "the hero can stand at the wizard's door");
+  assert.ok(Walk.findPath(map, 478, 295, library.x, library.y).length >= 2, "a path from the plaza to the wizard's tower exists");
+  assert.equal(Walk.blocked(map, 812, 320), true, "the tower itself blocks");
 });

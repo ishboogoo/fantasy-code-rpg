@@ -17,6 +17,7 @@
     { id: 'tavern', x: 50, y: 125, w: 198, h: 120, door: { x: 195, y: 255 }, district: 'tavern' },
     { id: 'forge', x: 62, y: 305, w: 138, h: 103, door: { x: 198, y: 378 }, district: 'smithy' },
     { id: 'guild', x: 682, y: 128, w: 214, h: 160, door: { x: 748, y: 292 }, district: 'guild' },
+    { id: 'library', x: 787, y: 233, w: 50, h: 103, door: { x: 802, y: 343 }, district: 'guild' },
     { id: 'board', x: 690, y: 220, w: 40, h: 50, door: { x: 710, y: 275 }, district: 'guild' },
     { id: 'airship', x: 430, y: 470, w: 120, h: 50, door: { x: 488, y: 495 }, district: 'wharf' },
     { id: 'raids', x: 640, y: 468, w: 44, h: 40, door: { x: 662, y: 488 }, district: 'wharf' },
@@ -55,6 +56,9 @@
 
   var mapImg = typeof Image !== 'undefined' ? new Image() : { complete: false, naturalWidth: 0 };
   if (mapImg.src !== undefined) mapImg.src = '/scenes/town-map.png';
+  // The wizard's tower stands in front of the Guild Hall. It isn't part of the map, so a hero can walk behind it.
+  var towerImg = typeof Image !== 'undefined' ? new Image() : { complete: false, naturalWidth: 0 };
+  if (towerImg.src !== undefined) towerImg.src = '/sprites/town-library.png';
   var npcImgs = {};
   npcs.forEach(function (n) {
     var img = typeof Image !== 'undefined' ? new Image() : { complete: false, naturalWidth: 0 };
@@ -91,6 +95,7 @@
       { x: 545, y: 12, w: 173, h: 128 },
       { x: 682, y: 128, w: 214, h: 160 },
       { x: 690, y: 220, w: 40, h: 42 },
+      { x: 787, y: 300, w: 50, h: 35 },
       { x: 430, y: 470, w: 120, h: 28 },
       { x: 640, y: 468, w: 44, h: 28 },
       { x: 868, y: 292, w: 16, h: 16 },
@@ -170,12 +175,13 @@
     else { ctx.fillStyle = P.ink[0]; ctx.fillRect(0, 0, VW, VH); }
     paintFx(ctx, cam, tick);
 
-    var draws = [];
+    var draws = [{ y: 335, kind: 'tower' }];
     npcs.forEach(function (n) { draws.push({ y: n.y, kind: 'npc', n: n }); });
     (state.actors || []).forEach(function (a) { draws.push({ y: a.y, kind: 'actor', a: a }); });
     draws.sort(function (a, b) { return a.y - b.y; });
     draws.forEach(function (d) {
-      if (d.kind === 'npc') drawNpc(ctx, { id: d.n.id, x: d.n.x - cam.x, y: d.n.y - cam.y }, tick);
+      if (d.kind === 'tower') { if (towerImg.complete && towerImg.naturalWidth) ctx.drawImage(towerImg, 787 - cam.x, 233 - cam.y); }
+      else if (d.kind === 'npc') drawNpc(ctx, { id: d.n.id, x: d.n.x - cam.x, y: d.n.y - cam.y }, tick);
       else if (d.kind === 'actor' && d.a.sprite) {
         var spr = d.a.sprite, px0 = Math.round(d.a.x - cam.x - spr.W / 2), py0 = Math.round(d.a.y - cam.y - spr.H);
         for (var yy = 0; yy < spr.H; yy++) for (var xx = 0; xx < spr.W; xx++) {
@@ -184,18 +190,38 @@
         }
       }
     });
+    if (state.marks) buildings.forEach(function (b) {
+      if (!state.marks[b.id]) return;
+      var a = MARK_AT[b.id] || { x: b.door.x, y: b.door.y - 60 };
+      drawMark(ctx, a.x - cam.x, a.y - cam.y - (((tick / 16) | 0) % 2));
+    });
     return cam;
   }
 
-  function paintMinimap(cv, hero) {
+  // Something waits behind this door: a gold "!" over it.
+  var MARK_AT = { guild: { x: 767, y: 194 }, board: { x: 705, y: 192 }, library: { x: 812, y: 206 } };
+  var MARK = ['.kkkkk.', 'kgggggk', 'kghhhgk', 'kghhhgk', 'kgghggk', 'kgghggk', 'kgggggk', 'kgghggk', 'kgggggk', '.kkgkk.', '..kgk..', '...k...'];
+  function drawMark(ctx, x, y) {
+    MARK.forEach(function (row, yy) {
+      for (var xx = 0; xx < row.length; xx++) {
+        var c = row[xx]; if (c === '.') continue;
+        ctx.fillStyle = c === 'k' ? P.ink[0] : c === 'h' ? P.ember[0] : P.gold[2];
+        ctx.fillRect(Math.round(x) - 7 + xx * 2, Math.round(y) + yy * 2, 2, 2);
+      }
+    });
+  }
+
+  function paintMinimap(cv, hero, marks) {
     var ctx = cv.getContext('2d');
     var mw = cv.width, mh = cv.height;
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = P.ink[0]; ctx.fillRect(0, 0, mw, mh);
     if (mapImg.complete && mapImg.naturalWidth) ctx.drawImage(mapImg, 0, 0, W, H, 0, 0, mw, mh);
+    if (towerImg.complete && towerImg.naturalWidth) ctx.drawImage(towerImg, 787 / W * mw, 233 / H * mh, 50 / W * mw, 103 / H * mh);
     buildings.forEach(function (b) {
-      ctx.fillStyle = P.gold[2];
-      ctx.fillRect(Math.round(b.door.x / W * mw), Math.round(b.door.y / H * mh), 2, 2);
+      var on = marks && marks[b.id];
+      ctx.fillStyle = on ? P.ember[2] : P.gold[2];
+      ctx.fillRect(Math.round(b.door.x / W * mw) - (on ? 1 : 0), Math.round(b.door.y / H * mh) - (on ? 1 : 0), on ? 4 : 2, on ? 4 : 2);
     });
     ctx.fillStyle = P.ember[2];
     ctx.fillRect(Math.round(hero.x / W * mw) - 1, Math.round(hero.y / H * mh) - 1, 3, 3);
