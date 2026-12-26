@@ -429,3 +429,36 @@ test("Japanese battle HUD and Settings BGM controls stay translated and inside t
   }
 });
 
+
+test("a retreat and a critical failure get their own heading, and trophy banners wait their turn", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-result-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  const heading = "(document.querySelector('.battle-result .h2') || {}).textContent || ''";
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.go('battle')");
+      for (const [language, outcome, expected] of [["en", "retreat", /^RETREAT$/], ["en", "critical", /^CRITICAL FAILURE$/], ["en", "defeat", /DEFEAT/], ["ja", "retreat", /^撤退$/]] as const) {
+        await evalPage(`G.cmd('settings', { language: '${language}' }).then(() => G.go('battle'))`);
+        store.event({ type: "battle_start", battle: `b-${outcome}-${language}`, quest: { id: "q1", name: "Login crashes", kind: "slime", level: 1, hp: 2, maxHp: 2 }, party: ["aria"] });
+        store.event({ type: "verdict", outcome, correctness: 0.5, hp: 1, maxHp: 2, judgedBy: "tests" });
+        store.event({ type: "battle_end", outcome, xp: { aria: 3 }, promotions: [] });
+        await waitFor(async () => expected.test(String(await evalPage(heading))), 8000, `the ${outcome} heading (${language})`);
+      }
+
+      await evalPage("G.showAchievementToast({ id: 'one', title: { en: 'First' }, tier: 'gold' }); G.showAchievementToast({ id: 'two', title: { en: 'Second' }, tier: 'gold' }); G.showAchievementToast({ id: 'one', title: { en: 'First' }, tier: 'gold' })");
+      const banner = "(document.querySelector('#ach-toast .h1') || {}).textContent || ''";
+      const first = String(await evalPage(banner));
+      const seen = new Set<string>([first]);
+      await waitFor(async () => { const now = String(await evalPage(banner)); if (now) seen.add(now); return now === "Second"; }, 16000, "the second banner");
+      assert.ok(seen.has("First") && seen.has("Second"), "each banner is shown, one after another: " + [...seen].join(", "));
+      assert.equal(await evalPage("document.querySelectorAll('.ach-toast').length"), 1, "never two banners at once");
+    });
+  } finally {
+    server.close();
+  }
+});
