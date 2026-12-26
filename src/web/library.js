@@ -5,7 +5,9 @@
   if (!G) return;
   var t = G.t, el = G.el;
   var ja = function () { return G.lang() === 'ja'; };
-  var titleOf = function (s) { return ((ja() && s.titleJa) || s.title) + (s.mark ? ' ' + s.mark : ''); };
+  /** A version's mark: a Roman numeral for yours, a Greek letter for a shared one. */
+  var markOf = function (s) { return s.shared && ja() ? '・' + s.mark.split(' ').map(function (x) { return t('lib.greek.' + x); }).join('・') : ' ' + s.mark; };
+  var titleOf = function (s) { return ((ja() && s.titleJa) || s.title) + (s.mark ? markOf(s) : ''); };
   var plainOf = function (s) { return (ja() && s.plainJa) || s.plain; };
   var spellsOf = function (c) { return c.spells || { known: [], ready: [] }; };
   var pupil = null, place = 0; // the hero being taught and your place on the shelf, kept while you browse
@@ -113,8 +115,8 @@
 
   function shelf() {
     // One row for each family: the first spell stands for all its versions.
-    var c = hero(), all = G.state.spells || [], spells = all.filter(function (s) { return !s.from || !s.open; });
-    var versions = function (s) { return all.filter(function (x) { return x !== s && x.open && s.open && x.family === s.family && rootOf(x) === s; }); };
+    var c = hero(), all = G.state.spells || [], spells = all.filter(function (s) { return !s.from || (!s.open && !s.shared); });
+    var versions = function (s) { return all.filter(function (x) { return x !== s && (x.open || x.shared) && s.open && x.family === s.family && rootOf(x) === s; }); };
     wizard(t(c ? 'lib.hello' : 'lib.helloNobody'), {});
     // The shelf sits low, so the room shows above it.
     var right = G.win(340, 200, 800, 324, 'scroll');
@@ -132,13 +134,17 @@
       row.addEventListener('click', function () { G.playSfx('confirm'); G.go('library', more.length ? { page: 'sky', spell: (worn || s).id } : { spell: s.id }); });
       right.appendChild(row); return row;
     });
+    // The shared shelf is looked at quietly while you browse, and only if you said yes.
+    var share2 = G.state.sharing || {};
+    if (share2.online) G.cmd('refreshShelf').then(function (r) { if (r.changed && G.current() === 'library' && !here) G.go('library'); }, function () { /* the copy still works */ });
     var foot = G.win(340, 536, 800, null), inFoot = false, cur = Math.min(place, Math.max(0, spells.length - 1));
     var menu = G.menu(foot, [
       { label: t(work ? 'lib.goOn' : 'lib.make'), action: function () { work = work || newWork(); G.go('library', { page: 'make' }); } },
       { label: t('lib.bring'), action: function () { G.go('library', { page: 'bring' }); } },
       { label: t('lib.records'), action: function () { G.go('library', { page: 'records' }); } },
+    ].concat(share2.open ? [{ label: t('lib.shared'), action: function () { G.go('library', { page: 'shared' }); } }] : []).concat([
       { label: t('toTown'), action: function () { G.go('town'); } },
-    ], { row: true, small: true });
+    ]), { row: true, small: true });
     function mark() { place = cur; rows.forEach(function (r, i) { r.classList.toggle('sel', !inFoot && i === cur); }); menu.el.classList.toggle('idle', !inFoot && rows.length > 0); if (!inFoot && rows[cur]) rows[cur].scrollIntoView({ block: 'nearest' }); }
     mark();
     // Up and down walk the shelf and, past its end, reach the buttons underneath. Left and right change the pupil.
@@ -160,11 +166,11 @@
   function night(params) {
     var s = find(params.spell), c = hero();
     if (!s) { G.go('library'); return; }
-    var top = rootOf(s), stars = (G.state.spells || []).filter(function (x) { return x.open && rootOf(x) === top; });
+    var top = rootOf(s), stars = (G.state.spells || []).filter(function (x) { return (x.open || x.shared) && rootOf(x) === top; });
     if (stars.indexOf(s) < 0) { G.go('library', { spell: s.id }); return; }
     var go = function (x) { G.playSfx('blip'); G.go('library', { page: 'sky', spell: x.id }); };
     wizard(t(stars.length > 1 ? 'lib.sayingSky' : 'lib.sayingOne', { spell: titleOf(top) }), { page: 'sky', spell: s.id });
-    var sky = G.sky(stars, s.id, function (x) { return x === top || !x.mark ? titleOf(x) : x.mark + (x.yours && x === s ? ' · ' + t('lib.yours') : ''); }, function (x) { if (x === s) read(); else go(x); });
+    var sky = G.sky(stars, s.id, function (x) { return x === top || !x.mark ? titleOf(x) : markOf(x).replace(/^[・ ]/, '') + (x.yours && x === s ? ' · ' + t('lib.yours') : ''); }, function (x) { if (x === s) read(); else go(x); });
     G.sceneEl.appendChild(sky);
     var card = G.win(340, 398, 800, 126, 'scroll'), from = s.from && find(s.from), st = stateOf(s, c), v = { name: c ? c.name : '', spell: titleOf(s) }, back = { page: 'sky', spell: s.id };
     var head = el('div', 'gold', titleOf(s)); head.appendChild(el('span', 'quiet lib-small', '  ' + creditLine(s) + ' · ' + t('lib.version', { v: s.version }))); card.appendChild(head);
@@ -173,10 +179,11 @@
     card.appendChild(el('div', 'quiet lib-small', recordLine(s)));
     function read() { G.go('library', { spell: s.id }); }
     var items = [{ label: t('lib.read'), action: read }];
-    if (c && !st) items.push({ label: t('lib.teach', { name: c.name }), action: function () { act('teachSpell', { hero: c.id, spell: s.id }, function (x) { return t(x.ready ? 'lib.learned' : 'lib.learnedAway', v); }, back); } });
+    if (!s.open) { /* a shared one, still sealed: its page has the whole text and the seal */ }
+    else if (c && !st) items.push({ label: t('lib.teach', { name: c.name }), action: function () { act('teachSpell', { hero: c.id, spell: s.id }, function (x) { return t(x.ready ? 'lib.learned' : 'lib.learnedAway', v); }, back); } });
     else if (c) items.push({ label: t(st === 'ready' ? 'lib.putAway' : 'lib.makeReady'), action: function () { act('readySpell', { hero: c.id, spell: s.id, on: st !== 'ready' }, t(st === 'ready' ? 'lib.wentAway' : 'lib.madeReady', v), back); } });
-    if (G.scenes.spar) items.push({ label: t('lib.sparWith'), action: function () { G.go('spar', from ? { spell: s.id, against: from.id, hero: c && c.id } : { spell: s.id, hero: c && c.id }); } });
-    items.push({ label: t('lib.own'), action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { startOn({ from: s.id }, r.spell); }); } });
+    if (G.scenes.spar && s.open) items.push({ label: t('lib.sparWith'), action: function () { G.go('spar', from ? { spell: s.id, against: from.id, hero: c && c.id } : { spell: s.id, hero: c && c.id }); } });
+    if (s.open) items.push({ label: t('lib.own'), action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { startOn({ from: s.id }, r.spell); }); } });
     items.push({ label: t('back'), action: function () { G.go('library'); } });
     var menu = G.menu(G.win(340, 536, 800, null), items, { row: true, small: true }), inFoot = params.foot || stars.length < 2;
     function mark() { menu.el.classList.toggle('idle', !inFoot); }
@@ -229,11 +236,17 @@
     if (s.changes) right.appendChild(el('div', 'quiet lib-small', t(s.parent ? 'lib.differs' : s.builtIn ? 'lib.changed' : 'lib.changes', { what: changesOf(s) })));
     if (s.record) {
       var how = el('div', 'quiet lib-small', recordLine(s) + ' ');
-      if (s.open && s.record) {
+      if (s.open || s.shared) {
         var bad = el('button', 'lib-link', t('lib.trouble')); bad.type = 'button';
         bad.addEventListener('click', function () { G.go('library', { page: 'trouble', spell: s.id }); });
         bad.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
         how.appendChild(bad);
+        if (s.shared) {
+          var rep = el('button', 'lib-link', t('lib.report')); rep.type = 'button'; rep.style.marginLeft = '12px';
+          rep.addEventListener('click', function () { G.cmd('reportSpell', { spell: s.id }).then(function (r) { window.open(r.url, '_blank', 'noopener'); }); });
+          rep.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+          how.appendChild(rep);
+        }
       }
       right.appendChild(how);
     }
@@ -255,7 +268,7 @@
       if (G.current() !== 'library') return;
       var s = (G.state.spells || []).filter(function (x) { return x.id === id; })[0] || r.spell, st = stateOf(s, c), here = { spell: id }, v = { name: c ? c.name : '', spell: titleOf(s) };
       var dim = s.record && s.record.light === 'dim', out = function () { G.go('library', find(id) && (s.from || (G.state.spells || []).some(function (x) { return x.from === id && x.open; })) ? { page: 'sky', spell: id } : {}); };
-      wizard(t(!s.open ? 'lib.sayingSealed' : dim ? 'lib.sayingDim' : !c ? 'lib.helloNobody' : st === 'ready' ? 'lib.sayingReady' : st === 'known' ? 'lib.sayingKnown' : 'lib.sayingNew', { name: c ? c.name : '' }), here);
+      wizard(t(!s.open ? (s.shared ? 'lib.sayingStranger' : 'lib.sayingSealed') : dim ? 'lib.sayingDim' : !c ? 'lib.helloNobody' : st === 'ready' ? 'lib.sayingReady' : st === 'known' ? 'lib.sayingKnown' : 'lib.sayingNew', { name: c ? c.name : '' }), here);
       var paper = page(s, r.spell.body, r.notes);
       var foot = G.win(340, 536, 800, null), items = [];
       if (!s.open) items.push({ label: t('lib.open'), action: function () { act('openSpell', { spell: id, hash: r.hash }, t('lib.opened', v), here); } });
@@ -268,7 +281,7 @@
       if (s.open) items.push({ label: t(dim ? 'lib.mend' : s.yours ? 'lib.edit' : 'lib.own'), action: function () {
         startOn(s.yours && !dim ? { edit: id } : { from: id }, r.spell, dim ? s.trouble : null);
       } });
-      if (!s.builtIn) items.push({ label: t('lib.remove'), action: function () { act('removeSpell', { spell: id }, t('lib.gone', v), {}); } });
+      if (!s.builtIn && (s.yours || !s.shared)) items.push({ label: t('lib.remove'), action: function () { act('removeSpell', { spell: id }, t('lib.gone', v), {}); } });
       items.push({ label: t('back'), action: out });
       G.menu(foot, items, { row: true, small: true });
       pageKeys(out, paper);
@@ -411,15 +424,62 @@
     right.appendChild(el('div', 'h1', t('lib.share')));
     right.appendChild(el('div', 'quiet', t('lib.shareHelp')));
     var box = el('textarea'); box.rows = 14; box.readOnly = true; box.value = params.code || ''; box.setAttribute('aria-label', t('lib.code')); right.appendChild(box);
-    G.menu(G.win(340, 536, 800, null), [
+    var mine = (G.state.sharing || {}).open && find(params.spell) && find(params.spell).yours;
+    G.menu(G.win(340, 536, 800, null), (mine ? [{ label: t('lib.everyone'), action: function () { G.go('library', { page: 'public', spell: params.spell }); } }] : []).concat([
       { label: t('lib.copy'), action: function () {
         box.select();
         var done = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(box.value) : Promise.reject(new Error('no clipboard'));
         done.then(function () { G.toast(t('lib.copied')); }, function () { G.toast(t('lib.copyYourself'), true); });
       } },
       { label: t('back'), action: function () { G.go('library', { spell: params.spell }); } },
-    ], { row: true, small: true });
+    ]), { row: true, small: true });
     pageKeys(function () { G.go('library', { spell: params.spell }); });
+  }
+
+  /** Going online for shared spells is a choice, made once and taken back as easily. */
+  function shared() {
+    var on = (G.state.sharing || {}).online;
+    wizard(t(on ? 'lib.sayingOnline' : 'lib.sayingOffline'), { page: 'shared' });
+    var right = G.win(340, 8, 800, 516, 'scroll');
+    right.appendChild(el('div', 'h1', t('lib.shared')));
+    ['lib.sharedWhat', 'lib.sharedSealed', 'lib.sharedLook'].forEach(function (k) { var d = el('div', '', '• ' + t(k)); d.style.margin = '8px 0'; right.appendChild(d); });
+    G.menu(G.win(340, 536, 800, null), [
+      { label: t(on ? 'lib.goOffline' : 'lib.goOnline'), action: function () { G.cmd('shelfOnline', { on: !on }).then(function () { return on ? null : G.cmd('refreshShelf'); }).then(function () { G.go('library'); }, function () { G.go('library'); }); } },
+      { label: t('back'), action: function () { G.go('library'); } },
+    ], { row: true, small: true });
+    pageKeys(function () { G.go('library'); });
+  }
+
+  var signed = { name: '', hall: false }; // the name you want on a shared spell, for this visit
+  /** Exactly what everyone will read. The game sends nothing: GitHub's form opens and you press Submit there. */
+  function forEveryone(params) {
+    var back = function () { G.go('library', { spell: params.spell }); };
+    G.cmd('publicSpell', { spell: params.spell, name: signed.name, hall: signed.hall }).then(function (r) {
+      if (G.current() !== 'library') return;
+      var s = r.spell, blocked = r.problems.filter(function (p) { return p !== 'web' && p !== 'runs' && p !== 'twin'; });
+      wizard(t(blocked.length ? 'lib.sayingNotYet' : 'lib.sayingEveryone'), params);
+      var right = G.win(340, 8, 800, 516, 'scroll');
+      right.appendChild(el('div', 'h1', t('lib.everyone')));
+      right.appendChild(el('div', 'label', t('lib.yourName')));
+      var name = el('input', 'lib-field'); name.maxLength = 40; name.value = signed.name; name.placeholder = t('lib.noName'); name.setAttribute('aria-label', t('lib.yourName')); right.appendChild(name);
+      var row = el('label', 'lib-check'), hall = el('input'); hall.type = 'checkbox'; hall.checked = signed.hall; row.appendChild(hall); row.appendChild(el('span', '', t('lib.hallToo'))); right.appendChild(row);
+      var again = function () { signed = { name: name.value.trim(), hall: hall.checked && !!name.value.trim() }; G.go('library', params); };
+      name.addEventListener('change', again); hall.addEventListener('change', again);
+      r.problems.forEach(function (p) { right.appendChild(el('div', 'warn lib-small', '⚠ ' + t('lib.problem.' + p))); });
+      right.appendChild(el('div', 'label', t('lib.allPublic')));
+      [[t('lib.itsName'), s.title], [t('lib.inALine'), s.plain], [t('lib.isDifferent'), s.changes], [t('lib.from'), s.author], [t('lib.licence'), s.licence], [t('lib.alsoBy'), s.credits]].forEach(function (x) { if (x[1]) right.appendChild(el('div', 'lib-small', x[0] + ': ' + x[1])); });
+      right.appendChild(lesson(s.body));
+      right.appendChild(el('div', 'quiet lib-small', t(r.paste ? 'lib.formPaste' : 'lib.formHelp')));
+      G.menu(G.win(340, 536, 800, null), [
+        { label: t('lib.openForm'), disabled: blocked.length > 0, action: function () {
+          var go = function () { window.open(r.url, '_blank', 'noopener'); };
+          if (!r.paste) { go(); return; }
+          navigator.clipboard.writeText(r.code).then(function () { G.toast(t('lib.copied')); go(); }, function () { G.toast(t('lib.pasteYourself'), true); G.go('library', { page: 'share', code: r.code, spell: params.spell }); });
+        } },
+        { label: t('back'), action: back },
+      ], { row: true, small: true });
+      pageKeys(back, right);
+    }, back);
   }
 
   /** The guild's records: lessons, past battles and how the Council has done. */
@@ -455,6 +515,8 @@
     if (params.page === 'bring') return bring(params);
     if (params.page === 'sky') return night(params);
     if (params.page === 'trouble') return trouble(params);
+    if (params.page === 'shared') return shared();
+    if (params.page === 'public') return forEveryone(params);
     if (params.page === 'make') return make(params);
     if (params.page === 'share') return share(params);
     if (params.spell) return spellPage(params.spell);

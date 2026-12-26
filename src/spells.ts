@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLine } from "./heroes.ts";
+import { sharedSpells } from "./shelf.ts";
 import { configDir } from "./trust.ts";
 import type { BattleReport, Character, Enemy, SpellTrouble, SpellUse, World } from "./types.ts";
 
@@ -40,7 +41,7 @@ export interface Spell {
   /** The key of the first spell in its family. */
   root?: string;
   title: string; titleJa?: string;
-  /** Tells versions of one family apart: a Roman numeral for one made in this guild. It isn't a rank, and heroes never see it. */
+  /** Tells versions of one family apart: a Roman numeral for one made in this guild, a Greek letter for a shared one. It isn't a rank, and heroes never see it. */
   mark?: string;
   plain: string; plainJa?: string;
   author?: string; licence?: string; source?: string;
@@ -61,6 +62,8 @@ export interface ShelfSpell extends Spell {
   open: boolean;
   /** The player made it, on this computer. */
   yours: boolean;
+  /** On the shared shelf too. */
+  shared?: boolean;
 }
 
 // ---------- Reading and writing ----------
@@ -209,10 +212,10 @@ const guildFile = (home: string, id: string): string => join(guildDir(home), `${
 
 /** Every spell the wizard can show: the game's own, then the guild's. `home` is the .fcrpg folder. */
 export function spellShelf(home: string): ShelfSpell[] {
-  const out = [...builtInSpells()];
-  if (!existsSync(guildDir(home))) return out;
+  const out = [...builtInSpells()], shared = sharedSpells();
+  if (!existsSync(guildDir(home)) && !shared.length) return out;
   const mine = openedFile(), opened = new Set(mine.opened);
-  for (const f of readdirSync(guildDir(home)).sort()) {
+  for (const f of existsSync(guildDir(home)) ? readdirSync(guildDir(home)).sort() : []) {
     const id = f.slice(0, -3);
     // The file's name is the spell's id, so a file can't pass itself off as one of the game's spells.
     if (!f.endsWith(".md") || spellId(id) !== id || out.some((s) => s.id === id)) continue;
@@ -222,6 +225,11 @@ export function spellShelf(home: string): ShelfSpell[] {
       if (out.some((x) => x.builtIn && x.key === s.key)) s.key = keyFor(s.title, s.author, `not-the-library:${s.source ?? ""}`);
       out.push({ ...s, id, builtIn: false, open: opened.has(spellHash(s)), yours: mine.made.includes(s.key) });
     } catch { /* not a spell: leave it out */ }
+  }
+  for (const s of shared) {
+    // One of these is on the shelf already: it trades its numeral for the letter and keeps its record.
+    const here = out.find((x) => !x.builtIn && x.key === s.key && (x.yours || spellHash(x) === spellHash(s)));
+    if (here) { here.shared = true; here.mark = s.mark; } else if (!out.some((x) => x.builtIn && x.key === s.key)) out.push({ ...s, id: `shared-${s.key}`, builtIn: false, open: opened.has(spellHash(s)), yours: false, shared: true });
   }
   return out;
 }
@@ -318,7 +326,7 @@ export function openSpell(home: string, id: string, hash: string): ShelfSpell {
 /** Take a guild's own spell off the shelf. Heroes who knew it forget it. */
 export function removeSpell(home: string, world: World, id: string): ShelfSpell {
   const s = findSpell(home, id);
-  if (s.builtIn) throw new Error(`${s.title} belongs to the Library and stays there.`);
+  if (s.builtIn || (s.shared && !existsSync(guildFile(home, id)))) throw new Error(`${s.title} belongs to the Library and stays there.`);
   rmSync(guildFile(home, id), { force: true });
   for (const c of world.party) forget(c, id);
   return s;

@@ -355,6 +355,8 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .sky-star { position: absolute; transform: translate(-50%, -24px); min-width: 60px; padding: 46px 4px 2px; background: none; border: 0; font: inherit; font-size: 14px; line-height: 18px; color: #a8b8d8; text-shadow: 2px 2px 0 #08081c; cursor: pointer; white-space: nowrap; }
 .sky-star.yours { color: #c8e8a0; }
 .sky-star.sel, .sky-star:hover { color: var(--gold); }
+.lib-check { display: flex; gap: 8px; align-items: center; margin: 2px 0 8px; font-size: 14px; }
+.lib-check input { width: auto; }
 .lib-field { width: 100%; box-sizing: border-box; margin: 2px 0 8px; }
 .lib-body { font-size: 14px; line-height: 21px; overflow-wrap: anywhere; margin: 8px 0 0; padding: 10px 14px; border: 2px solid var(--gold2); border-radius: 3px; background: rgba(9,13,26,.55); }
 .lib-run { white-space: pre-wrap; }
