@@ -4,6 +4,31 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+## [0.5.0]
+
+### Upgrading from 0.4.0
+- Nothing to convert, and no new trust question for a guild that already works in 0.4.0.
+- The five wording levels moved off the top bar. They are in Settings and Guild Setup.
+
+### Added
+- **Guild Town shows what's waiting.** A "next step" line always names the one thing to do next, and Q (or a click) goes there. A new guild sees it as four first steps: form a party, ask, approve and depart, keep the result. A "!" stands over each door with something waiting inside, on the mini-map too.
+- **Trophies in the terminal.** `fcrpg battle` and `fcrpg keep` record cleared lands and trophies too, and print the trophies you win.
+- **A speed and size check.** `node scripts/speed.ts` measures start-up, screens, memory and size, and every pull request is compared with the version it starts from.
+
+### Changed
+- **The top bar opens the main loop:** Town, Quests, Party, Vault and Map with their counts, then Trophies and Raids. Battle appears while one is under way.
+- The Guild Hall's menu shows the counts and opens on the room that waits. The Inn's MP and rest times are on each hero's line at the Tavern. The title screen has one entry, "Continue" or "New game", in place of two that did the same.
+- **Quicker screens.** The game reads your project once instead of for every quest on every screen, and the browser keeps the game's own files between visits. An update still shows at once.
+- **About half the installed size.** The finished pictures are packed more tightly, with every pixel the same.
+- "Reduce motion" now stills the townsfolk too.
+
+### Fixed
+- In a terminal battle, the save-point question shows and takes the new words: `rewind`, `foresight` and `sweep`. In 0.4.0 they just continued the battle. The old words still work.
+- Heroes can search for text that looks like a folder, such as `grep -n '/tmp' README.md`, without being told they left the project.
+- If your answer at a save point doesn't reach the game, the window stays open so you can try again. A hero's question works the same way.
+- The World Map and the trophies agree on which lands are cleared. A forged monster lives in its own land only.
+- Esc closes the box you are reading in town, and Esc in the Guild Hall's menu no longer leaves the town. A trophy banner no longer covers the map's "new territory" line.
+
 ## [0.4.0]
 
 ### Upgrading from 0.3.0

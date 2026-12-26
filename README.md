@@ -23,10 +23,10 @@ Walk the town, send a party out, and watch the camera pull back when the fight b
 
 ## What's built so far
 
-This is the playable guild on `main`, version **0.4.0**.
+This is the playable guild on `main`, version **0.5.0**.
 
 - **16-bit SNES art and a mythical title vista.** Original pixel scenes, an illustrated logo, star sparkles, phoenix embers, and a start menu that opens the guild.
-- **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter.
+- **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter. A "next step" line always says what to do now, and a mark over a door shows that something waits inside.
 - **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Adventurer, Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
 - **Diagonal formations and automatic camera zoom.** Heroes stand on the right in a diagonal echelon. Enemy fleets stand on the left and face the party. When the field grows past a classic 4v1, the camera zooms out so every rank stays on screen.
 - **Mid-battle boss phases.** A boss can evolve into a truer form, heal, enrage, or call reinforcements. The fleet and the camera update while the battle is still going.
@@ -123,6 +123,7 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 | B | Go to battle |
 | S | Open the party screen |
 | M | Open the World Map |
+| Q | In Guild Town, go to the next step |
 | P | Take a snapshot of the screen |
 
 ## The world in one table
@@ -144,7 +145,7 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 
 ## Status and safety
 
-**v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
+**v0.5.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 
