@@ -1,4 +1,4 @@
-// Party Overdrive gauge (0–100). Charges on clean wins, high-REL turns, and successful combos.
+// Party Rally gauge (saved as "overdrive") (0–100). Charges on clean wins, high-REL turns, and successful combos.
 // Spending it on a boss / high-level quest unlocks 3-API Council Pincer.
 
 import type { Character, Enemy, World } from "./types.ts";
