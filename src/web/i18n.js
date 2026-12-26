@@ -21,7 +21,7 @@ window.I18N = {
     
     tavernEmpty: 'No heroes yet. Recruit your first here.',
     enter: 'Enter', back: 'Back',
-    clerkHello: 'Welcome to the Guild Counter. What do you need done? Say it in your own words.',
+    clerkName: 'Clerk', clerkHello: 'Welcome to the Guild Counter. What do you need done? Say it in your own words.',
     clerkWorking: 'The Clerk is writing it up…', clerkDone: 'Here is your quest. Check it over.',
     clerkQuestions: 'Before anyone sets out, the Clerk needs to know:',
     send: 'SEND', answers: 'SEND ANSWERS', approve: 'APPROVE', toWarRoom: 'TO THE WAR ROOM', toTown: 'BACK TO TOWN',
@@ -39,7 +39,7 @@ window.I18N = {
     vaultExplain: 'Keep brings the changes into your project; Undo throws them away and counts as a loss.',
     onlyYou: 'Only you can judge:', nothingWaiting: 'Nothing waits at the Vault.',
     recruit: 'RECRUIT', name: 'Name', job: 'Job', connection: 'AI connection', race: 'Race', build: 'Build',
-    feminine: 'Feminine', masculine: 'Masculine', poweredBy: 'Powered by', trust: 'Trust', level: 'Lv',
+    feminine: 'Feminine', masculine: 'Masculine', poweredBy: 'Powered by', simulated: 'Simulated', ownCommand: 'A command', traits: 'Traits', cursed: 'Demoted', trust: 'Trust', level: 'Lv',
     notFound: 'not found on this computer', practice: 'Simulated (for practice)',
     setupTitle: 'GUILD SETUP', setupHelp: 'Detected CLIs and APIs on this computer. Keys stay on this machine and are never shown again.',
     setupScan: 'Scanning providers…', testConn: 'TEST', copyCmd: 'COPY', saveKey: 'SAVE KEY', pasteKey: 'Paste API key',
@@ -230,7 +230,7 @@ window.I18N = {
     
     tavernEmpty: 'まだ仲間がいません。最初の仲間をここで。',
     enter: '入る', back: 'もどる',
-    clerkHello: 'ギルド受付へようこそ。何をしてほしいですか？ ふだんの言葉でどうぞ。',
+    clerkName: '受付係', clerkHello: 'ギルド受付へようこそ。何をしてほしいですか？ ふだんの言葉でどうぞ。',
     clerkWorking: '受付係がまとめています…', clerkDone: 'クエストができました。確認してください。',
     clerkQuestions: '出発の前に、受付係が知りたいこと：',
     send: 'おくる', answers: '答えをおくる', approve: '承認する', toWarRoom: '作戦室へ', toTown: '町へもどる',
@@ -248,16 +248,16 @@ window.I18N = {
     vaultExplain: '受け取ると変更がプロジェクトに入ります。取り消すと変更は捨てられ、負けとして記録されます。',
     onlyYou: 'あなたにしか判断できないこと：', nothingWaiting: '宝物庫に待っているものはありません。',
     recruit: '仲間にする', name: '名前', job: '職業', connection: 'AIのつなぎ先', race: '種族', build: '体つき',
-    feminine: '女性的', masculine: '男性的', poweredBy: '中身は', trust: '信頼', level: 'Lv',
+    feminine: '女性的', masculine: '男性的', poweredBy: '中身は', simulated: '練習用', ownCommand: '自作コマンド', traits: '特徴', cursed: '降格中', trust: '信頼', level: 'Lv',
     notFound: 'このパソコンに見つかりません', practice: 'シミュレーション（練習用）',
-    setupTitle: 'ギルド準備', setupHelp: 'このパソコンのCLIとAPIを調べます。鍵はこの端末にだけ保存し、再表示しません。',
-    setupScan: '接続先を調べています…', testConn: 'テスト', copyCmd: 'コピー', saveKey: '鍵を保存', pasteKey: 'APIキーを貼る',
+    setupTitle: 'ギルド準備', setupHelp: 'このパソコンのAIアプリ（CLI）とAPIを調べます。キーはこのパソコンにだけ保存し、もう表示しません。',
+    setupScan: '接続先を調べています…', testConn: 'テスト', copyCmd: 'コピー', saveKey: 'キーを保存', pasteKey: 'APIキーを貼る',
     applyParty: 'おすすめパーティを迎える', practiceMode: '練習モード', starterParty: 'はじめのパーティ',
     whyMapped: '割り当ての理由', usesMp: '契約のMPを使います', usesGold: '使った分だけゴールドで支払います',
-    keyOnFile: '鍵は保存済み', noProviders: 'まだ使える接続先がありません。練習モードならすぐに遊べます。',
-    copied: 'コピーしました。', statusReady: '準備OK', statusLogin: '入っているがログインが必要', statusMissing: 'CLIなし／鍵なし',
-    statusUnreachable: '届かない', statusQuota: '上限・制限', statusInvalid: '鍵が無効',
-    wireHelp: '足りないCLIを入れる、ログインする、または鍵を貼ってから接続テスト。',
+    keyOnFile: 'キーは保存済み', noProviders: 'まだ使える接続先がありません。練習モードならすぐに遊べます。',
+    copied: 'コピーしました。', statusReady: '準備OK', statusLogin: 'サインインが必要', statusMissing: 'アプリなし／キーなし',
+    statusUnreachable: '届かない', statusQuota: '上限・制限', statusInvalid: 'キーが無効',
+    wireHelp: '足りないAIアプリを入れる、サインインする、またはキーを貼ってから接続テスト。',
     toSetup: 'ギルド準備',
     mp: 'MP', hp: 'HP', turnsLeft: 'ターン', closeQuest: 'クエストを閉じる', closeHelp: '別の方法で片付いた（撤退した戦いの成果を受け取った等）、またはもう不要ですか？誰の信頼も変わりません。', closeDone: '完了にする', closeDrop: '取り下げる', dmg: '{name}に{n}のダメージ！条件をひとつ満たした。', heals: '{name}が回復した！', healsWhy: '{name}が{n}回復：満たしていた条件がまた失敗した。', rally: '{name}が勢いを取り戻した！戦いが長引く。', resting: '休憩中', refillIn: '約{h}時間で全回復', payPerUse: '使った分だけゴールドで支払い（MPなし）',
     lore: '伝承', recent: '最近の戦い', council: '評議会', seat: '席', right: '正解', noLore: 'まだ何も書かれていません。',
@@ -382,11 +382,11 @@ window.I18N = {
     raidPosted: 'ボス手配を出しました。レイドコードをコピーして共有できます。', raidJoined: 'レイドに参加しました。',
     raidStruck: '助太刀の一撃が入った！', raidVictory: '★ ボス討伐 ★', raidDefeated: '討伐済み',
     raidFail: 'レイド掲示板でそれを実行できませんでした。',
-    artForge: 'アート工房', artForgeHelp: 'ギルドの16ビット絵柄で、新しい仲間や敵を作れます。オフライン合成なら鍵はいりません。',
+    artForge: 'アート工房', artForgeHelp: 'ギルドの16ビット絵柄で、新しい仲間や敵を作れます。オフライン合成ならキーはいりません。',
     forgeHero: '仲間', forgeEnemy: '敵', forgeAi: 'AI工房', forgeRemix: 'オフライン合成',
     forgeDesc: '仲間や敵の説明', forgePreview: 'プレビュー', forgeEmpty: '仲間か敵を作ると、ここに出ます。',
     forgeMake: '作る', forgeSave: 'ギルドに保存', forgeWorking: '作っています…', forgeFail: '工房で仕上げられませんでした。',
-    forgeKeyReady: 'このパソコンに画像APIの鍵があります。', forgeKeyMissing: '画像APIの鍵はありません。オフライン合成は使えます。',
+    forgeKeyReady: 'このパソコンに画像APIのキーがあります。', forgeKeyMissing: '画像APIのキーはありません。オフライン合成は使えます。',
     forgeShare: '共有コードをコピー', forgeImport: 'コードを読み込む', forgeImportFile: 'ファイルを読み込む', forgeInstall: '入れる',
     forgeShareHint: '共有コード、または .fcrpg-art.json', forgeCopied: '共有コードをコピーしました。', forgeNeedSave: '先にギルドへ保存してください。',
     forgeBadCode: 'その共有コードやファイルは使えません。', forgeSaved: 'このギルドに保存済み',
@@ -481,5 +481,5 @@ window.tEngine = function (text) {
       return name + 'はまだ' + ja + '権限がないので、見て提案するだけです。より高い階級をリーダーに選んでください。';
     });
   // Unmatched text stays in English on purpose.
-  return out;
+  return window.engineJa ? engineJa(out) : out;
 };

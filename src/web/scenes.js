@@ -444,12 +444,13 @@
   function questCard(parent, q) {
     parent.innerHTML = '';
     var head = el('div', 'h1'); head.textContent = q.name; parent.appendChild(head);
-    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
+    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
     if (q.affinities && q.affinities.length) {
-      parent.appendChild(el('div', 'label', 'Affinities'));
+      parent.appendChild(el('div', 'label', t('traits')));
       q.affinities.forEach(function (a) {
-        parent.appendChild(el('div', 'gold', a.label));
-        var tx = el('div', 'quiet'); tx.style.cssText = 'font-size:13px;line-height:18px'; tx.textContent = a.text || ''; parent.appendChild(tx);
+        var words = traitWords(a);
+        parent.appendChild(el('div', 'gold', words.label));
+        var tx = el('div', 'quiet'); tx.style.cssText = 'font-size:13px;line-height:18px'; tx.textContent = words.text; parent.appendChild(tx);
       });
     }
     parent.appendChild(el('div', 'label', t('conditions')));
@@ -462,7 +463,7 @@
 
   S.counter = function (params) {
     paintBackdrop('hall');
-    var clerk = { id: 'clerk-of-the-guild', name: 'Clerk', job: 'bard', tier: 3, adapter: 'mock', status: [], look: { race: 'elf', build: 'feminine' } };
+    var clerk = { id: 'clerk-of-the-guild', name: t('clerkName'), job: 'bard', tier: 3, adapter: 'mock', status: [], look: { race: 'elf', build: 'feminine' } };
     var top = G.win(12, 12, 1128, 112);
     top.style.display = 'flex'; top.style.gap = '16px'; top.style.alignItems = 'center';
     top.appendChild(G.portraitCanvas(clerk));
@@ -532,10 +533,10 @@
       p.appendChild(el('div', 'wanted', t('wanted')));
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
       p.appendChild(el('div', 'qname', q.name));
-      p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
+      p.appendChild(el('div', 'tag', G.type(q.type) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
       p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
-      (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', a.label)); });
+      (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', traitWords(a).label)); });
       p.addEventListener('mouseenter', function () { select(i); });
       p.addEventListener('click', function () { openQuest(q); });
       G.sceneEl.appendChild(p); return p;
@@ -632,7 +633,8 @@
     function paintCombos() {
       var ids = fighterIds();
       var hits = (G.state.combos || []).filter(function (m) { return ids.indexOf(m.first) >= 0 && ids.indexOf(m.second) >= 0; });
-      comboBox.innerHTML = hits.length ? hits.map(function (m) { return '<div class="gold">⚡ ' + m.name + '</div><div class="quiet">' + (m.text || '') + '</div>'; }).join('') : '';
+      comboBox.innerHTML = '';
+      hits.forEach(function (m) { comboBox.appendChild(el('div', 'gold', '⚡ ' + G.comboName(m.name, m.id))); comboBox.appendChild(el('div', 'quiet', m.text || '')); });
     }
     var warn = el('div', 'warn'); warn.style.cssText = 'font-size:13px;line-height:18px;margin-top:8px'; right.appendChild(warn);
     var note = el('div', 'quiet', t('clickToSwap')); note.style.cssText = 'font-size:13px;line-height:18px;margin-top:6px'; right.appendChild(note);
@@ -647,7 +649,7 @@
       if (!c) { sl.appendChild(el('div', 'quiet', t('none'))); return; }
       sl.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div></div><div class="quiet" style="font-size:13px;line-height:18px"></div>';
-      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('poweredBy') + ' ' + c.company;
+      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('poweredBy') + ' ' + G.company(c);
       sl.appendChild(d);
     }
     function drawSlot(role) { paintSlot(slotEls[role], picks[role]); }
@@ -741,7 +743,7 @@
       var d = el('div', waits ? 'gold' : ''); d.textContent = (k.met ? '✔ ' : waits ? '? ' : '✖ ') + k.text + ' — ' + G.proofWords(k.proof); w.appendChild(d);
     });
     if (b.awaitingYou.length) w.appendChild(el('div', 'gold', t('onlyYou') + ' ' + b.awaitingYou.length));
-    if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = b.notes; w.appendChild(n); }
+    if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = tEngine(b.notes); w.appendChild(n); }
     w.appendChild(el('div', '', t('vaultExplain')));
     var why = el('textarea'); why.rows = 2; why.placeholder = t('whyUndo'); why.setAttribute('aria-label', t('whyUndo')); w.appendChild(why);
     G.menu(w, [
@@ -767,7 +769,7 @@
       row.addEventListener('keydown', function (e) { if (e.key === 'Enter') { G.go('card', { id: c.id }); e.preventDefault(); } });
       row.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div><div class="label"></div>';
-      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + c.company;
+      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c);
       d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + t('jobHelp.' + c.job);
       row.appendChild(d); list.appendChild(row);
       // How rested they are: a subscription's quota comes back with time.
@@ -865,7 +867,7 @@
       var row = el('div', 'slot'); row.style.cssText += ';display:grid;grid-template-columns:72px 230px 230px 1fr;gap:14px;align-items:center';
       row.appendChild(G.portraitCanvas(c));
       var a = el('div'); a.appendChild(el('div', 'h1', c.name)); a.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level));
-      a.appendChild(el('div', 'quiet', t('poweredBy') + ' ' + c.company + ((c.status || []).length ? ' · ' + c.status.join(', ') : ''))); row.appendChild(a);
+      a.appendChild(el('div', 'quiet', t('poweredBy') + ' ' + G.company(c) + (c.status || []).map(function (s) { return ' · ' + t(s); }).join(''))); row.appendChild(a);
       var b = el('div');
       b.appendChild(el('div', 'quiet', t('exp') + ' ' + c.xp + '/' + c.xpNext));
       var xb = el('div', 'bar'); var xf = el('b'); xf.style.cssText = 'width:' + Math.min(100, 100 * c.xp / Math.max(1, c.xpNext)) + '%;background:#e0b040'; xb.appendChild(xf); b.appendChild(xb);
@@ -874,8 +876,7 @@
       row.appendChild(b);
       var d = el('div');
       d.appendChild(el('div', '', t('mayNow') + ' ' + (c.may || []).map(function (k) { return t(may[k] || k); }).join(', ')));
-      var gear = c.gear || {};
-      d.appendChild(el('div', 'quiet', t('weapon') + ' ' + (gear.weapon || '—') + ' · ' + t('armor') + ' ' + (gear.armor || '—') + ' · ' + t('accessory') + ' ' + (gear.accessory || '—')));
+      d.appendChild(el('div', 'quiet', ['weapon', 'armor', 'accessory'].map(function (s) { return t(s) + ' ' + G.worn(c, s); }).join(' · ')));
       if (c.next) {
         var n = c.next, h = n.have;
         var need = [];
@@ -915,7 +916,7 @@
     });
     var right = G.win(480, 8, 660, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('heroCard') + ' · ' + c.name));
-    right.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + c.company));
+    right.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c)));
     var k = c.career || { wins: 0, losses: 0, guilds: 1, byType: {} };
     right.appendChild(el('div', '', t('cardRecord', { won: k.wins, lost: k.losses, guilds: k.guilds })));
     Object.keys(k.byType || {}).forEach(function (ty) { right.appendChild(el('div', 'quiet', G.type(ty.charAt(0).toUpperCase() + ty.slice(1)) + ': ' + k.byType[ty].won + ' / ' + (k.byType[ty].won + k.byType[ty].lost))); });
@@ -954,8 +955,7 @@
       row.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
       d.children[0].textContent = c.name;
-      var g = c.gear || {};
-      d.children[1].textContent = t('weapon') + ' ' + (g.weapon || '—') + ' · ' + t('armor') + ' ' + (g.armor || '—') + ' · ' + t('accessory') + ' ' + (g.accessory || '—');
+      d.children[1].textContent = ['weapon', 'armor', 'accessory'].map(function (s) { return t(s) + ' ' + G.worn(c, s); }).join(' · ');
       row.appendChild(d);
       row.addEventListener('click', function () { pickHero = c; paintInv(); });
       left.appendChild(row);
@@ -966,8 +966,8 @@
       right.appendChild(el('div', 'h1', t('equip') + (pickHero ? ' · ' + pickHero.name : '')));
       (G.state.inventory || []).forEach(function (item) {
         var line = el('div', 'slot');
-        line.appendChild(el('div', 'gold', item.name + ' · ' + item.slot));
-        var tx = el('div', 'quiet'); tx.style.fontSize = '13px'; tx.textContent = item.text || item.plain; line.appendChild(tx);
+        line.appendChild(el('div', 'gold', gearWords(item).name + ' · ' + t(item.slot)));
+        var tx = el('div', 'quiet'); tx.style.fontSize = '13px'; tx.textContent = gearWords(item).text; line.appendChild(tx);
         line.addEventListener('click', function () {
           if (!pickHero) return;
           G.cmd('equip', { hero: pickHero.id, item: item.id }).then(function (r) { G.toast(r.message); G.go('gear', params); });
@@ -976,7 +976,7 @@
       });
       right.appendChild(el('div', 'label', t('relics')));
       if (!(G.state.relics || []).length) right.appendChild(el('div', 'quiet', '—'));
-      (G.state.relics || []).forEach(function (r) { right.appendChild(el('div', '', '💎 ' + r.item.name)); });
+      (G.state.relics || []).forEach(function (r) { right.appendChild(el('div', '', '💎 ' + gearWords(r.item).name)); });
     }
     paintInv();
     var foot = G.win(12, 556, 1128); G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
@@ -1106,8 +1106,8 @@
         head.appendChild(el('div', 'h1', p.label));
         head.appendChild(el('div', 'st st-' + p.status, statusLabel(p.status)));
         card.appendChild(head);
-        card.appendChild(el('div', 'quiet', p.reason));
-        if (p.status !== 'ready') card.appendChild(el('div', '', p.nextStep));
+        card.appendChild(el('div', 'quiet', tEngine(p.reason)));
+        if (p.status !== 'ready') card.appendChild(el('div', '', tEngine(p.nextStep)));
         if (p.status === 'missing' || p.status === 'needs-login') {
           var row = el('div', 'cmdrow');
           var cmd = (p.commands && p.commands[os]) || '';
@@ -1147,11 +1147,11 @@
       if (plan.practice) partyBox.appendChild(el('div', 'quiet', t('noProviders')));
       (plan.heroes || []).forEach(function (h) {
         var row = el('div'); row.style.margin = '6px 0';
-        row.appendChild(el('div', '', h.name + ' · ' + t('jobs.' + h.job) + ' · ' + h.adapter));
-        row.appendChild(el('div', 'quiet', (h.adapter === 'mock' ? t('practice') : h.billing === 'api' ? t('usesGold') : t('usesMp')) + ' — ' + h.why));
+        row.appendChild(el('div', '', h.name + ' · ' + t('jobs.' + h.job) + ' · ' + (h.adapter === 'mock' ? t('simulated') : h.adapter)));
+        row.appendChild(el('div', 'quiet', (h.adapter === 'mock' ? t('practice') : h.billing === 'api' ? t('usesGold') : t('usesMp')) + ' — ' + tEngine(h.why)));
         partyBox.appendChild(row);
       });
-      (plan.notes || []).forEach(function (n) { partyBox.appendChild(el('div', 'quiet', n)); });
+      (plan.notes || []).forEach(function (n) { partyBox.appendChild(el('div', 'quiet', tEngine(n))); });
     }
 
     G.api('/api/providers').then(paint).catch(function () { scan.textContent = t('noProviders'); });
