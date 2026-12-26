@@ -174,6 +174,9 @@ async function connections(projectDir: string): Promise<Record<string, boolean>>
 
 export interface PlayServer { url: string; close(): void }
 
+  /** Signing in to GitHub, one at a time. The page asks how it goes. */
+  let signing: ReturnType<typeof signIn> | undefined;
+
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
   const store = new Store(projectDir);
@@ -190,9 +193,6 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     store.save(w);
     return out;
   });
-
-  /** Signing in to GitHub, one at a time. The page asks how it goes. */
-  let signing: ReturnType<typeof signIn> | undefined;
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = String(b.id ?? "");
