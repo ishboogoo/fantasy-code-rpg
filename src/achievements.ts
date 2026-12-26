@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { keptVictory } from "./enemies.ts";
+import { loadCatalog } from "./forge/persist.ts";
 import { knowledgeOf } from "./knowledge.ts";
 import { questTypeOf } from "./quests.ts";
 import type { BattleReport, QuestType, World } from "./types.ts";
@@ -116,7 +117,7 @@ export const CATALOG: AchievementDef[] = [
   {
     id: "frontier-pioneer", category: "exploration", tier: "gold", sprite: "compass", target: 1,
     title: { en: "Frontier Pioneer", ja: "辺境の開拓者" },
-    description: { en: "Unlock a custom or frontier level.", ja: "カスタム、または辺境の段階を解放する。" },
+    description: { en: "Unlock a custom or frontier level.", ja: "カスタムか辺境の段階を解放する。" },
   },
   {
     id: "pathfinder", category: "exploration", tier: "bronze", sprite: "compass", target: 1,
@@ -146,7 +147,7 @@ export const CATALOG: AchievementDef[] = [
   {
     id: "master-blacksmith", category: "craft", tier: "gold", sprite: "anvil", target: 1,
     title: { en: "Master Blacksmith", ja: "鍛冶の名人" },
-    description: { en: "Forge a custom hero or enemy.", ja: "カスタムの仲間か魔物を鍛える。" },
+    description: { en: "Forge a custom hero or enemy in the Art Forge.", ja: "アート工房でカスタムの仲間か敵を作る。" },
   },
   {
     id: "artisan", category: "craft", tier: "silver", sprite: "anvil", target: 1,
@@ -220,14 +221,29 @@ function customQuest(world: World): boolean {
   });
 }
 
-function territoriesOf(world: World): Set<string> {
+function territoriesOf(world: World, root?: string): Set<string> {
   const seen = new Set<string>();
   for (const e of world.enemies) seen.add(questTypeOf(e));
   for (const b of world.battles) {
     const t = battleQuestType(world, b);
     if (t) seen.add(t);
   }
+  if (root) {
+    const catalog = loadCatalog(root);
+    const defeatedCustom = new Set(
+      world.enemies.filter((e) => e.custom && (e.status === "defeated" || world.battles.some((b) => b.enemyId === e.id && keptVictory(b)))).map((e) => e.custom),
+    );
+    for (const enemy of catalog.enemies) {
+      if (defeatedCustom.has(enemy.id) || defeatedCustom.has(enemy.name)) seen.add(enemy.unlock.territory);
+    }
+  }
   return seen;
+}
+
+function forgedCount(root?: string): { heroes: number; enemies: number } {
+  if (!root) return { heroes: 0, enemies: 0 };
+  const catalog = loadCatalog(root);
+  return { heroes: catalog.heroes.length, enemies: catalog.enemies.length };
 }
 
 function stampKnowledge(world: World, save: AchievementSave): void {
@@ -238,17 +254,19 @@ function stampKnowledge(world: World, save: AchievementSave): void {
 }
 
 /** Measure live counters from the world. Unlocks themselves stay sticky in the save. */
-export function measureProgress(world: World, save: AchievementSave): Record<string, number> {
+export function measureProgress(world: World, save: AchievementSave, root?: string): Record<string, number> {
   stampKnowledge(world, save);
   const wins = world.battles.filter(keptVictory);
   const kinds = new Set(wins.map((b) => battleKind(world, b)).filter(Boolean));
   const maxParty = world.battles.reduce((n, b) => Math.max(n, b.party.length), 0);
   const knowledge = knowledgeOf(world.settings);
+  const forgedArt = forgedCount(root);
   const frontier = world.enemies.some((e) => e.level >= 8)
     || knowledge === "veteran" || knowledge === "hardcore"
     || customQuest(world)
+    || forgedArt.enemies > 0
     || Object.values(save.battleKnowledge).some((k) => k === "veteran" || k === "hardcore");
-  const forged = world.party.some((c) => !!c.art || !!c.veteran) || customQuest(world);
+  const forged = world.party.some((c) => !!c.art || !!c.veteran) || customQuest(world) || forgedArt.heroes + forgedArt.enemies > 0;
   const hardcoreWin = wins.some((b) => {
     const k = save.battleKnowledge[b.id] ?? knowledge;
     return k === "veteran" || k === "hardcore";
@@ -263,7 +281,7 @@ export function measureProgress(world: World, save: AchievementSave): Record<str
     dragonbane: wins.filter((b) => battleKind(world, b) === "dragon").length,
     "bestiary-scout": kinds.size,
     "hydra-hunter": wins.filter((b) => battleKind(world, b) === "hydra" || /hydra/i.test(world.enemies.find((e) => e.id === b.enemyId)?.name ?? "")).length,
-    cartographer: territoriesOf(world).size,
+    cartographer: territoriesOf(world, root).size,
     "frontier-pioneer": frontier ? 1 : 0,
     pathfinder: wins.filter((b) => battleQuestType(world, b) === "explore").length,
     "full-party": maxParty,
@@ -271,7 +289,7 @@ export function measureProgress(world: World, save: AchievementSave): Record<str
     "combo-artist": world.battles.filter((b) => (b.combos ?? []).some((c) => c.ok)).length,
     "hardcore-tactician": hardcoreWin ? 1 : 0,
     "master-blacksmith": forged ? 1 : 0,
-    artisan: world.party.filter((c) => !!c.art).length,
+    artisan: world.party.filter((c) => !!c.art).length + forgedArt.heroes,
     "relic-hunter": (world.relics ?? []).length,
     "guild-founder": world.party.length,
   };
@@ -344,7 +362,7 @@ export function categoryCounts(board: AchievementBoard): Record<AchievementCateg
  */
 export function evaluateAchievements(world: World, root: string, now = new Date().toISOString()): AchievementBoard {
   const save = loadSave(root);
-  const live = measureProgress(world, save);
+  const live = measureProgress(world, save, root);
   const newly: AchievementView[] = [];
   for (const def of CATALOG) {
     const value = live[def.id] ?? 0;

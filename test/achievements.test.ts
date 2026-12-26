@@ -8,6 +8,7 @@ import {
 } from "../src/achievements.ts";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
+import { forgeAndSave } from "../src/forge/index.ts";
 import type { BattleReport, Character, Enemy, World } from "../src/types.ts";
 
 function hero(id: string, extra: Partial<Character> = {}): Character {
@@ -189,6 +190,21 @@ test("unlocks persist under .fcrpg and survive a later empty reading", () => {
   assert.equal(again.trophies.find((t) => t.id === "artisan")?.unlocked, true);
   assert.equal(again.trophies.find((t) => t.id === "hardcore-tactician")?.unlocked, true);
   assert.equal(again.newly.length, 0);
+});
+
+test("Art Forge heroes and enemies unlock craft and frontier trophies", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-ach-forge-"));
+  const store = new Store(dir);
+  store.init();
+  const world = store.load();
+  await forgeAndSave(store.root, "hero", "elf mage with a lantern", { mode: "remix", name: "Lumen", world });
+  const foe = await forgeAndSave(store.root, "enemy", "dragon of circular imports", { mode: "remix", name: "Coil", world });
+  store.save(world);
+  const board = evaluateAchievements(store.load(), store.root, "2026-06-01T00:00:00.000Z");
+  assert.equal(board.trophies.find((t) => t.id === "master-blacksmith")?.unlocked, true);
+  assert.equal(board.trophies.find((t) => t.id === "artisan")?.unlocked, true);
+  assert.equal(board.trophies.find((t) => t.id === "frontier-pioneer")?.unlocked, true);
+  assert.ok(foe.enemy?.unlock.territory);
 });
 
 test("GET /api/achievements needs the play key and returns the board", async () => {
