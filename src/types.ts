@@ -39,6 +39,8 @@ export interface Character {
   look?: { race?: string; build?: "feminine" | "masculine"; custom?: string };
   /** General working habits learned in battle; they travel with the hero to other guilds. */
   skills?: string[];
+  /** Spells the master wizard taught this hero, and the ones ready for battle (three at most). See src/spells.ts. */
+  spells?: { known: string[]; ready: string[] };
   /** Kept work: the commits behind this hero's record, for the hero card. */
   proof?: ProofEntry[];
   /** A hero brought in from another guild: their career there, and the head start it gives them here. */
@@ -197,7 +199,14 @@ export interface BattleReport {
   overdrive?: { before: number; after: number; spent?: boolean };
   /** Knowledge level when the battle report was written, so later setting changes cannot rewrite it. */
   knowledge?: KnowledgeLevel;
+  /** Spells that the heroes behind this work had ready, by hero. */
+  spells?: Record<string, SpellUse[]>;
+  /** Real work with a check that ran: not a simulated hero, a judge's opinion or a trivial Slime. Only these count toward a spell's record. */
+  fairTrial?: boolean;
 }
+
+/** One exact spell as it was in a battle. `text` names the wording, so a reworded spell starts a record of its own. */
+export interface SpellUse { key: string; version: string; text: string }
 
 export type PlayStyle = "story" | "adventurer" | "tactician";
 

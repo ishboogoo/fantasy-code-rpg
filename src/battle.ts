@@ -21,6 +21,7 @@ import { proofOf, questTypeOf } from "./quests.ts";
 import { debrief, lastJson, stuckCall, type StuckCall } from "./stages.ts";
 import { addProof } from "./heroes.ts";
 import { QUEST_TYPES } from "./quests.ts";
+import { spellPrompt, spellTrial } from "./spells.ts";
 import { vendor } from "./party.ts";
 import { preflightParty } from "./providers.ts";
 import { guildNotYours, isTrusted, projectSetup } from "./trust.ts";
@@ -110,6 +111,7 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""
     ...(enemy.plan ? ["## The plan (approved in the War Room; follow it unless it is clearly wrong, and say so if it is)", enemy.plan, ""] : []),
     ...(enemy.scouting ? ["## Scouting report", enemy.scouting, ""] : []),
     ...(c.skills?.length ? ["## Habits you have learned (from your own career, possibly in other projects; suggestions, never rules)", ...c.skills.map((k) => `- ${k}`), ""] : []),
+    ...spellPrompt(store.root, c),
     extra,
     "## Project lore (shared by the whole party)",
     store.lore().trim() || "(none yet)",
@@ -1007,6 +1009,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     combos: comboLog.length ? comboLog.map((c) => ({ id: c.id, name: c.name, ok: c.ok, detail: c.detail })) : undefined,
     statuses: smells.map((s) => s.id),
     overdrive: { before: odBefore, after: overdriveOf(world), spent: spentOverdrive || undefined },
+    ...spellTrial(store.root, enemy, party.filter((c) => !contributors || contributors.includes(c.id))),
     knowledge: knowledgeOf(world.settings),
   };
   world.battles.push(report);
@@ -1044,6 +1047,7 @@ export async function keepBattle(world: World, store: Store, battleId: string, c
     b.instance = b.alternate;
   } else if (b.alternate) await discard(cwd, b.alternate);
   b.alternate = undefined;
+  if (other) b.fairTrial = false; // the spells on record belong to the approach you didn't keep
   const changed = !!b.instance?.savePoints.length;
   const msg = changed ? await keep(cwd, b.instance!) : "Confirmed.";
   b.review = "kept";

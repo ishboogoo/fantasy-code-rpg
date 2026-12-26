@@ -307,6 +307,7 @@
       warroom: open.filter(function (q) { return !q.questions.length && !q.approved; }).length,
       vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length,
       gate: s.fighting ? 1 : 0,
+      library: (s.spells || []).filter(function (x) { return !x.open; }).length, // came with the project, waits to be read
     };
     w.board = w.counter + w.warroom;
     return w;

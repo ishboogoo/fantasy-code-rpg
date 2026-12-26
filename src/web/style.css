@@ -333,3 +333,27 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .raid-dot { width: 10px; height: 10px; border-radius: 2px; margin-top: 8px; flex: none; }
 .inn-mp { display: flex; flex-direction: column; gap: 3px; }
 .inn-mp .bar { height: 6px; max-width: 180px; }
+
+/* ---- The Library: the wizard, the shelf and a spell's page ---- */
+.lib-wizard .lib-portrait { display: block; width: 165px; height: 185px; margin: 0 auto 4px; }
+.lib-wizard .h1 { text-align: center; }
+.lib-says { font-size: 14px; line-height: 20px; margin: 4px 0 10px; }
+.lib-hero { width: 100%; justify-content: space-between; background: none; color: inherit; font: inherit; text-shadow: inherit; text-align: left; padding: 3px 6px; }
+.lib-hero span:last-child { font-size: 13px; }
+.lib-spell { justify-content: space-between; padding: 1px 8px; line-height: 21px; }
+.lib-spell .gold { white-space: pre-wrap; }
+.lib-text { min-width: 0; }
+.lib-small { font-size: 13px; line-height: 18px; }
+.lib-spell .pill { flex: none; margin: 0; }
+.pill.lib-ready { color: var(--gold); }
+.pill.lib-known { color: var(--silver); border-color: var(--silver); }
+.pill.lib-sealed { color: var(--red); border-color: var(--red); }
+.lib-body { font-size: 14px; line-height: 21px; overflow-wrap: anywhere; margin: 8px 0 0; padding: 10px 14px; border: 2px solid var(--gold2); border-radius: 3px; background: rgba(9,13,26,.55); }
+.lib-run { white-space: pre-wrap; }
+.lib-h1, .lib-h2 { color: var(--gold); font-size: 18px; line-height: 24px; margin: 14px 0 6px; }
+.lib-h1:first-child, .lib-h2:first-child { margin-top: 0; }
+.lib-h2 { color: var(--cream); font-size: 16px; }
+.lib-gist { font-size: 14px; line-height: 21px; margin-top: 6px; white-space: pre-wrap; }
+.lib-more { position: sticky; bottom: -10px; margin: 0 -16px -10px; padding: 14px 18px 4px; text-align: right; color: var(--gold); font-size: 14px; line-height: 20px; background: linear-gradient(180deg, rgba(10,16,38,0), #0a1026 70%); pointer-events: none; }
+.menu.idle button.sel { color: inherit; }
+.menu.idle button.sel::before { content: none; }

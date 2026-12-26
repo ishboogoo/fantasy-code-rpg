@@ -17,6 +17,10 @@ import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, 
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import {
+  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
+  type Spell,
+} from "./spells.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
 import { overdriveOf } from "./overdrive.ts";
@@ -58,11 +62,19 @@ const ASSETS: Record<string, string> = {
   "/sprites/npcs/npc-archivist.png": join(ROOT, "assets", "sprites", "npcs", "npc-archivist.png"),
   "/sprites/npcs/npc-crier.png": join(ROOT, "assets", "sprites", "npcs", "npc-crier.png"),
   "/sprites/npcs/npc-bard.png": join(ROOT, "assets", "sprites", "npcs", "npc-bard.png"),
+  "/sprites/town-library.png": join(ROOT, "assets", "sprites", "town-library.png"),
+  "/sprites/npcs/npc-wizard.png": join(ROOT, "assets", "sprites", "npcs", "npc-wizard.png"),
 };
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".cjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
 
 const COMPANY: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", google: "Gemini", mock: "Simulated", shell: "A command" };
+
+/** A spell without its text, for the shelf. `words` is what a hero reads each turn while it is ready. */
+function spellCard(s: Spell): Record<string, unknown> {
+  const { body: text, ...rest } = s;
+  return { ...rest, words: text.split(/\s+/).filter(Boolean).length };
+}
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
 export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -82,7 +94,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
         adapter: c.adapter, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
         mp: c.mp ? { current: c.mp.current, max: c.mp.max, refillHours: c.mp.refillHours, lastRefill: c.mp.lastRefill } : null,
         status: c.status, look: c.look ?? {}, custom: c.look?.custom ?? null,
-        skills: c.skills ?? [], art: c.art ?? null, career: career(w, c), gear: c.gear ?? {},
+        skills: c.skills ?? [], spells: c.spells ?? { known: [], ready: [] }, art: c.art ?? null, career: career(w, c), gear: c.gear ?? {},
         veteran: c.veteran ? { guilds: c.veteran.career.guilds, bestTier: c.veteran.career.bestTier } : null,
         proof: (c.proof ?? []).slice(-3).reverse(), proofCount: (c.proof ?? []).length,
         may: Object.entries(p).filter(([, v]) => v === true).map(([k]) => k),
@@ -123,6 +135,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     practice: isPractice(w),
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
+    spells: spellShelf(store.root).map((s) => ({ ...spellCard(s), record: spellRecord(w, s) })),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
     checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
@@ -400,6 +413,48 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!c) throw new Error("No such hero.");
         unequip(c, slot);
         return { message: `${c.name} unequips ${slot}.` };
+      });
+      case "readSpell": {
+        const s = findSpell(store.root, String(b.spell ?? ""));
+        return { spell: { ...spellCard(s), body: s.body }, hash: spellHash(s), notes: s.builtIn ? [] : spellNotes(s), message: s.title };
+      }
+      case "teachSpell": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        if (!c) throw new Error("No such hero.");
+        const t = teach(store.root, c, String(b.spell ?? ""));
+        return { message: `${c.name} learned ${t.spell.title}.`, ready: t.ready };
+      });
+      case "readySpell": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        if (!c) throw new Error("No such hero.");
+        const s = setReady(store.root, c, String(b.spell ?? ""), b.on !== false);
+        return { message: b.on !== false ? `${c.name} has ${s.title} ready.` : `${c.name} puts ${s.title} away.` };
+      });
+      case "forgetSpell": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        if (!c) throw new Error("No such hero.");
+        forget(c, String(b.spell ?? ""));
+        return { message: `${c.name} forgets the spell.` };
+      });
+      case "openSpell": {
+        const s = openSpell(store.root, String(b.spell ?? ""), String(b.hash ?? ""));
+        return { message: `${s.title} is open.` };
+      }
+      case "inspectSpell": {
+        const s = readSpellShare(String(b.code ?? ""));
+        return { spell: { ...spellCard(s), body: s.body }, notes: spellNotes(s), message: s.title };
+      }
+      case "addSpell": {
+        const s = addSpell(store.root, String(b.code ?? ""));
+        return { message: `${s.title} is on the shelf.`, id: s.id };
+      }
+      case "shareSpell": {
+        const s = findSpell(store.root, String(b.spell ?? ""));
+        return { code: encodeSpell(s), message: "Share code ready." };
+      }
+      case "removeSpell": return change(async (w) => {
+        const s = removeSpell(store.root, w, String(b.spell ?? ""));
+        return { message: `${s.title} left the shelf.` };
       });
       case "forgePreview": {
         const kind = b.kind === "enemy" ? "enemy" : "hero";
