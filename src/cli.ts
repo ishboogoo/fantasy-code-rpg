@@ -2,7 +2,7 @@
 // fcrpg — command-line entry point.
 
 import { parseArgs } from "node:util";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,11 +27,13 @@ import { JOB_TITLES } from "./rules.ts";
 import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
-import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
+import { allowOutput, decideTool, moveFor, denyOutput, guardFailure, keepGoingOutput, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
 import { movedGround } from "./check-ground.ts";
 import type { Battlefield, GateDecision } from "./gate.ts";
 import { readRoots, type ReadScope } from "./reads.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "./trust.ts";
+import { gitSetup } from "./git.ts";
+import { useInstalledPrograms } from "./programs.ts";
 import { permissionsFor, recordFor, reliability, tierFor, title } from "./rules.ts";
 import { dirname } from "node:path";
 import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
@@ -122,6 +124,22 @@ Jobs:     ${Object.keys(JOB_TITLES).join(", ")}
 Enemies:  slime, goblin, orc, golem, wyvern, lich, mimic, dragon
 `;
 
+/** The Gatekeeper hook must never end in a way that lets an action through, whatever goes wrong, so this comes before everything else. */
+const GUARD = process.argv[2] === "gate";
+function guardFailed(e: unknown): never {
+  const why = e instanceof Error ? e.message : String(e);
+  try {
+    if (process.env.FCRPG_HOME) {
+      const s = new Store(dirname(process.env.FCRPG_HOME)), hero = process.env.FCRPG_CHARACTER || "unknown";
+      s.recordGuardFailure(hero, "gate", why);
+      s.event({ type: "action", hero, quest: process.env.FCRPG_QUEST || undefined, move: "GUARD", target: "", allowed: false, reason: `The Gatekeeper itself failed: ${why.split("\n")[0].slice(0, 200)}` });
+    }
+  } catch { /* the refusal below matters more than the record */ }
+  writeSync(2, guardFailure(why) + "\n");
+  process.exit(2);
+}
+if (GUARD) process.on("uncaughtException", guardFailed);
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -150,6 +168,7 @@ const { values, positionals } = parseArgs({
 if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 const cwd = process.cwd();
+if (!isTrusted(cwd)) useInstalledPrograms(cwd);
 const store = new Store(cwd);
 const council = new Council(store.chronicleDir);
 const [cmd, ...rest] = positionals;
@@ -758,7 +777,8 @@ async function gate(): Promise<void> {
   const id = process.env.FCRPG_CHARACTER;
   const home = process.env.FCRPG_HOME;
   const raw = await readStdin();
-  if (!id || !home) return;
+  // Only the game installs this hook, and it always says who is acting and where the guild is.
+  if (!id || !home) throw new Error("it wasn't told which hero is acting, or where the guild is");
   const s = new Store(dirname(home));
   const world = s.load();
   const c = world.party.find((x) => x.id === id);
@@ -865,7 +885,7 @@ async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | unde
 async function trustCmd(): Promise<void> {
   if (process.env.FCRPG_CHARACTER) throw new Error("Only the player decides which projects are trusted.");
   if (values.off || rest[0] === "off") { setTrust(cwd, false); console.log("🔒 This project isn't trusted. Heroes ignore any setup it brings."); return; }
-  const setup = projectSetup(cwd), guild = guildNotYours(cwd);
+  const setup = [...projectSetup(cwd), ...(await gitSetup(cwd)).map((k) => `git: ${k}`)], guild = guildNotYours(cwd);
   if (isTrusted(cwd)) { console.log(`🔓 You already trust this project${setup.length ? ` (${setup.join(", ")})` : ""}. Undo: fcrpg trust --off`); return; }
   setTrust(cwd, true);
   console.log(box("TRUST", ["You trust this project.",
@@ -1039,4 +1059,4 @@ async function demo(n: number): Promise<void> {
   console.log(`\nWorld saved in ${dir}/.fcrpg — open chronicle/ to see the shared context.`);
 }
 
-main().catch((e: unknown) => { console.error(`✖ ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });
+main().catch((e: unknown) => { if (GUARD) guardFailed(e); console.error(`✖ ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });
