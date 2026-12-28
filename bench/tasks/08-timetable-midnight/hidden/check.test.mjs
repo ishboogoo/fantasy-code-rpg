@@ -1,0 +1,14 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { findClashes, runningOrder, toMinutes, totalMinutes } from "../src/timetable.js";
+const s = (title, start, end, stage = "Main") => ({ stage, title, start, end });
+const pairs = (...sets) => findClashes(sets).map((p) => [...p].sort().join("+")).sort();
+test("core: a set past midnight clashes with the next one", () => assert.deepEqual(pairs(s("Finals", "23:30", "00:30"), s("After party", "00:15", "01:00")), ["After party+Finals"]));
+test("core: two sets that both start before midnight", () => assert.deepEqual(pairs(s("A", "23:00", "00:15"), s("B", "23:45", "23:55")), ["A+B"]));
+test("core: a late set doesn't clash with the morning", () => assert.deepEqual(pairs(s("Opening", "10:00", "11:00"), s("Finals", "23:30", "00:30"), s("Late", "00:30", "02:00")), []));
+test("core: ending exactly when the next starts is fine, midnight included", () => assert.deepEqual(pairs(s("A", "23:00", "00:00"), s("B", "00:00", "01:00"), s("C", "01:00", "02:00")), []));
+test("core: the running order ends with the sets after midnight", () => assert.deepEqual(runningOrder([s("Late", "00:30", "01:00"), s("Opening", "10:00", "11:00"), s("Finals", "23:30", "00:30")]), ["Opening", "Finals", "Late"]));
+test("core: other stages never clash", () => assert.deepEqual(pairs(s("A", "23:30", "00:30"), s("B", "00:00", "01:00", "Side")), []));
+test("edge: stage time past midnight adds up too", () => assert.equal(totalMinutes([s("A", "23:30", "00:30"), s("B", "00:30", "02:00")]), 150));
+test("edge: two sets that are both after midnight", () => assert.deepEqual(pairs(s("A", "00:10", "01:00"), s("B", "00:50", "01:30")), ["A+B"]));
+test("edge: the list you pass in is left alone, and toMinutes still reads a clock", () => { const l = [s("Late", "00:30", "01:00"), s("Opening", "10:00", "11:00")]; const was = JSON.stringify(l); runningOrder(l); findClashes(l); assert.equal(JSON.stringify(l), was); assert.equal(toMinutes("00:30"), 30); });

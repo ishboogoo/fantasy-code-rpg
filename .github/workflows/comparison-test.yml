@@ -1,0 +1,70 @@
+name: Comparison test kit
+# Rehearses the kit in bench/ on Windows, Mac and Linux. No AI runs here: a stand-in pastes in known answers.
+on:
+  push: { paths: ["bench/**", ".github/workflows/comparison-test.yml"] }
+permissions:
+  contents: read
+concurrency: { group: "comparison-test-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  # The verdict rule, the rules for Claude and the fence, then each task's own tests inside the limits.
+  limits:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        tasks: ["01,02,07", "03,08", "04,09", "05,06,10"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22 }
+      - run: git config --global core.autocrlf false
+      - run: node --test bench/test/guard.test.mjs bench/test/verdict.test.mjs
+      - if: "!cancelled()"
+        run: node bench/test/same-tests-inside.mjs . ${{ matrix.tasks }}
+  # The files a player double-clicks, on Windows, with a stand-in where the Claude desktop app keeps Claude Code.
+  double-click:
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ["Try-Windows.cmd", "Start-Windows.cmd --only 01,07 --no-lessons", "Start-Windows.cmd --only 06,09 --no-lessons"]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PRETEND_REPO: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22 }
+      - run: git config --global core.autocrlf false
+      - shell: powershell
+        run: bench/test/pretend-windows.ps1
+      - shell: cmd
+        run: bench\${{ matrix.file }} --game "%GITHUB_WORKSPACE%" < NUL
+      - if: "!cancelled()"
+        shell: bash
+        run: |
+          tail -n 60 ~/fcrpg-comparison*/runs/*/game/game-output.txt || true
+          node -e "const fs=require('fs'),h=require('os').homedir(),f=['/fcrpg-comparison/','/fcrpg-comparison-trial/'].map(d=>h+d+'results.json').find(f=>fs.existsSync(f));const r=JSON.parse(fs.readFileSync(f));for(const x of r.runs)console.log(x.task,x.side,x.worked,JSON.stringify(x.stepKinds),x.note);process.exit(r.runs.length>=2&&r.runs.every(x=>x.worked)?0:1)"
+  # The real Claude Code, put where the desktop app keeps it. It isn't signed in here, so this stops at the sign-in message.
+  real-claude-signed-out:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22 }
+      - shell: bash
+        run: |
+          npm install --prefix /tmp/cc @anthropic-ai/claude-code >/dev/null
+          exe=$(find /tmp/cc/node_modules -name "claude.exe" -size +1M | head -1); echo "$exe"
+          to="$APPDATA/Claude/claude-code/$("$exe" --version | cut -d' ' -f1)"; mkdir -p "$to"; cp "$exe" "$to/claude.exe"; rm -rf /tmp/cc
+      - shell: cmd
+        continue-on-error: true # stopping at the sign-in is the right end here
+        run: bench\Try-Windows.cmd < NUL > "%GITHUB_WORKSPACE%\out.txt" 2>&1
+      - shell: bash
+        run: cat out.txt; grep -q "its own Claude Code sign-in" out.txt && grep -q "can't take a sign-in" out.txt

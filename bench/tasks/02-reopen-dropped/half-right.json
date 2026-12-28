@@ -1,0 +1,1 @@
+[{ "name": "a drop no longer sticks", "from": null, "edits": [{ "file": "src/enemies.ts", "find": "if (enemy.closed === \"dropped\" || enemy.status === \"fled\" || (enemy.status === \"escaped\" && !battles.length)) return \"escaped\";", "replace": "if (enemy.status === \"fled\") return \"escaped\";" }] }]
