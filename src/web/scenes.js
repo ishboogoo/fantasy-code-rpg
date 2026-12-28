@@ -739,6 +739,22 @@
   };
 
   // ---------------- Treasure Vault (Review) ----------------
+  /** A web page this battle made: its picture, and what the browser noticed. */
+  function pageView(p) {
+    var box = el('div', 'page-look');
+    if (p.picture) {
+      var img = el('img'); img.alt = t('page.alt', { page: p.page });
+      G.blob('/api/pages/' + encodeURIComponent(p.picture)).then(function (b) { if (b) img.src = URL.createObjectURL(b); });
+      img.addEventListener('click', function () { img.classList.toggle('big'); G.playSfx('blip'); });
+      box.appendChild(img);
+    }
+    var d = el('div'); d.appendChild(el('div', 'gold', p.page));
+    if (p.skipped) d.appendChild(el('div', 'quiet', t('page.' + p.skipped)));
+    else if (!p.problems.length) d.appendChild(el('div', '', p.outside ? '' : '✔ ' + t('page.fine')));
+    p.problems.forEach(function (x) { d.appendChild(el('div', 'warn', '✖ ' + t('page.' + x.kind, { what: x.detail }))); });
+    if (p.outside) d.appendChild(el('div', 'quiet', t('page.outside', { what: p.outside.join(', ') })));
+    box.appendChild(d); return box;
+  }
   /** Keep a battle's work. When it takes many files away, the server answers with the list instead of keeping it. */
   function keepWork(id, other, agreed) {
     G.cmd('keep', { id: id, other: other, agreed: agreed }).then(function (r) {
@@ -781,6 +797,7 @@
     });
     if (b.awaitingYou.length) w.appendChild(el('div', 'gold', t('onlyYou') + ' ' + b.awaitingYou.length));
     if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = tEngine(b.notes); w.appendChild(n); }
+    (b.pages || []).forEach(function (p) { w.appendChild(pageView(p)); });
     w.appendChild(el('div', '', t('vaultExplain')));
     var why = el('textarea'); why.rows = 2; why.placeholder = t('whyUndo'); why.setAttribute('aria-label', t('whyUndo')); w.appendChild(why);
     G.menu(w, [
