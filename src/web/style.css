@@ -213,6 +213,9 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
 
 .pcard { border: 2px solid var(--gold2); border-radius: 3px; padding: 8px 10px; margin: 8px 0; }
 .pcard.ready { border-color: var(--gold); }
+.loss-title, .loss-bad { color: var(--red); }
+.loss-group { margin: 8px 0; }
+.loss-files { overflow-wrap: anywhere; }
 .pcard .st { font-size: 14px; }
 .st-ready { color: #7dff9a; }
 .st-needs-login, .st-missing { color: var(--gold); }
