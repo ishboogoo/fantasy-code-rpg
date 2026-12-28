@@ -223,3 +223,22 @@ test("the game asks a new project, remembers the answer, and makes the home", { 
     } finally { game.close(); }
   });
 });
+
+test("a practice guild is never offered a home on GitHub", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1" });
+    const store = new Store(dir);
+    store.init();
+    const w = store.load();
+    w.practice = true;
+    store.save(w);
+    const game = await startPlay(dir), at = new URL(game.url);
+    const state = async () => await (await fetch(new URL(`/api/state${at.search}`, at))).json() as { askHome: boolean };
+    const cmd = async (body: Record<string, unknown>) => await (await fetch(new URL(`/api/cmd${at.search}`, at), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Record<string, unknown>;
+    try {
+      assert.equal((await state()).askHome, false);
+      assert.match(String((await cmd({ cmd: "homeMake", name: "practice-guild" })).message ?? ""), /practice guild stays/);
+      assert.ok(!hub.log().some((l) => l.startsWith("repo")), "practice asks GitHub for nothing");
+    } finally { game.close(); }
+  });
+});

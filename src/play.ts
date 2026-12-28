@@ -85,7 +85,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     settings: settings(w),
     trust: { on: isTrusted(dirname(store.root)), setup: [...projectSetup(dirname(store.root)), ...gitSettings.map((k) => `git: ${k}`)] },
     pane: paneInstalled(),
-    askHome: shouldAskHome(dirname(store.root), settings(w).home, w.battles.length),
+    askHome: !isPractice(w) && shouldAskHome(dirname(store.root), settings(w).home, w.battles.length),
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -505,11 +505,13 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "homeSignInStop": { signing?.stop(); signing = undefined; return {}; }
       // An upload can take a while, so the rest of the game doesn't wait for it.
       case "homeMake": {
+        if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
         const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
         if (r.state === "made") await change(async (w) => { settings(w).home = { on: "github", url: r.url }; });
         return { ...r };
       }
       case "homeSend": {
+        if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
         const home = settings(store.load()).home;
         if (home?.on !== "github" || !home.url) throw new Error("This project has no home on GitHub that the game made.");
         return { ...await sendHome(projectDir, home.url, b.looked === true) };

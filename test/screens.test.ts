@@ -426,7 +426,7 @@ test("a new project is asked where it should live, and staying here goes to town
     await withGame(game.url, async (evalPage) => {
       const press = async (label: string) => await evalPage(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
       const text = async () => String(await evalPage("document.getElementById('scene').innerText"));
-      await waitFor(async () => (await press("ENTER GUILD TOWN")) === true, 5000, "the title menu");
+      await waitFor(async () => (await press("NEW GAME")) === true, 5000, "the title menu");
       await waitFor(async () => /WHERE SHOULD THIS PROJECT LIVE/.test(await text()), 5000, "the question");
       await waitFor(async () => (await press("ONLY ON THIS COMPUTER")) === true, 30000, "the answers");
       await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "the town");

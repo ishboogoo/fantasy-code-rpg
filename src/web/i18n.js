@@ -196,7 +196,7 @@ window.I18N = {
     forgeShareHint: 'Share code or .fcrpg-art.json', forgeCopied: 'Share code copied.', forgeNeedSave: 'Save it to the guild first.',
     forgeBadCode: 'That share code or file is not valid.', forgeSaved: 'Saved in this guild',
     forgeInstallAsk: 'Preview looks right? Install it into this guild.',
-    titleSub: 'CHRONICLES OF THE AI GUILD',
+    enterTown: 'GO TO TOWN', titleSub: 'CHRONICLES OF THE AI GUILD',
     titleFoot: 'v{version}  ·  © 2026 FANTASY CODE RPG PROJECT',
     guildHall: 'Guild Hall', guildHubHelp: 'The guild keeps its counters, vault and library under one roof.',
     airship: 'Airship', minimap: 'Mini-map (N)', fastTravel: 'FAST TRAVEL',
@@ -423,7 +423,7 @@ window.I18N = {
     forgeShareHint: '共有コード、または .fcrpg-art.json', forgeCopied: '共有コードをコピーしました。', forgeNeedSave: '先にギルドへ保存してください。',
     forgeBadCode: 'その共有コードやファイルは使えません。', forgeSaved: 'このギルドに保存済み',
     forgeInstallAsk: 'プレビューでよければ、このギルドに入れます。',
-    titleSub: 'AIギルドの叙事詩',
+    enterTown: '町へ', titleSub: 'AIギルドの叙事詩',
     titleFoot: 'v{version}  ·  © 2026 FANTASY CODE RPG PROJECT',
     guildHall: 'ギルドホール', guildHubHelp: '受付、作戦室、宝物庫、書庫は、この屋根の下にあります。',
     airship: '飛空艇', minimap: 'ミニマップ（N）', fastTravel: 'ワープ',
@@ -498,6 +498,7 @@ window.ENGINE_JA = {
   "This project's older save points couldn't be searched for keys.": '前のセーブポイントに鍵がないか、確認できませんでした。',
   'An upload includes every older save point. If a real key is in there, replace it where you got it first.': '前のセーブポイントもすべて送られます。本物の鍵が入っていたら、先に発行元で新しい鍵に替えてください。',
   'Other people can see this project on GitHub now.': 'このプロジェクトは今、GitHubで他の人にも見えます。',
+  'A practice guild stays on this computer.': '練習用のギルドはこのパソコンに置いたままです。',
 };
 
 window.tBattle = function (text) {
