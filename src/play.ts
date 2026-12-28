@@ -446,7 +446,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "spar": {
         if (fighting) throw new Error("A battle is under way. The Sparring Ground opens again when it ends.");
         if (sparring) throw new Error("A match is already on.");
-        if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No match can start until fcrpg resume.");
+        if (store.isPaused()) throw new Error("The guild is paused. No match can start until fcrpg resume.");
         const pick: MatchPick = { quest: String(b.quest ?? ""), heroes: (Array.isArray(b.heroes) ? b.heroes : []).map(String).slice(0, 3), spell: spellIn(b.spell), against: spellIn(b.against) };
         const plan = planMatch(store.load(), store.root, pick);
         // The player pressed start on a number of AI runs. If that number changed meanwhile, ask again instead.

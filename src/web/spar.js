@@ -7,7 +7,7 @@
   if (!G) return;
   var t = G.t, el = G.el;
   function loc(w) { return (w && (w[G.lang()] || w.en)) || ''; }
-  function count(what, n) { return t('spar.' + what + (n === 1 ? '' : 's'), { n: n }); }
+  function count(what, n) { return t(what === 'second' ? (n === 1 ? 'spar.oneSecond' : 'spar.seconds') : 'spar.' + what + (n === 1 ? '' : 's'), { n: n }); }
   function titled(s) { return (s && ((G.lang() === 'ja' && s.titleJa) || s.title)) || ''; }
   var pick = { kind: 'solo', quest: 0, a: 0, b: 1, spell: 0 }; // kept while you walk around
 

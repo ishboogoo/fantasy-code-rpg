@@ -254,7 +254,7 @@ async function fight(plan: MatchPlan, corner: Corner, state: CornerState, dir: s
     // Watch the fight as it happens: each move, each time the hero is sent back, and the checks after each change.
     let read = 0, busy = false, dirty = 0, over = false;
     const watch = setInterval(() => {
-      if (store.isPaused() && !camp.isPaused()) camp.pause(); // the Stop spell reaches the ground too
+      if (store.isPaused() && !camp.isPaused()) camp.pause(); // a pause reaches the ground too
       const events = existsSync(camp.eventsFile) ? readFileSync(camp.eventsFile, "utf8").split("\n").slice(0, -1) : [];
       for (const l of events.slice(read)) {
         let e: { type?: string; move?: string; target?: string; allowed?: boolean };
@@ -286,7 +286,7 @@ async function fight(plan: MatchPlan, corner: Corner, state: CornerState, dir: s
     state.says = cleanLine(r.output.split(/^#+\s*handoff.*$/im).at(-1)?.replace(/^DONE: .*$/gm, ""), 280) || undefined;
     // Running out of moves is part of the fight. Anything else that stops an AI app says nothing about the hero.
     if (r.error && !/^ran out of turns/.test(r.error)) state.unfinished = cleanLine(r.error, 240);
-    if (store.isPaused()) state.unfinished ??= "The guild was paused (Stop spell).";
+    if (store.isPaused()) state.unfinished ??= "The guild was paused.";
   }
   await look();
   const after = filesIn(folder);
@@ -312,7 +312,7 @@ export interface MatchOptions {
 
 /** Can this match start right now? Says why not, in plain words, before anything is spent. */
 export async function readyMatch(store: Store, plan: MatchPlan, projectDir: string): Promise<void> {
-  if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No match can start until fcrpg resume.");
+  if (store.isPaused()) throw new Error("The guild is paused. No match can start until fcrpg resume.");
   if (!plan.aiRuns) return;
   const stranger = guildNotYours(projectDir);
   if (stranger) throw new Error(stranger);

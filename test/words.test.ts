@@ -48,6 +48,55 @@ test("both languages hold the same phrases", () => {
   assert.deepEqual(keys(ja).sort(), keys(en).sort());
 });
 
+test("no phrase is written twice under the same name", () => {
+  const src = readFileSync(join(SRC, "web", "i18n.js"), "utf8");
+  let i = 0, line = 1;
+  const stack: Array<Map<string, number>> = [];
+  const skipStr = () => {
+    const q = src[i++];
+    while (i < src.length) {
+      const c = src[i++];
+      if (c === "\\") { i++; continue; }
+      if (c === q) return;
+      if (c === "\n") line++;
+    }
+  };
+  const skipComment = () => {
+    if (src[i] === "/" && src[i + 1] === "/") { while (i < src.length && src[i] !== "\n") i++; return true; }
+    if (src[i] === "/" && src[i + 1] === "*") {
+      i += 2;
+      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) { if (src[i] === "\n") line++; i++; }
+      i += 2;
+      return true;
+    }
+    return false;
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "\n") { line++; i++; continue; }
+    if (skipComment()) continue;
+    if (c === "\"" || c === "'" || c === "`") { skipStr(); continue; }
+    if (c === "{") { stack.push(new Map()); i++; continue; }
+    if (c === "}") { stack.pop(); i++; continue; }
+    if (/[A-Za-z_]/.test(c) && stack.length) {
+      const start = i, startLine = line;
+      while (i < src.length && /[\w]/.test(src[i])) i++;
+      const key = src.slice(start, i);
+      let j = i;
+      while (j < src.length && /\s/.test(src[j])) { if (src[j] === "\n") line++; j++; }
+      if (src[j] === ":") {
+        const top = stack[stack.length - 1]!;
+        assert.equal(top.has(key), false, `${key} is written twice (lines ${top.get(key)} and ${startLine})`);
+        top.set(key, startLine);
+        i = j + 1;
+        continue;
+      }
+      continue;
+    }
+    i++;
+  }
+});
+
 test("the title shows the version that is installed", () => {
   for (const t of [en, ja]) assert.match(t.titleFoot, /v\{version\}/);
 });
