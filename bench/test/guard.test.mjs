@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { cleanEnv, insideTheApp, limits, setUpGuard } from "../lib/claude.mjs";
+import { cleanEnv, fenceRunsTests, insideTheApp, limits, setUpGuard } from "../lib/claude.mjs";
 import { git, run, wipe } from "../lib/tools.mjs";
 import { whatItCost } from "../lib/cost.mjs";
 const { command, tool } = createRequire(import.meta.url)("../guard/rules.cjs");
@@ -38,6 +38,9 @@ test("npm test works inside the fence, temporary folders and git included", asyn
   const r = await line("npm test");
   assert.equal(r.code, 0, r.out + r.err);
   assert.match(r.out, /pass 1/);
+});
+test("the runner can tell whether this Node can run tests inside the fence", async () => {
+  assert.equal(await fenceRunsTests(), process.versions.node.startsWith("22."));
 });
 test("a program can't write or read outside its folder", async () => {
   const f = JSON.stringify(join(outside, "new.txt")), s = JSON.stringify(join(outside, "secret.txt"));

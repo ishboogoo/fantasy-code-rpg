@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { baseline, grade, layOut } from "./lib/grade.mjs";
-import { OWN, claude, claudeBin, claudeState, planUse, readLogs, rulesHold, setUpGuard, signIn, unfair } from "./lib/claude.mjs";
+import { OWN, claude, claudeBin, claudeState, fenceRunsTests, planUse, readLogs, rulesHold, setUpGuard, signIn, unfair } from "./lib/claude.mjs";
 import { alone, game, loreOf } from "./lib/sides.mjs";
 import { copyTree, git, loadTasks, run, wipe } from "./lib/tools.mjs";
 import { whatItCost } from "./lib/cost.mjs";
@@ -25,6 +25,7 @@ const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) stop(`This needs Node 22.18 or newer. You have ${process.versions.node}.`);
 if ((await run("git", ["--version"])).code !== 0) stop("Git isn't installed on this computer. The game needs it too.");
 setUpGuard();
+if (!(await fenceRunsTests())) stop(`This Node (${process.versions.node}) can't run npm test inside the test's limits. Use Node 22.`);
 let state = await claudeState();
 if (state === "missing") stop("Claude Code wasn't found on this computer. It comes with the Claude desktop app: open the app, open its Code tab once, let it finish loading, then start this again.");
 if (state === "signed out") {

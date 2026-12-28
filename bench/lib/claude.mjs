@@ -1,7 +1,7 @@
 // Finds Claude Code, starts it the same way for both sides, and reads its own session logs.
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { KIT, run, wipe } from "./tools.mjs";
 
@@ -115,6 +115,19 @@ const small = (model) => ["--output-format", "stream-json", "--verbose", "--perm
 /** How full the plan's limits are, as Claude Code reports them with a reply. Asks for one word, so it costs next to nothing. */
 export async function planUse(model) {
   return meters((await claude(["-p", "Reply with the word OK.", ...small(model), "--tools", ""], { cwd: OWN, timeoutMs: 90_000 })).out);
+}
+
+/** Node 24 and later pass an empty --allow-fs-read to each test file, so npm test cannot run inside the fence. */
+export async function fenceRunsTests() {
+  const top = realpathSync.native(mkdtempSync(join(tmpdir(), "fcrpg-fence-")));
+  const root = join(top, "run"), dir = join(root, "project");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "a.test.mjs"), `import { test } from "node:test"; test("works", () => {});\n`);
+  setUpGuard();
+  try {
+    const r = await run(process.execPath, ["--test"], { cwd: dir, env: cleanEnv(limits(root)), timeoutMs: 30_000 });
+    return r.code === 0;
+  } finally { wipe(top); }
 }
 
 /** Before any task: have the real Claude Code try a harmless command that the rules refuse. No refusal, no test. */

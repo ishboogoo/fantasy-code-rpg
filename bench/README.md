@@ -6,7 +6,7 @@ The game's first promise is that it does real work better than one AI app by its
 
 ## Run it
 
-You need Node 22.18 or newer, Git, and Claude. The Claude desktop app is enough: the test finds the Claude Code inside it. A separately installed Claude Code works too, and is used first.
+You need Node 22.18 or a later Node 22, Git, and Claude. Node 24 and newer cannot run `npm test` inside the test's limits, so the runner stops before any paid work. The Claude desktop app is enough: the test finds the Claude Code inside it. A separately installed Claude Code works too, and is used first.
 
 1. Unzip the whole folder.
 2. **Start with the trial.** On Windows double-click `Try-Windows.cmd`, on a Mac `Try-Mac.command`. It does one small task on both sides, then says how much it used and what the whole test would use.
