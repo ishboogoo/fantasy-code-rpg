@@ -223,12 +223,14 @@ test("the browser saves exactly the version that was on screen", async () => {
   try {
     const { preview } = await cmd({ cmd: "forgePreview", kind: "hero", mode: "remix", description: "elf mage", name: "Lyra" });
     const third = preview.takes[2];
-    const saved = await cmd({ cmd: "forgeSave", id: third.id });
+    const saved = await cmd({ cmd: "forgeSave", id: third.preview });
     assert.equal(saved.id, third.id, JSON.stringify(saved));
     assert.deepEqual(JSON.parse(readFileSync(join(store.root, "custom-art", "heroes", third.id, "sprite.json"), "utf8")), third.sprite);
+    const again = await cmd({ cmd: "forgePreview", kind: "hero", mode: "remix", description: "elf mage", name: "Lyra" });
+    assert.notEqual(again.preview.takes[2].preview, third.preview, "a second forge of the same name is its own preview");
     const page = await cmd({ cmd: "forgeShelf", kind: "enemy", page: 1 });
     assert.equal(page.arts.length, 8);
-    assert.equal((await cmd({ cmd: "forgeSave", id: page.arts[0].id })).id, page.arts[0].id);
+    assert.equal((await cmd({ cmd: "forgeSave", id: page.arts[0].preview })).id, page.arts[0].id);
     assert.match(JSON.stringify(await cmd({ cmd: "forgeSave", id: "h-never-seen" })), /preview is gone/);
     const none = await cmd({ cmd: "forgePreview", kind: "hero", mode: "guided", description: "elf mage" });
     assert.match(none.message, /No hero is wired to an AI yet/);

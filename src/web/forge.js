@@ -149,7 +149,7 @@
         var art = currentArt();
         if (!art) { G.toast(t('forgeEmpty'), true); return; }
         if (savedId && savedId === art.id) { G.toast(t('forgeAlready')); return; }
-        G.cmd('forgeSave', { kind: art.kind, id: art.id }).then(function (r) { G.toast(r.message); savedId = r.id; })
+        G.cmd('forgeSave', { kind: art.kind, id: art.preview || art.id }).then(function (r) { G.toast(r.message); savedId = r.id; })
           .catch(function (e) { G.toast(e.message || t('forgeFail'), true); });
       } },
       { label: t('toTown'), action: function () { G.go(from === 'settings' ? 'settings' : from === 'tavern' ? 'tavern' : 'town', from === 'settings' ? { from: 'town' } : {}); } },

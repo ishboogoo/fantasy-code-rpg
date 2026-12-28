@@ -206,7 +206,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   /** Art shown in the forge since the game started, so SAVE keeps the very piece you picked. */
   const forged = new Map<string, CustomArt>();
   const keepArt = (art: CustomArt) => {
-    forged.delete(art.id); forged.set(art.id, art);
+    // A fresh key each time: two tabs can forge the same name and get different pictures.
+    const preview = randomBytes(8).toString("hex");
+    (art as CustomArt & { preview: string }).preview = preview;
+    forged.set(preview, art);
     if (forged.size > 60) forged.delete(forged.keys().next().value!);
   };
   const remember = (p: ForgePreview): ForgePreview => { p.takes.forEach(keepArt); return p; };
