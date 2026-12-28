@@ -1,0 +1,11 @@
+{
+  "about": "Free online painters for the Art Forge. The game ships this file and reads it from the installed package. It can switch a service off or name another model. It cannot add a service or an address: those live in src/forge/free.ts. Offline art is the default; a player must opt in before any of these run.",
+  "checked": "2026-12-28",
+  "cloudflareDailyCap": 60,
+  "cloudflareDailyCapMax": 89,
+  "services": [
+    { "id": "pollinations", "on": true, "model": "" },
+    { "id": "cloudflare", "on": true, "model": "@cf/black-forest-labs/flux-2-klein-4b" },
+    { "id": "horde", "on": true, "model": "" }
+  ]
+}

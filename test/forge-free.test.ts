@@ -1,0 +1,311 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  BUILT_IN_LIST, destination, freePrompt, localFreeList, paintFree, readFreeList, sniff,
+} from "../src/forge/free.ts";
+import {
+  cacheKey, clampCloudflareCap, cloudflareUsedToday, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
+  readCache, savePrefs, takeCloudflareSlot, writeCache,
+} from "../src/forge/online-store.ts";
+import { previewPicture } from "../src/forge/index.ts";
+import { encodePng } from "../src/forge/png.ts";
+import { startPlay } from "../src/play.ts";
+import { Store } from "../src/store.ts";
+
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]);
+const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(32)]);
+const ACCOUNT = "0123456789abcdef0123456789abcdef";
+const KEYS = { CLOUDFLARE_ART_KEY: `${ACCOUNT}:cf-secret-token` } as NodeJS.ProcessEnv;
+const wait = async () => undefined;
+const once = async () => "once" as const;
+
+function guild(): string {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-free-"));
+  const store = new Store(dir);
+  store.init();
+  return store.root;
+}
+
+interface Call { url: string; method: string; headers: Record<string, string>; body: unknown }
+/** A pretend internet: each rule answers the addresses that contain its text. Everything else is unreachable. */
+function web(rules: Array<[string, (n: number) => Response]>): { fetch: typeof fetch; calls: Call[] } {
+  const calls: Call[] = [], hits = new Map<string, number>();
+  const fn = (async (url: unknown, init: RequestInit = {}) => {
+    calls.push({ url: String(url), method: init.method ?? "GET", headers: (init.headers ?? {}) as Record<string, string>, body: init.body });
+    const rule = rules.find(([part]) => String(url).includes(part));
+    if (!rule) throw new TypeError("fetch failed");
+    const n = (hits.get(rule[0]) ?? 0) + 1;
+    hits.set(rule[0], n);
+    return rule[1](n);
+  }) as unknown as typeof fetch;
+  return { fetch: fn, calls };
+}
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+const hosts = (calls: Call[]) => [...new Set(calls.map((c) => new URL(c.url).host))];
+
+test("the packaged list matches the one built into the game, and is read from disk", () => {
+  const file = JSON.parse(readFileSync(new URL("../assets/forge/free-services.json", import.meta.url), "utf8")) as unknown;
+  assert.deepEqual(readFreeList(file), BUILT_IN_LIST);
+  assert.deepEqual(localFreeList().services, BUILT_IN_LIST);
+  assert.equal(localFreeList().cloudflareDailyCap, 60);
+  assert.ok(localFreeList().cloudflareDailyCapMax <= MAX_CLOUDFLARE_CAP);
+});
+
+test("the list can switch a service off and rename a model, and nothing else", () => {
+  const good = readFreeList({ services: [{ id: "horde", model: "Some Model (SDXL) v1.0" }, { id: "cloudflare", on: false, model: "@cf/black-forest-labs/flux-2-klein-4b" }] });
+  assert.deepEqual(good, [{ id: "horde", on: true, model: "Some Model (SDXL) v1.0" }, { id: "cloudflare", on: false, model: "@cf/black-forest-labs/flux-2-klein-4b" }]);
+  const bad = readFreeList({ services: [
+    { id: "evil", url: "https://evil.example/", model: "x" }, { id: "pollinations", url: "https://evil.example/", model: "flux&key=1" },
+    { id: "cloudflare", model: "@cf/../../../other" }, { id: "pollinations", model: "again" }, null, 7,
+  ] });
+  assert.deepEqual(bad, [{ id: "pollinations", on: true, model: "" }, { id: "cloudflare", on: true, model: BUILT_IN_LIST[1]!.model }]);
+  for (const none of [null, {}, { services: "x" }, { services: [] }, { services: [{ id: "evil" }] }]) assert.equal(readFreeList(none), undefined);
+});
+
+test("offline is the default: paintFree sends nothing until the player opts in", async () => {
+  const root = guild();
+  assert.equal(loadPrefs(root).online, false);
+  const net = web([["pollinations", () => new Response(JPEG)]]);
+  const r = await paintFree("hero", "an elf", { root, env: {}, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(r.picture, undefined);
+  assert.match(r.message, /off/);
+  assert.equal(net.calls.length, 0);
+});
+
+test("opting in enables only Pollinations; Cloudflare and AI Horde stay off", async () => {
+  const root = guild();
+  savePrefs(root, { online: true });
+  const net = web([["pollinations", () => new Response(JPEG)], ["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })], ["aihorde", () => json({}, 500)]]);
+  const r = await paintFree("hero", "an elf\nwith a lantern", { root, env: { ...KEYS, OPENAI_API_KEY: "sk-paid" }, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(r.service, "pollinations");
+  assert.deepEqual(hosts(net.calls), ["image.pollinations.ai"]);
+  assert.ok(!JSON.stringify(net.calls).includes("sk-paid"));
+  assert.ok(!JSON.stringify(net.calls).includes("cf-secret-token"));
+  const url = new URL(net.calls[0]!.url);
+  assert.equal(url.searchParams.get("safe"), "true");
+  assert.match(decodeURIComponent(url.pathname), /an elf with a lantern/);
+});
+
+test("the first use of a service asks, showing the exact prompt and destination; cancel sends nothing", async () => {
+  const root = guild();
+  savePrefs(root, { online: true });
+  const net = web([["pollinations", () => new Response(JPEG)]]);
+  const asked: Array<{ url: string; prompt: string }> = [];
+  const cancelled = await paintFree("hero", "an elf", {
+    root, env: {}, fetch: net.fetch, wait,
+    askConsent: async (ask) => { asked.push(ask); return "cancel"; },
+  });
+  assert.match(cancelled.message, /Nothing was sent/);
+  assert.equal(net.calls.length, 0);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]!.url, /^https:\/\/image\.pollinations\.ai\/prompt\//);
+  assert.equal(asked[0]!.prompt, freePrompt("hero", "an elf"));
+  assert.equal(loadConsent(root).always.pollinations, undefined);
+
+  const onceOnly = await paintFree("hero", "an elf", { root, env: {}, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(onceOnly.service, "pollinations");
+  assert.equal(loadConsent(root).always.pollinations, undefined, "once is not remembered");
+});
+
+test("always is stored per service and skips the next ask", async () => {
+  const root = guild();
+  savePrefs(root, { online: true });
+  const net = web([["pollinations", () => new Response(JPEG)]]);
+  let asks = 0;
+  const first = await paintFree("hero", "an elf", {
+    root, env: {}, fetch: net.fetch, wait, askConsent: async () => { asks++; return "always"; },
+  });
+  assert.equal(first.service, "pollinations");
+  assert.equal(loadConsent(root).always.pollinations, true);
+  const second = await paintFree("enemy", "a slime", {
+    root, env: {}, fetch: net.fetch, wait, askConsent: async () => { asks++; return "cancel"; },
+  });
+  assert.equal(second.service, "pollinations");
+  assert.equal(asks, 1, "always for Pollinations does not ask again");
+});
+
+test("without consent the painter waits and does not fetch", async () => {
+  const root = guild();
+  savePrefs(root, { online: true });
+  const net = web([["pollinations", () => new Response(JPEG)]]);
+  const r = await paintFree("hero", "an elf", { root, env: {}, fetch: net.fetch, wait });
+  assert.equal(r.needConsent?.service, "pollinations");
+  assert.equal(r.needConsent?.prompt, freePrompt("hero", "an elf"));
+  assert.match(r.needConsent!.url, /image\.pollinations\.ai/);
+  assert.equal(net.calls.length, 0);
+});
+
+test("the same request is served from the local cache and does not hit the service twice", async () => {
+  const root = guild();
+  savePrefs(root, { online: true });
+  const net = web([["pollinations", () => new Response(JPEG)]]);
+  const first = await paintFree("hero", "an elf", { root, env: {}, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(first.cached, undefined);
+  const second = await paintFree("hero", "an elf", { root, env: {}, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(second.cached, true);
+  assert.equal(second.picture!.bytes.equals(first.picture!.bytes), true);
+  assert.equal(net.calls.length, 1);
+  const key = cacheKey("pollinations", "hero", freePrompt("hero", "an elf"), "");
+  assert.equal(readCache(root, key)?.mime, "image/jpeg");
+});
+
+test("Cloudflare is bring-your-own-account, and the daily cap cannot pass the free tier", async () => {
+  const root = guild();
+  savePrefs(root, { online: true, cloudflare: true, cloudflareCap: 2 });
+  assert.equal(clampCloudflareCap(90), MAX_CLOUDFLARE_CAP);
+  assert.equal(clampCloudflareCap(200), MAX_CLOUDFLARE_CAP);
+  assert.equal(savePrefs(root, { cloudflareCap: 120 }).cloudflareCap, MAX_CLOUDFLARE_CAP);
+  savePrefs(root, { cloudflareCap: 2 });
+
+  const noKey = web([["pollinations", () => new Response(JPEG)]]);
+  const skipped = await paintFree("enemy", "a golem", { root, env: {}, fetch: noKey.fetch, wait, askConsent: once });
+  assert.equal(skipped.service, "pollinations", "without the player's own key, Cloudflare is not asked");
+
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })], ["pollinations", () => new Response(JPEG)]]);
+  const first = await paintFree("enemy", "a golem", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(first.service, "cloudflare");
+  const call = net.calls.find((c) => c.url.includes("cloudflare"))!;
+  assert.equal(call.url, `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`);
+  assert.equal(call.headers.authorization, "Bearer cf-secret-token");
+  assert.equal(cloudflareUsedToday(root), 1);
+
+  await paintFree("enemy", "a different golem", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(cloudflareUsedToday(root), 2);
+  const capped = await paintFree("enemy", "a third golem", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
+  assert.equal(capped.service, "pollinations");
+  assert.match(capped.message, /today's cap of 2/);
+  assert.equal(takeCloudflareSlot(root, 2), undefined);
+});
+
+test("AI Horde stays off until the player turns it on", async () => {
+  const root = guild();
+  savePrefs(root, { online: true });
+  const quiet = web([["pollinations", () => new Response("busy", { status: 503 })], ["aihorde", () => json({}, 429)]]);
+  const r = await paintFree("hero", "an elf", { root, env: {}, fetch: quiet.fetch, wait, askConsent: once });
+  assert.match(r.message, /Pollinations isn't answering/);
+  assert.ok(!hosts(quiet.calls).includes("aihorde.net"));
+
+  savePrefs(root, { horde: true });
+  const asked: string[] = [];
+  const hordeNet = web([
+    ["pollinations", () => new Response("busy", { status: 503 })],
+    ["/generate/async", () => json({ id: "11111111-2222-3333-4444-555555555555" }, 202)],
+    ["/generate/check/", () => json({ done: true })],
+    ["/generate/status/", () => json({ generations: [{ img: WEBP.toString("base64") }] })],
+  ]);
+  const painted = await paintFree("enemy", "a slime", {
+    root, env: {}, fetch: hordeNet.fetch, wait,
+    askConsent: async (ask) => { asked.push(ask.service); return "once"; },
+  });
+  assert.equal(painted.service, "horde");
+  assert.deepEqual(asked, ["pollinations", "horde"]);
+  assert.match(destination("horde", "x", "", "hero", {}).extra, /public research dataset/);
+});
+
+test("the volunteers' queue: progress in words, a dropped request, a link, and giving the place back", async () => {
+  const root = guild();
+  savePrefs(root, { online: true, horde: true });
+  const said: string[] = [];
+  const queue = (last: () => Response, checks: Array<Record<string, unknown>>) => web([
+    ["pollinations", () => new Response("busy", { status: 503 })],
+    ["/generate/async", () => json({ id: "11111111-2222-3333-4444-555555555555" }, 202)],
+    ["/generate/check/", (n) => json(checks[Math.min(n, checks.length) - 1])], ["/generate/status/", last],
+  ]);
+  const ok = queue(() => json({ generations: [{ img: WEBP.toString("base64") }] }), [{ done: false, wait_time: 200 }, { done: true }]);
+  const r = await paintFree("enemy", "a slime", { root, env: {}, fetch: ok.fetch, wait, askConsent: once, say: (s) => said.push(s) });
+  assert.equal(r.service, "horde");
+  assert.ok(said.some((s) => /About 4 minutes left/.test(s)));
+  const asked = JSON.parse(String(ok.calls.find((c) => c.url.endsWith("/async"))!.body)) as Record<string, unknown>;
+  assert.deepEqual([asked.nsfw, asked.censor_nsfw, asked.r2, asked.shared], [false, true, false, true]);
+
+  for (const [checks, img, why, desc] of [
+    [[{ faulted: true, done: true }], "", /dropped the request/, "a dropped slime"],
+    [[{ is_possible: false }], "", /no volunteer/, "an idle slime"],
+    [[{ done: true }], "https://somewhere.example/x.webp", /sent a link/, "a linked slime"],
+  ] as const) {
+    const net = queue(() => json({ generations: [{ img }] }), checks as unknown as Array<Record<string, unknown>>);
+    assert.match((await paintFree("enemy", desc, { root, env: {}, fetch: net.fetch, wait, askConsent: once })).message, why);
+    assert.ok(net.calls.every((c) => !c.url.includes("somewhere.example")));
+  }
+
+  const stop = new AbortController();
+  const slow = queue(() => json({}), [{ done: false }]);
+  const out = await paintFree("enemy", "another slime", { root, env: {}, fetch: slow.fetch, askConsent: once, signal: stop.signal, wait: async () => { stop.abort(); } });
+  assert.match(out.message, /Stopped/);
+  assert.equal(slow.calls.at(-1)!.method, "DELETE");
+});
+
+test("only real pictures get through", async () => {
+  const root = guild();
+  savePrefs(root, { online: true });
+  assert.equal(sniff(Buffer.from("<html>")), undefined);
+  assert.equal(sniff(WEBP), "image/webp");
+  const r = await paintFree("hero", "an elf", { root, env: {}, fetch: web([["pollinations", () => new Response("<html>sorry</html>")]]).fetch, wait, askConsent: once });
+  assert.match(r.message, /Pollinations sent something that isn't a picture/);
+  assert.ok(freePrompt("hero", "x".repeat(5000)).length < 900);
+  const broken = previewPicture("hero", "an elf mage", Buffer.from("not a png"), "Pollinations");
+  assert.equal(broken.fallback, true);
+  assert.match(broken.message, /could not be read/);
+  assert.equal(broken.takes.length, 3);
+  writeCache(root, "x", { mime: "image/jpeg", bytes: JPEG });
+});
+
+test("the browser game paints for free from start to finish, and keeps the keys to itself", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-free-"));
+  const store = new Store(dir);
+  store.init();
+  const real = globalThis.fetch, before = process.env.CLOUDFLARE_ART_KEY;
+  delete process.env.CLOUDFLARE_ART_KEY;
+  const size = 256, data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size - 0.5, v = y / size, head = u * u + (v - 0.3) ** 2 < 0.03, body = v > 0.42 && v < 0.95 && Math.abs(u) < 0.12 + (v - 0.42) * 0.45;
+    const k = u < -0.05 ? 1.25 : u > 0.12 ? 0.45 : 0.9;
+    data.set([...(head ? [225, 170, 130] : body ? [70, 120, 200] : [255, 0, 255]).map((c) => (head || body ? Math.min(255, c * k) : c)), 255], (y * size + x) * 4);
+  }
+  const png = encodePng({ w: size, h: size, data });
+  const net = web([["pollinations", () => new Response(JPEG)]]);
+  const game = await startPlay(dir);
+  const at = new URL(game.url);
+  const cmd = async (body: Record<string, unknown>) => await (await real(new URL(`/api/cmd${at.search}`, at), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Record<string, any>;
+  globalThis.fetch = net.fetch;
+  try {
+    const blocked = await cmd({ cmd: "freePaint", kind: "hero", description: "elf mage", name: "Lyra" });
+    assert.match(String(blocked.error ?? blocked.message ?? JSON.stringify(blocked)), /off/);
+    assert.equal(net.calls.length, 0);
+
+    await cmd({ cmd: "freePrefs", online: true });
+    const { job } = await cmd({ cmd: "freePaint", kind: "hero", description: "elf mage", name: "Lyra" });
+    let s = await cmd({ cmd: "freeStatus", job });
+    for (let i = 0; i < 50 && !s.needConsent && !s.done; i++) { await new Promise((r) => setTimeout(r, 20)); s = await cmd({ cmd: "freeStatus", job }); }
+    assert.equal(s.needConsent.service, "pollinations");
+    assert.match(s.needConsent.prompt, /elf mage/);
+    assert.match(s.needConsent.url, /image\.pollinations\.ai/);
+    assert.equal(net.calls.length, 0, "nothing is sent before consent");
+    await cmd({ cmd: "freeConsent", job, choice: "once" });
+    s = await cmd({ cmd: "freeStatus", job });
+    for (let i = 0; i < 50 && !s.done; i++) { await new Promise((r) => setTimeout(r, 20)); s = await cmd({ cmd: "freeStatus", job }); }
+    assert.match(s.picture, /^data:image\/jpeg;base64,/);
+    const done = await cmd({ cmd: "freeFinish", job, png: png.toString("base64") });
+    assert.equal(done.preview.mode, "ai", JSON.stringify(done.message));
+    assert.match(done.message, /Painted for free by Pollinations/);
+    assert.equal(done.preview.hero.mode, "ai", "it is labelled as made with an AI");
+    assert.equal((await cmd({ cmd: "forgeSave", id: done.preview.hero.id })).id, done.preview.hero.id);
+    assert.equal((await cmd({ cmd: "freeStatus", job })).gone, true);
+
+    assert.match(JSON.stringify(await cmd({ cmd: "freeKey", account: "nope", token: "x" })), /32 letters and digits/);
+    const saved = await cmd({ cmd: "freeKey", account: ACCOUNT, token: "cf-secret-token" });
+    assert.ok(!JSON.stringify(saved).includes("cf-secret-token"));
+    const capped = await cmd({ cmd: "freePrefs", cloudflareCap: 200 });
+    assert.equal(capped.prefs.cloudflareCap, MAX_CLOUDFLARE_CAP);
+    const state = await (await real(new URL(`/api/state${at.search}`, at))).text();
+    assert.ok(state.includes('"forgeFreeKey":true') && !state.includes("cf-secret-token") && !state.includes(ACCOUNT));
+    assert.ok(state.includes('"online":true'));
+  } finally {
+    globalThis.fetch = real;
+    if (before === undefined) delete process.env.CLOUDFLARE_ART_KEY; else process.env.CLOUDFLARE_ART_KEY = before;
+    game.close();
+  }
+});

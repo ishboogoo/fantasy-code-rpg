@@ -76,6 +76,7 @@ export interface DiscoverOpts {
 const SECRET_NAMES = [
   "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "OPENROUTER_API_KEY",
   "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY", "CODEX_API_KEY",
+  "CLOUDFLARE_ART_KEY",
 ] as const;
 
 const KEYISH = /\b(?:sk-ant-|sk-|AIza|or-)[A-Za-z0-9_\-]{8,}\b/g;

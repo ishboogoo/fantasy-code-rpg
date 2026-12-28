@@ -28,7 +28,7 @@
     var kind = params.kind === 'enemy' ? 'enemy' : 'hero';
     var helper = G.state.forgeHelper;
     // A wired hero picks best. With none, the player's own words do.
-    var mode = params.mode === 'ai' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
+    var mode = params.mode === 'ai' || params.mode === 'free' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
     var preview = null, picked = 0;
     var savedId = params.id || null;
 
@@ -43,7 +43,29 @@
     var kindRow = el('div'); left.appendChild(kindRow);
     var modeRow = el('div'); left.appendChild(modeRow);
     var how = el('div', 'quiet'); how.id = 'forge-how'; left.appendChild(how);
-    var MODES = ['guided', 'remix', 'ai'];
+    var keyBox = el('div'); // placed under the buttons, so FORGE stays in view
+    var consentBox = el('div'); consentBox.id = 'forge-consent';
+
+    function onlinePrefs() { return G.state.forgeOnline || { online: false }; }
+
+    function drawOnlineNote() {
+      var prefs = onlinePrefs();
+      if (!prefs.online) {
+        keyBox.appendChild(el('div', 'quiet', t('forgeFreeOff')));
+        var open = el('button', 'tinybtn', t('forgeFreeOpenSettings')); open.type = 'button';
+        open.addEventListener('click', function () { G.go('settings', { from: 'forge', painters: true }); });
+        keyBox.appendChild(open);
+        return;
+      }
+      keyBox.appendChild(el('div', 'quiet', t('forgeFreeOn')));
+      var row = el('div', 'quiet', t('forgeTerms') + ' ');
+      [['Pollinations', 'https://pollinations.ai/terms'], ['Cloudflare', 'https://www.cloudflare.com/terms/'], ['AI Horde', 'https://aihorde.net/terms']].forEach(function (s, i) {
+        if (i) row.appendChild(document.createTextNode(' · '));
+        var a = el('a', '', s[0]); a.href = s[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.style.color = 'var(--gold)'; row.appendChild(a);
+      });
+      keyBox.appendChild(row);
+    }
+    var MODES = ['guided', 'remix', 'free', 'ai'];
     function refreshToggles() {
       kindRow.innerHTML = ''; modeRow.innerHTML = '';
       G.menu(kindRow, [
@@ -53,13 +75,17 @@
       G.menu(modeRow, [
         { label: t('forgeGuided'), action: function () { mode = 'guided'; refreshToggles(); } },
         { label: t('forgeRemix'), action: function () { mode = 'remix'; refreshToggles(); } },
+        { label: t('forgeFree'), action: function () { mode = 'free'; refreshToggles(); } },
         { label: t('forgeAi'), action: function () { mode = 'ai'; refreshToggles(); } },
       ], { row: true, small: true, start: MODES.indexOf(mode) });
       kindRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = (i === 0 ? kind === 'hero' : kind === 'enemy') ? '#f5efe0' : '#a8b8d8'; });
       modeRow.querySelectorAll('button').forEach(function (b, i) { b.style.color = MODES[i] === mode ? '#f5efe0' : '#a8b8d8'; });
       var keys = G.state.forgeKeys || {}, painted = keys.openai || keys.gemini;
       how.textContent = mode === 'guided' ? (helper ? t('forgeGuidedHelp', { hero: helper }) : t('forgeGuidedNone'))
-        : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
+        : mode === 'free' ? (onlinePrefs().online ? t('forgeFreeHelp') : t('forgeFreeOff')) : mode === 'ai' ? (painted ? t('forgeKeyReady') : t('forgeKeyMissing')) : t('forgeRemixHelp');
+      keyBox.innerHTML = '';
+      consentBox.innerHTML = '';
+      if (mode === 'free') drawOnlineNote();
     }
     refreshToggles();
 
@@ -134,14 +160,80 @@
       }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); });
     }
 
+    /** Draw any picture the browser can read onto a canvas and hand back a PNG, no bigger than the converter needs. */
+    function toPng(src) {
+      return new Promise(function (done, fail) {
+        var img = new Image();
+        img.onload = function () {
+          var k = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+          var cv = el('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+          var x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, cv.width, cv.height);
+          done(cv.toDataURL('image/png').split(',')[1]);
+        };
+        img.onerror = function () { fail(new Error(t('forgeFail'))); };
+        img.src = src;
+      });
+    }
+
+    var job = null;
+    function showConsent(ask) {
+      consentBox.innerHTML = '';
+      var box = G.win(180, 40, 792, 560, 'scroll');
+      box.id = 'forge-consent-win';
+      box.style.zIndex = '20';
+      box.appendChild(el('div', 'h1', t('forgeConsentTitle')));
+      box.appendChild(el('div', 'quiet', t('forgeConsentHelp', { service: ask.name })));
+      box.appendChild(el('div', 'label', t('forgeConsentDest')));
+      var url = el('div', 'quiet'); url.id = 'forge-consent-url';
+      try { url.textContent = decodeURIComponent(ask.url); } catch (e) { url.textContent = ask.url; }
+      box.appendChild(url);
+      box.appendChild(el('div', 'label', t('forgeConsentPrompt')));
+      var prompt = el('textarea'); prompt.id = 'forge-consent-prompt'; prompt.readOnly = true; prompt.rows = 6; prompt.value = ask.prompt; box.appendChild(prompt);
+      if (ask.extra) box.appendChild(el('div', 'quiet', ask.extra));
+      return new Promise(function (done) {
+        G.menu(box, [
+          { label: t('forgeConsentOnce'), action: function () { box.remove(); done('once'); } },
+          { label: t('forgeConsentAlways'), action: function () { box.remove(); done('always'); } },
+          { label: t('cancel'), action: function () { box.remove(); done('cancel'); } },
+        ], { small: true });
+      });
+    }
+    function paintFree() {
+      if (!onlinePrefs().online) { status.textContent = t('forgeFreeOff'); return Promise.resolve(null); }
+      return G.cmd('freePaint', { kind: kind, description: desc.value, name: name.value }).then(function (r) {
+        job = r.job;
+        function look() {
+          // Leaving the forge gives the place in the queue back.
+          if (!document.body.contains(status)) { G.cmd('freeStop', {}); return null; }
+          return G.cmd('freeStatus', { job: job }).then(function (s) {
+            if (s.gone) return null;
+            if (s.needConsent) {
+              status.textContent = t('forgeConsentWait');
+              return showConsent(s.needConsent).then(function (choice) {
+                return G.cmd('freeConsent', { job: job, choice: choice }).then(function () {
+                  if (choice === 'cancel') { status.textContent = t('forgeConsentCancel'); return null; }
+                  return look();
+                });
+              });
+            }
+            if (!s.done) { status.textContent = say(s.message) || t('forgeWorking'); return new Promise(function (next) { setTimeout(next, 400); }).then(look); }
+            if (!s.picture) return s;
+            return toPng(s.picture).catch(function () { return ''; }).then(function (png) { return G.cmd('freeFinish', { job: job, png: png }); });
+          });
+        }
+        return look();
+      }).then(function (r) { job = null; consentBox.innerHTML = ''; return r; });
+    }
+
     G.menu(left, [
       { label: t('forgeMake'), action: function () {
-        if (busy) return;
+        if (busy) { if (job) G.cmd('freeStop', {}).then(function () { status.textContent = t('forgeStopped'); }); return; }
         if (!desc.value.trim()) { desc.focus(); return; }
         busy = true;
         status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
-        G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value }).then(function (r) {
-          savedId = null; showPreview(r.preview);
+        (mode === 'free' ? paintFree() : G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value })).then(function (r) {
+          if (!r || !r.preview) return;
+          savedId = null; showPreview(r.preview); status.textContent = say(r.message || r.preview.message);
         }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
       } },
       { label: t('forgeShelf'), action: openShelf },
@@ -154,6 +246,8 @@
       } },
       { label: t('toTown'), action: function () { G.go(from === 'settings' ? 'settings' : from === 'tavern' ? 'tavern' : 'town', from === 'settings' ? { from: 'town' } : {}); } },
     ], { small: true });
+    left.appendChild(keyBox);
+    left.appendChild(consentBox);
 
     G.menu(right, [
       { label: t('forgeShare'), action: function () {
