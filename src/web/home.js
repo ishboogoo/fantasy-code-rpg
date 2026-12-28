@@ -23,7 +23,7 @@
     if (G.paintBackdrop) G.paintBackdrop('hall');
     var alive = true, busy = false;
     G.cleanup(function () { alive = false; G.cmd('homeSignInStop').catch(function () {}); });
-    var w = G.win(216, 40, 720, 420, 'scroll');
+    var w = G.win(216, 88, 720, 420, 'scroll');
     w.appendChild(el('div', 'h1', t('homeTitle')));
     var body = el('div'); w.appendChild(body);
     var note = el('div', 'quiet home-note'); note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite'); note.style.margin = '10px 0';
