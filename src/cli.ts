@@ -825,7 +825,7 @@ async function gate(): Promise<void> {
 async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | undefined, wish: { n: number } | { hint: string }, at: { battleDir: string; only?: string[]; paused: boolean }): Promise<void> {
   const no = (reason: string) => { console.log(checkOutput(cli, reason)); };
   if (process.env.FCRPG_DESK === "1") return no("This is a read-only job, so there are no checks to run.");
-  if (at.paused) return no("The guild is paused (Stop spell), so no checks run until fcrpg resume.");
+  if (at.paused) return no("The guild is paused, so no checks run until fcrpg resume.");
   if ("hint" in wish) return no(wish.hint);
   if (!foe || foe.approved === false || !process.env.FCRPG_CWD) return no("There are no approved checks to run here.");
   const check = heroChecks(foe, at.only).find((k) => k.n === wish.n)!;
