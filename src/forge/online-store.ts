@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type FreeId = "cloudflare" | "pollinations" | "horde";
+export type FreeId = "cloudflare" | "horde";
 export type ConsentChoice = "once" | "always" | "cancel";
 
 export const DEFAULT_CLOUDFLARE_CAP = 60;
@@ -71,7 +71,7 @@ export function savePrefs(root: string, patch: Partial<OnlinePrefs>, capMax = MA
 export function loadConsent(root: string): ConsentBook {
   const raw = readJson(file(root, "forge-consent.json")) as ConsentBook | undefined;
   const always: ConsentBook["always"] = {};
-  for (const id of ["cloudflare", "pollinations", "horde"] as const) {
+  for (const id of ["cloudflare", "horde"] as const) {
     if (raw?.always?.[id] === true) always[id] = true;
   }
   return { always };

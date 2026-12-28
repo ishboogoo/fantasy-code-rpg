@@ -57,9 +57,11 @@
         keyBox.appendChild(open);
         return;
       }
-      keyBox.appendChild(el('div', 'quiet', t('forgeFreeOn')));
+      var prefsNow = onlinePrefs();
+      var ready = (prefsNow.cloudflare && prefsNow.hasCloudflareKey) || prefsNow.horde;
+      keyBox.appendChild(el('div', 'quiet', ready ? t('forgeFreeOn') : t('forgeFreeNeedKey')));
       var row = el('div', 'quiet', t('forgeTerms') + ' ');
-      [['Pollinations', 'https://pollinations.ai/terms'], ['Cloudflare', 'https://www.cloudflare.com/terms/'], ['AI Horde', 'https://aihorde.net/terms']].forEach(function (s, i) {
+      [['Cloudflare', 'https://www.cloudflare.com/terms/'], ['AI Horde', 'https://aihorde.net/terms']].forEach(function (s, i) {
         if (i) row.appendChild(document.createTextNode(' · '));
         var a = el('a', '', s[0]); a.href = s[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.style.color = 'var(--gold)'; row.appendChild(a);
       });

@@ -27,12 +27,11 @@ export interface FreeEntry {
 
 /** Used when the packaged list can't be read. Kept equal to assets/forge/free-services.json by a test. */
 export const BUILT_IN_LIST: FreeEntry[] = [
-  { id: "pollinations", on: true, model: "" },
   { id: "cloudflare", on: true, model: "@cf/black-forest-labs/flux-2-klein-4b" },
   { id: "horde", on: true, model: "" },
 ];
 
-export const FREE_NAMES: Record<FreeId, string> = { cloudflare: "Cloudflare", pollinations: "Pollinations", horde: "AI Horde" };
+export const FREE_NAMES: Record<FreeId, string> = { cloudflare: "Cloudflare", horde: "AI Horde" };
 
 const LIST_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "assets", "forge", "free-services.json");
 
@@ -113,14 +112,6 @@ export interface ConsentAsk {
 
 /** The exact destination and prompt a service would receive. Shown to the player before anything is sent. */
 export function destination(id: FreeId, prompt: string, model: string, kind: ForgeKind, env: NodeJS.ProcessEnv): ConsentAsk {
-  if (id === "pollinations") {
-    const query = pollinationsQuery(model);
-    return {
-      service: id, name: FREE_NAMES[id], prompt,
-      url: `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${query}`,
-      extra: "Pollinations receives this prompt in the request URL. No account or key is sent.",
-    };
-  }
   if (id === "cloudflare") {
     const keys = cloudflareKeys(env);
     const usedModel = model || BUILT_IN_LIST.find((e) => e.id === "cloudflare")!.model;
@@ -138,10 +129,6 @@ export function destination(id: FreeId, prompt: string, model: string, kind: For
     url: "https://aihorde.net/api/v2/generate/async",
     extra: "AI Horde is keyless. Its terms say keyless prompts and pictures go to a public research dataset.",
   };
-}
-
-function pollinationsQuery(model: string): string {
-  return new URLSearchParams({ width: "512", height: "512", safe: "true", ...(model ? { model } : {}) }).toString();
 }
 
 export interface FreeContext {
@@ -195,28 +182,13 @@ const PAINTERS: Record<FreeId, (prompt: string, model: string, kind: ForgeKind, 
     } else { headers["content-type"] = "application/json"; body = JSON.stringify({ prompt }); }
     const res = await ctx.fetch(url, { method: "POST", headers, body, signal: within(ctx.signal, 60_000) });
     if (!res.ok) throw refused(res.status);
-    if (/^image\//.test(res.headers.get("content-type") ?? "")) return picture(Buffer.from(await res.arrayBuffer()));
-    const json = await res.json() as { result?: { image?: string } };
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (sniff(bytes)) return picture(bytes);
+    let json: { result?: { image?: string } };
+    try { json = JSON.parse(bytes.toString("utf8")) as { result?: { image?: string } }; }
+    catch { throw new Error("sent something that isn't a picture"); }
     if (!json.result?.image) throw new Error("sent no picture");
     return picture(Buffer.from(json.result.image, "base64"));
-  },
-  async pollinations(prompt, model, _kind, ctx) {
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${pollinationsQuery(model)}`;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await ctx.fetch(url, { signal: within(ctx.signal, 90_000) });
-      if (res.ok) return picture(Buffer.from(await res.arrayBuffer()));
-      // Free Classic allows one picture every 45 seconds per network. Wait once, then say so.
-      if (res.status === 402 && attempt === 0) {
-        const waitSec = Math.min(60, Math.max(1, Number(res.headers.get("retry-after")) || 45));
-        ctx.say(`Pollinations allows one free picture every 45 seconds. Waiting ${waitSec} seconds.`);
-        await ctx.wait(waitSec * 1000);
-        if (ctx.signal.aborted) throw new Error("was stopped");
-        continue;
-      }
-      if (res.status === 402) throw new Error("is busy: free pictures are one every 45 seconds");
-      throw refused(res.status);
-    }
-    throw new Error("is busy: free pictures are one every 45 seconds");
   },
   async horde(prompt, model, _kind, ctx) {
     const base = "https://aihorde.net/api/v2/generate";
@@ -264,13 +236,12 @@ export interface FreeResult { picture?: FreePicture; service?: FreeId; message: 
 function enabledPainters(prefs: OnlinePrefs, env: NodeJS.ProcessEnv, list: FreeEntry[]): FreeEntry[] {
   const ready = list.filter((e) => {
     if (!e.on) return false;
-    if (e.id === "pollinations") return prefs.online;
     if (e.id === "cloudflare") return prefs.online && prefs.cloudflare && !!cloudflareKeys(env);
     if (e.id === "horde") return prefs.online && prefs.horde;
     return false;
   });
   // The player's own Cloudflare account, when they turned it on, goes first because it can take the look sheet.
-  return (["cloudflare", "pollinations", "horde"] as const).map((id) => ready.find((e) => e.id === id)).filter((e): e is FreeEntry => !!e);
+  return (["cloudflare", "horde"] as const).map((id) => ready.find((e) => e.id === id)).filter((e): e is FreeEntry => !!e);
 }
 
 async function allowed(entry: FreeEntry, ask: ConsentAsk, ctx: FreeContext): Promise<boolean> {
@@ -297,7 +268,7 @@ export async function paintFree(kind: ForgeKind, description: string, opts: Part
   const missed: string[] = [];
   const prompt = freePrompt(kind, description);
   const list = enabledPainters(prefs, ctx.env, packed.services);
-  if (!list.length) return { message: "No free online painter is switched on. Pollinations is the keyless one; Cloudflare needs your own account; AI Horde stays off until you turn it on." };
+  if (!list.length) return { message: "No free online painter is ready. A key is needed: add your own Cloudflare account. AI Horde stays off until you turn it on." };
 
   for (const entry of list) {
     if (ctx.signal.aborted) break;

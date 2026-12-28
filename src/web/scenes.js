@@ -1129,6 +1129,9 @@
     box.appendChild(el('div', 'quiet', t('forgeOnlineHelp')));
     row(t('forgeOnline'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.online,
       function (v) { saveOnline({ online: v }); });
+    if (online.online && !((online.cloudflare && online.hasCloudflareKey) || online.horde)) {
+      box.appendChild(el('div', 'quiet', t('forgeFreeNeedKey')));
+    }
     if (online.online) {
       row(t('forgeCloudflare'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.cloudflare,
         function (v) { saveOnline({ cloudflare: v }); }, t('forgeCloudflareHelp'));

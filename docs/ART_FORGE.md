@@ -48,7 +48,7 @@ A picture that fails is explained in plain words. It is not redone automatically
 
 **Offline is the default.** The Art Forge draws from the game's own parts unless the player turns free online painters on in Settings.
 
-When online is opted in, **Pollinations** (keyless) is the only painter enabled. Cloudflare is bring-your-own-account only. AI Horde stays off until the player turns it on after a warning.
+When online is opted in, **a key is needed**. Cloudflare is bring-your-own-account only, with a daily cap. AI Horde stays off until the player turns it on after a warning. There is no keyless painter that runs just because online is on.
 
 The first time a service is used, the game shows the exact prompt text and the destination URL. The player chooses **once**, **always for this service**, or **cancel**. "Always" is stored on this computer, per service. Cancel sends nothing.
 
@@ -56,7 +56,6 @@ The game's own server on the player's computer makes the request; the page still
 
 | Service | When it runs | What is sent | Where |
 | --- | --- | --- | --- |
-| Pollinations | Online opted in | The prompt, in the request URL. `safe=true`. No key. | `https://image.pollinations.ai/prompt/…` |
 | Cloudflare Workers AI | Online opted in, Cloudflare turned on, and the player's own `CLOUDFLARE_ART_KEY` saved | The prompt, and the look sheet for FLUX.2 models | `https://api.cloudflare.com/client/v4/accounts/<account>/ai/run/<model>` |
 | AI Horde | Online opted in and AI Horde turned on after the warning | The prompt. Keyless requests go to a public research dataset. | `https://aihorde.net/api/v2/generate/async` |
 

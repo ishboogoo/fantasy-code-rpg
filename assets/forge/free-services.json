@@ -4,7 +4,6 @@
   "cloudflareDailyCap": 60,
   "cloudflareDailyCapMax": 89,
   "services": [
-    { "id": "pollinations", "on": true, "model": "" },
     { "id": "cloudflare", "on": true, "model": "@cf/black-forest-labs/flux-2-klein-4b" },
     { "id": "horde", "on": true, "model": "" }
   ]
