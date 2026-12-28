@@ -71,7 +71,9 @@ export function limits(root, gameDir) {
   const temp = join(root, "temp"); mkdirSync(temp, { recursive: true });
   writeFileSync(join(root, "gitconfig"), "[user]\n\tname = Test\n\temail = test@localhost\n[init]\n\tdefaultBranch = main\n");
   const q = (flag) => (/[\s"\\]/.test(flag) ? `"${flag.replace(/[\\"]/g, "\\$&")}"` : flag);
-  const read = [root, GUARD, dirname(process.execPath), ...(process.platform === "win32" ? [] : [join(dirname(process.execPath), "..", "lib")]), ...(gameDir ? readdirSync(gameDir).filter((f) => f !== ".git").map((f) => join(gameDir, f)) : [])];
+  // The game looks for Claude by reading the folder on PATH. That folder sits outside the run, so the fence has to allow it.
+  const claudeDir = found?.bin && isAbsolute(found.bin) ? [dirname(found.bin)] : [];
+  const read = [root, GUARD, dirname(process.execPath), ...claudeDir, ...(process.platform === "win32" ? [] : [join(dirname(process.execPath), "..", "lib")]), ...(gameDir ? readdirSync(gameDir).filter((f) => f !== ".git").map((f) => join(gameDir, f)) : [])];
   const flags = ["--permission", "--allow-child-process", "--allow-worker", ...(process.allowedNodeEnvironmentFlags.has("--allow-net") ? ["--allow-net"] : []), "--disable-warning=SecurityWarning",
     ...read.map((p) => `--allow-fs-read=${p}`), `--allow-fs-write=${root}`, `--require=${join(GUARD, "fence.cjs")}`];
   return {

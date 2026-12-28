@@ -7,12 +7,13 @@
 import { ADAPTERS } from "./adapters/index.ts";
 import { classify } from "./gate.ts";
 import { permissionsFor } from "./rules.ts";
-import { QUEST_TYPES, classifyByRules, questTypeOf } from "./quests.ts";
+import { QUEST_TYPES, classifyByRules, outsideWords, questTypeOf } from "./quests.ts";
 import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { guildNotYours } from "./trust.ts";
 import { knowledgeId } from "./knowledge.ts";
+import { gitNotYours } from "./git.ts";
 import type { Store } from "./store.ts";
 import type { Character, Criterion, Enemy, EnemyKind, KnowledgeLevel, PlayStyle, QuestType, Settings, SiegePart, World } from "./types.ts";
 
@@ -62,10 +63,11 @@ export function pickHelper(world: World, prefer: Character["job"][], exclude: Se
   return ok.sort((a, b) => rank(a) - rank(b))[0];
 }
 
-async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8): Promise<{ text: string; costGold: number }> {
-  const stranger = guildNotYours(cwd);
+/** Put one question to a hero, read-only, and pay for it. */
+export async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8, folder = cwd): Promise<{ text: string; costGold: number }> {
+  const stranger = guildNotYours(cwd) ?? await gitNotYours(cwd);
   if (stranger) throw new Error(stranger);
-  const r = await ADAPTERS[c.adapter].run({ character: c, prompt, cwd, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
+  const r = await ADAPTERS[c.adapter].run({ character: c, prompt, cwd: folder, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
   spend(world, c, r.costGold, r.costMp);
   // A cut-off or failed desk job is not a finished report, even if Claude Code left partial text.
   if (r.error) throw new Error(`${c.name} couldn't answer: ${r.error}`);
@@ -379,7 +381,7 @@ export async function warRoom(world: World, store: Store, quest: Enemy, cwd: str
     const prompt = [
       `[SCOUT] You are ${scout.name}, scouting ahead. Read-only: look, do not change anything.`,
       "Do not try to save notes or a plan to a file (writing is blocked on this job): put everything in your reply.",
-      `Quest: ${quest.name}\n${quest.description}`, "Victory conditions:", conditions,
+      `Quest: ${quest.name}\n${quest.description}`, ...outsideWords(quest), "Victory conditions:", conditions,
       "Report: which files matter, what is really going on (reproduce the problem if you can by reading code and tests), and what could go wrong.",
       "End with exactly one line: VERDICT: proceed | VERDICT: unclear | VERDICT: split",
       "If unclear, add lines starting QUESTION: . If it splits into parts that different heroes could do at the same time without editing the same files,",
@@ -405,7 +407,7 @@ export async function warRoom(world: World, store: Store, quest: Enemy, cwd: str
     const prompt = [
       `[PLAN] You are ${planner.name}, the strategist. Read-only: plan, do not change anything.`,
       "Do not try to save notes or a plan to a file (writing is blocked on this job): put everything in your reply.",
-      `Quest: ${quest.name}\n${quest.description}`, "Victory conditions:", conditions,
+      `Quest: ${quest.name}\n${quest.description}`, ...outsideWords(quest), "Victory conditions:", conditions,
       quest.scouting ? `Scouting report:\n${quest.scouting}` : "",
       "Write a short numbered plan: the steps, the files to touch, how each victory condition will be proven, the main risks, and a rough cost.",
     ].join("\n");

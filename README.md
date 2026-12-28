@@ -27,7 +27,7 @@ This is the playable guild on `main`, version **0.4.0**.
 
 - **16-bit SNES art and a mythical title vista.** Original pixel scenes, an illustrated logo, star sparkles, phoenix embers, and a start menu that opens the guild.
 - **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter.
-- **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Adventurer, Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
+- **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Engineer, Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
 - **Diagonal formations and automatic camera zoom.** Heroes stand on the right in a diagonal echelon. Enemy fleets stand on the left and face the party. When the field grows past a classic 4v1, the camera zooms out so every rank stays on screen.
 - **Mid-battle boss phases.** A boss can evolve into a truer form, heal, enrage, or call reinforcements. The fleet and the camera update while the battle is still going.
 - **Dual-mode Art Forge and one-click sharing.** Forge a hero or an enemy with AI art or a remix, then export or import a share code so another guild can recruit that art.

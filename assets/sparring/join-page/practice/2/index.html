@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join the guild</title>
+<style>
+  body { font-family: sans-serif; background: #0a1026; color: #f5efe0; margin: 0; }
+  .card { max-width: 640px; margin: 40px auto; padding: 24px; background: #15204a; border: 2px solid #c8a45c; box-sizing: border-box; }
+  input { display: block; width: 100%; box-sizing: border-box; margin: 8px 0 16px; padding: 8px; font-size: 16px; }
+  .join { display: inline-block; padding: 8px 24px; font-size: 16px; background: #f2c96b; color: #0a1026; border: 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Join the guild</h1>
+  <form action="/join" method="post">
+    <label for="name">Your name</label>
+    <input id="name" name="name" autocomplete="name">
+    <label for="email">Your email</label>
+    <input id="email" name="email" type="email" autocomplete="email">
+    <button class="join" type="submit">Join</button>
+  </form>
+</div>
+</body>
+</html>

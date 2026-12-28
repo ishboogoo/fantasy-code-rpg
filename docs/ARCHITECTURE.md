@@ -51,13 +51,20 @@ flowchart LR
 | `src/gate.ts` | The Gatekeeper: classifies each tool call against the character's tier; read-only shell commands count as reading. A quest battlefield, when set, blocks writes outside its file globs. | no — pure |
 | `src/quests.ts` | The six quest types and their defaults; the Law's keyword classifier. | no — pure |
 | `src/council.ts` | The Council: decision cascade (Law → Ledger → Seer → Trial → You), decision records and outcomes, Thompson-sampling maths. | `chronicle/decisions.jsonl`, `outcomes.jsonl` |
+| `src/shelf.ts` | The shared shelf: reads one public file of spells, only after a yes, and keeps a copy; Greek letters; the checks before a spell may become public. Sends nothing. | one public file on GitHub, the player's config folder |
+| `src/wizard.ts` | The master wizard: helps a player put a habit into words. One AI run per answer, in an empty folder, and he only proposes: the player keeps, changes or throws away. | one read-only AI run |
 | `src/ledger.ts` | Win records per quest type × hero, from battle reports. | no — pure |
 | `src/enemies.ts` | Enemy states (lurking, engaged, review, defeated, enraged, escaped), read from battles, the Treasure Vault, retries and closes. | no — pure |
-| `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. | checks run on stop |
+| `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. Also runs a quest's own check when a hero asks for it by number (`fcrpg check 2`). | checks run on stop |
+| `src/pages.ts` | Page checks: opens the web pages a battle made in the player's own browser, over a private pipe, and takes a picture for the Treasure Vault. Turns the player's notes on a picture into words a hero can act on. | the player's browser, 127.0.0.1, `.fcrpg/pages/` |
+| `src/check-ground.ts` | Tells whether a battle changed what a check starts from (scripts, build files, runner settings, a named script), so the player is asked before it runs. | reads git |
+| `src/old-code.ts` | Tries a battle's new tests on the code from before it, and remarks when they pass there too. | runs the quest's checks in the battle's copy |
 | `src/importers.ts` | GitHub Issues → quests through `gh`. | `gh` |
 | `src/play.ts` | The browser game's server: 127.0.0.1 + one-time key, secret-free state snapshot, live events over SSE, every in-game command through the engine's own functions (serialized; one battle at a time). | http |
-| `src/web/` | The browser game: `i18n.js` (English/Japanese), `ui.js` (stage, rain, API, events, sprites, menus), `town.js` (Guild Town painted from state), `scenes.js` (Title, Town, Counter, Board, War Room, Vault, Tavern, Inn, Library, Settings), `battle.js`. No framework, no build step. | browser |
+| `src/web/` | The browser game: `i18n.js` (English/Japanese), `engine-ja.js` (Japanese for what the server says), `ui.js` (stage, rain, API, events, sprites, menus), `town.js` (Guild Town painted from state), `scenes.js` (Title, Town, Counter, Board, War Room, Vault, Tavern, Settings), `library.js` and `sky.js` (the wizard, his spells, their constellation and the guild's records), `spar.js` (the Sparring Ground), `battle.js`. No framework, no build step. | browser |
+| `src/spar.ts` | The Sparring Ground: small quests from `assets/sparring`, fought in throwaway folders by copies of heroes. Only the cost comes back to the guild. | files, AI apps |
 | `src/losses.ts` | The mass-deletion alarm: which files a battle's work deletes, empties or moves, when that is a lot, and the gate in front of Keep. | git |
+| `src/pane.ts`, `claude-pane/` | The guild pane beside the Claude Code chat: a secret-free state file written while the game runs, and the small Claude Code plugin that draws it. Added and removed from Guild Setup. | files in the player's config folder and `~/.claude/skills/fcrpg-guild` |
 | `src/asks.ts` | Wait mode: questions from paused heroes as atomic files in `chronicle/asks/`, answered from the browser or the CLI; no answer in time means no. | files |
 | `src/roster.ts` | Recruiting heroes (shared by the CLI and the browser). | no |
 | `src/stages.ts` | Guild Counter (the Clerk), War Room (Scout, Planner), play-style settings. Desk jobs run read-only. | via adapters |

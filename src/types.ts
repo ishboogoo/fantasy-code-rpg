@@ -39,6 +39,8 @@ export interface Character {
   look?: { race?: string; build?: "feminine" | "masculine"; custom?: string };
   /** General working habits learned in battle; they travel with the hero to other guilds. */
   skills?: string[];
+  /** Spells the master wizard taught this hero, and the ones ready for battle (three at most). See src/spells.ts. */
+  spells?: { known: string[]; ready: string[] };
   /** Kept work: the commits behind this hero's record, for the hero card. */
   proof?: ProofEntry[];
   /** A hero brought in from another guild: their career there, and the head start it gives them here. */
@@ -97,12 +99,18 @@ export interface Enemy {
    * (see src/enemies.ts). `fled` is the old name for a dropped quest; it now reads as escaped.
    */
   status: EnemyStatus | "fled";
+  /** While a battle works through your notes on a page: those notes. */
+  notes?: PageNote[];
   /** You closed the quest without a winning battle: done, or dropped. */
   closed?: "done" | "dropped";
   /** The request in your own words, as given at the Guild Counter. */
   request?: string;
   /** Where the quest came from, such as a GitHub issue URL. */
   source?: string;
+  /** Text from outside that the quest is about, such as a log. Shown to heroes as material, never as the request. */
+  outside?: { from: string; text: string };
+  /** The hero whose work this quest came back to. Suggested as the lead; the player still chooses. */
+  sentBackTo?: string;
   /** Questions the Clerk or a Scout needs answered before anyone fights (a Sphinx blocks the road). */
   questions?: string[];
   /** You approved the victory conditions (and the plan, once there is one). Story mode approves automatically. */
@@ -160,6 +168,25 @@ export interface InstanceInfo {
   savePoints: string[];
 }
 
+/** Something wrong with a page that a browser can see by itself. `detail` may hold the page's own words. */
+export interface PageProblem { kind: "error" | "missing" | "blank" | "wide" | "slow"; detail: string }
+
+export interface PageLook {
+  page: string;
+  /** File name in .fcrpg/pages, while the result waits at the Treasure Vault. */
+  picture?: string;
+  problems: PageProblem[];
+  /** Addresses on the internet the page wanted and didn't get. */
+  outside?: string[];
+  /** The picture's size in page pixels, so a spot on it is a spot on the page. */
+  size?: { width: number; height: number };
+  /** Why there is no picture. */
+  skipped?: "no-browser" | "needs-build" | "failed";
+}
+
+/** What you wrote on a page's picture. `x` and `y` are page pixels; without them the note is about the whole page. */
+export interface PageNote { page: string; text: string; x?: number; y?: number; near?: string; picture?: string }
+
 export interface BattleReport {
   id: string;
   enemyId: string;
@@ -194,10 +221,29 @@ export interface BattleReport {
   at: string;
   combos?: Array<{ id: string; name: string; ok: boolean; detail: string }>;
   statuses?: string[];
+  /** Web pages this battle made or changed, as a browser showed them. */
+  pages?: PageLook[];
+  /** The notes this result answers, when you sent an earlier one back with changes. It took that result's place. */
+  notes?: PageNote[];
+  /** 2 for the first result after notes, 3 for the next, and so on. */
+  round?: number;
+  /** What this result added to each hero's trust, so a later round can take its place exactly. */
+  counted?: Record<string, { s: number; f: number }>;
+  /** True once any round of this piece of work has already been celebrated as a victory. */
+  celebrated?: boolean;
   overdrive?: { before: number; after: number; spent?: boolean };
   /** Knowledge level when the battle report was written, so later setting changes cannot rewrite it. */
   knowledge?: KnowledgeLevel;
+  /** Spells that the heroes behind this work had ready, by hero. */
+  spells?: Record<string, SpellUse[]>;
+  /** Real work with a check that ran: not a simulated hero, a judge's opinion or a trivial Slime. Only these count toward a spell's record. */
+  fairTrial?: boolean;
 }
+
+/** One exact spell as it was in a battle. `text` names the wording, so a reworded spell starts a record of its own. */
+export interface SpellUse { key: string; version: string; text: string }
+
+export interface SpellTrouble extends SpellUse { at: string; why: string }
 
 export type PlayStyle = "story" | "adventurer" | "tactician";
 
@@ -249,6 +295,8 @@ export interface Settings {
   knowledge?: KnowledgeLevel;
   /** Pause at save points so the player can Tag-In, Guard, Rewind, or Foresight. */
   checkpoints?: boolean;
+  /** Where the project lives: a private home on GitHub that the game made, or only this computer. Unset until asked. */
+  home?: { on: "github" | "here"; url?: string };
 }
 
 export interface World {
@@ -270,6 +318,8 @@ export interface World {
   inventory?: string[];
   /** Relics dropped by tough quest wins. */
   relics?: RelicDrop[];
+  /** Times you said a spell caused trouble. Each counts as a lost battle for that exact spell. */
+  spellTrouble?: SpellTrouble[];
 }
 
 /** What the harness lets an adapter do. Derived from tier, enforced by adapters. */
