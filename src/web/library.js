@@ -113,7 +113,9 @@
 
   function shelf() {
     // One row for each family: the first spell stands for all its versions.
-    var c = hero(), all = G.state.spells || [], spells = all.filter(function (s) { return !s.from || !s.open; });
+    // An opened version stays on its own row while the spell it grew from is still sealed.
+    var c = hero(), all = G.state.spells || [];
+    var spells = all.filter(function (s) { return !s.open || !s.from || !rootOf(s).open; });
     var versions = function (s) { return all.filter(function (x) { return x !== s && x.open && s.open && x.family === s.family && rootOf(x) === s; }); };
     wizard(t(c ? 'lib.hello' : 'lib.helloNobody'), {});
     // The shelf sits low, so the room shows above it.
@@ -255,7 +257,11 @@
     G.cmd('readSpell', { spell: id }).then(function (r) {
       if (G.current() !== 'library') return;
       var s = (G.state.spells || []).filter(function (x) { return x.id === id; })[0] || r.spell, st = stateOf(s, c), here = { spell: id }, v = { name: c ? c.name : '', spell: titleOf(s) };
-      var dim = s.record && s.record.light === 'dim', out = function () { G.go('library', find(id) && (s.from || (G.state.spells || []).some(function (x) { return x.from === id && x.open; })) ? { page: 'sky', spell: id } : {}); };
+      var dim = s.record && s.record.light === 'dim', out = function () {
+        // A sealed spell is not a star yet, so Back returns to the shelf.
+        var sky = s.open && find(id) && (s.from || (G.state.spells || []).some(function (x) { return x.from === id && x.open; }));
+        G.go('library', sky ? { page: 'sky', spell: id } : {});
+      };
       wizard(t(!s.open ? 'lib.sayingSealed' : dim ? 'lib.sayingDim' : !c ? 'lib.helloNobody' : st === 'ready' ? 'lib.sayingReady' : st === 'known' ? 'lib.sayingKnown' : 'lib.sayingNew', { name: c ? c.name : '' }), here);
       var paper = page(s, r.spell.body, r.notes);
       var foot = G.win(340, 536, 800, null), items = [];
