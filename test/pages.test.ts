@@ -192,6 +192,41 @@ test("a result sent back with notes carries on from the work, takes the old one'
   }
 });
 
+test("a waiting result from before notes still counts as one piece of work, and a later win is not celebrated twice", async () => {
+  const dir = site({ "readme.md": "x" }), git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8" });
+  git("init", "-q"); git("add", "-A"); git("commit", "-qm", "start");
+  const store = new Store(dir); store.init();
+  const w = store.load();
+  const run = (js: string) => `node -e "${js}"`;
+  const aria = { id: "aria", name: "Aria", adapter: "shell", adapterConfig: { command: run("require('fs').writeFileSync('index.html','one')") }, job: "fighter", tier: 2, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" } as never as import("../src/types.ts").Character;
+  w.party.push(aria);
+  w.enemies.push({ id: "q1", name: "Make a page", kind: "goblin", level: 1, description: "", status: "lurking", approved: true, budget: { gold: 1, maxTurns: 3 }, criteria: [{ id: "c1", description: "the page exists", met: false, check: `node -e "require('fs').accessSync('index.html')"` }] });
+  const before = process.env.FCRPG_BROWSER, home = process.env.FCRPG_INSTANCES;
+  process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-notes-legacy-")); process.env.FCRPG_BROWSER = "off";
+  const go = (again?: { battle: string; notes: [{ page: string; text: string }] }) => battle({ world: w, store, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir, again });
+  try {
+    const first = await go();
+    assert.equal(first.verdict.outcome, "victory", first.verdict.notes);
+    delete first.counted; delete first.celebrated;
+    store.save(w);
+    const once = JSON.stringify(aria.records), rally = w.overdrive ?? 0;
+    aria.adapterConfig = { command: run("require('fs').unlinkSync('index.html')") };
+    const failed = await go({ battle: first.id, notes: [{ page: "index.html", text: "keep the page" }] });
+    assert.notEqual(failed.verdict.outcome, "victory");
+    assert.equal(JSON.stringify(aria.records) === once, false, "a failed round replaces the earlier mark");
+    aria.adapterConfig = { command: run("require('fs').writeFileSync('index.html','one')") };
+    const again = await go({ battle: failed.id, notes: [{ page: "index.html", text: "put the page back" }] });
+    assert.equal(again.verdict.outcome, "victory", again.verdict.notes);
+    assert.equal(again.celebrated, true);
+    assert.ok((again.overdrive?.after ?? 0) - (again.overdrive?.before ?? 0) < 18, "the same work does not earn another victory charge");
+    assert.equal(JSON.stringify(aria.records), once, "one piece of work, one mark on the record");
+    assert.equal(aria.records.fighter?.battles, 1);
+  } finally {
+    if (before === undefined) delete process.env.FCRPG_BROWSER; else process.env.FCRPG_BROWSER = before;
+    if (home === undefined) delete process.env.FCRPG_INSTANCES; else process.env.FCRPG_INSTANCES = home;
+  }
+});
+
 test("a real browser sees what a player would: errors, missing files, an empty page and a page too wide for a phone", { skip: !chromeBin }, async () => {
   const dir = site({
     "index.html": '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="gone.css"><h1>Prices</h1><table class="prices" style="width:900px"><tr><td>1</td></tr></table><script>nope()</script>',

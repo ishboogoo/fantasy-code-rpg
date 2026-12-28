@@ -229,6 +229,8 @@ export interface BattleReport {
   round?: number;
   /** What this result added to each hero's trust, so a later round can take its place exactly. */
   counted?: Record<string, { s: number; f: number }>;
+  /** True once any round of this piece of work has already been celebrated as a victory. */
+  celebrated?: boolean;
   overdrive?: { before: number; after: number; spent?: boolean };
   /** Knowledge level when the battle report was written, so later setting changes cannot rewrite it. */
   knowledge?: KnowledgeLevel;

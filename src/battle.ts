@@ -967,8 +967,10 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const replaces = earlier && verdict.outcome !== "critical" ? earlier : undefined;
   if (replaces) {
     for (const c of party) {
-      const old = replaces.counted?.[c.id], rec = recordFor(c);
-      if (old) { rec.successes -= old.s; rec.failures -= old.f; rec.battles -= 1; }
+      // Older waiting results never stored `counted`. Their trial is still the verdict they recorded.
+      const old = replaces.counted ? replaces.counted[c.id] : trialFor(replaces.verdict.outcome, replaces.verdict.correctness);
+      const rec = recordFor(c);
+      if (old) { rec.successes = Math.max(0, rec.successes - old.s); rec.failures = Math.max(0, rec.failures - old.f); rec.battles = Math.max(0, rec.battles - 1); }
     }
   }
 
@@ -1013,8 +1015,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   emit({ type: "verdict", outcome: verdict.outcome, correctness: verdict.correctness, hp: hpLeft(), maxHp: enemyMaxHp(enemy),
     judgedBy: verdict.judgedBy, awaitingYou: verdict.awaitingYou });
   say(`  ${explainCouncil(know(), { outcome: verdict.outcome, correct: Math.round(verdict.correctness * 100), quality: Math.round(verdict.quality * 100), who: verdict.judgedBy, notes: verdict.notes })}`);
-  // A victory sent back with notes was already celebrated.
-  const freshWin = verdict.outcome === "victory" && earlier?.verdict.outcome !== "victory";
+  // A victory anywhere in this chain of notes was already celebrated.
+  const chainWon = !!(earlier && (earlier.celebrated || earlier.verdict.outcome === "victory"));
+  const freshWin = verdict.outcome === "victory" && !chainWon;
   if (freshWin) chargeForWin(world, verdict.correctness >= 1 && !critical);
   const relic = maybeDropRelic(world, enemy, freshWin && !critical);
   if (relic) { say(`  💎 Relic earned: ${relic.item.name}`); emit({ type: "relic", id: relic.item.id, name: relic.item.name }); }
@@ -1065,6 +1068,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     combos: comboLog.length ? comboLog.map((c) => ({ id: c.id, name: c.name, ok: c.ok, detail: c.detail })) : undefined,
     statuses: smells.map((s) => s.id),
     pages: pages.length ? pages : undefined,
+    celebrated: chainWon || verdict.outcome === "victory" || undefined,
     overdrive: { before: odBefore, after: overdriveOf(world), spent: spentOverdrive || undefined },
     ...spellTrial(store.root, enemy, party.filter((c) => !contributors || contributors.includes(c.id))),
     knowledge: knowledgeOf(world.settings),
@@ -1073,6 +1077,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   delete enemy.notes;
   if (replaces) {
     report.notes = opts.again!.notes; report.round = (replaces.round ?? 1) + 1;
+    report.celebrated = chainWon || verdict.outcome === "victory" || replaces.celebrated || undefined;
     for (const [id, xp] of Object.entries(replaces.xpAwarded)) report.xpAwarded[id] = (report.xpAwarded[id] ?? 0) + xp;
     report.costGold = +(report.costGold + replaces.costGold).toFixed(4); report.costMp += replaces.costMp; report.turns += replaces.turns;
     report.promotions = [...new Set([...replaces.promotions, ...report.promotions])];
