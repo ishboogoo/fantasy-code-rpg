@@ -60,7 +60,7 @@ test("a spell match changes one thing: the spell. It stays out of the spell's re
   assert.equal(withIt[0].prompt.replace(/## Spells you have ready[\s\S]*?(?=\n## |\nThis is a practice match)/, "").replace(/\s+/g, " "), without.prompt.replace(/\s+/g, " "), "everything else they are told is the same");
   assert.deepEqual(state.result!.corners.map((c) => [c.spell?.title ?? null, c.passed]), [["Feather Step", 4], [null, 3]]);
   assert.deepEqual(spellTally(pastMatches(store), spell), { with: 1, withFull: 1, without: 1, withoutFull: 0 });
-  assert.deepEqual(spellRecord(store.load(), spell), { won: 0, lost: 0, withoutWon: 0, withoutLost: 0 });
+  assert.deepEqual(spellRecord(store.load(), spell), { won: 0, lost: 0, withoutWon: 0, withoutLost: 0, light: "unproven" });
   assert.deepEqual(store.load().party[0].spells, { known: ["feather-step", "trap-sense"], ready: ["trap-sense"] }, "the hero's own choice of spells is kept");
 });
 
