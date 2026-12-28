@@ -1,0 +1,73 @@
+name: Desktop app
+# Builds the Windows app and tries it on a real Windows machine: install, play, a battle, close, crash,
+# a release notice, uninstall. It can only read the repository and never publishes anything. The Release
+# workflow calls it for a new version and attaches the installer to that version's GitHub release.
+on:
+  workflow_call:
+    secrets:
+      DESKTOP_UPDATE_SIGNING_KEY:
+        required: false
+  workflow_dispatch:
+  pull_request:
+    paths: ["desktop/**", "src/**", "assets/**", "package.json", "package-lock.json", ".github/workflows/desktop.yml", "CODE_SIGNING_POLICY.md"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows app
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # This exact Node ships inside the app (bundledNode in desktop/package.json; the build checks they match).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "24.24.0" }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm test
+        working-directory: desktop
+      - run: npm run prepare-game
+        working-directory: desktop
+      - name: Build the installer
+        working-directory: desktop
+        run: npm run dist -- --win nsis --x64
+      # Signs the installer, blockmap and latest.yml when the secret exists. Pull requests have no secret, so this skips.
+      - name: Sign desktop artifacts when a key is present
+        working-directory: desktop
+        env:
+          DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
+        run: node scripts/sign.js out
+      # SignPath Foundation (Windows Authenticode). Left off until the project is accepted and the
+      # organisation id, project slug and API token exist. Do not uncomment without those.
+      # - name: Sign the installer with SignPath
+      #   uses: signpath/github-action-submit-signing-request@v1
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      #     project-slug: fantasy-code-rpg
+      #     signing-policy-slug: release-signing
+      #     github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: desktop/out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: |
+            desktop/out/Fantasy-Code-RPG-Setup.exe
+            desktop/out/Fantasy-Code-RPG-Setup.exe.blockmap
+            desktop/out/latest.yml
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer-signatures
+          path: desktop/out/*.minisig
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Install it, play it, measure it, remove it
+        working-directory: desktop
+        run: node test/app/windows.mjs out/Fantasy-Code-RPG-Setup.exe pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: pictures-and-numbers, path: desktop/pictures, if-no-files-found: ignore, retention-days: 30 }

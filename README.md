@@ -142,6 +142,10 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 2. **Permissions are enforced by adapters**, through each CLI's own sandbox and tool-allowlist flags.
 3. **Trust is per job.** A great Fighter is not automatically a trustworthy Cleric.
 
+## Code signing policy
+
+See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided by SignPath.io, certificate by SignPath Foundation — not in place yet; the Windows app is unsigned.
+
 ## Status and safety
 
 **v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).

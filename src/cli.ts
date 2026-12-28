@@ -146,6 +146,9 @@ const { values, positionals } = parseArgs({
   },
 });
 
+// Windows looks in the current folder before the PATH. A project must never supply git or any other program.
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 const cwd = process.cwd();
 const store = new Store(cwd);
 const council = new Council(store.chronicleDir);

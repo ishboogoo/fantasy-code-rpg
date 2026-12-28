@@ -1,0 +1,122 @@
+// Drives a running copy of the app the way a player would: finds its pages through Chromium's
+// debugging port (a switch any Chromium app accepts), presses its buttons and takes pictures.
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { createRequire } from "node:module";
+const { listProcesses, descendants } = createRequire(import.meta.url)("../../src/tree.js");
+
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function until(what, fn, timeoutMs = 60_000, everyMs = 100) {
+  const end = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < end) {
+    try { const v = await fn(); if (v) return v; } catch (e) { last = e; }
+    await wait(everyMs);
+  }
+  throw new Error(`Timed out waiting for ${what}${last ? ` (${last.message})` : ""}`);
+}
+
+class Page {
+  static async open(target) {
+    const p = new Page();
+    p.url = target.url;
+    p.ws = new WebSocket(target.webSocketDebuggerUrl);
+    p.n = 0;
+    p.waiting = new Map();
+    p.ws.onmessage = (m) => { const d = JSON.parse(m.data); if (p.waiting.has(d.id)) { p.waiting.get(d.id)(d); p.waiting.delete(d.id); } };
+    await new Promise((ok, no) => { p.ws.onopen = ok; p.ws.onerror = () => no(new Error("no debugger")); });
+    return p;
+  }
+  send(method, params = {}) {
+    return new Promise((ok, no) => {
+      const id = ++this.n;
+      const timer = setTimeout(() => { this.waiting.delete(id); no(new Error(`${method} got no answer`)); }, 15_000);
+      this.waiting.set(id, (d) => { clearTimeout(timer); d.error ? no(new Error(d.error.message)) : ok(d.result); });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async eval(expression, userGesture = false) {
+    const r = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  }
+  text(selector) { return this.eval(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ""`); }
+  click(selector) { return this.eval(`document.querySelector(${JSON.stringify(selector)}).click()`, true); }
+  async picture(file) {
+    const { data } = await this.send("Page.captureScreenshot", { format: "png" });
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, Buffer.from(data, "base64"));
+  }
+  close() { this.ws.close(); }
+}
+
+export class App {
+  constructor(command, args = [], { port = 9333, env = {} } = {}) {
+    this.port = port;
+    this.child = spawn(command, [...args, `--remote-debugging-port=${port}`], { stdio: "ignore", env: { ...process.env, ...env } });
+    this.child.on("error", (e) => { this.error = e; });
+  }
+  targets() { return fetch(`http://127.0.0.1:${this.port}/json/list`).then((r) => r.json()); }
+  page(what, match, timeoutMs) {
+    return until(what, async () => { const t = (await this.targets()).find((x) => x.type === "page" && match(x.url)); return t && Page.open(t); }, timeoutMs);
+  }
+  home(timeoutMs) { return this.page("the app's page", (u) => u.startsWith("file:"), timeoutMs); }
+  game(timeoutMs) { return this.page("the game's page", (u) => u.startsWith("http://127.0.0.1"), timeoutMs); }
+  async started() { return descendants(await listProcesses(), this.child.pid); }
+  closed(timeoutMs) { return until("the app to close", () => this.child.exitCode !== null || this.child.signalCode !== null, timeoutMs); }
+  windowScript(action) {
+    return `
+      Add-Type @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class FcrpgWin {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+  public struct RECT { public int L, T, R, B; }
+  public static IntPtr Find() {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var t = new StringBuilder(256);
+      GetWindowText(h, t, 256);
+      if (t.ToString() == "Fantasy Code RPG") { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static string Size() {
+    var h = Find();
+    if (h == IntPtr.Zero) return "";
+    RECT r;
+    GetWindowRect(h, out r);
+    return (r.R - r.L) + "x" + (r.B - r.T);
+  }
+}
+"@
+      ${action}
+      [FcrpgWin]::Size()
+    `;
+  }
+  windowSize() {
+    return execFileSync("powershell.exe", ["-NoProfile", "-Command", this.windowScript("")], { encoding: "utf8" }).trim();
+  }
+  async resize(width, height) {
+    // Electron's debugger does not expose Browser.setWindowBounds, so the test moves the real window.
+    // During a battle the shell page's outerWidth lags one resize behind, so wait on the window rect.
+    execFileSync("powershell.exe", ["-NoProfile", "-Command", this.windowScript(`
+      $h = [FcrpgWin]::Find()
+      if ($h -eq [IntPtr]::Zero) { throw "no Fantasy Code RPG window" }
+      [void][FcrpgWin]::ShowWindow($h, 9)
+      if (-not [FcrpgWin]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, ${width}, ${height}, 0x0040)) { throw "resize failed" }
+    `)], { encoding: "utf8" });
+    await until(`the window to be ${width}x${height}`, () => this.windowSize() === `${width}x${height}`, 10_000);
+  }
+}
+export { listProcesses, descendants };
