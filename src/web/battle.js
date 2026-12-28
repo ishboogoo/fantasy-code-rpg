@@ -270,7 +270,8 @@
       quest.children[0].textContent = q ? q.name : t('noBattle');
       quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ATK ' + (q.atk || 1) + ' · DEF ' + (q.def || 1) + ' · ' + t('stage') + ' ' + (q.stage || 0) + (q.rage ? ' · ' + t('enragedBuff') : '') : '';
       var liveQ = q && G.quest(q.id);
-      quest.children[3].innerHTML = ((liveQ && liveQ.affinities) || []).map(function (a) { return '<span class="badge" title="' + (a.text || '') + '">' + a.label + '</span>'; }).join('');
+      quest.children[3].innerHTML = '';
+      ((liveQ && liveQ.affinities) || []).forEach(function (a) { var w = traitWords(a), badge = el('span', 'badge', w.label); badge.title = w.text; quest.children[3].appendChild(badge); });
       drawHpBar(hp, maxHp);
       foeHolder.innerHTML = ''; foeEl = null;
       if (q) {
@@ -452,7 +453,7 @@
         if (b) drawQuest(b.q, b.hp, b.maxHp);
       } else if (e.type === 'combo_ready' || e.type === 'combo') {
         var comboLabel = G.comboName(e.name || e.id, e.id);
-        hud.children[1].innerHTML = '<span class="badge combo">⚡ ' + comboLabel + '</span>';
+        hud.children[1].innerHTML = ''; hud.children[1].appendChild(el('span', 'badge combo', '⚡ ' + comboLabel));
         if (live) { sfx('combo'); flash(t('comboPop') + ' ' + comboLabel, true); pop(t('comboPop'), 'combo', 520, 200); }
         say('⚡ ' + comboLabel, 'gold');
       } else if (e.type === 'telegraph') {

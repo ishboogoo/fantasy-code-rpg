@@ -21,7 +21,7 @@ window.I18N = {
     
     tavernEmpty: 'No heroes yet. Recruit your first here.',
     enter: 'Enter', back: 'Back',
-    clerkHello: 'Welcome to the Guild Counter. What do you need done? Say it in your own words.',
+    clerkName: 'Clerk', clerkHello: 'Welcome to the Guild Counter. What do you need done? Say it in your own words.',
     clerkWorking: 'The Clerk is writing it up…', clerkDone: 'Here is your quest. Check it over.',
     clerkQuestions: 'Before anyone sets out, the Clerk needs to know:',
     send: 'SEND', answers: 'SEND ANSWERS', approve: 'APPROVE', toWarRoom: 'TO THE WAR ROOM', toTown: 'BACK TO TOWN',
@@ -39,7 +39,7 @@ window.I18N = {
     vaultExplain: 'Keep brings the changes into your project; Undo throws them away and counts as a loss.',
     onlyYou: 'Only you can judge:', nothingWaiting: 'Nothing waits at the Vault.',
     recruit: 'RECRUIT', name: 'Name', job: 'Job', connection: 'AI connection', race: 'Race', build: 'Build',
-    feminine: 'Feminine', masculine: 'Masculine', poweredBy: 'Powered by', trust: 'Trust', level: 'Lv',
+    feminine: 'Feminine', masculine: 'Masculine', poweredBy: 'Powered by', simulated: 'Simulated', ownCommand: 'A command', traits: 'Traits', cursed: 'Demoted', trust: 'Trust', level: 'Lv',
     notFound: 'not found on this computer', practice: 'Simulated (for practice)',
     setupTitle: 'GUILD SETUP', setupHelp: 'Detected CLIs and APIs on this computer. Keys stay on this machine and are never shown again.',
     setupScan: 'Scanning providers…', testConn: 'TEST', copyCmd: 'COPY', saveKey: 'SAVE KEY', pasteKey: 'Paste API key',
@@ -233,7 +233,7 @@ window.I18N = {
     
     tavernEmpty: 'まだ仲間がいません。最初の仲間をここで。',
     enter: '入る', back: 'もどる',
-    clerkHello: 'ギルド受付へようこそ。何をしてほしいですか？ ふだんの言葉でどうぞ。',
+    clerkName: '受付係', clerkHello: 'ギルド受付へようこそ。何をしてほしいですか？ ふだんの言葉でどうぞ。',
     clerkWorking: '受付係がまとめています…', clerkDone: 'クエストができました。確認してください。',
     clerkQuestions: '出発の前に、受付係が知りたいこと：',
     send: 'おくる', answers: '答えをおくる', approve: '承認する', toWarRoom: '作戦室へ', toTown: '町へもどる',
@@ -251,7 +251,7 @@ window.I18N = {
     vaultExplain: '受け取ると変更がプロジェクトに入ります。取り消すと変更は捨てられ、負けとして記録されます。',
     onlyYou: 'あなたにしか判断できないこと：', nothingWaiting: '宝物庫に待っているものはありません。',
     recruit: '仲間にする', name: '名前', job: '職業', connection: 'AIのつなぎ先', race: '種族', build: '体つき',
-    feminine: '女性的', masculine: '男性的', poweredBy: '中身は', trust: '信頼', level: 'Lv',
+    feminine: '女性的', masculine: '男性的', poweredBy: '中身は', simulated: '練習用', ownCommand: '自作コマンド', traits: '特徴', cursed: '降格中', trust: '信頼', level: 'Lv',
     notFound: 'このパソコンに見つかりません', practice: 'シミュレーション（練習用）',
     setupTitle: 'ギルド準備', setupHelp: 'このパソコンのCLIとAPIを調べます。鍵はこの端末にだけ保存し、再表示しません。',
     setupScan: '接続先を調べています…', testConn: 'テスト', copyCmd: 'コピー', saveKey: '鍵を保存', pasteKey: 'APIキーを貼る',
@@ -304,7 +304,7 @@ window.I18N = {
     siege: '包囲戦', siegeHelp: 'クエストをいくつかの部分に分け、仲間がそれぞれ一つずつ、同時に別々のコピーで進めます。最後に一つにまとめ、ぶつかった部分は次の戦いに回します。',
     lossTitle: '受け取る前に確認', lossLine: 'この作業は、プロジェクトの{of}個のファイルのうち{n}個を消すか、移動します。', lossTop: '一番上のフォルダー',
     loss: { deleted: '{folder}で{n}個を削除', emptied: '{folder}で{n}個を空に', moved: '{folder}から{n}個を移動' }, lossMore: 'ほか{n}個', lossFolders: '表示していないフォルダー：{n}個',
-    lossExplain: 'まだ何も受け取っていません。思っていた内容と違うときは、戻って「やり直す」を選んでください。', lossBack: '戻る', lossKeep: 'はい、受け取る（{n}個）',
+    lossExplain: 'まだ何も受け取っていません。思っていた内容と違うときは、戻って「取り消す」を選んでください。', lossBack: '戻る', lossKeep: 'はい、受け取る（{n}個）',
     keepOther: 'もう一方を受け取る', twoApproaches: '審判の意見が割れました。こちらを受け取るか、もう一方を受け取ってください。',
     whyUndo: '理由は？（任意：全員が読むギルドの決まりになります）', seerSeat: '予言者', seerHelp: '評議会が3回たずねる、安くて速い仲間。全員一致の答えだけが採用されます。',
     asks: '{who}が許可を求めています', askLine: '{who}は次のことをしたいようです：{what}', allowOnce: '今回だけ許可', deny: '許可しない', handTo: '{name}にまかせる',
@@ -491,5 +491,5 @@ window.tEngine = function (text) {
       return name + 'はまだ' + ja + '権限がないので、見て提案するだけです。より高い階級をリーダーに選んでください。';
     });
   // Unmatched text stays in English on purpose.
-  return out;
+  return window.engineJa ? engineJa(out) : out;
 };
