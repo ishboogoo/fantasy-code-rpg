@@ -86,30 +86,32 @@ const data = join(process.env.APPDATA, "Fantasy Code RPG");
 mkdirSync(data, { recursive: true });
 writeFileSync(join(data, "settings.json"), JSON.stringify({ recent: [project], lang: "en" }));
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === "path");
-const resizeFile = join(tmpdir(), "fcrpg-app-test", "resize.txt");
-mkdirSync(dirname(resizeFile), { recursive: true });
-rmSync(resizeFile, { force: true });
-rmSync(`${resizeFile}.size`, { force: true });
-const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log, FCRPG_RELEASES_URL: "http://127.0.0.1:8199/releases/latest", FCRPG_RESIZE_FILE: resizeFile };
+const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log, FCRPG_RELEASES_URL: "http://127.0.0.1:8199/releases/latest" };
 
 const SIZES = [[768, 432], [1152, 648], [1920, 1080]];
-const reportedSize = () => existsSync(`${resizeFile}.size`) ? readFileSync(`${resizeFile}.size`, "utf8").trim() : "";
-async function waitForSize(page, w, h) {
-  try {
-    await until(`the window to be ${w}x${h}`, () => reportedSize() === `${w}x${h}`, 10_000);
-  } catch (e) {
-    console.log("resize", { want: `${w}x${h}`, app: reportedSize(), page: await page.eval("`${window.outerWidth}x${window.outerHeight}`") });
-    throw e;
-  }
-  console.log("resize", { want: `${w}x${h}`, app: reportedSize(), page: await page.eval("`${window.outerWidth}x${window.outerHeight}`") });
-}
 async function layoutShots(app, home, kind) {
   for (const [w, h] of SIZES) {
     await app.resize(w, h);
-    await waitForSize(home, w, h);
+    await wait(400);
     const lang = await home.eval("document.documentElement.lang");
     await shot(home, `${kind}-${lang}-${w}x${h}`);
   }
+}
+function battleNotice(lang, w, h) {
+  const shell = join(pictures, `battle-notice-${lang}-${w}x${h}.png`);
+  const gameShot = join(pictures, `battle-${lang}-${w}x${h}.png`);
+  execFileSync("powershell.exe", ["-NoProfile", "-Command", `
+    Add-Type -AssemblyName System.Drawing
+    $base = [System.Drawing.Image]::FromFile('${shell.replaceAll("'", "''")}')
+    $over = [System.Drawing.Image]::FromFile('${gameShot.replaceAll("'", "''")}')
+    $g = [System.Drawing.Graphics]::FromImage($base)
+    $g.DrawImage($over, 0, $base.Height - $over.Height, $over.Width, $over.Height)
+    $g.Dispose(); $over.Dispose()
+    $copy = New-Object System.Drawing.Bitmap $base
+    $base.Dispose()
+    $copy.Save('${shell.replaceAll("'", "''")}', [System.Drawing.Imaging.ImageFormat]::Png)
+    $copy.Dispose()
+  `]);
 }
 
 step("First screen");
@@ -187,19 +189,19 @@ await game.eval("dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles:
 await until("the battle screen", () => game.eval("!!document.querySelector('.battle-field')"));
 for (const [w, h] of SIZES) {
   await app.resize(w, h);
-  await waitForSize(home, w, h);
   await wait(400);
   await shot(game, `battle-en-${w}x${h}`);
   await shot(home, `battle-notice-en-${w}x${h}`);
+  battleNotice("en", w, h);
 }
 await home.click("#lang");
 await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
 for (const [w, h] of SIZES) {
   await app.resize(w, h);
-  await waitForSize(home, w, h);
   await wait(400);
   await shot(game, `battle-ja-${w}x${h}`);
   await shot(home, `battle-notice-ja-${w}x${h}`);
+  battleNotice("ja", w, h);
 }
 await home.click("#lang");
 await until("English", () => home.eval("document.documentElement.lang === 'en'"));

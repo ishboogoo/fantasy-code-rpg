@@ -128,29 +128,6 @@ function open() {
 
   setTimeout(() => void updates.check(), 15_000);
   setInterval(() => void updates.check(), 6 * 60 * 60 * 1000);
-  // The Windows layout test asks the app to resize itself. An outside SetWindowPos can
-  // report the new size during a battle while the page still sees the old one.
-  const resizeFile = process.env.FCRPG_RESIZE_FILE;
-  if (resizeFile) {
-    let last = '';
-    setInterval(() => {
-      let text = '';
-      try { text = fs.readFileSync(resizeFile, 'utf8').trim(); } catch { return; }
-      if (!text || !win || win.isDestroyed()) return;
-      const [w, h] = text.split('x').map(Number);
-      if (!(w >= 768 && h >= 432)) return;
-      const [gw, gh] = win.getSize();
-      if (text !== last || gw !== w || gh !== h) {
-        last = text;
-        if (win.isMinimized()) win.restore();
-        if (win.isMaximized()) win.unmaximize();
-        win.setResizable(true);
-        win.setSize(w, h);
-      }
-      const [nw, nh] = win.getSize();
-      fs.writeFileSync(`${resizeFile}.size`, `${nw}x${nh}`);
-    }, 100);
-  }
 }
 
 app.on('before-quit', (e) => { if (!leaving && win) { e.preventDefault(); void leave(); } });
