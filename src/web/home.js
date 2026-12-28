@@ -85,7 +85,7 @@
         var items = [];
         if (r.state === 'failed') {
           body.appendChild(el('div', 'quiet', r.hero ? t('checksWhose', { hero: r.hero.name, quest: r.hero.quest }) : t('checksNobody')));
-          r.failed.slice(0, 4).forEach(function (f) {
+          r.failed.forEach(function (f) {
             var row = el('div'); row.style.margin = '6px 0'; row.appendChild(el('span', '', '✖ ' + f.name + '  '));
             if (f.url) row.appendChild(link(f.url, t('checksSee')));
             body.appendChild(row);
@@ -96,7 +96,9 @@
           });
           body.appendChild(el('div', 'quiet', t('checksCost')));
         } else items.push({ label: t('homeAgain'), action: checks });
-        items.push({ label: params.from === 'settings' ? t('back') : t('enterTown'), action: leave });
+        var mine = G.state.settings && G.state.settings.home;
+        if (mine && mine.on === 'github') items.push({ label: t('homeSend'), action: function () { run('homeSend', {}, function (sent) { G.cmd('homeStatus').then(function (s) { if (alive) { paint(s); say(sent.message); } }); }); } });
+        items.push({ label: t('back'), action: function () { params.checks = false; G.cmd('homeStatus').then(function (s) { if (alive) paint(s); }); } });
         menu(items, { small: r.failed.length > 1 });
       }).catch(function (e) { busy = false; if (alive) say(e.message); });
     }
@@ -115,7 +117,7 @@
         if (mine && mine.on === 'github') items.push({ label: t('homeChecks'), action: checks });
         items.push({ label: params.from === 'settings' ? t('back') : t('enterTown'), action: leave });
         menu(items, {});
-        if (params.checks || (G.state.failedChecks || []).length) checks();
+        if (params.checks) checks();
         return;
       }
       body.insertBefore(el('div', '', t('homeWhy')), note);
