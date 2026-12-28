@@ -135,6 +135,15 @@
     ['{a} is on the shelf.', '「{a}」を棚に置きました。'],
     ['Share code ready.', '共有コードができました。'],
     ['{a} left the shelf.', '「{a}」を棚から下ろしました。'],
+    ['The wizard lost his thread. Try again, or write it yourself.', '師匠の考えがまとまりませんでした。もう一度試すか、自分で書いてください。'],
+    ['The guild is paused. The wizard answers after fcrpg resume.', 'ギルドは休止中です。fcrpg resume のあと、師匠が答えます。'],
+    ['The wizard speaks through one of your heroes, and none of them has a real AI yet. You can write the spell yourself.', '師匠は仲間の声を借りて話しますが、本物のAIにつながった仲間がまだいません。自分で書くことはできます。'],
+    ['Give the spell a name.', '呪文に名前をつけてください。'],
+    ['The shelf already has a spell called {a}. Pick another name, or make a version of that one.', '棚にはもう「{a}」という呪文があります。別の名前にするか、その呪文の版を作ってください。'],
+    ['Say in one line what is different.', 'どこがちがうか、1行で書いてください。'],
+    ['It still says the same as the spell it came from.', 'もとの呪文と、まだ同じことが書いてあります。'],
+    ["{a} isn't yours to change. Make your own version of it.", '「{a}」はあなたの呪文ではないので、書きかえられません。自分の版を作ってください。'],
+    ['The wizard has answered.', '師匠が答えました。'],
   ];
   var GEAR = {
     'weapon-typecheck': ['型見の剣', '番のあとに、名前や形の食いちがいを調べます。', 'tsconfig.json があれば tsc --noEmit を実行。'],

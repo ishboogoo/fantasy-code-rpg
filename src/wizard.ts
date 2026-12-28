@@ -89,7 +89,7 @@ export function wizardReply(home: string, a: WizardAsk, text: string): WizardRep
 
 /** One AI run. */
 export async function askWizard(world: World, store: Store, projectDir: string, a: WizardAsk): Promise<WizardReply & { hero: string }> {
-  if (store.isPaused()) throw new Error("The guild is paused (Stop spell). The wizard answers after fcrpg resume.");
+  if (store.isPaused()) throw new Error("The guild is paused. The wizard answers after fcrpg resume.");
   const c = wizardsVoice(world);
   if (!c) throw new Error("The wizard speaks through one of your heroes, and none of them has a real AI yet. You can write the spell yourself.");
   const prompt = wizardPrompt(store.root, a), empty = mkdtempSync(join(tmpdir(), "fcrpg-wizard-"));
