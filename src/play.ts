@@ -345,9 +345,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
         void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000 })
           .then(() => {
-            // A knowledge switch during the fight writes the guild file; keep that choice when the battle saves.
+            // A knowledge switch or a GitHub home finished during the fight writes the guild file; keep those when the battle saves.
             const latest = store.load();
             if (latest.settings?.knowledge) settings(w).knowledge = latest.settings.knowledge;
+            if (latest.settings?.home) settings(w).home = latest.settings.home;
             const live = w.enemies.find((e) => e.id === id);
             const stored = latest.enemies.find((e) => e.id === id);
             if (live && stored) absorbPhase(live, stored);
@@ -507,7 +508,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "homeMake": {
         if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
         const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
-        if (r.state === "made") await change(async (w) => { settings(w).home = { on: "github", url: r.url }; });
+        // The home is already on GitHub. Record it even if a battle started while the upload ran.
+        if (r.state === "made") await serial(async () => {
+          const w = store.load();
+          settings(w).home = { on: "github", url: r.url };
+          store.save(w);
+        });
         return { ...r };
       }
       case "homeSend": {

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { githubUrl, heldBack, homeStatus, makeHome, repoName, sendHome, shouldAskHome, signIn } from "../src/github.ts";
 import { startPlay } from "../src/play.ts";
+import { newCharacter } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
 
 const windows = process.platform === "win32";
@@ -34,6 +35,7 @@ if (a[0] === "--version") console.log("gh version 2.89.0");
 else if (a[0] === "api") { if (!s.signedIn) { console.error("To get started with GitHub CLI, please run: gh auth login"); process.exit(4); } console.log("mira-dev"); }
 else if (a[0] === "auth" && a[1] === "login") { console.error("! First copy your one-time code: 12AB-34CD"); console.error("Open this URL to continue in your web browser: https://github.com/login/device"); setTimeout(() => process.exit(s.fails ? 1 : 0), 300); }
 else if (a[0] === "repo" && a[1] === "create") {
+  if (s.holdMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.holdMs);
   const repo = path.join(bin, "hub", "mira-dev", a[2] + ".git");
   if (fs.existsSync(repo)) { console.error("GraphQL: Name already exists on this account (createRepository)"); process.exit(1); }
   execFileSync("git", ["init", "-q", "--bare", repo]);
@@ -220,6 +222,47 @@ test("the game asks a new project, remembers the answer, and makes the home", { 
       assert.deepEqual((await state()).settings.home, { on: "github", url: "https://github.com/mira-dev/from-the-game" });
       assert.deepEqual(hub.has("from-the-game"), ["a.js"]);
       assert.equal((await cmd({ cmd: "homeSend" })).state, "sent");
+    } finally { game.close(); }
+  });
+});
+
+test("a staged key file that was edited afterwards still stays off GitHub", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1", ".env": "SECRET=1" });
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", ".env", "a.js");
+    writeFileSync(join(dir, ".env"), "SECRET=2");
+    const r = await makeHome(dir, "held-back");
+    assert.equal(r.state, "made", r.message);
+    assert.deepEqual(hub.has("held-back"), ["a.js"]);
+    assert.ok(existsSync(join(dir, ".env")), "the key file itself stays");
+    assert.equal(git(dir, "ls-files"), "a.js");
+  });
+});
+
+test("a battle started during the upload still records the GitHub home", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.js": "1" });
+    const store = new Store(dir);
+    store.init();
+    const w = store.load();
+    w.party.push(newCharacter("Aria", "mock", "fighter", { tier: 1, level: 2, adapterConfig: { skill: "0.95", seed: "home", pace: "20" } }));
+    w.enemies.push({ id: "q1", name: "Login page crashes", kind: "goblin", level: 1, description: "fix", status: "lurking", budget: { gold: 1, maxTurns: 4 }, approved: true,
+      criteria: [{ id: "works", description: "it works", met: false }] });
+    store.save(w);
+    hub.set({ signedIn: true, visibility: "PRIVATE", holdMs: 800 });
+    const game = await startPlay(dir), at = new URL(game.url);
+    const state = async () => await (await fetch(new URL(`/api/state${at.search}`, at))).json() as { fighting: unknown; settings: { home?: unknown } };
+    const cmd = async (body: Record<string, unknown>) => await (await fetch(new URL(`/api/cmd${at.search}`, at), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Record<string, unknown>;
+    try {
+      const making = cmd({ cmd: "homeMake", name: "during-battle" });
+      await new Promise((r) => setTimeout(r, 150));
+      const started = await cmd({ cmd: "battle", id: "q1", party: ["aria"], interactive: false });
+      assert.match(String(started.message ?? started.error ?? ""), /sets out|battle|under way|No such|Approve|party/i);
+      const made = await making;
+      assert.equal(made.state, "made", String(made.message ?? made.error ?? ""));
+      for (let i = 0; i < 80 && (await state()).fighting; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.deepEqual((await state()).settings.home, { on: "github", url: "https://github.com/mira-dev/during-battle" });
     } finally { game.close(); }
   });
 });

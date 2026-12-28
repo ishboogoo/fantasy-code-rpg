@@ -499,6 +499,8 @@ window.ENGINE_JA = {
   'An upload includes every older save point. If a real key is in there, replace it where you got it first.': '前のセーブポイントもすべて送られます。本物の鍵が入っていたら、先に発行元で新しい鍵に替えてください。',
   'Other people can see this project on GitHub now.': 'このプロジェクトは今、GitHubで他の人にも見えます。',
   'A practice guild stays on this computer.': '練習用のギルドはこのパソコンに置いたままです。',
+  "Git couldn't keep the held-back files out of the first save point, so nothing was sent.": '残せなかったファイルを最初のセーブポイントから外せなかったので、何も送っていません。',
+  'These files look like they should stay on this computer, but Git still has them, so nothing was sent:': 'このパソコンに残すべきファイルが、まだGitに入っているので、何も送っていません：',
 };
 
 window.tBattle = function (text) {

@@ -168,9 +168,13 @@ export async function makeHome(dir: string, wanted: string, looked = false, run:
     stayed = [...held.keys, ...held.big];
     if (stayed.length) {
       exclude(gitDir, stayed.map(rule));
-      await run("git", ["rm", "-q", "--cached", "--ignore-unmatch", "--", ...stayed], at);
+      // --force: a file staged and then edited would otherwise stay in the index, and git add -A would keep it.
+      await ok(run, "git", ["rm", "-q", "--cached", "--force", "--ignore-unmatch", "--", ...stayed], at, "Git couldn't keep the held-back files out of the first save point, so nothing was sent.");
     }
     await ok(run, "git", ["add", "-A"], at, "Git couldn't gather the files.");
+    const tracked = listed(await run("git", ["ls-files", "-z"], at));
+    const leaked = stayed.filter((f) => tracked.includes(f));
+    if (leaked.length) throw new Error(`These files look like they should stay on this computer, but Git still has them, so nothing was sent: ${some(leaked)}.`);
     const named = (await run("git", ["config", "user.email"], at)).stdout.trim();
     await ok(run, "git", [...(named ? [] : GIT_ID), "commit", "-q", "--allow-empty", "-m", "First save point"], at, "Git couldn't save the project.");
   } else if (!looked) {
