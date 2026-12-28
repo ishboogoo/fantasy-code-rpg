@@ -4,6 +4,12 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Fixed
+- On Windows, the game takes Git, Claude Code and other programs from the PATH, never from a copy sitting in the project folder.
+
+### Changed
+- The desktop app only notifies about a new GitHub release until it is code-signed. It shows the version and a link, and never downloads or installs the update itself.
+
 ## [0.4.0]
 
 ### Upgrading from 0.3.0
