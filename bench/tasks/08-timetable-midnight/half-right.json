@@ -1,0 +1,3 @@
+[{ "name": "only sets that cross midnight are moved", "from": "solution", "edits": [{ "file": "src/timetable.js", "find": "inDay(a.start) < inDay(b.end) && inDay(b.start) < inDay(a.end)", "replace": "toMinutes(a.start) < inDay(b.end) && toMinutes(b.start) < inDay(a.end)" }] },
+ { "name": "running order fixed, clashes not", "from": "solution", "edits": [{ "file": "src/timetable.js", "find": "inDay(a.start) < inDay(b.end) && inDay(b.start) < inDay(a.end)", "replace": "toMinutes(a.start) < toMinutes(b.end) && toMinutes(b.start) < toMinutes(a.end)" }] },
+ { "name": "stage time forgotten", "edgeOnly": true, "from": "solution", "edits": [{ "file": "src/timetable.js", "find": "(inDay(s.end) - inDay(s.start))", "replace": "(toMinutes(s.end) - toMinutes(s.start))" }] }]

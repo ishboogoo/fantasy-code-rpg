@@ -37,6 +37,7 @@ import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, ove
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
 import { canCastEsuna, detectSmells, esunaPrompt, type Smell } from "./status.ts";
 import { heroChecks } from "./hooks.ts";
+import { askBeforeMassLoss, isMass, lossesOf, tally } from "./losses.ts";
 import { chronicleSummary, diffStats, enforceLocks, failingCheck, filesSince, libraScout, lockFiles, type LockState } from "./tactics.ts";
 
 /** Each battle gets a fresh allowance of "the enemy still stands" pushes, and of check runs. */
@@ -379,7 +380,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (enemy.approved === false) throw new Error(`${enemy.name} is waiting for your approval of its victory conditions${enemy.plan ? " and plan" : ""}: fcrpg approve ${enemy.id}`);
   const stranger = guildNotYours(cwd);
   if (stranger) throw new Error(stranger);
-  if (store.isPaused()) throw new Error("The guild is paused (Stop spell). No battle can start until fcrpg resume.");
+  if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
   const party = opts.partyIds.map((id) => {
     const c = world.party.find((x) => x.id === id || x.name.toLowerCase() === id.toLowerCase());
     if (!c) throw new Error(`No character ${id}`);
@@ -634,7 +635,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   for (const c of spentOverdrive || opts.formation === "pincer" || opts.formation === "siege" ? [] : party) {
     const stored = store.load().enemies.find((e) => e.id === enemy.id);
     if (stored) absorbPhase(enemy, stored);
-    if (store.isPaused()) { say("  ⏸ The Stop spell holds. The rest of the party stands down."); break; }
+    if (store.isPaused()) { say("  ⏸ The guild is paused. The rest of the party stands down."); break; }
     const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
     const goldLimit = Math.min(budgetGold - costGold, perms.maxGoldPerBattle);
     const broke = canAfford(world, c, Math.min(goldLimit, 0.01), c.mp ? 1 : 0);
@@ -884,7 +885,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   }
 
   // Heroes who never got a turn (the party stood down or retreated early) share neither the reward nor the blame.
-  // A Stop spell mid-battle stands the rest down the same way, even when the Council is not watching.
+  // A pause mid-battle stands the rest down the same way, even when the Council is not watching.
   if (store.isPaused()) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
   else if (watch && acted.size) party.splice(0, party.length, ...party.filter((c) => acted.has(c.id)));
   if (smells.length) {
@@ -987,6 +988,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       review = "pending";
       const ch = await changes(inst);
       say(`  📦 Treasure Vault: ${ch.files.length} file(s) changed${ch.stat ? ` (${ch.stat})` : ""}. Keep or undo: fcrpg keep ${battleId} · fcrpg undo ${battleId}`);
+      const lost = await lossesOf(cwd, inst).catch(() => null); // Keep checks again, and there a failure stops it
+      if (lost && isMass(lost)) say(`  ⚠️ It takes away or moves ${lost.total} of your project's ${lost.of} files (${tally(lost)}). Keep will show you the list and ask first.`);
     }
   } else if (verdict.awaitingYou.length && verdict.outcome !== "critical") {
     review = "pending";
@@ -1050,8 +1053,10 @@ function pendingBattle(world: World, battleId: string): BattleReport {
 }
 
 /** Keep the battle's changes: they are merged into your project. */
-export async function keepBattle(world: World, store: Store, battleId: string, cwd: string, other = false): Promise<string> {
+export async function keepBattle(world: World, store: Store, battleId: string, cwd: string, other = false, agreed?: number): Promise<string> {
   const b = pendingBattle(world, battleId);
+  const chosen = other ? b.alternate : b.instance;
+  if (chosen) await askBeforeMassLoss(cwd, chosen, agreed); // before anything is thrown away or merged
   if (other) {
     if (!b.alternate) throw new Error("This battle has no other approach to keep.");
     if (b.instance) await discard(cwd, b.instance);

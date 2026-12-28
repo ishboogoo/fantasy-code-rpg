@@ -369,7 +369,7 @@
     function foeXY() { return [210 + Math.random() * 60, 230 + Math.random() * 60]; }
     function think(id, on, ask) { var h = heroEls[id]; if (!h) return; h.w.classList.toggle('thinking', !!on); h.w.classList.toggle('asking', !!ask); h.bubble.textContent = ask ? '?' : '…'; }
 
-    // Party panel: HP (tries left) and MP (turns left) for every hero.
+    // Party panel: HP (tries left) and turns left (MP is the plan's quota, shown at the Tavern) for every hero.
     var rows = {};
     function vit(id) { b.vit = b.vit || {}; return b.vit[id] = b.vit[id] || { hp: VIT_HP, mp: b.maxTurns || 20 }; }
     function drawParty() {
@@ -397,7 +397,7 @@
       var r = rows[id]; if (!r) return;
       var v = b ? vit(id) : { hp: VIT_HP, mp: 20 }, max = b ? (b.maxTurns || 20) : 20;
       r.hp.children[0].textContent = t('hp') + ' ' + v.hp + '/' + VIT_HP; r.hp.querySelector('b').style.width = (100 * v.hp / VIT_HP) + '%';
-      r.mp.children[0].textContent = t('mp') + ' ' + v.mp + '/' + max; r.mp.querySelector('b').style.width = (100 * v.mp / max) + '%';
+      r.mp.children[0].textContent = t('turnsLeft') + ' ' + v.mp + '/' + max; r.mp.querySelector('b').style.width = (100 * v.mp / max) + '%';
     }
     function hurtHero(id, live) {
       var v = vit(id); v.hp = Math.max(0, v.hp - 1); drawVitals(id);

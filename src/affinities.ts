@@ -96,7 +96,7 @@ export function deriveAffinities(enemy: Enemy, sig: RepoSignals): Affinity[] {
     out.push({ id: "armor-coupling", label: "Armor: High-Coupling", vars: { callers: Math.max(sig.callers, sig.hotPaths.length), paths: sig.hotPaths.join(",") } });
   }
   if (sig.flaky > 0 || enemy.kind === "lich") {
-    out.push({ id: "status-flaky", label: "Status: Flaky", vars: { signals: Math.max(sig.flaky, enemy.kind === "lich" ? 1 : 0), paths: sig.flakyPaths.join(",") } });
+    out.push({ id: "status-flaky", label: "Trouble: Flaky", vars: { signals: Math.max(sig.flaky, enemy.kind === "lich" ? 1 : 0), paths: sig.flakyPaths.join(",") } });
   }
   if (sig.loc >= 400 || enemy.level >= 8 || sig.files >= 40) {
     out.push({ id: "immune-diff", label: "Immune: Big Diffs", vars: { loc: sig.loc, files: sig.files } });
