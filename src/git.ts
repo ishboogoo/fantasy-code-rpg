@@ -7,7 +7,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { runProcess, type ProcResult } from "./adapters/adapter.ts";
-import { trustedWithin } from "./trust.ts";
+import { isTrusted, trustedWithin } from "./trust.ts";
 
 function real(p: string): string { try { return realpathSync.native(p); } catch { return resolve(p); } }
 
@@ -29,9 +29,9 @@ function repoOf(cwd: string): { root: string; common: string } | null {
   }
 }
 
-/** Trusting a folder covers the git project it belongs to: its git settings are shared by the whole project. */
+/** Trusting a folder covers the git project it belongs to: its git settings are shared by the whole project. A linked worktree outside that project counts too, when the player trusted that folder. */
 export function gitTrusted(cwd: string): boolean {
-  return trustedWithin(repoOf(cwd)?.root ?? cwd);
+  return isTrusted(cwd) || trustedWithin(repoOf(cwd)?.root ?? cwd);
 }
 
 const PROGRAM_SETTINGS = new RegExp(`^(${[
