@@ -4,7 +4,7 @@
 // can be undone. At the Treasure Vault you keep the result (merge) or undo it (discard).
 
 import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
-import { runProcess } from "./adapters/adapter.ts";
+import { runGit } from "./git.ts";
 import { basename, join } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
@@ -13,7 +13,7 @@ import type { InstanceInfo } from "./types.ts";
 const GIT_ID = ["-c", "user.name=Fantasy Code RPG", "-c", "user.email=fcrpg@localhost", "-c", "commit.gpgsign=false"];
 
 async function git(cwd: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
-  const r = await runProcess("git", args, { cwd, timeoutMs: 120_000 });
+  const r = await runGit(args, { cwd, timeoutMs: 120_000 });
   return { code: r.code ?? 1, out: r.stdout.trim(), err: r.stderr.trim() };
 }
 
@@ -50,17 +50,18 @@ export function instancesHome(repoRoot: string): string {
   return join(base, `${basename(repoRoot)}-${tag}`);
 }
 
-export async function createInstance(projectDir: string, battleId: string): Promise<InstanceInfo> {
+/** With `from`, the copy carries on from another battle's work and still counts its changes from where that one began. */
+export async function createInstance(projectDir: string, battleId: string, from?: InstanceInfo): Promise<InstanceInfo> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
   const gitDir = await must(root, "rev-parse", "--absolute-git-dir");
   excludeHarness(root, gitDir);
-  const base = await must(root, "rev-parse", "HEAD");
+  const base = from?.base ?? await must(root, "rev-parse", "HEAD");
   const branch = `fcrpg/${battleId}`;
   const home = instancesHome(root);
   const path = join(home, battleId);
   mkdirSync(home, { recursive: true });
-  await must(root, "worktree", "add", "-b", branch, path, base);
-  return { branch, path, base, savePoints: [] };
+  await must(root, "worktree", "add", "-b", branch, path, from ? await must(root, "rev-parse", from.branch) : base);
+  return { branch, path, base, savePoints: [...(from?.savePoints ?? [])] };
 }
 
 /** Commit whatever changed since the last save point. Returns the new commit, or null if nothing changed. */
@@ -102,7 +103,7 @@ export function splitGitZ(out: string): string[] {
 /** Plain-language summary of what the battle changed, for the Treasure Vault. */
 export async function changes(inst: InstanceInfo): Promise<{ files: string[]; stat: string }> {
   // `-z` keeps names such as src/日本語.ts intact. Default Git quoting would wrap them in octal escapes.
-  const named = await runProcess("git", ["diff", "--name-only", "-z", `${inst.base}..HEAD`], { cwd: inst.path, timeoutMs: 120_000 });
+  const named = await runGit(["diff", "--name-only", "-z", `${inst.base}..HEAD`], { cwd: inst.path, timeoutMs: 120_000 });
   if (named.code !== 0) throw new Error(`git diff --name-only failed: ${named.stderr.trim() || named.stdout.trim()}`);
   const files = splitGitZ(named.stdout);
   const stat = await must(inst.path, "diff", "--shortstat", `${inst.base}..HEAD`);

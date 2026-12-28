@@ -83,7 +83,9 @@ export function adapterTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
 export async function runProcess(
   cmd: string, args: string[], opts: ProcOpts,
 ): Promise<ProcResult> {
-  const [bin, pre] = process.platform === "win32" ? await resolveWindows(cmd) : [cmd, [] as string[]];
+  const found = process.platform === "win32" ? await resolveWindows(cmd) : [cmd, [] as string[]] as const;
+  if (!found) return { code: 127, stdout: "", stderr: `spawn ${cmd} ENOENT`, timedOut: false, aborted: false };
+  const [bin, pre] = found;
   return spawnAndCollect(bin, [...pre, ...args], opts, false);
 }
 
@@ -143,9 +145,9 @@ export function npmShimTarget(cmdFile: string, contents: string): string | null 
 }
 
 const resolved = new Map<string, [string, string[]]>();
-/** Windows: Node can start .exe programs by name, but not npm's .cmd wrappers; run their script with Node instead. */
-async function resolveWindows(cmd: string): Promise<[string, string[]]> {
-  if (/[\\/]/.test(cmd) || /\.(exe|com)$/i.test(cmd)) return [cmd, []];
+/** Windows: start the installed program by its full path. Node can't start npm's .cmd wrappers, so run their script with Node instead. Null when it isn't installed. */
+async function resolveWindows(cmd: string): Promise<[string, string[]] | null> {
+  if (/[\\/]/.test(cmd)) return [cmd, []];
   const hit = resolved.get(cmd);
   if (hit) return hit;
   const paths = findOnPath(cmd);

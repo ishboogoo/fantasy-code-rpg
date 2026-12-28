@@ -23,6 +23,9 @@ test("a new player is led from an empty guild to a kept result, one step at a ti
 
       assert.match(String(await evalPage("document.querySelector('.title-menu').innerText")), /NEW GAME/i);
       await press("Enter");
+      // A new project is asked where it should live, once, before the town.
+      await at("home");
+      await evalPage("G.cmd('homeHere').then(() => G.go('town'))");
       await waitFor(async () => /1 of 4[\s\S]*Form your party/.test(await box()), 5000, "the first step");
       assert.equal(await bar(), "Town|Quests|Party|Vault|Map|Trophies|Raids", "the main loop is on the bar");
       await next("setup");
@@ -55,8 +58,9 @@ test("a new player is led from an empty guild to a kept result, one step at a ti
       await town(/4 of 4[\s\S]*Treasure Vault/);
 
       // The Guild Hall opens on the room that waits, and Esc closes its menu without leaving town.
-      await evalPage("G.townJump(748, 300)"); await press("e");
-      assert.match(String(await evalPage("document.querySelector('.talk-box .sel').textContent")), /Treasure Vault \(1\)/);
+      // The fight's news can redraw the town at any moment, so jump and open in one go, and again if it was just redrawn.
+      const room = () => evalPage("(() => { if (!G.townJump) return ''; G.townJump(748, 300); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })); const sel = document.querySelector('.talk-box .sel'); return sel ? sel.textContent : ''; })()");
+      await waitFor(async () => /Treasure Vault \(1\)/.test(String(await room())), 5000, "the Guild Hall's menu");
       // Another fight may end while the menu is open: the menu stays.
       store.event({ type: "idle" });
       await new Promise((r) => setTimeout(r, 600));

@@ -6,7 +6,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
-import { dirname, extname, join, normalize } from "node:path";
+import { basename, dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { Store } from "./store.ts";
@@ -17,6 +17,12 @@ import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, 
 import { attachAffinities, recentScan } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
+import {
+  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
+  editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type Spell, type SpellDraft,
+} from "./spells.ts";
+import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, sharingOpen, shelfCopy, shelfOnline } from "./shelf.ts";
+import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
 import { overdriveOf } from "./overdrive.ts";
@@ -25,20 +31,32 @@ import { QUEST_TYPES, proofOf, questTypeOf } from "./quests.ts";
 import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
 import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { isTrusted, projectSetup, setTrust } from "./trust.ts";
+import { gitSetup } from "./git.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
+import { checkQuestId, lookAtChecks, readFailure, sendBack, whoseWork, type Checks } from "./checks.ts";
+import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { ADAPTERS } from "./adapters/index.ts";
-import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
+import { applyStarterParty, clearSecret, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
-import { applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, previewForge, readArtShare } from "./forge/index.ts";
+import {
+  applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, installArt, previewForge, previewPicture, readArtShare, shelf, styleNote,
+  type CustomArt, type ForgePreview,
+} from "./forge/index.ts";
+import { CLOUDFLARE_KEY, cloudflareKeys, FREE_NAMES, localFreeList, paintFree, type ConsentAsk, type ConsentChoice, type FreeResult } from "./forge/free.ts";
+import { cloudflareUsedToday, loadConsent, loadPrefs, savePrefs } from "./forge/online-store.ts";
+import { artGuide, artHelper } from "./forge/guide.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
 import { isPractice, practiceOnly } from "./practice.ts";
 import { MassLoss } from "./losses.ts";
+import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
+import { readNotes } from "./pages.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
+import { cantSpar, pastMatches, payFor, planMatch, readyMatch, runMatch, spellTally, sparQuests, PELL, type MatchPick, type MatchState } from "./spar.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,6 +77,8 @@ const ASSETS: Record<string, string> = {
   "/sprites/npcs/npc-archivist.png": join(ROOT, "assets", "sprites", "npcs", "npc-archivist.png"),
   "/sprites/npcs/npc-crier.png": join(ROOT, "assets", "sprites", "npcs", "npc-crier.png"),
   "/sprites/npcs/npc-bard.png": join(ROOT, "assets", "sprites", "npcs", "npc-bard.png"),
+  "/sprites/town-library.png": join(ROOT, "assets", "sprites", "town-library.png"),
+  "/sprites/npcs/npc-wizard.png": join(ROOT, "assets", "sprites", "npcs", "npc-wizard.png"),
 };
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".cjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
@@ -68,15 +88,31 @@ const COMPANY: Record<string, string> = { anthropic: "Claude", openai: "OpenAI",
 /** From package.json, one folder up from here, whether run from source (src/) or installed (dist/). */
 const VERSION = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
 
+/** A spell without its text, for the shelf. `words` is what a hero reads each turn while it is ready. */
+function spellCard(s: Spell): Record<string, unknown> {
+  const { body: text, ...rest } = s;
+  return { ...rest, words: text.split(/\s+/).filter(Boolean).length };
+}
+
+function draftOf(v: unknown): SpellDraft {
+  const d = (v ?? {}) as Record<string, unknown>, text = (x: unknown): string => typeof x === "string" ? x : "";
+  return { title: text(d.title), plain: text(d.plain), body: text(d.body), changes: text(d.changes) };
+}
+
+/** A spell in a request: its id, its text, or the spell itself. */
+function spellIn(v: unknown): string | Spell | undefined { return !v ? undefined : typeof v === "object" ? v as Spell : String(v); }
+
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
-export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}): Record<string, unknown> {
+export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []): Record<string, unknown> {
   const w = store.load();
   for (const c of w.party) refillMp(c);
   return {
     ...extra,
     version: VERSION,
     settings: settings(w),
-    trust: { on: isTrusted(dirname(store.root)), setup: projectSetup(dirname(store.root)) },
+    trust: { on: isTrusted(dirname(store.root)), setup: [...projectSetup(dirname(store.root)), ...gitSettings.map((k) => `git: ${k}`)] },
+    pane: paneInstalled(),
+    askHome: !isPractice(w) && shouldAskHome(dirname(store.root), settings(w).home, w.battles.length),
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -87,7 +123,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
         adapter: c.adapter, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
         mp: c.mp ? { current: c.mp.current, max: c.mp.max, refillHours: c.mp.refillHours, lastRefill: c.mp.lastRefill } : null,
         status: c.status, look: c.look ?? {}, custom: c.look?.custom ?? null,
-        skills: c.skills ?? [], art: c.art ?? null, career: career(w, c), gear: c.gear ?? {},
+        skills: c.skills ?? [], spells: c.spells ?? { known: [], ready: [] }, art: c.art ?? null, career: career(w, c), gear: c.gear ?? {},
         veteran: c.veteran ? { guilds: c.veteran.career.guilds, bestTier: c.veteran.career.bestTier } : null,
         proof: (c.proof ?? []).slice(-3).reverse(), proofCount: (c.proof ?? []).length,
         may: Object.entries(p).filter(([, v]) => v === true).map(([k]) => k),
@@ -110,13 +146,13 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       might: scaled.might ?? null, atk: scaled.atk ?? e.atk ?? null, def: e.def ?? 1, rage: !!e.rage,
       fleet: (scaled.fleet ?? []).map((m) => m.role === "boss" ? { ...m, stage: Math.max(m.stage, enemyStage(w, e.id), e.stage ?? 0) as 0 | 1 | 2 } : m),
       hp: enemyHp(e), maxHp: enemyMaxHp(e), approved: e.approved !== false,
-      questions: e.questions ?? [], source: e.source, request: e.request ?? e.description,
+      questions: e.questions ?? [], source: e.source, request: e.request ?? e.description, outside: e.outside ?? null, sentBackTo: e.sentBackTo ?? null,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,
       affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
       conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null })),
     }; }),
     battles: w.battles.slice(-30).map((b) => ({
-      id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, formation: b.formation ?? "relay",
+      id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], asked: b.review === "pending" ? b.notes ?? [] : [], round: b.round ?? 1, formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
       promotions: b.promotions, curses: b.curses,
     })),
@@ -128,6 +164,9 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     practice: isPractice(w),
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
+    wizardsVoice: wizardsVoice(w)?.name ?? null,
+    sharing: { open: sharingOpen(), online: sharingOpen() && shelfCopy().online },
+    spells: spellShelf(store.root).map((s, _i, shelf) => ({ ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), trouble: troubleWith(w, s).map((x) => x.why).slice(-3) })),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
     checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
@@ -136,6 +175,19 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
     customArt: catalogForClient(store.root),
     forgeKeys: { openai: !!process.env.OPENAI_API_KEY, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_API_KEY) },
+    forgeFreeKey: !!cloudflareKeys(process.env),
+    forgeOnline: (() => {
+      const packed = localFreeList();
+      const prefs = loadPrefs(store.root, packed.cloudflareDailyCapMax);
+      return {
+        ...prefs,
+        cloudflareCapMax: packed.cloudflareDailyCapMax,
+        cloudflareUsed: cloudflareUsedToday(store.root),
+        always: loadConsent(store.root).always,
+        hasCloudflareKey: !!cloudflareKeys(process.env),
+      };
+    })(),
+    forgeHelper: artHelper(w)?.name ?? null,
     ...achievementSlice(store, w),
   };
 }
@@ -180,9 +232,34 @@ export interface PlayServer { url: string; close(): void }
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
   const store = new Store(projectDir);
+  /** Signing in to GitHub, one at a time. The page asks how it goes. */
+  let signing: ReturnType<typeof signIn> | undefined;
+  /** What GitHub's checks said last. Followed for a while after an upload, because they take minutes. */
+  let checks: Checks | undefined, following: ReturnType<typeof setTimeout> | undefined;
+  const look = async (url: string): Promise<Checks> => { checks = await lookAtChecks(projectDir, url); return checks; };
+  const follow = (url: string, tries = 30): void => {
+    clearTimeout(following);
+    if (tries < 1) return;
+    following = setTimeout(() => {
+      look(url).then((c) => {
+        if (c.state === "failed") store.event({ type: "checks", failed: c.failed.length });
+        // GitHub needs a moment to start them, so "none" is asked again a few times.
+        else if (c.state === "running" || (c.state === "none" && tries > 27)) follow(url, tries - 1);
+      }).catch(() => follow(url, tries - 1));
+    }, 60_000);
+    following.unref();
+  };
+  const homeUrl = (): string => {
+    const home = settings(store.load()).home;
+    if (home?.on !== "github" || !home.url) throw new Error("This project has no home on GitHub that the game made.");
+    return home.url;
+  };
   const council = new Council(store.chronicleDir);
   const token = randomBytes(16).toString("hex");
   let fighting: string | null = null; // one battle at a time from the browser
+  let match: MatchState | null = null; // the match on the Sparring Ground, or the last one fought there
+  let sparring = false;
+  let matchTrouble: string | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   /** Changes to the world run one after another, so two clicks can't overwrite each other. */
   const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = queue.then(fn); queue = p.catch(() => undefined); return p; };
@@ -193,6 +270,41 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     store.save(w);
     return out;
   });
+
+  const pane = startPaneFeed(store, () => fighting);
+  /** Art shown in the forge since the game started, so SAVE keeps the very piece you picked. */
+  const forged = new Map<string, CustomArt>();
+  const keepArt = (art: CustomArt) => {
+    // A fresh key each time: two tabs can forge the same name and get different pictures.
+    const preview = randomBytes(8).toString("hex");
+    (art as CustomArt & { preview: string }).preview = preview;
+    forged.set(preview, art);
+    if (forged.size > 60) forged.delete(forged.keys().next().value!);
+  };
+  /** The free online picture being painted, one at a time. A volunteer service can take minutes, so the page asks how it goes. */
+  let painting: {
+    id: string; kind: "hero" | "enemy"; description: string; name?: string; note: string; stop: AbortController; result?: FreeResult;
+    ask?: ConsentAsk; decide?: (choice: ConsentChoice) => void;
+  } | undefined;
+  const remember = (p: ForgePreview): ForgePreview => { p.takes.forEach(keepArt); return p; };
+  /** What the Sparring Ground shows. Kept out of the big state, so no other screen pays for it. */
+  function ground(): Record<string, unknown> {
+    const w = store.load();
+    const past = pastMatches(store);
+    return {
+      busy: sparring, match, trouble: matchTrouble,
+      quests: sparQuests().map(({ practice, description: _told, ...q }) => ({ ...q, says: practice.says })),
+      heroes: [...w.party, ...(w.party.some((c) => c.id === PELL.id) ? [] : [PELL])].map((c) => {
+        const why = cantSpar(w, c);
+        return {
+          id: c.id, name: c.name, job: c.job, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
+          practice: c.adapter === "mock", perUse: c.adapterConfig?.billing === "api", mp: c.mp ? c.mp.current : null, why,
+        };
+      }),
+      spells: spellShelf(store.root).filter((s) => s.open).map((s) => ({ id: s.id, title: s.title, titleJa: s.titleJa, tally: spellTally(past, s) })),
+      past: past.slice(-8).reverse(),
+    };
+  }
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = String(b.id ?? "");
@@ -294,15 +406,21 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const picks = (Array.isArray(b.picks) ? b.picks : []) as Array<{ id: string; role: Role }>;
         return { warnings: checkParty(w, quest(w), picks) };
       });
-      case "battle": {
+      case "pageNotes": case "battle": {
         if (fighting) throw new Error("A battle is already under way.");
+        if (sparring) throw new Error("A match is on at the Sparring Ground. Let it finish first.");
         const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 8);
         const w0 = store.load();
         const q = quest(w0);
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
         if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
-        const blocked = battleBlocked(w0, q);
+        // Notes on a page's picture send the waiting result back to the heroes who made it.
+        const sent = b.cmd === "pageNotes" ? w0.battles.find((x) => x.id === b.battle && x.enemyId === q.id && x.review === "pending") : undefined;
+        if (b.cmd === "pageNotes" && !sent) throw new Error("That result no longer waits at the Treasure Vault.");
+        const again = sent ? { battle: sent.id, notes: readNotes(join(store.root, "pages"), sent.pages, b.notes) } : undefined;
+        if (sent) ids.push(...(sent.contributors ?? sent.party.map((p) => p.characterId)).filter((x) => w0.party.some((c) => c.id === x)));
+        const blocked = sent ? null : battleBlocked(w0, q);
         if (blocked) throw new Error(blocked);
         await queue; // let any pending change land first
         fighting = id;
@@ -316,14 +434,15 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (ids.length && suggested && suggested !== ids[0]) { recordChoice(w, questTypeOf(quest(w)), ids[0], suggested); store.save(w); }
         // The battle runs on; its progress arrives over the event stream.
         // A quest split into parts is fought as a Siege unless the player picked another formation.
-        const formation: Formation | undefined = b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
+        const formation: Formation | undefined = again ? undefined : b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
           : (q1.parts?.length ?? 0) >= 2 ? "siege" : undefined;
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
-        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000 })
+        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
           .then(() => {
-            // A knowledge switch during the fight writes the guild file; keep that choice when the battle saves.
+            // A knowledge switch or a GitHub home finished during the fight writes the guild file; keep those when the battle saves.
             const latest = store.load();
             if (latest.settings?.knowledge) settings(w).knowledge = latest.settings.knowledge;
+            if (latest.settings?.home) settings(w).home = latest.settings.home;
             const live = w.enemies.find((e) => e.id === id);
             const stored = latest.enemies.find((e) => e.id === id);
             if (live && stored) absorbPhase(live, stored);
@@ -332,6 +451,23 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           .catch((e: unknown) => store.event({ type: "say", text: `✖ ${e instanceof Error ? e.message : String(e)}` }))
           .finally(() => { fighting = null; store.event({ type: "idle" }); });
         return { message: "The party sets out.", party: partyIds };
+      }
+      case "spar": {
+        if (fighting) throw new Error("A battle is under way. The Sparring Ground opens again when it ends.");
+        if (sparring) throw new Error("A match is already on.");
+        if (store.isPaused()) throw new Error("The guild is paused. No match can start until fcrpg resume.");
+        const pick: MatchPick = { quest: String(b.quest ?? ""), heroes: (Array.isArray(b.heroes) ? b.heroes : []).map(String).slice(0, 3), spell: spellIn(b.spell), against: spellIn(b.against) };
+        const plan = planMatch(store.load(), store.root, pick);
+        // The player pressed start on a number of AI runs. If that number changed meanwhile, ask again instead.
+        if (plan.aiRuns !== Number(b.aiRuns ?? 0)) throw new Error("This match takes a different number of AI runs than the screen said. Look again, then start it.");
+        sparring = true;
+        match = null; matchTrouble = null;
+        try { await readyMatch(store, plan, projectDir); } catch (e) { sparring = false; throw e; }
+        void runMatch({ store, plan, onState: (s) => { match = s; } })
+          .then(({ costs }) => serial(async () => { const w = store.load(); payFor(w, costs); store.save(w); }))
+          .catch((e: unknown) => { match = null; matchTrouble = e instanceof Error ? e.message : String(e); })
+          .finally(() => { sparring = false; });
+        return { message: "The match begins." };
       }
       case "recruit": return change(async (w) => {
         const c = recruit(w, String(b.name ?? ""), String(b.adapter ?? "") as AdapterKind, String(b.job ?? "") as JobLine,
@@ -409,12 +545,181 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         unequip(c, slot);
         return { message: `${c.name} unequips ${slot}.` };
       });
+      case "readSpell": {
+        const s = findSpell(store.root, String(b.spell ?? ""));
+        return { spell: { ...spellCard(s), body: s.body }, hash: spellHash(s), notes: s.builtIn ? [] : spellNotes(s), message: s.title };
+      }
+      case "teachSpell": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        if (!c) throw new Error("No such hero.");
+        const t = teach(store.root, c, String(b.spell ?? ""));
+        return { message: `${c.name} learned ${t.spell.title}.`, ready: t.ready };
+      });
+      case "readySpell": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        if (!c) throw new Error("No such hero.");
+        const s = setReady(store.root, c, String(b.spell ?? ""), b.on !== false);
+        return { message: b.on !== false ? `${c.name} has ${s.title} ready.` : `${c.name} puts ${s.title} away.` };
+      });
+      case "forgetSpell": return change(async (w) => {
+        const c = w.party.find((x) => x.id === b.hero);
+        if (!c) throw new Error("No such hero.");
+        forget(c, String(b.spell ?? ""));
+        return { message: `${c.name} forgets the spell.` };
+      });
+      case "openSpell": {
+        const s = openSpell(store.root, String(b.spell ?? ""), String(b.hash ?? ""));
+        return { message: `${s.title} is open.` };
+      }
+      case "inspectSpell": {
+        const s = readSpellShare(String(b.code ?? ""));
+        return { spell: { ...spellCard(s), body: s.body }, notes: spellNotes(s), message: s.title };
+      }
+      case "addSpell": {
+        const s = addSpell(store.root, String(b.code ?? ""));
+        return { message: `${s.title} is on the shelf.`, id: s.id };
+      }
+      case "askWizard": return change(async (w) => {
+        const a = (b.ask ?? {}) as Record<string, unknown>;
+        const talk = (Array.isArray(a.talk) ? a.talk : []).slice(0, 3).map((x: { q?: unknown; a?: unknown }) => ({ q: String(x?.q ?? ""), a: String(x?.a ?? "") }));
+        const what: WizardAsk = { wish: String(a.wish ?? ""), talk, from: a.from ? String(a.from) : undefined, fresh: a.fresh === true, language: settings(w).language === "ja" ? "ja" : "en",
+          ...(a.draft ? { draft: draftOf(a.draft), change: String(a.change ?? "") } : {}) };
+        return { reply: await askWizard(w, store, projectDir, what), message: "The wizard has answered." };
+      });
+      case "spellTrouble": return change(async (w) => {
+        const s = findSpell(store.root, String(b.spell ?? "")), why = String(b.why ?? "").trim();
+        if (!why) throw new Error("Say what went wrong.");
+        reportTrouble(w, s, why);
+        return { message: `Counted as a lost battle for ${s.title}.` };
+      });
+      case "makeSpell": {
+        const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft)) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
+        return { message: `${s.title} is on the shelf.`, id: s.id, mark: s.mark ?? null };
+      }
+      case "shelfOnline": {
+        if (!sharingOpen()) throw new Error("Sharing isn't open yet.");
+        shelfOnline(b.on === true);
+        return { message: b.on === true ? "The Library looks at the shared shelf." : "The Library stays offline." };
+      }
+      case "refreshShelf": return { changed: sharingOpen() && await refreshShelf(), message: "" };
+      // What everyone would see, and what stands in the way. This sends nothing: the player presses Submit on GitHub.
+      case "publicSpell": {
+        if (!sharingOpen()) throw new Error("Sharing isn't open yet.");
+        const mine = spellShelf(store.root), s = mine.find((x) => x.id === b.spell);
+        if (!s?.yours) throw new Error("Only a spell you made can go on the shared shelf.");
+        const { shelf } = shelfCopy(), out = publicSpell(mine, s, String(b.name ?? ""), shelf);
+        const problems = shareProblems(out, shelf, [basename(projectDir)]);
+        return { spell: { ...spellCard(out), body: out.body }, problems, blocked: blocks(problems), ...shareLink(out, b.hall === true ? out.author ?? "" : ""), message: "" };
+      }
+      case "reportSpell": {
+        if (!sharingOpen()) throw new Error("Sharing isn't open yet.");
+        return { url: reportLink(findSpell(store.root, String(b.spell ?? ""))), message: "" };
+      }
+      case "shareSpell": {
+        const s = findSpell(store.root, String(b.spell ?? ""));
+        return { code: encodeSpell(s), message: "Share code ready." };
+      }
+      case "removeSpell": return change(async (w) => {
+        const s = removeSpell(store.root, w, String(b.spell ?? ""));
+        return { message: `${s.title} left the shelf.` };
+      });
       case "forgePreview": {
         const kind = b.kind === "enemy" ? "enemy" : "hero";
-        const preview = await previewForge(kind, String(b.description ?? ""), { mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name) : undefined });
-        return { preview, message: preview.message };
+        const opts = { mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name).slice(0, 40) : undefined };
+        const description = String(b.description ?? "").slice(0, 600);
+        // Asking a hero spends its mana, so that one runs as a change to the world.
+        const preview = opts.mode === "guided"
+          ? await change((w) => previewForge(kind, description, { ...opts, guide: artGuide(w, store) }))
+          : await previewForge(kind, description, opts);
+        return { preview: remember(preview), message: preview.message };
+      }
+      case "freePaint": {
+        painting?.stop.abort();
+        painting?.decide?.("cancel");
+        const description = String(b.description ?? "").trim().slice(0, 600);
+        if (!description) throw new Error("Describe it first.");
+        const prefs = loadPrefs(store.root, localFreeList().cloudflareDailyCapMax);
+        if (!prefs.online) throw new Error("Free online painters are off. Turn them on in Settings. The game's own art is the default.");
+        const job: NonNullable<typeof painting> = {
+          id: randomBytes(8).toString("hex"), kind: b.kind === "enemy" ? "enemy" : "hero", description,
+          name: b.name ? String(b.name).slice(0, 40) : undefined, note: "", stop: new AbortController(),
+        };
+        painting = job;
+        void paintFree(job.kind, description, {
+          root: store.root, signal: job.stop.signal, say: (text) => { job.note = text; },
+          askConsent: (ask) => new Promise((resolve) => {
+            job.ask = ask;
+            job.decide = (choice) => { job.ask = undefined; job.decide = undefined; resolve(choice); };
+          }),
+        }).then((r) => { job.result = r; job.ask = undefined; });
+        return { job: job.id };
+      }
+      case "freeConsent": {
+        if (!painting || painting.id !== b.job || !painting.decide) throw new Error("That request is gone. Forge it again.");
+        const choice = b.choice === "always" || b.choice === "once" || b.choice === "cancel" ? b.choice : undefined;
+        if (!choice) throw new Error("Choose once, always for this service, or cancel.");
+        painting.decide(choice);
+        return { message: choice === "cancel" ? "Stopped. Nothing was sent." : "Sending." };
+      }
+      case "freeStatus": {
+        if (!painting || painting.id !== b.job) return { done: true, gone: true };
+        if (painting.ask) return { done: false, needConsent: painting.ask, message: painting.note };
+        const r = painting.result;
+        if (!r) return { done: false, message: painting.note };
+        // Services send JPEG or WebP. The browser already reads those, so it turns the picture into a PNG for the converter.
+        if (r.picture) return { done: true, message: r.message, picture: `data:${r.picture.mime};base64,${r.picture.bytes.toString("base64")}` };
+        const { kind, description, name } = painting;
+        painting = undefined;
+        return { done: true, message: r.message, preview: remember(previewPicture(kind, description, undefined, r.message, { name })) };
+      }
+      case "freeFinish": {
+        if (!painting?.result?.service || painting.id !== b.job) throw new Error("That picture is gone. Forge it again.");
+        const { kind, description, name, result } = painting;
+        painting = undefined;
+        const preview = previewPicture(kind, description, Buffer.from(String(b.png ?? ""), "base64"), FREE_NAMES[result.service!], { name });
+        return { preview: remember(preview), message: preview.fallback ? preview.message : result.message };
+      }
+      case "freeStop": {
+        painting?.stop.abort();
+        painting?.decide?.("cancel");
+        painting = undefined;
+        return { message: "Stopped." };
+      }
+      case "freeKey": {
+        if (b.remove === true) {
+          clearSecret(store, CLOUDFLARE_KEY);
+          return { message: "Cloudflare account removed from this computer." };
+        }
+        const key = `${String(b.account ?? "").trim()}:${String(b.token ?? "").trim()}`;
+        if (!cloudflareKeys({ [CLOUDFLARE_KEY]: key })) throw new Error("That doesn't look right. The account ID has 32 letters and digits. Copy both values from Cloudflare's Workers AI page.");
+        saveSecret(store, CLOUDFLARE_KEY, key);
+        return { message: "Saved on this computer only. It is not shown again." };
+      }
+      case "freePrefs": {
+        const packed = localFreeList();
+        const patch: { online?: boolean; cloudflare?: boolean; horde?: boolean; cloudflareCap?: number } = {};
+        if (b.online === true || b.online === false) patch.online = b.online;
+        if (b.cloudflare === true || b.cloudflare === false) patch.cloudflare = b.cloudflare;
+        if (b.horde === true || b.horde === false) patch.horde = b.horde;
+        if (b.cloudflareCap !== undefined) patch.cloudflareCap = Number(b.cloudflareCap);
+        const prefs = savePrefs(store.root, patch, packed.cloudflareDailyCapMax);
+        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday(store.root) } };
+      }
+      case "forgeShelf": {
+        const w = store.load();
+        const out = shelf(b.kind === "enemy" ? "enemy" : "hero", Number(b.page ?? 0), settings(w).language === "ja" ? "ja" : "en");
+        for (const art of out.arts) keepArt(art);
+        return { ...out };
       }
       case "forgeSave": return change(async (w) => {
+        // Save exactly what was on screen. Making it again would give different art, and pay twice for a painted one.
+        const seen = b.id ? forged.get(String(b.id)) : undefined;
+        if (b.id && !seen) throw new Error("That preview is gone. Forge it again, then save it.");
+        if (seen) {
+          installArt(store.root, seen, w);
+          applyCustomArt(w, store.root);
+          return { message: `${seen.name} is in the guild.`, id: seen.id, art: seen };
+        }
         const kind = b.kind === "enemy" ? "enemy" : "hero";
         const preview = await forgeAndSave(store.root, kind, String(b.description ?? ""), {
           mode: b.mode ? String(b.mode) : undefined, name: b.name ? String(b.name) : undefined, world: w,
@@ -432,7 +737,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const art = typeof b.code === "string" && (b.code.startsWith("FCRPG-") || b.code.trim().startsWith("{"))
           ? readArtShare(String(b.code))
           : decodeShareCode(String(b.code ?? ""));
-        return { art, message: `${art.name} is ready to preview.` };
+        const rough = styleNote(art);
+        return { art, message: rough ? `${art.name} is ready to preview, but it may look out of place: ${rough}.` : `${art.name} is ready to preview.` };
       }
       case "forgeImport": return change(async (w) => {
         const raw = String(b.code ?? b.data ?? "");
@@ -444,6 +750,54 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "trust": {
         setTrust(projectDir, b.on === true);
         return { message: b.on === true ? "You trust this project." : "This project isn't trusted." };
+      }
+      case "pane": {
+        setPane(b.on === true);
+        pane.tick();
+        return { message: b.on === true ? "The guild pane is in Claude Code." : "The guild pane is gone from Claude Code." };
+      }
+      case "homeStatus": return { ...await homeStatus(projectDir) };
+      case "homeHere": return change(async (w) => { settings(w).home = { on: "here" }; return { message: "Your project stays on this computer. You can change that in Settings." }; });
+      case "homeSignIn": {
+        signing?.stop();
+        signing = signIn(projectDir);
+        return {};
+      }
+      case "homeSignInStatus": return { ...(signing?.state ?? { done: true }) };
+      case "homeSignInStop": { signing?.stop(); signing = undefined; return {}; }
+      // An upload can take a while, so the rest of the game doesn't wait for it.
+      case "homeMake": {
+        if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
+        const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
+        // The home is already on GitHub. Record it even if a battle started while the upload ran.
+        if (r.state === "made") await serial(async () => {
+          const w = store.load();
+          settings(w).home = { on: "github", url: r.url };
+          store.save(w);
+        });
+        if (r.state === "made" && r.url) follow(r.url);
+        return { ...r };
+      }
+      case "homeSend": {
+        if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
+        const url = homeUrl(), r = await sendHome(projectDir, url, b.looked === true);
+        if (r.state === "sent") { checks = undefined; follow(url); }
+        return { ...r };
+      }
+      case "homeChecks": {
+        const c = await look(homeUrl()), w = store.load();
+        const by = c.state === "failed" && c.commit ? await whoseWork(w, projectDir, c.commit) : undefined;
+        return { state: c.state, passed: c.passed, running: c.running,
+          failed: c.failed.map((f) => ({ id: f.id, name: f.name, url: f.url, quest: w.enemies.some((e) => e.id === checkQuestId(f.id)) ? checkQuestId(f.id) : null })),
+          hero: by ? { id: by.hero.id, name: by.hero.name, quest: by.quest } : null };
+      }
+      case "checkSendBack": {
+        const failure = await readFailure(projectDir, homeUrl(), Number(b.id));
+        return change(async (w) => {
+          const by = await whoseWork(w, projectDir, failure.commit), q = await sendBack(w, failure, by?.hero);
+          store.log({ type: "check-sent-back", quest: q.id, hero: by?.hero.id });
+          return { message: "It's on the Quest Board. Nothing starts until you approve it.", quest: q.id };
+        });
       }
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
@@ -465,7 +819,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const send = (code: number, type: string, data: string | Buffer, cache = "no-store") => {
       res.writeHead(code, { "content-type": type, "cache-control": cache, "x-content-type-options": "nosniff",
-        "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'" });
+        "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'" });
       res.end(data);
     };
     // The game's own files: the browser keeps them and asks each time whether they changed, so an update still shows at once.
@@ -499,7 +853,13 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!file.startsWith(dir) || !existsSync(file)) return send(404, "text/plain", "Not found");
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
       }
-      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting })));
+      // Pictures of the web pages a battle made, while they wait at the Treasure Vault.
+      if (url.pathname.startsWith("/api/pages/")) {
+        const name = url.pathname.slice(11), file = join(store.root, "pages", name);
+        if (!/^[\w-]+\.jpg$/.test(name) || !existsSync(file)) return send(404, "text/plain", "Not found");
+        return send(200, TYPES[".jpg"], readFileSync(file));
+      }
+      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting, sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []))));
       if (url.pathname === "/api/world-map") {
         const w = store.load();
         return send(200, "application/json", JSON.stringify(worldMapView(syncWorldMap(store.root, w))));
@@ -522,6 +882,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         }
         return send(200, "application/json", JSON.stringify(board));
       }
+      if (url.pathname === "/api/spar") return send(200, "application/json", JSON.stringify(ground()));
       if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections(projectDir)));
       if (url.pathname === "/api/providers") {
         loadSecrets(projectDir);
@@ -608,7 +969,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     server.listen(port, "127.0.0.1", () => {
       const addr = server.address();
       const p = typeof addr === "object" && addr ? addr.port : port;
-      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => server.close() });
+      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { signing?.stop(); pane.stop(); clearTimeout(following); server.close(); } });
     });
   });
 }

@@ -5,6 +5,7 @@
   var S = G.scenes, t = G.t, el = G.el;
 
   /** Native 384×216 pixel backdrop, scaled onto the stage behind windows. */
+  G.paintBackdrop = paintBackdrop; // other files draw the same rooms
   function paintBackdrop(kind) {
     var cv = el('canvas', 'px'); cv.width = 384; cv.height = 216;
     cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
@@ -53,7 +54,6 @@
       rect(x - 1, y + 9, x + 2, y + 11, GOLD[2]);
       px(x, y + 8, GOLD[3]);
     }
-    G.paintBackdrop = paintBackdrop;
     if (kind === 'tavern') {
       sky();
       stoneWall(70, 150);
@@ -151,7 +151,7 @@
     w.classList.add('title-menu');
     var hasGame = G.state.party.length > 0;
     var items = [
-      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go('town'); } },
+      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go(G.state.askHome ? 'home' : 'town'); } },
     ];
     items.push(
       { label: t('worldMap'), action: function () { G.go('worldmap', { from: 'title' }); } },
@@ -199,7 +199,8 @@
     nextBox.addEventListener('click', goNext);
     G.sceneEl.appendChild(nextBox);
     var noParty = !s.party.length;
-    var marks = { guild: noParty || waits.board + waits.vault > 0, board: waits.board > 0, gate: waits.gate > 0 };
+    var marks = { guild: noParty || waits.board + waits.vault > 0, board: waits.board > 0, gate: waits.gate > 0, library: waits.library > 0,
+      dummy: G.newGuild() && G.pref('spar.seen') !== 'yes' }; // a safe first fight, until you've seen one
     G.sceneEl.appendChild(talk);
 
     var party = s.party.length ? s.party.slice(0, 8) : [{ id: 'wanderer', name: 'Hero', job: 'fighter', tier: 0, adapter: 'mock', status: [] }];
@@ -237,13 +238,15 @@
     var PLACE = { forge: 'artForge', trophies: 'trophyHall', raids: 'raidBoard', guild: 'guildHall' };
     var targets = {
       tavern: 'tavern', forge: 'forge', board: 'board', gate: 'battle',
-      trophies: 'trophies', airship: 'worldmap', raids: 'raids',
+      trophies: 'trophies', airship: 'worldmap', raids: 'raids', library: 'library',
     };
     function savePos() { G.pref('town.x', String(walk.x)); G.pref('town.y', String(walk.y)); }
     function enterBuilding(id) {
       savePos(); G.playSfx('door');
       if (id === 'guild') { openGuildHub(); return; }
       if (id === 'airship') { G.go('worldmap', { from: 'town' }); return; }
+      // Nobody is out on a quest, so the gate opens on the Sparring Ground.
+      if (id === 'gate' && !G.state.fighting) { G.go('spar'); return; }
       G.go(targets[id] || id, id === 'worldmap' ? { from: 'town' } : {});
     }
     function openGuildHub() {
@@ -258,11 +261,10 @@
         { label: t('board'), action: function () { G.go('board'); } },
         { label: room('warroom'), action: function () { G.go('warroom'); } },
         { label: room('vault'), action: function () { G.go('vault'); } },
-        { label: room('library'), action: function () { G.go('library'); } },
         { label: t('guildSetup'), action: function () { G.go('setup', { from: 'town' }); } },
         { label: t('settings'), action: function () { G.go('settings', { from: 'town' }); } },
         { label: t('back'), action: function () { talk.style.display = 'none'; G.setMenu(null); } },
-      ], { small: true, start: noParty ? 5 : waits.vault ? 3 : waits.counter ? 0 : waits.warroom ? 2 : 0 });
+      ], { small: true, start: noParty ? 4 : waits.vault ? 3 : waits.counter ? 0 : waits.warroom ? 2 : 0 });
     }
     function openTalk(who, lines, action) {
       talk.style.display = 'block';
@@ -289,7 +291,7 @@
         return;
       }
       var obj = Town.nearInspect(walk.x, walk.y, 20);
-      if (obj) { openTalk(t('inspect.' + obj.id), t('inspectLine.' + obj.id)); return; }
+      if (obj) { openTalk(t('inspect.' + obj.id), t('inspectLine.' + obj.id), obj.id === 'dummy' ? { label: t('spar.dummy'), action: function () { savePos(); G.go('spar'); } } : null); return; }
       var door = Walk.doorNear(walk.map, walk.x, walk.y, Walk.DOOR_REACH + 4);
       if (door) enterBuilding(door.id);
     }
@@ -443,26 +445,34 @@
   // ---------------- Guild Counter (Request) ----------------
   function questCard(parent, q) {
     parent.innerHTML = '';
-    var head = el('div', 'h1'); head.textContent = q.name; parent.appendChild(head);
-    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + q.kind + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
+    // A quest the game wrote from a failed check has its words in the Japanese list; a player's own words are never touched.
+    var words = q.outside ? window.tEngine : String;
+    var head = el('div', 'h1'); head.textContent = words(q.name); parent.appendChild(head);
+    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
     if (q.affinities && q.affinities.length) {
-      parent.appendChild(el('div', 'label', 'Affinities'));
+      parent.appendChild(el('div', 'label', t('traits')));
       q.affinities.forEach(function (a) {
-        parent.appendChild(el('div', 'gold', a.label));
-        var tx = el('div', 'quiet'); tx.style.cssText = 'font-size:13px;line-height:18px'; tx.textContent = a.text || ''; parent.appendChild(tx);
+        var words = traitWords(a);
+        parent.appendChild(el('div', 'gold', words.label));
+        var tx = el('div', 'quiet'); tx.style.cssText = 'font-size:13px;line-height:18px'; tx.textContent = words.text; parent.appendChild(tx);
       });
     }
     parent.appendChild(el('div', 'label', t('conditions')));
     q.conditions.forEach(function (k) {
-      var d = el('div'); d.textContent = (k.met ? '✔ ' : '• ') + k.text; parent.appendChild(d);
+      var d = el('div'); d.textContent = (k.met ? '✔ ' : '• ') + words(k.text); parent.appendChild(d);
       var p = el('div', 'quiet'); p.style.cssText = 'font-size:13px;line-height:18px;padding-left:18px';
       p.textContent = t('provenBy') + ': ' + G.proofWords(k.proof) + (k.check ? ' (' + k.check + ')' : ''); parent.appendChild(p);
     });
+    if (q.outside) {
+      parent.appendChild(el('div', 'label', t('outsideLog')));
+      parent.appendChild(el('div', 'quiet', t('outsideHelp')));
+      var log = el('pre', 'quiet outside-log'); log.textContent = q.outside.text; parent.appendChild(log);
+    }
   }
 
   S.counter = function (params) {
     paintBackdrop('hall');
-    var clerk = { id: 'clerk-of-the-guild', name: 'Clerk', job: 'bard', tier: 3, adapter: 'mock', status: [], look: { race: 'elf', build: 'feminine' } };
+    var clerk = { id: 'clerk-of-the-guild', name: t('clerkName'), job: 'bard', tier: 3, adapter: 'mock', status: [], look: { race: 'elf', build: 'feminine' } };
     var top = G.win(12, 12, 1128, 112);
     top.style.display = 'flex'; top.style.gap = '16px'; top.style.alignItems = 'center';
     top.appendChild(G.portraitCanvas(clerk));
@@ -532,10 +542,10 @@
       p.appendChild(el('div', 'wanted', t('wanted')));
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
       p.appendChild(el('div', 'qname', q.name));
-      p.appendChild(el('div', 'tag', q.type + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
+      p.appendChild(el('div', 'tag', G.type(q.type) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
       p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
-      (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', a.label)); });
+      (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', traitWords(a).label)); });
       p.addEventListener('mouseenter', function () { select(i); });
       p.addEventListener('click', function () { openQuest(q); });
       G.sceneEl.appendChild(p); return p;
@@ -577,7 +587,8 @@
     showPlan(q);
 
     // Party slots: Lead, Support, then extra allies so a guild can field 5–8 heroes.
-    var picks = { lead: null, support: null, extras: [] };
+    // Work that came back from GitHub goes to the hero who did it, unless you swap.
+    var picks = { lead: q.sentBackTo && G.hero(q.sentBackTo) ? q.sentBackTo : null, support: null, extras: [] };
     var slotEls = {};
     right.appendChild(el('div', 'label', t('party')));
     var supportLabel;
@@ -632,7 +643,8 @@
     function paintCombos() {
       var ids = fighterIds();
       var hits = (G.state.combos || []).filter(function (m) { return ids.indexOf(m.first) >= 0 && ids.indexOf(m.second) >= 0; });
-      comboBox.innerHTML = hits.length ? hits.map(function (m) { return '<div class="gold">⚡ ' + m.name + '</div><div class="quiet">' + (m.text || '') + '</div>'; }).join('') : '';
+      comboBox.innerHTML = '';
+      hits.forEach(function (m) { comboBox.appendChild(el('div', 'gold', '⚡ ' + G.comboName(m.name, m.id))); comboBox.appendChild(el('div', 'quiet', m.text || '')); });
     }
     var warn = el('div', 'warn'); warn.style.cssText = 'font-size:13px;line-height:18px;margin-top:8px'; right.appendChild(warn);
     var note = el('div', 'quiet', t('clickToSwap')); note.style.cssText = 'font-size:13px;line-height:18px;margin-top:6px'; right.appendChild(note);
@@ -647,7 +659,7 @@
       if (!c) { sl.appendChild(el('div', 'quiet', t('none'))); return; }
       sl.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div></div><div class="quiet" style="font-size:13px;line-height:18px"></div>';
-      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('poweredBy') + ' ' + c.company;
+      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('poweredBy') + ' ' + G.company(c);
       sl.appendChild(d);
     }
     function drawSlot(role) { paintSlot(slotEls[role], picks[role]); }
@@ -689,7 +701,7 @@
       }).catch(function () {});
     }
     G.cmd('suggest', { id: q.id }).then(function (r) {
-      r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.role === 'support' && !picks.support) picks.support = m.id; });
+      r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.id !== picks.lead && !picks.support) picks.support = m.id; });
       drawSlot('lead'); drawSlot('support'); drawExtras(); paintF();
       if (!r.councilSure) note.textContent = t('councilUnsure') + ' ' + t('clickToSwap');
       check(); paintCombos();
@@ -727,6 +739,30 @@
   };
 
   // ---------------- Treasure Vault (Review) ----------------
+  /** A small button inside a scene. Enter presses it, not the scene's own menu. */
+  function smallButton(label, action, cls) {
+    var b = el('button', cls || 'note-btn', label); b.type = 'button'; b.addEventListener('click', action);
+    b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    return b;
+  }
+
+  /** A web page this battle made: its picture, and what the browser noticed. */
+  function pageView(p, write) {
+    var box = el('div', 'page-look');
+    if (p.picture) {
+      var img = el('img'); img.alt = t('page.alt', { page: p.page });
+      G.blob('/api/pages/' + encodeURIComponent(p.picture)).then(function (b) { if (b) img.src = URL.createObjectURL(b); });
+      img.addEventListener('click', function () { img.classList.toggle('big'); G.playSfx('blip'); });
+      box.appendChild(img);
+    }
+    var d = el('div'); d.appendChild(el('div', 'gold', p.page));
+    if (p.skipped) d.appendChild(el('div', 'quiet', t('page.' + p.skipped)));
+    else if (!p.problems.length) d.appendChild(el('div', '', p.outside ? '' : '✔ ' + t('page.fine')));
+    p.problems.forEach(function (x) { d.appendChild(el('div', 'warn', '✖ ' + t('page.' + x.kind, { what: x.detail }))); });
+    if (p.outside) d.appendChild(el('div', 'quiet', t('page.outside', { what: p.outside.join(', ') })));
+    if (write && p.picture && p.size) d.appendChild(smallButton('✎ ' + t('note.write'), write));
+    box.appendChild(d); return box;
+  }
   /** Keep a battle's work. When it takes many files away, the server answers with the list instead of keeping it. */
   function keepWork(id, other, agreed) {
     G.cmd('keep', { id: id, other: other, agreed: agreed }).then(function (r) {
@@ -753,6 +789,76 @@
       { label: t('lossKeep', { n: l.total }), action: function () { keepWork(p.id, p.other, l.total); } },
     ], { row: true });
   }
+
+  /** Write on the picture: click a spot, say what to change, and the same heroes carry on from their work. */
+  var drafts = {}; // battle id -> notes not sent yet, so walking away loses nothing
+  S.notes = function (params) {
+    var b = G.state.battles.filter(function (x) { return x.id === params.id && x.review === 'pending'; })[0];
+    var p = b && b.pages.filter(function (x) { return x.page === params.page && x.picture && x.size; })[0];
+    if (!p) { G.go('vault'); return; }
+    paintBackdrop('hall');
+    var notes = drafts[b.id] = drafts[b.id] || [], MAX = 10;
+    var left = G.win(12, 8, 788, 576, 'scroll note-page'), right = G.win(812, 8, 328, 576, 'scroll');
+    var paper = el('div', 'note-paper'); paper.tabIndex = 0; paper.setAttribute('role', 'group'); paper.setAttribute('aria-label', t('page.alt', { page: p.page }) + ' ' + t('note.keys'));
+    var img = el('img'); img.alt = ''; img.style.aspectRatio = p.size.width + ' / ' + p.size.height; paper.appendChild(img); left.appendChild(paper);
+    G.blob('/api/pages/' + encodeURIComponent(p.picture)).then(function (x) { if (x) img.src = URL.createObjectURL(x); });
+    right.appendChild(el('div', 'h2', t('note.title'))); right.appendChild(el('div', 'quiet', t('note.help')));
+    var list = el('div'); right.appendChild(list);
+    var foot = el('div'); right.appendChild(foot);
+    var at = null, aim = el('div', 'note-aim'); aim.hidden = true; paper.appendChild(aim);
+    function put(node, x, y) { node.style.left = (x / p.size.width * 100) + '%'; node.style.top = (y / p.size.height * 100) + '%'; }
+    function add(x, y) {
+      if (notes.length >= MAX) { G.toast(t('note.full', { n: MAX }), true); return; }
+      var empty = notes.filter(function (n) { return !n.text.trim(); })[0]; // an unused note moves; it doesn't pile up
+      var n = empty || { text: '' }; n.page = p.page; if (!empty) notes.push(n);
+      if (x === undefined) { delete n.x; delete n.y; } else { n.x = Math.round(x); n.y = Math.round(y); }
+      draw(n);
+    }
+    function send() {
+      var said = notes.filter(function (n) { return n.text.trim(); });
+      if (!said.length) { G.toast(t('note.none'), true); return; }
+      G.cmd('pageNotes', { id: b.quest, battle: b.id, notes: said }).then(function () { delete drafts[b.id]; G.go('battle'); }, function () {});
+    }
+    function draw(focus) {
+      list.innerHTML = ''; [].forEach.call(paper.querySelectorAll('.note-pin'), function (x) { x.remove(); });
+      notes.forEach(function (n, i) {
+        var row = el('div', 'note-row'), ta = el('textarea'); ta.rows = 3; ta.maxLength = 500; ta.value = n.text; ta.placeholder = t('note.ask');
+        ta.setAttribute('aria-label', t('note.one', { n: i + 1 })); ta.addEventListener('input', function () { n.text = ta.value; });
+        var where = n.page === p.page ? (n.x === undefined ? t('note.whole') : '') : n.page;
+        row.appendChild(el('span', 'note-num', String(i + 1))); row.appendChild(ta);
+        var rm = smallButton('✕', function () { notes.splice(i, 1); draw(); }); rm.setAttribute('aria-label', t('note.remove', { n: i + 1 })); row.appendChild(rm);
+        if (where) row.appendChild(el('div', 'quiet note-where', where));
+        list.appendChild(row);
+        if (n.page === p.page && n.x !== undefined) {
+          var pin = smallButton(String(i + 1), function (e) { e.stopPropagation(); ta.focus(); }, 'note-pin'); put(pin, n.x, n.y); pin.setAttribute('aria-label', t('note.one', { n: i + 1 })); paper.appendChild(pin);
+        }
+        if (n === focus) ta.focus({ preventScroll: false });
+      });
+    }
+    paper.addEventListener('click', function (e) {
+      var r = img.getBoundingClientRect(); if (!r.width) return;
+      G.playSfx('blip'); add((e.clientX - r.left) / r.width * p.size.width, (e.clientY - r.top) / r.height * p.size.height);
+    });
+    // The same with the keyboard: the arrows move a mark, Enter writes a note there.
+    paper.addEventListener('blur', function () { aim.hidden = true; });
+    paper.addEventListener('keydown', function (e) {
+      if (e.target !== paper) return;
+      var step = e.shiftKey ? 120 : 24, d = { ArrowUp: [0, -step], ArrowDown: [0, step], ArrowLeft: [-step, 0], ArrowRight: [step, 0] }[e.key];
+      if (!d && e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault(); e.stopPropagation();
+      if (!at) at = [p.size.width / 2, 200];
+      if (!d) { add(at[0], at[1]); return; }
+      at = [Math.max(0, Math.min(p.size.width, at[0] + d[0])), Math.max(0, Math.min(p.size.height, at[1] + d[1]))];
+      put(aim, at[0], at[1]); aim.hidden = false; if (aim.scrollIntoView) aim.scrollIntoView({ block: 'nearest' });
+    });
+    var others = b.pages.filter(function (x) { return x.picture && x.size; }), next = others[(others.indexOf(p) + 1) % others.length];
+    G.menu(foot, [{ label: t('note.send'), disabled: !!G.state.fighting, action: send }, { label: t('note.addWhole'), action: function () { add(); } }]
+      .concat(others.length > 1 ? [{ label: t('note.next', { page: next.page }), action: function () { G.go('notes', { id: b.id, page: next.page }); } }] : [])
+      .concat([{ label: t('back'), action: function () { G.go('vault'); } }]), { small: true });
+    G.onKey(function (e) { if (e.key === 'Escape') { G.go('vault'); e.preventDefault(); return true; } return false; });
+    draw();
+  };
+
   S.vault = function (params) {
     paintBackdrop('hall');
     if (params && params.losses) { massLoss(params); return; }
@@ -768,7 +874,12 @@
       var d = el('div', waits ? 'gold' : ''); d.textContent = (k.met ? '✔ ' : waits ? '? ' : '✖ ') + k.text + ' — ' + G.proofWords(k.proof); w.appendChild(d);
     });
     if (b.awaitingYou.length) w.appendChild(el('div', 'gold', t('onlyYou') + ' ' + b.awaitingYou.length));
-    if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = b.notes; w.appendChild(n); }
+    if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = tEngine(b.notes); w.appendChild(n); }
+    if ((b.asked || []).length) {
+      w.appendChild(el('div', 'gold', t('note.asked', { n: b.round })));
+      b.asked.forEach(function (note) { w.appendChild(el('div', '', '✎ ' + note.text)); });
+    }
+    (b.pages || []).forEach(function (p) { w.appendChild(pageView(p, b.hasAlternate || G.state.fighting ? null : function () { G.go('notes', { id: b.id, page: p.page }); })); });
     w.appendChild(el('div', '', t('vaultExplain')));
     var why = el('textarea'); why.rows = 2; why.placeholder = t('whyUndo'); why.setAttribute('aria-label', t('whyUndo')); w.appendChild(why);
     G.menu(w, [
@@ -794,7 +905,7 @@
       row.addEventListener('keydown', function (e) { if (e.key === 'Enter') { G.go('card', { id: c.id }); e.preventDefault(); } });
       row.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div><div class="label"></div>';
-      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + c.company;
+      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c);
       d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + t('jobHelp.' + c.job);
       row.appendChild(d); list.appendChild(row);
       // How rested they are: a subscription's quota comes back with time.
@@ -892,7 +1003,7 @@
       var row = el('div', 'slot'); row.style.cssText += ';display:grid;grid-template-columns:72px 230px 230px 1fr;gap:14px;align-items:center';
       row.appendChild(G.portraitCanvas(c));
       var a = el('div'); a.appendChild(el('div', 'h1', c.name)); a.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level));
-      a.appendChild(el('div', 'quiet', t('poweredBy') + ' ' + c.company + ((c.status || []).length ? ' · ' + c.status.join(', ') : ''))); row.appendChild(a);
+      a.appendChild(el('div', 'quiet', t('poweredBy') + ' ' + G.company(c) + (c.status || []).map(function (s) { return ' · ' + t(s); }).join(''))); row.appendChild(a);
       var b = el('div');
       b.appendChild(el('div', 'quiet', t('exp') + ' ' + c.xp + '/' + c.xpNext));
       var xb = el('div', 'bar'); var xf = el('b'); xf.style.cssText = 'width:' + Math.min(100, 100 * c.xp / Math.max(1, c.xpNext)) + '%;background:#e0b040'; xb.appendChild(xf); b.appendChild(xb);
@@ -901,8 +1012,7 @@
       row.appendChild(b);
       var d = el('div');
       d.appendChild(el('div', '', t('mayNow') + ' ' + (c.may || []).map(function (k) { return t(may[k] || k); }).join(', ')));
-      var gear = c.gear || {};
-      d.appendChild(el('div', 'quiet', t('weapon') + ' ' + (gear.weapon || '—') + ' · ' + t('armor') + ' ' + (gear.armor || '—') + ' · ' + t('accessory') + ' ' + (gear.accessory || '—')));
+      d.appendChild(el('div', 'quiet', ['weapon', 'armor', 'accessory'].map(function (s) { return t(s) + ' ' + G.worn(c, s); }).join(' · ')));
       if (c.next) {
         var n = c.next, h = n.have;
         var need = [];
@@ -942,13 +1052,15 @@
     });
     var right = G.win(480, 8, 660, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('heroCard') + ' · ' + c.name));
-    right.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + c.company));
+    right.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c)));
     var k = c.career || { wins: 0, losses: 0, guilds: 1, byType: {} };
     right.appendChild(el('div', '', t('cardRecord', { won: k.wins, lost: k.losses, guilds: k.guilds })));
     Object.keys(k.byType || {}).forEach(function (ty) { right.appendChild(el('div', 'quiet', G.type(ty.charAt(0).toUpperCase() + ty.slice(1)) + ': ' + k.byType[ty].won + ' / ' + (k.byType[ty].won + k.byType[ty].lost))); });
     right.appendChild(el('div', 'label', t('cardSkills')));
     (c.skills || []).forEach(function (sk) { right.appendChild(el('div', '', '• ' + sk)); });
     if (!(c.skills || []).length) right.appendChild(el('div', 'quiet', t('cardNoSkills')));
+    right.appendChild(el('div', 'label', t('lib.cardReady')));
+    var ready = G.spellNames(c); right.appendChild(el('div', ready.length ? '' : 'quiet', ready.join(' · ') || t('lib.cardNone')));
     if (c.proofCount) {
       right.appendChild(el('div', 'label', t('cardProof', { n: c.proofCount })));
       c.proof.forEach(function (p) {
@@ -981,8 +1093,7 @@
       row.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div>';
       d.children[0].textContent = c.name;
-      var g = c.gear || {};
-      d.children[1].textContent = t('weapon') + ' ' + (g.weapon || '—') + ' · ' + t('armor') + ' ' + (g.armor || '—') + ' · ' + t('accessory') + ' ' + (g.accessory || '—');
+      d.children[1].textContent = ['weapon', 'armor', 'accessory'].map(function (s) { return t(s) + ' ' + G.worn(c, s); }).join(' · ');
       row.appendChild(d);
       row.addEventListener('click', function () { pickHero = c; paintInv(); });
       left.appendChild(row);
@@ -993,8 +1104,8 @@
       right.appendChild(el('div', 'h1', t('equip') + (pickHero ? ' · ' + pickHero.name : '')));
       (G.state.inventory || []).forEach(function (item) {
         var line = el('div', 'slot');
-        line.appendChild(el('div', 'gold', item.name + ' · ' + item.slot));
-        var tx = el('div', 'quiet'); tx.style.fontSize = '13px'; tx.textContent = item.text || item.plain; line.appendChild(tx);
+        line.appendChild(el('div', 'gold', gearWords(item).name + ' · ' + t(item.slot)));
+        var tx = el('div', 'quiet'); tx.style.fontSize = '13px'; tx.textContent = gearWords(item).text; line.appendChild(tx);
         line.addEventListener('click', function () {
           if (!pickHero) return;
           G.cmd('equip', { hero: pickHero.id, item: item.id }).then(function (r) { G.toast(r.message); G.go('gear', params); });
@@ -1003,32 +1114,10 @@
       });
       right.appendChild(el('div', 'label', t('relics')));
       if (!(G.state.relics || []).length) right.appendChild(el('div', 'quiet', '—'));
-      (G.state.relics || []).forEach(function (r) { right.appendChild(el('div', '', '💎 ' + r.item.name)); });
+      (G.state.relics || []).forEach(function (r) { right.appendChild(el('div', '', '💎 ' + gearWords(r.item).name)); });
     }
     paintInv();
     var foot = G.win(12, 556, 1128); G.menu(foot, [{ label: t('back'), action: back }], { row: true, small: true });
-  };
-
-  // ---------------- Library (Debrief) ----------------
-  S.library = function () {
-    paintBackdrop('hall');
-    var a = G.win(12, 12, 560, 300, 'scroll'); a.appendChild(el('div', 'h1', t('lore')));
-    if (!G.state.lore.length) a.appendChild(el('div', 'quiet', t('noLore')));
-    G.state.lore.forEach(function (l) { a.appendChild(el('div', /^House rule:/.test(l) ? 'gold' : /\(lesson from /.test(l) ? 'label' : '', '• ' + l)); });
-    var b = G.win(12, 324, 560, 312, 'scroll'); b.appendChild(el('div', 'h1', t('recent')));
-    G.state.battles.slice().reverse().slice(0, 12).forEach(function (x) {
-      var q = G.quest(x.quest); b.appendChild(el('div', x.outcome === 'victory' ? 'gold' : '', x.outcome.toUpperCase() + ' · ' + (q ? q.name : x.quest) + (x.review ? ' · ' + x.review : '')));
-    });
-    var c = G.win(584, 8, 556, 576, 'scroll'); c.appendChild(el('div', 'h1', t('council')));
-    if (!G.state.council.length) c.appendChild(el('div', 'quiet', t('noCouncil')));
-    G.state.council.forEach(function (r) {
-      var d = el('div'); d.style.margin = '6px 0';
-      d.innerHTML = '<div></div><div class="quiet"></div>';
-      d.children[0].textContent = t('kinds.' + r.kind) + ' · ' + t('seats.' + r.seat);
-      d.children[1].textContent = t('decided', { n: r.decided }) + (r.judged ? ' · ' + t('right') + ' ' + r.right + '/' + r.judged + ' (' + Math.round(100 * r.right / r.judged) + '%)' : '');
-      c.appendChild(d);
-    });
-    G.backButton(c);
   };
 
   // ---------------- Settings ----------------
@@ -1082,10 +1171,106 @@
     row(t('musicVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('bgmVolume') || 'med',
       function (v) { G.pref('bgmVolume', v); G.applyBgm(); G.go('settings', params); });
     G.menu(w, [
+      { label: t('forgeOnline'), action: function () { G.paintOnlineSettings(params); } },
       { label: t('artForge'), action: function () { G.go('forge', { from: 'settings' }); } },
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
-      { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
+      { label: t('homeButton'), action: function () { G.go('home', { from: 'settings' }); } },
+      { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : params.from === 'forge' ? 'forge' : 'town'); } },
     ], { small: true, row: true });
+    if (params.painters) G.paintOnlineSettings(params);
+  };
+
+  /** Free online painters live in their own window so the main Settings list still fits. Offline stays the default. */
+  G.paintOnlineSettings = function (params) {
+    params = params || {};
+    var old = document.getElementById('forge-online-win'); if (old) old.remove();
+    var box = G.win(136, 24, 880, 560, 'scroll');
+    box.id = 'forge-online-win';
+    box.classList.add('forge-online-win');
+    box.style.zIndex = '18';
+    var online = G.state.forgeOnline || { online: false, cloudflare: false, horde: false, cloudflareCap: 60, cloudflareCapMax: 89 };
+    function saveOnline(patch) {
+      G.cmd('freePrefs', patch).then(function () { return G.refresh(); }).then(function () { G.paintOnlineSettings(params); });
+    }
+    function row(label, options, current, onPick, help) {
+      var r = el('div', 'settings-row');
+      r.appendChild(el('div', 'h1', label));
+      var cell = el('div'); r.appendChild(cell);
+      var line = el('div', 'settings-opts');
+      options.forEach(function (o) {
+        var b = el('button', '', o.label); b.type = 'button';
+        b.style.color = o.value === current ? '#f5efe0' : '#a8b8d8';
+        b.addEventListener('click', function () { G.playSfx('confirm'); onPick(o.value); });
+        line.appendChild(b);
+      });
+      cell.appendChild(line);
+      if (help) cell.appendChild(el('div', 'quiet', help));
+      box.appendChild(r);
+    }
+    box.appendChild(el('div', 'h2', t('forgeOnline')));
+    box.appendChild(el('div', 'quiet', t('forgeOnlineHelp')));
+    row(t('forgeOnline'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.online,
+      function (v) { saveOnline({ online: v }); });
+    if (online.online && !((online.cloudflare && online.hasCloudflareKey) || online.horde)) {
+      box.appendChild(el('div', 'quiet', t('forgeFreeNeedKey')));
+    }
+    if (online.online) {
+      row(t('forgeCloudflare'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.cloudflare,
+        function (v) { saveOnline({ cloudflare: v }); }, t('forgeCloudflareHelp'));
+      if (online.cloudflare) {
+        var caps = [10, 20, 40, 60].filter(function (n) { return n <= (online.cloudflareCapMax || 89); }).map(function (n) { return { label: String(n), value: n }; });
+        if (!caps.some(function (c) { return c.value === online.cloudflareCap; })) caps.push({ label: String(online.cloudflareCap), value: online.cloudflareCap });
+        row(t('forgeCloudflareCap'), caps, online.cloudflareCap, function (v) { saveOnline({ cloudflareCap: v }); },
+          t('forgeCloudflareCapHelp', { n: online.cloudflareUsed || 0, cap: online.cloudflareCap, max: online.cloudflareCapMax || 89 }));
+        if (!online.hasCloudflareKey || params.replaceKey) {
+          if (online.hasCloudflareKey) box.appendChild(el('div', 'quiet', t('forgeFreeKeyOn')));
+          box.appendChild(el('div', 'quiet', t('forgeFreeKeyHelp')));
+          var account = el('input'); account.placeholder = t('forgeAccount'); account.autocomplete = 'off'; account.id = 'forge-cf-account';
+          var token = el('input'); token.type = 'password'; token.placeholder = t('forgeToken'); token.autocomplete = 'off'; token.id = 'forge-cf-token';
+          box.appendChild(account); box.appendChild(token);
+          var save = el('button', 'tinybtn', t('saveKey')); save.type = 'button'; save.id = 'forge-cf-save';
+          save.addEventListener('click', function () {
+            G.cmd('freeKey', { account: account.value, token: token.value }).then(function (r) {
+              token.value = ''; G.toast(r.message); return G.refresh();
+            }).then(function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); }).catch(function (e) { G.toast(e.message, true); });
+          });
+          box.appendChild(save);
+          if (online.hasCloudflareKey) {
+            var keep = el('button', 'tinybtn', t('cancel')); keep.type = 'button'; keep.id = 'forge-cf-keep';
+            keep.addEventListener('click', function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); });
+            box.appendChild(keep);
+          }
+        } else {
+          box.appendChild(el('div', 'quiet', t('forgeFreeKeyOn')));
+          var replace = el('button', 'tinybtn', t('forgeFreeKeyReplace')); replace.type = 'button'; replace.id = 'forge-cf-replace';
+          replace.addEventListener('click', function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: true })); });
+          var remove = el('button', 'tinybtn', t('forgeFreeKeyRemove')); remove.type = 'button'; remove.id = 'forge-cf-remove';
+          remove.addEventListener('click', function () {
+            G.cmd('freeKey', { remove: true }).then(function (r) {
+              G.toast(r.message); return G.refresh();
+            }).then(function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); }).catch(function (e) { G.toast(e.message, true); });
+          });
+          box.appendChild(replace); box.appendChild(remove);
+        }
+      }
+      row(t('forgeHordeSetting'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.horde,
+        function (v) {
+          if (v && !online.horde) {
+            var warn = G.win(200, 80, 752, 280, 'scroll');
+            warn.id = 'forge-horde-warn';
+            warn.style.zIndex = '20';
+            warn.appendChild(el('div', 'h1', t('forgeHordeWarnTitle')));
+            warn.appendChild(el('div', 'warn', t('forgeHordeWarn')));
+            G.menu(warn, [
+              { label: t('forgeHordeEnable'), action: function () { warn.remove(); saveOnline({ horde: true }); } },
+              { label: t('cancel'), action: function () { warn.remove(); } },
+            ], { small: true, row: true });
+            return;
+          }
+          saveOnline({ horde: !!v });
+        }, t('forgeHordeWarn'));
+    }
+    G.menu(box, [{ label: t('back'), action: function () { box.remove(); } }], { small: true, row: true });
   };
 
   function statusLabel(st) {
@@ -1133,8 +1318,8 @@
         head.appendChild(el('div', 'h1', p.label));
         head.appendChild(el('div', 'st st-' + p.status, statusLabel(p.status)));
         card.appendChild(head);
-        card.appendChild(el('div', 'quiet', p.reason));
-        if (p.status !== 'ready') card.appendChild(el('div', '', p.nextStep));
+        card.appendChild(el('div', 'quiet', tEngine(p.reason)));
+        if (p.status !== 'ready') card.appendChild(el('div', '', tEngine(p.nextStep)));
         if (p.status === 'missing' || p.status === 'needs-login') {
           var row = el('div', 'cmdrow');
           var cmd = (p.commands && p.commands[os]) || '';
@@ -1158,6 +1343,17 @@
           G.cmd('testProvider', { id: p.id }).then(function (r) { G.toast(r.message); G.go('setup', params); }).catch(function () {});
         });
         card.appendChild(test);
+        if (p.id === 'claude-code') {
+          var paneOn = !!G.state.pane, pane = el('div', 'panerow');
+          pane.appendChild(el('div', '', t('guildPane')));
+          pane.appendChild(el('div', 'quiet', t(paneOn ? 'guildPaneOn' : 'guildPaneHelp')));
+          var toggle = el('button', 'tinybtn', t(paneOn ? 'guildPaneRemove' : 'guildPaneAdd')); toggle.type = 'button';
+          toggle.addEventListener('click', function () {
+            G.cmd('pane', { on: !paneOn }).then(function () { G.toast(t(paneOn ? 'guildPaneRemoved' : 'guildPaneAdded')); G.go('setup', params); }).catch(function () {});
+          });
+          pane.appendChild(toggle);
+          card.appendChild(pane);
+        }
         left.appendChild(card);
       });
 
@@ -1174,11 +1370,11 @@
       if (plan.practice) partyBox.appendChild(el('div', 'quiet', t('noProviders')));
       (plan.heroes || []).forEach(function (h) {
         var row = el('div'); row.style.margin = '6px 0';
-        row.appendChild(el('div', '', h.name + ' · ' + t('jobs.' + h.job) + ' · ' + h.adapter));
-        row.appendChild(el('div', 'quiet', (h.adapter === 'mock' ? t('practice') : h.billing === 'api' ? t('usesGold') : t('usesMp')) + ' — ' + h.why));
+        row.appendChild(el('div', '', h.name + ' · ' + t('jobs.' + h.job) + ' · ' + (h.adapter === 'mock' ? t('simulated') : h.adapter)));
+        row.appendChild(el('div', 'quiet', (h.adapter === 'mock' ? t('practice') : h.billing === 'api' ? t('usesGold') : t('usesMp')) + ' — ' + tEngine(h.why)));
         partyBox.appendChild(row);
       });
-      (plan.notes || []).forEach(function (n) { partyBox.appendChild(el('div', 'quiet', n)); });
+      (plan.notes || []).forEach(function (n) { partyBox.appendChild(el('div', 'quiet', tEngine(n))); });
     }
 
     G.api('/api/providers').then(paint).catch(function () { scan.textContent = t('noProviders'); });

@@ -39,8 +39,13 @@
   "files": [
     "dist",
     "src/web",
+    "claude-pane",
     "assets/generators",
+    "assets/look",
+    "assets/forge",
     "assets/cards",
+    "assets/spells",
+    "assets/sparring",
     "assets/brand/rain.png",
     "assets/brand/cover.png",
     "assets/scenes",

@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
+import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
 import { chromeBin, waitFor, withGame } from "./support/browser.ts";
 
@@ -62,6 +63,95 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
       assert.equal(battleStage.battle, battleStage.stage2, "the battle screen draws the evolved slime");
     });
   } finally {
+    server.close();
+  }
+});
+
+test("the Art Forge shows three versions, keeps the one you pick, and opens the ready-made shelf", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-forge-"));
+  const store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("((document.body && document.body.innerText) || '')"));
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      await evalPage("G.go('forge')");
+      await waitFor(async () => /ART FORGE/.test(await text()), 5000, "the Art Forge");
+      assert.match(await text(), /Free, and works offline/, "with no wired hero, your own words are the first choice");
+      await evalPage("document.querySelector('#scene textarea').value = 'elf mage with a purple robe and an owl'");
+      assert.equal(await press("FORGE"), true);
+      await waitFor(async () => Number(await evalPage("document.querySelectorAll('.forge-takes button').length")) === 3, 8000, "three versions");
+      await evalPage("document.querySelectorAll('.forge-takes button')[2].click()");
+      assert.deepEqual(await evalPage("[...document.querySelectorAll('.forge-takes button')].map((b) => b.getAttribute('aria-pressed'))"), ["false", "false", "true"]);
+      assert.equal(await press("SAVE TO GUILD"), true);
+      await waitFor(async () => existsSync(join(store.root, "custom-art", "heroes")), 8000, "the saved hero");
+      assert.equal(readdirSync(join(store.root, "custom-art", "heroes")).length, 1);
+      assert.equal(await press("READY-MADE"), true);
+      await waitFor(async () => Number(await evalPage("document.querySelectorAll('.forge-takes button').length")) === 8, 8000, "the shelf");
+      const overflow = await evalPage("(() => { const s = document.querySelector('#scene').getBoundingClientRect(); return [...document.querySelectorAll('.forge-takes button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right; }); })()");
+      assert.match(await text(), /page 1 of 3/, "the page numbers are filled in");
+      assert.equal(overflow, true, "the shelf stays inside the screen");
+
+      // Opening the free way sends nothing by itself. Offline stays the default until Settings opts in.
+      assert.equal(await press("ONLINE (YOUR KEY)"), true);
+      await waitFor(async () => /Online painters are off/.test(await text()), 5000, "the online way stays off");
+      assert.equal(await evalPage("document.getElementById('forge-horde')"), null, "AI Horde is not a tick on the forge");
+      assert.equal(await press("OPEN SETTINGS"), true);
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-online-win')")), 5000, "online painter settings");
+      assert.match(await text(), /Off by default/);
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("a saved Cloudflare account can be replaced or removed, and consent gives the keyboard back", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-forge-key-"));
+  const store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("api.cloudflare.com")) throw new Error("the consent test must not send");
+    return real(input, init);
+  }) as typeof fetch;
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("((document.body && document.body.innerText) || '')"));
+      const key = (name: string) => evalPage(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true }))`);
+      await evalPage("G.cmd('freeKey', { account: '0123456789abcdef0123456789abcdef', token: 'cf-secret-token' }).then(() => G.cmd('freePrefs', { online: true, cloudflare: true })).then(() => G.refresh())");
+      await evalPage("G.go('settings', { from: 'town', painters: true })");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-replace')")), 5000, "the replace control");
+      assert.equal(await evalPage("document.getElementById('forge-cf-account')"), null, "the saved token is not shown again");
+      assert.match(await text(), /REPLACE CLOUDFLARE ACCOUNT/);
+      assert.match(await text(), /REMOVE CLOUDFLARE ACCOUNT/);
+      await evalPage("document.getElementById('forge-cf-replace').click()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-account')")), 5000, "the replacement fields");
+      await evalPage("document.getElementById('forge-cf-keep').click()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-remove')")), 5000, "the saved account again");
+      await evalPage("document.getElementById('forge-cf-remove').click()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-account')")) && !await evalPage("document.getElementById('forge-cf-remove')"), 5000, "the account form after removal");
+      assert.equal(await evalPage("G.state.forgeOnline.hasCloudflareKey"), false);
+
+      await evalPage("G.cmd('freeKey', { account: '0123456789abcdef0123456789abcdef', token: 'cf-secret-token' }).then(() => G.refresh()).then(() => G.go('forge', { mode: 'free' }))");
+      await waitFor(async () => /ONLINE \(YOUR KEY\)/.test(await text()), 5000, "the forge");
+      await evalPage("document.querySelector('#scene textarea').value = 'elf mage with a lantern'");
+      const before = String(await evalPage("[...document.querySelectorAll('#scene .menu button.sel')].map((b) => b.textContent).join('|')"));
+      await evalPage("(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes('FORGE')); b.click(); })()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-consent-win')")), 8000, "the consent window");
+      await key("ArrowDown");
+      assert.equal(await evalPage("document.querySelector('#forge-consent-win button.sel').textContent"), "ALWAYS FOR THIS SERVICE");
+      await key("ArrowDown");
+      await key("Enter");
+      await waitFor(async () => !await evalPage("document.getElementById('forge-consent-win')"), 5000, "consent closed");
+      await waitFor(async () => /Cancelled/.test(await text()), 5000, "nothing sent");
+      await key("ArrowDown");
+      const after = String(await evalPage("[...document.querySelectorAll('#scene .menu button.sel')].map((b) => b.textContent).join('|')"));
+      assert.notEqual(after, before, "arrow keys move the forge menu again");
+    });
+  } finally {
+    globalThis.fetch = real;
     server.close();
   }
 });
@@ -384,5 +474,87 @@ test("a retreat and a critical failure get their own heading, and trophy banners
     });
   } finally {
     server.close();
+  }
+});
+
+test("a new project is asked where it should live, and staying here goes to town", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-home-"));
+  new Store(dir).init();
+  const game = await startPlay(dir);
+  try {
+    await withGame(game.url, async (evalPage) => {
+      const press = async (label: string) => await evalPage(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      const text = async () => String(await evalPage("document.getElementById('scene').innerText"));
+      await waitFor(async () => (await press("NEW GAME")) === true, 5000, "the title menu");
+      await waitFor(async () => /WHERE SHOULD THIS PROJECT LIVE/.test(await text()), 5000, "the question");
+      await waitFor(async () => (await press("ONLY ON THIS COMPUTER")) === true, 30000, "the answers");
+      await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "the town");
+      // G.current() changes before the new state has arrived.
+      await waitFor(async () => (await evalPage("G.state.askHome")) === false, 5000, "the answer to be remembered");
+      await evalPage("G.cmd('settings', { language: 'ja' }).then(() => G.go('home', { from: 'settings' }))");
+      await waitFor(async () => /どこに置きますか/.test(await text()), 5000, "the question in Japanese");
+    });
+  } finally { game.close(); }
+});
+
+test("coming back to the same spell keeps the half-written draft", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-draft-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-draft-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const made = await evalPage("G.cmd('makeSpell', { draft: { title: 'Quiet Hands', plain: 'Changes little.', body: 'Change one thing.' } })") as { id: string };
+      await evalPage("G.refresh()");
+      await evalPage(`G.go('library', { spell: '${made.id}' })`);
+      await waitFor(async () => /EDIT/.test(String(await evalPage("document.body.innerText"))), 8000, "the edit button");
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      assert.equal(await press("EDIT"), true);
+      await waitFor(async () => Boolean(await evalPage("document.querySelector('.lib-field')")), 5000, "the draft");
+      await evalPage(`(() => { const f = [...document.querySelectorAll('.lib-field')].at(-1); f.value = 'Keep this draft.'; f.dispatchEvent(new Event('input')); })()`);
+      await evalPage(`G.go('library', { spell: '${made.id}' })`);
+      await waitFor(async () => /EDIT/.test(String(await evalPage("document.body.innerText"))), 5000, "the spell page again");
+      assert.equal(await press("EDIT"), true);
+      await waitFor(async () => Boolean(await evalPage("[...document.querySelectorAll('.lib-field')].some((f) => f.value === 'Keep this draft.')")), 5000, "the draft to still be there");
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("a sealed version can leave its page, and an opened version stays reachable while its parent is sealed", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-sealed-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-sealed-"));
+  const store = new Store(dir);
+  store.init();
+  const spells = join(store.root, "spells");
+  mkdirSync(spells, { recursive: true });
+  writeFileSync(join(spells, "quiet-hands.md"), writeSpell({ id: "quiet-hands", key: "quiet-hands", title: "Quiet Hands", plain: "Changes little.", version: "1", body: "Change one thing." }));
+  writeFileSync(join(spells, "quiet-hands-i.md"), writeSpell({ id: "quiet-hands-i", key: "quiet-hands-i", title: "Quiet Hands", plain: "Changes little.", version: "1", mark: "I", parent: { key: "quiet-hands", version: "1" }, root: "quiet-hands", changes: "Only pages.", body: "Change one page." }));
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.go('library', { spell: 'quiet-hands-i' })");
+      await waitFor(async () => /BREAK THE SEAL/.test(String(await evalPage("document.body.innerText"))), 8000, "the sealed version");
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      assert.equal(await press("Back"), true);
+      await waitFor(async () => /MAKE A SPELL/.test(String(await evalPage("document.body.innerText"))) && !/BREAK THE SEAL/.test(String(await evalPage("document.body.innerText"))), 5000, "the shelf after leaving a sealed version");
+    });
+  } finally {
+    server.close();
+  }
+  openSpell(store.root, "quiet-hands-i", spellHash(findSpell(store.root, "quiet-hands-i")));
+  const again = await startPlay(dir, 0);
+  try {
+    await withGame(again.url, async (evalPage) => {
+      await evalPage("G.go('library')");
+      await waitFor(async () => /Quiet Hands I/.test(String(await evalPage("document.body.innerText"))), 8000, "the opened version on the shelf");
+    });
+  } finally {
+    again.close();
   }
 });
