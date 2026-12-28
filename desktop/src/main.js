@@ -136,11 +136,19 @@ function open() {
     setInterval(() => {
       let text = '';
       try { text = fs.readFileSync(resizeFile, 'utf8').trim(); } catch { return; }
-      if (!text || text === last || !win || win.isDestroyed()) return;
+      if (!text || !win || win.isDestroyed()) return;
       const [w, h] = text.split('x').map(Number);
       if (!(w >= 768 && h >= 432)) return;
-      last = text;
-      win.setSize(w, h);
+      const [gw, gh] = win.getSize();
+      if (text !== last || gw !== w || gh !== h) {
+        last = text;
+        if (win.isMinimized()) win.restore();
+        if (win.isMaximized()) win.unmaximize();
+        win.setResizable(true);
+        win.setSize(w, h);
+      }
+      const [nw, nh] = win.getSize();
+      fs.writeFileSync(`${resizeFile}.size`, `${nw}x${nh}`);
     }, 100);
   }
 }
