@@ -495,3 +495,32 @@ test("a new project is asked where it should live, and staying here goes to town
     });
   } finally { game.close(); }
 });
+
+test("coming back to the same spell keeps the half-written draft", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-draft-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-draft-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const made = await evalPage("G.cmd('makeSpell', { draft: { title: 'Quiet Hands', plain: 'Changes little.', body: 'Change one thing.' } })") as { id: string };
+      await evalPage("G.refresh()");
+      await evalPage(`G.go('library', { spell: '${made.id}' })`);
+      await waitFor(async () => /EDIT/.test(String(await evalPage("document.body.innerText"))), 8000, "the edit button");
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      assert.equal(await press("EDIT"), true);
+      await waitFor(async () => Boolean(await evalPage("document.querySelector('.lib-field')")), 5000, "the draft");
+      await evalPage(`(() => { const f = [...document.querySelectorAll('.lib-field')].at(-1); f.value = 'Keep this draft.'; f.dispatchEvent(new Event('input')); })()`);
+      await evalPage(`G.go('library', { spell: '${made.id}' })`);
+      await waitFor(async () => /EDIT/.test(String(await evalPage("document.body.innerText"))), 5000, "the spell page again");
+      assert.equal(await press("EDIT"), true);
+      await waitFor(async () => Boolean(await evalPage("[...document.querySelectorAll('.lib-field')].some((f) => f.value === 'Keep this draft.')")), 5000, "the draft to still be there");
+    });
+  } finally {
+    server.close();
+  }
+});
