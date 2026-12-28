@@ -38,6 +38,7 @@ test("one bad entry in the public file is left out, and a file that isn't a shel
 });
 
 test("nothing is fetched without a yes, a no forgets the copy, and a dead connection leaves the copy alone", async () => {
+  process.env.FCRPG_SHARING = "open";
   const home = player();
   let asked = 0;
   const get = (async (url: string, o: RequestInit) => { asked++; assert.match(url, /^https:\/\/raw\.githubusercontent\.com\//); assert.equal(o.redirect, "error"); assert.equal(o.headers, undefined, "nothing about the player goes along"); return new Response(JSON.stringify(shelfOf({ spell: kenji() }))); }) as unknown as typeof fetch;
@@ -55,9 +56,11 @@ test("nothing is fetched without a yes, a no forgets the copy, and a dead connec
   assert.equal(spellShelf(home).length, 7);
   shelfOnline(false);
   assert.deepEqual([spellShelf(home).length, shelfCopy().shelf.spells.length], [6, 0]);
+  delete process.env.FCRPG_SHARING;
 });
 
 test("a shared spell arrives sealed, and a reported or withdrawn one leaves the heroes who carry it", async () => {
+  process.env.FCRPG_SHARING = "open";
   const home = player(), c = hero(), spell = kenji();
   await online(shelfOf({ spell }));
   const s = findSpell(home, "shared-feather-step-kenji");
@@ -76,9 +79,11 @@ test("a shared spell arrives sealed, and a reported or withdrawn one leaves the 
   }
   await online(shelfOf({ spell: { ...kenji(), key: "trap-sense" } }));
   assert.equal(spellShelf(home).filter((x) => x.key === "trap-sense").length, 1, "it can't pose as one of the Library's own");
+  delete process.env.FCRPG_SHARING;
 });
 
 test("when yours is accepted it trades its numeral for the letter and keeps its record", async () => {
+  process.env.FCRPG_SHARING = "open";
   const home = player(), c = hero();
   const mine = makeSpell(home, { title: "", plain: "p", body: "My own way of doing it, one careful line at a time.", changes: "Mine" }, "feather-step");
   teach(home, c, mine.id);
@@ -90,6 +95,7 @@ test("when yours is accepted it trades its numeral for the letter and keeps its 
   const now = spellShelf(home).filter((x) => x.key === mine.key);
   assert.deepEqual(now.map((x) => [spellName(x), x.yours, x.shared, x.id]), [["Feather Step Epsilon", true, true, mine.id]]);
   assert.equal(spellRecord(w, now[0]).won, 1);
+  delete process.env.FCRPG_SHARING;
 });
 
 test("what becomes public is only the spell: the name the player chose, the credit, and the nearest public ancestor", () => {
@@ -138,7 +144,11 @@ test("until sharing opens, the game offers nothing and refuses to go online", as
     assert.deepEqual((await state()).sharing, { open: false, online: false });
     assert.match(String((await cmd({ cmd: "shelfOnline", on: true })).message), /isn't open/);
     assert.match(String((await cmd({ cmd: "publicSpell", spell: mine.id })).message), /isn't open/);
+    assert.match(String((await cmd({ cmd: "reportSpell", spell: mine.id })).message), /isn't open/);
     assert.equal((await cmd({ cmd: "refreshShelf" })).changed, false);
+    shelfOnline(true);
+    assert.equal(spellShelf(store.root).some((s) => s.shared), false, "a leftover yes still shows nothing while sharing is closed");
+    shelfOnline(false);
     process.env.FCRPG_SHARING = "open";
     const r = await cmd({ cmd: "publicSpell", spell: mine.id, name: "Mika", hall: false });
     assert.deepEqual([(r.spell as Spell).author, r.problems, r.paste], ["Mika", [], false]);

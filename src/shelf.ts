@@ -13,6 +13,8 @@ import { configDir } from "./trust.ts";
 
 /** Sharing opens last, once a few invited players have tried it. Until then no screen offers it and nothing is fetched. */
 export const SHARING_OPEN = false;
+/** Closed until sharing opens for everyone. The variable lets an invited player, or a test, look inside before that. */
+export function sharingOpen(): boolean { return SHARING_OPEN || process.env.FCRPG_SHARING === "open"; }
 const PROJECT = "https://github.com/ishboogoo/fantasy-code-rpg";
 const SHELF_URL = "https://raw.githubusercontent.com/ishboogoo/fantasy-code-rpg/shelf/shelf.json";
 const MAX_SHELF_BYTES = 4 * 1024 * 1024;
@@ -108,6 +110,7 @@ export function shelfOnline(on: boolean): void { keepCopy(on ? { ...shelfCopy(),
 
 /** Fetch the public file if the player allows it and the copy is older than ten minutes. True when something changed. */
 export async function refreshShelf(get: typeof fetch = fetch, url = SHELF_URL): Promise<boolean> {
+  if (!sharingOpen()) return false;
   const old = shelfCopy();
   if (!old.online || (old.at && Date.now() - Date.parse(old.at) < FRESH_MS)) return false;
   const res = await get(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
@@ -120,7 +123,7 @@ export async function refreshShelf(get: typeof fetch = fetch, url = SHELF_URL): 
 
 /** Shared spells the game may show: not hidden, not withdrawn, and only while the player is online by choice. */
 export function sharedSpells(): Spell[] {
-  if (!existsSync(copyFile())) return [];
+  if (!sharingOpen() || !existsSync(copyFile())) return [];
   const file = statSync(copyFile()), stamp = `${copyFile()} ${file.mtimeMs} ${file.size}`;
   if (read?.stamp !== stamp) read = { stamp, spells: shown(shelfCopy()) };
   return read.spells;

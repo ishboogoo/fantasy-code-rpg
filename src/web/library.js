@@ -447,6 +447,7 @@
 
   /** Going online for shared spells is a choice, made once and taken back as easily. */
   function shared() {
+    if (!(G.state.sharing || {}).open) { G.go('library'); return; }
     var on = (G.state.sharing || {}).online;
     wizard(t(on ? 'lib.sayingOnline' : 'lib.sayingOffline'), { page: 'shared' });
     var right = G.win(340, 8, 800, 516, 'scroll');
@@ -462,6 +463,7 @@
   var signed = { name: '', hall: false }; // the name you want on a shared spell, for this visit
   /** Exactly what everyone will read. The game sends nothing: GitHub's form opens and you press Submit there. */
   function forEveryone(params) {
+    if (!(G.state.sharing || {}).open) { G.go('library'); return; }
     var back = function () { G.go('library', { spell: params.spell }); };
     G.cmd('publicSpell', { spell: params.spell, name: signed.name, hall: signed.hall }).then(function (r) {
       if (G.current() !== 'library') return;

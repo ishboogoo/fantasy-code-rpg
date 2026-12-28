@@ -146,6 +146,13 @@
     ['The wizard has answered.', '師匠が答えました。'],
     ['Say what went wrong.', '何が起きたか書いてください。'],
     ['Counted as a lost battle for {a}.', '「{a}」の負けとして数えました。'],
+    ["Sharing isn't open yet.", '共有はまだ開いていません。'],
+    ['Only a spell you made can go on the shared shelf.', 'みんなの棚に置けるのは、あなたが作った呪文だけです。'],
+    ['The Library looks at the shared shelf.', '書庫がみんなの棚を見ます。'],
+    ['The Library stays offline.', '書庫はオフラインのままです。'],
+    ["The shared shelf didn't answer. The copy on this computer still works.", 'みんなの棚が応答しませんでした。このパソコンにある控えは、まだ使えます。'],
+    ['The shared shelf is too large to read.', 'みんなの棚は大きすぎて読めません。'],
+    ["That isn't a shared shelf this version of the game can read.", 'この版のゲームでは読めない共有の棚です。'],
   ];
   var GEAR = {
     'weapon-typecheck': ['型見の剣', '番のあとに、名前や形の食いちがいを調べます。', 'tsconfig.json があれば tsc --noEmit を実行。'],
