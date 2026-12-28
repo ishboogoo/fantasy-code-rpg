@@ -136,6 +136,14 @@ function shown(c: Copy): Spell[] {
   return c.shelf.spells.flatMap((s) => s.text && !s.hidden ? [{ ...parseSpell(s.text), mark: s.letter ? letter(s.letter) : undefined }] : []);
 }
 
+/** Keys a person has hidden or withdrawn. A local copy of one of these must leave the heroes who carry it. */
+export function moderatedSharedKeys(): Set<string> {
+  if (!sharingOpen()) return new Set();
+  const c = shelfCopy();
+  if (!c.online) return new Set();
+  return new Set(c.shelf.spells.filter((s) => s.hidden || s.withdrawn).map((s) => s.key));
+}
+
 // ---------- Giving one ----------
 
 export type ShareProblem = "long" | "plain" | "same" | "changes" | "licence" | "runs" | "web" | "secrets" | "overrides" | "private" | "parent" | "twin" | "here";
@@ -149,7 +157,7 @@ export function blocks(p: ShareProblem[]): boolean { return p.some((x) => !SOFT.
  * keeper on GitHub, which trusts nothing the form says. It only knows some patterns: a person still reads every word.
  */
 export function shareProblems(s: Spell, shelf: SharedShelf, mine: string[] = []): ShareProblem[] {
-  const out: ShareProblem[] = [], all = [s.title, s.plain, s.changes ?? "", s.author ?? "", s.credits ?? "", s.body].join("\n");
+  const out: ShareProblem[] = [], all = writeSpell(s);
   const known = new Map<string, Spell>([...builtInSpells().map((x) => [x.key, x] as const), ...shelf.spells.flatMap((x) => x.text ? [[x.key, parseSpell(x.text)] as const] : [])]);
   const old = shelf.spells.find((x) => x.key === s.key), now = known.get(s.key);
   if (s.body.length > MAX_SHARED_CHARS) out.push("long");
@@ -175,7 +183,7 @@ export function publicSpell(mine: ShelfSpell[], s: ShelfSpell, name: string, she
   const open = new Set([...builtInSpells().map((x) => x.key), ...shelf.spells.filter((x) => x.text).map((x) => x.key)]);
   let up = s.parent;
   for (let n = 0; up && !open.has(up.key) && n < 50; n++) up = mine.find((x) => x.key === up!.key)?.parent;
-  const { builtIn: _b, open: _o, yours: _y, shared: _s, mark: _m, parent: _p, root: _r, ...rest } = s;
+  const { builtIn: _b, open: _o, yours: _y, shared: _s, mark: _m, parent: _p, root: _r, source: _src, ...rest } = s;
   return parseSpell(writeSpell({ ...rest, id: s.key.slice(0, 40), author: cleanLine(name, 40) || "A player", licence: s.licence ?? "MIT", ...(up ? { parent: up, root: familyOf(s) } : {}) }));
 }
 

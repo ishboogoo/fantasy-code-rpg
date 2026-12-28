@@ -478,7 +478,7 @@
       name.addEventListener('change', again); hall.addEventListener('change', again);
       r.problems.forEach(function (p) { right.appendChild(el('div', 'warn lib-small', '⚠ ' + t('lib.problem.' + p))); });
       right.appendChild(el('div', 'label', t('lib.allPublic')));
-      [[t('lib.itsName'), s.title], [t('lib.inALine'), s.plain], [t('lib.isDifferent'), s.changes], [t('lib.from'), s.author], [t('lib.licence'), s.licence], [t('lib.alsoBy'), s.credits]].forEach(function (x) { if (x[1]) right.appendChild(el('div', 'lib-small', x[0] + ': ' + x[1])); });
+      [[t('lib.itsName'), s.title], [t('lib.inALine'), s.plain], [t('lib.isDifferent'), s.changes], [t('lib.from'), s.author], [t('lib.licence'), s.licence], [t('lib.alsoBy'), s.credits], [t('lib.source'), s.source]].forEach(function (x) { if (x[1]) right.appendChild(el('div', 'lib-small', x[0] + ': ' + x[1])); });
       right.appendChild(lesson(s.body));
       right.appendChild(el('div', 'quiet lib-small', t(r.paste ? 'lib.formPaste' : 'lib.formHelp')));
       G.menu(G.win(340, 536, 800, null), [

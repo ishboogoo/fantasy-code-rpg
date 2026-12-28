@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPlay } from "../src/play.ts";
 import { emptyShelf, GREEK, letter, MAX_SHARED_CHARS, nextLetter, parseShelf, publicSpell, refreshShelf, shareLink, shareProblems, SHARING_OPEN, shelfCopy, shelfOnline, type SharedShelf } from "../src/shelf.ts";
-import { encodeSpell, findSpell, makeSpell, openSpell, parseSpell, readSpellShare, readySpells, spellHash, spellName, spellRecord, spellShelf, spellTrial, teach, writeSpell, type Spell } from "../src/spells.ts";
+import { addSpell, encodeSpell, findSpell, makeSpell, openSpell, parseSpell, readSpellShare, readySpells, spellHash, spellName, spellRecord, spellShelf, spellTrial, teach, writeSpell, type Spell } from "../src/spells.ts";
 import { Store } from "../src/store.ts";
 import type { Character, Enemy, World } from "../src/types.ts";
 
@@ -82,6 +82,19 @@ test("a shared spell arrives sealed, and a reported or withdrawn one leaves the 
   delete process.env.FCRPG_SHARING;
 });
 
+test("a reported public spell also leaves a copy that arrived by share code", async () => {
+  process.env.FCRPG_SHARING = "open";
+  const home = player(), c = hero(), spell = kenji();
+  const local = addSpell(home, encodeSpell(spell));
+  teach(home, c, local.id);
+  await online(shelfOf({ spell }));
+  assert.equal(readySpells(home, c).some((x) => x.id === local.id), true);
+  await online(shelfOf({ spell, hidden: true }));
+  assert.deepEqual(readySpells(home, c), []);
+  assert.equal(spellShelf(home).some((x) => x.key === spell.key), false);
+  delete process.env.FCRPG_SHARING;
+});
+
 test("when yours is accepted it trades its numeral for the letter and keeps its record", async () => {
   process.env.FCRPG_SHARING = "open";
   const home = player(), c = hero();
@@ -106,6 +119,8 @@ test("what becomes public is only the spell: the name the player chose, the cred
   assert.deepEqual([out.author, out.parent?.key, out.root, out.mark], ["Mika", "feather-step", "feather-step", undefined], "the first try was never shared, so it isn't named");
   assert.equal(publicSpell(spellShelf(home), two, "", emptyShelf()).author, "A player");
   assert.deepEqual(shareProblems(out, emptyShelf()), []);
+  assert.equal(publicSpell(spellShelf(home), { ...two, source: "/Users/alice/private-project" }, "Mika", emptyShelf()).source, undefined);
+  assert.ok(shareProblems({ ...out, source: "/Users/alice/private-project" }, emptyShelf()).includes("private"));
   const link = shareLink(out, "Mika"), q = new URL(link.url);
   assert.equal(q.origin + q.pathname, "https://github.com/ishboogoo/fantasy-code-rpg/issues/new");
   assert.deepEqual(readSpellShare(q.searchParams.get("code")!), out);

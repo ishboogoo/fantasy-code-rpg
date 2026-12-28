@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLine } from "./heroes.ts";
-import { sharedSpells } from "./shelf.ts";
+import { moderatedSharedKeys, sharedSpells } from "./shelf.ts";
 import { configDir } from "./trust.ts";
 import type { BattleReport, Character, Enemy, SpellTrouble, SpellUse, World } from "./types.ts";
 
@@ -212,7 +212,7 @@ const guildFile = (home: string, id: string): string => join(guildDir(home), `${
 
 /** Every spell the wizard can show: the game's own, then the guild's. `home` is the .fcrpg folder. */
 export function spellShelf(home: string): ShelfSpell[] {
-  const out = [...builtInSpells()], shared = sharedSpells();
+  const out = [...builtInSpells()], shared = sharedSpells(), gone = moderatedSharedKeys();
   if (!existsSync(guildDir(home)) && !shared.length) return out;
   const mine = openedFile(), opened = new Set(mine.opened);
   for (const f of existsSync(guildDir(home)) ? readdirSync(guildDir(home)).sort() : []) {
@@ -223,6 +223,8 @@ export function spellShelf(home: string): ShelfSpell[] {
       const s = parseSpell(readFileSync(join(guildDir(home), f), "utf8"));
       // Nothing in a project may answer to the name of a spell that ships with the game.
       if (out.some((x) => x.builtIn && x.key === s.key)) s.key = keyFor(s.title, s.author, `not-the-library:${s.source ?? ""}`);
+      // A reported or withdrawn public spell also leaves a copy that arrived by share code.
+      if (gone.has(s.key) && !mine.made.includes(s.key)) continue;
       out.push({ ...s, id, builtIn: false, open: opened.has(spellHash(s)), yours: mine.made.includes(s.key) });
     } catch { /* not a spell: leave it out */ }
   }
