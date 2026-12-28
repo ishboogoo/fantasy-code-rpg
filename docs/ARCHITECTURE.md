@@ -51,6 +51,7 @@ flowchart LR
 | `src/gate.ts` | The Gatekeeper: classifies each tool call against the character's tier; read-only shell commands count as reading. A quest battlefield, when set, blocks writes outside its file globs. | no — pure |
 | `src/quests.ts` | The six quest types and their defaults; the Law's keyword classifier. | no — pure |
 | `src/council.ts` | The Council: decision cascade (Law → Ledger → Seer → Trial → You), decision records and outcomes, Thompson-sampling maths. | `chronicle/decisions.jsonl`, `outcomes.jsonl` |
+| `src/shelf.ts` | The shared shelf: reads one public file of spells, only after a yes, and keeps a copy; Greek letters; the checks before a spell may become public. Sends nothing. | one public file on GitHub, the player's config folder |
 | `src/wizard.ts` | The master wizard: helps a player put a habit into words. One AI run per answer, in an empty folder, and he only proposes: the player keeps, changes or throws away. | one read-only AI run |
 | `src/ledger.ts` | Win records per quest type × hero, from battle reports. | no — pure |
 | `src/enemies.ts` | Enemy states (lurking, engaged, review, defeated, enraged, escaped), read from battles, the Treasure Vault, retries and closes. | no — pure |
