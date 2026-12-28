@@ -138,7 +138,11 @@ function guardFailed(e: unknown): never {
   writeSync(2, guardFailure(why) + "\n");
   process.exit(2);
 }
-if (GUARD) process.on("uncaughtException", guardFailed);
+if (GUARD) {
+  process.on("uncaughtException", guardFailed);
+  // A broken promise would otherwise end with exit 1, and the apps treat that as "no verdict".
+  process.on("unhandledRejection", guardFailed);
+}
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

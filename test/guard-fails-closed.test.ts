@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeHooks, codexHookArgs } from "../src/hooks.ts";
@@ -41,4 +41,17 @@ test("apps that can are told that no verdict means no", () => {
   const c = { gate: "g", stop: "s" };
   assert.match(JSON.stringify(claudeHooks(c)), /"PreToolUse":.*"onFailure":"block".*"Stop"/);
   assert.match(codexHookArgs(c)[1], /onFailure="block"/);
+});
+
+test("the Gatekeeper refuses when a promise breaks, not only when it throws", () => {
+  const inject = join(mkdtempSync(join(tmpdir(), "sp-guard-reject-")), "reject.mjs");
+  writeFileSync(inject, "setTimeout(() => { Promise.reject(new Error('boom')); }, 30);\n");
+  const r = spawnSync(process.execPath, ["--import", inject, CLI, "gate", "--cli", "claude"], {
+    encoding: "utf8",
+    input: JSON.stringify({ tool_name: "Read", tool_input: { file_path: "a.txt" } }),
+    env: { ...process.env, FCRPG_CHARACTER: "aria", FCRPG_HOME: "/no/such/guild", FCRPG_CWD: tmpdir() },
+  });
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /Gatekeeper itself failed.*boom/);
+  assert.equal(readFileSync(CLI, "utf8").includes('process.on("unhandledRejection", guardFailed)'), true);
 });
