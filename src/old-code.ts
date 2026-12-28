@@ -5,6 +5,9 @@
 // rebuilt pass on the old code by design. It happens in the battle's own copy, which has everything
 // installed that the check needs, and the copy is put back exactly as it was.
 
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { runProcess, runShell } from "./adapters/adapter.ts";
 import { isTestFile } from "./check-ground.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
@@ -33,6 +36,21 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
   if (!tests.length || tests.length > 200 || !changed.some((c) => !isTestFile(c.file) && !WORDS_ONLY.test(c.file))) return [];
 
   const tries: OldCodeTry[] = [];
+  const tidy = async () => { await git("reset", "-q", "--hard", "HEAD"); await git("clean", "-qfd"); };
+  const ignored = async () => {
+    const listed = await git("ls-files", "-z", "--others", "--ignored", "--exclude-standard");
+    return listed.code === 0 ? listed.stdout.split("\0").filter(Boolean) : [];
+  };
+  await tidy();
+  // Checks write into ignored folders such as dist/. git clean leaves those, so keep a copy and put it back.
+  const kept = new Set(await ignored());
+  const snap = mkdtempSync(join(tmpdir(), "fcrpg-old-"));
+  for (const file of kept) {
+    const from = join(inst.path, file);
+    if (!existsSync(from)) continue;
+    mkdirSync(dirname(join(snap, file)), { recursive: true });
+    cpSync(from, join(snap, file));
+  }
   try {
     const old = await git("restore", `--source=${inst.base}`, "--staged", "--worktree", "--", ".");
     const mixed = old.code === 0 ? await git("--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--", ...tests) : old;
@@ -43,8 +61,15 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
     }
   } finally {
     // The branch never moved, so this brings back the battle's work and drops anything the check left behind.
-    await git("reset", "-q", "--hard", "HEAD");
-    await git("clean", "-qfd");
+    await tidy();
+    for (const file of await ignored()) if (!kept.has(file)) rmSync(join(inst.path, file), { force: true });
+    for (const file of kept) {
+      const from = join(snap, file);
+      if (!existsSync(from)) continue;
+      mkdirSync(dirname(join(inst.path, file)), { recursive: true });
+      cpSync(from, join(inst.path, file));
+    }
+    rmSync(snap, { recursive: true, force: true });
   }
   return tries;
 }

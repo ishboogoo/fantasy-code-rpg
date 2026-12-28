@@ -55,6 +55,19 @@ test("a test that notices the change fails on the old code; one that doesn't is 
   assert.equal(existsSync(join(empty.path, "extra.cjs")), true);
 });
 
+test("a check that rebuilds an ignored folder leaves the battle's own build in place", async () => {
+  const BUILD = `"${process.execPath}" -e "const fs=require('fs'); fs.mkdirSync('dist',{recursive:true}); fs.writeFileSync('dist/sum.cjs', fs.readFileSync('sum.cjs')); if (require('./dist/sum.cjs').add(2,2)!==4) process.exit(1);"`;
+  const c = copy({ "sum.cjs": OLD, ".gitignore": "installed/\ndist/\n" }, { "sum.cjs": NEW, "test/sum.t.cjs": GOOD });
+  mkdirSync(join(c.path, "dist"));
+  writeFileSync(join(c.path, "dist", "sum.cjs"), NEW);
+  const tries = await tryOnOldCode(quest(BUILD), c.inst, met);
+  assert.equal(tries[0]!.passesOnOldCode, false);
+  assert.equal(readFileSync(join(c.path, "sum.cjs"), "utf8"), NEW);
+  assert.equal(readFileSync(join(c.path, "dist", "sum.cjs"), "utf8"), NEW);
+  assert.equal(readFileSync(join(c.path, "installed", "tool.txt"), "utf8"), "kept");
+  assert.equal(c.git("status", "--porcelain"), "");
+});
+
 test("one check that notices is enough, and a check that ran out of time says nothing", async () => {
   const c = copy({ "sum.cjs": OLD }, { "sum.cjs": NEW, "test/sum.t.cjs": GOOD });
   const q = quest(); q.criteria.push({ id: "lint", description: "lint", met: false, check: `"${process.execPath}" -e 0` });
@@ -71,12 +84,6 @@ test("nothing runs when there is nothing to learn", async () => {
   assert.deepEqual(await tried({ "sum.cjs": NEW, "test/sum.t.cjs": EMPTY }, new Set()), [], "the check doesn't pass now");
   assert.deepEqual(await tryOnOldCode(quest(), undefined, met), [], "no private copy");
 });
-  assert.equal(await allSaved(loose.inst), true, "what git ignores isn't work");
-  writeFileSync(join(loose.path, "unsaved.txt"), "mine");
-  assert.equal(await allSaved(loose.inst), false, "so battle() leaves such a copy alone");
-  assert.equal(await allSaved(undefined), false);
-});
-
 test("tests are known by the names projects give them", () => {
   for (const f of ["test/a.ts", "src/a.test.ts", "src/__tests__/a.js", "pkg/a_test.go", "tests/test_a.py", "app/test_a.py", "spec/a_spec.rb", "src/test/java/ATest.java", "Core/SumTests.cs", "src/日本語.test.ts"]) assert.ok(isTestFile(f), f);
   for (const f of ["src/a.ts", "src/contest.ts", "src/latest.py", "docs/testing.md", "Greatest.java"]) assert.ok(!isTestFile(f), f);
