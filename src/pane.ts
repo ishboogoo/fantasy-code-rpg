@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AskBook, NEED_WORDS } from "./asks.ts";
+import { refillMp } from "./economy.ts";
 import { CheckpointBook } from "./commands.ts";
 import { title } from "./rules.ts";
 import { configDir } from "./trust.ts";
@@ -126,6 +127,8 @@ export function follow(live: Live | null, e: Record<string, unknown>): Live | nu
 
 export function paneState(store: Store, live: Live | null): PaneState {
   const w = store.load();
+  // Same refill the browser shows. This look does not write the guild file.
+  for (const c of w.party) refillMp(c);
   const lang = w.settings?.language === "ja" ? "ja" : "en";
   const t = WORDS[lang];
   const name = (id: string): string => w.party.find((c) => c.id === id)?.name ?? id;
@@ -239,7 +242,8 @@ export function startPaneFeed(store: Store, fighting: () => string | null): Pane
   };
   /** Changes when anything the pane shows may have changed, so the guild is only read then. */
   const now = (): string => [join(store.root, "world.json"), join(store.chronicleDir, "asks"), join(store.chronicleDir, "checkpoints"), store.pauseFile]
-    .map((p) => { try { return statSync(p).mtimeMs; } catch { return 0; } }).join() + JSON.stringify(live);
+    .map((p) => { try { return statSync(p).mtimeMs; } catch { return 0; } }).join() + JSON.stringify(live)
+    + store.load().party.map((c) => c.mp && Date.now() - new Date(c.mp.lastRefill).getTime() >= c.mp.refillHours * 3_600_000 ? "1" : "0").join();
 
   const drop = (): void => { try { unlinkSync(file); } catch { /* never written */ } last = stamp = ""; };
   const tick = (): void => {

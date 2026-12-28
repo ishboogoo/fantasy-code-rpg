@@ -36,6 +36,14 @@ test("the pane's file says who needs the player, and holds no keys, prompts, com
   assert.doesNotMatch(JSON.stringify(s), /secret|private|npm run|anthropic/i);
 });
 
+test("the pane shows MP after a refill, the same as the game", () => {
+  const store = guild();
+  const w = store.load();
+  w.party[0]!.mp = { current: 0, max: 10, refillHours: 1, lastRefill: new Date(Date.now() - 2 * 3_600_000).toISOString() };
+  store.save(w);
+  assert.deepEqual(paneState(store, null).heroes.find((h) => h.name === "Aria")!.mp, [10, 10]);
+});
+
 test("the pane speaks the player's language", () => {
   const store = guild();
   const w = store.load(); w.settings!.language = "ja"; store.save(w);
