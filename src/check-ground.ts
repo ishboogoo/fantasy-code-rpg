@@ -19,7 +19,9 @@ const SETTINGS = new RegExp("^(?:" + [
   "cargo\\.toml", "build\\.rs", "build\\.gradle(?:\\.kts)?", "settings\\.gradle(?:\\.kts)?", "gradle\\.properties", "gradlew(?:\\.bat)?", "mvnw(?:\\.cmd)?", "pom\\.xml",
   "phpunit\\.xml(?:\\.dist)?", "composer\\.json", "\\.gitignore", "\\.env.*",
 ].join("|") + ")$", "i");
-const TEST = /(^|\/)(tests?|__tests__|spec)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]*\.py$/i;
+const TEST = /(^|\/)(tests?|__tests__|__snapshots__|spec)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]*\.py$/i, TEST_CLASS = /Tests?\.(java|kt|cs|swift|php|scala)$/;
+/** A test, or something that belongs to tests, by the names projects give them. */
+export const isTestFile = (path: string): boolean => TEST.test(path) || TEST_CLASS.test(path);
 
 interface Pkg { scripts?: Record<string, string>; [k: string]: unknown }
 const parse = (text: string): Pkg => { try { const j = JSON.parse(text) as unknown; return j && typeof j === "object" ? j as Pkg : {}; } catch { return {}; } };
@@ -54,7 +56,7 @@ export async function movedGround(cwd: string, base: string, check: string): Pro
     if (basename(f) === "package.json") {
       const was = await git("show", `${base}:./${f}`);
       if (running(parse(was.code === 0 ? was.stdout : "{}")) !== running(parse(now(f)))) files.push(f);
-    } else if (SETTINGS.test(basename(f)) || (!TEST.test(f) && [...words].some((w) => w === f || f.replace(/\.\w+$/, "") === w || (/[*?]|\/$/.test(w) && f.startsWith(w.replace(/[*?].*$/, "")) && w.replace(/[*?].*$/, "") !== "")))) files.push(f);
+    } else if (SETTINGS.test(basename(f)) || (!isTestFile(f) && [...words].some((w) => w === f || f.replace(/\.\w+$/, "") === w || (/[*?]|\/$/.test(w) && f.startsWith(w.replace(/[*?].*$/, "")) && w.replace(/[*?].*$/, "") !== "")))) files.push(f);
   }
   files.sort();
   const hash = createHash("sha256");
