@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
+import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
 import { chromeBin, waitFor, withGame } from "./support/browser.ts";
 
@@ -522,5 +523,38 @@ test("coming back to the same spell keeps the half-written draft", { skip: !chro
     });
   } finally {
     server.close();
+  }
+});
+
+test("a sealed version can leave its page, and an opened version stays reachable while its parent is sealed", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-sealed-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-sealed-"));
+  const store = new Store(dir);
+  store.init();
+  const spells = join(store.root, "spells");
+  mkdirSync(spells, { recursive: true });
+  writeFileSync(join(spells, "quiet-hands.md"), writeSpell({ id: "quiet-hands", key: "quiet-hands", title: "Quiet Hands", plain: "Changes little.", version: "1", body: "Change one thing." }));
+  writeFileSync(join(spells, "quiet-hands-i.md"), writeSpell({ id: "quiet-hands-i", key: "quiet-hands-i", title: "Quiet Hands", plain: "Changes little.", version: "1", mark: "I", parent: { key: "quiet-hands", version: "1" }, root: "quiet-hands", changes: "Only pages.", body: "Change one page." }));
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      await evalPage("G.go('library', { spell: 'quiet-hands-i' })");
+      await waitFor(async () => /BREAK THE SEAL/.test(String(await evalPage("document.body.innerText"))), 8000, "the sealed version");
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      assert.equal(await press("Back"), true);
+      await waitFor(async () => /MAKE A SPELL/.test(String(await evalPage("document.body.innerText"))) && !/BREAK THE SEAL/.test(String(await evalPage("document.body.innerText"))), 5000, "the shelf after leaving a sealed version");
+    });
+  } finally {
+    server.close();
+  }
+  openSpell(store.root, "quiet-hands-i", spellHash(findSpell(store.root, "quiet-hands-i")));
+  const again = await startPlay(dir, 0);
+  try {
+    await withGame(again.url, async (evalPage) => {
+      await evalPage("G.go('library')");
+      await waitFor(async () => /Quiet Hands I/.test(String(await evalPage("document.body.innerText"))), 8000, "the opened version on the shelf");
+    });
+  } finally {
+    again.close();
   }
 });
