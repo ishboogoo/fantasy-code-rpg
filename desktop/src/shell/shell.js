@@ -21,7 +21,7 @@
 
   function updateWords() {
     const u = s.update, v = { v: u.version, p: u.percent };
-    return { idle: t('updCheck'), off: t('updOff'), checking: t('updChecking'), current: t('updCurrent'), downloading: t('updDownloading', v), ready: t('updReady', v), error: t('updError') }[u.status];
+    return { idle: t('updCheck'), off: t('updOff'), checking: t('updChecking'), current: t('updCurrent'), downloading: t('updDownloading', v), ready: t('updReady', v), available: t('updAvailable', v), error: t('updError') }[u.status];
   }
 
   function draw(next) {
@@ -39,7 +39,7 @@
     $('home').hidden = open;
     text($('leave'), t('leave'));
     text($('guild'), open ? (s.playing.practice ? t('practiceTag') : s.playing.name) : '');
-    $('bar-update').hidden = s.update.status !== 'ready';
+    $('bar-update').hidden = s.update.status !== 'ready' && s.update.status !== 'available';
     text($('bar-update'), updateWords());
 
     text($('play-title'), s.opening ? t('starting') : t('play'));
@@ -81,7 +81,7 @@
 
     text($('version'), t('version', { v: s.version }));
     text($('update'), updateWords());
-    $('update').classList.toggle('ready', s.update.status === 'ready');
+    $('update').classList.toggle('ready', s.update.status === 'ready' || s.update.status === 'available');
     text($('lang'), s.lang === 'ja' ? 'English' : '日本語');
 
     $('veil').hidden = !s.ask;

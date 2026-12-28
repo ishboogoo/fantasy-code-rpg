@@ -1,6 +1,6 @@
 # Fantasy Code RPG, the desktop app
 
-Double-click to play, no terminal, and new versions install themselves. Windows first.
+Double-click to play, no terminal. Until the app is code-signed, a new release is only a notice with a link. Windows first.
 
 The app is a thin window around the game, not a second version of it. Inside it are the **exact files published to npm** and an official **Node**, and it runs the same local server as `fcrpg play`: on `127.0.0.1` only, with a one-time key. The npm package knows nothing about this folder and keeps its zero dependencies.
 
@@ -26,7 +26,8 @@ The first time an unsigned installer is opened, Windows may say **"Windows prote
 | `src/env.js` | The current PATH, so a tool installed a minute ago is found |
 | `src/folders.js` | Which folders are fine to open; turning on save points |
 | `src/tools.js` | The two set-up commands the app can open, in a window the player can see |
-| `src/updates.js` | When an update may install |
+| `src/updates.js` | Checks GitHub releases. `AUTO_INSTALL` stays off until the app is code-signed: then it only shows the version and a link |
+| `src/verify.js` | Refuses an unsigned or badly signed desktop file (minisign / Ed25519) |
 
 **Why a separate Node?** The Gatekeeper is a command Claude Code runs before every tool a hero uses, and the game builds it from the program it is running on. If that were the app itself, each check would try to open another window. It also lets the app switch off Electron's "run as Node" mode.
 
@@ -36,7 +37,7 @@ The first time an unsigned installer is opened, Windows may say **"Windows prote
 - Pages can't use the camera, microphone, location or notifications, or read the clipboard. The game may copy to the clipboard, and its screenshot button can capture its own page only. Links open in the player's browser, `https` only.
 - Drives, the home folder and system folders can't be opened as a project.
 - Closing during a battle asks first, then stops the heroes and everything they started. If the app crashes or is ended from Task Manager, the game notices and does the same.
-- Updates come only from this repository's GitHub releases, are checked against the release's own checksum, and never install during a battle. Until the app is signed, that means whoever can publish a release here can update every installed copy, the same trust npm users place in the package.
+- Updates come only from this repository's GitHub releases. Until the app is code-signed, the app never downloads or installs them: it shows the new version and a link to the release page. `AUTO_INSTALL` in `src/updates.js` is the one switch that turns download-and-install back on; downloaded files must then pass the minisign check.
 
 ## Working on it
 
@@ -59,6 +60,10 @@ Each run also measures download and installed size, start-up time, memory at res
 ## Releases
 
 One merge does both. When `main` gets a new version, the Release workflow publishes to npm and creates the GitHub release as before, then builds and tests this app for the same version and attaches the installer to that release. Installed copies look there when they open and every six hours. A merge without a new version publishes nothing.
+
+If the repository secret `DESKTOP_UPDATE_SIGNING_KEY` is set (a PKCS#8 Ed25519 PEM, or a base64 32-byte seed), CI signs `Fantasy-Code-RPG-Setup.exe`, its blockmap and `latest.yml` with minisign-compatible Ed25519 signatures and attaches the `.minisig` files. If the secret is absent, signing is skipped and the rest of the release is unchanged. Put the matching public key in `desktop/src/update-key.pub` before turning `AUTO_INSTALL` on. Do not create the secret from a pull request; add it in the repository settings when you are ready.
+
+See [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md) for the SignPath Foundation policy. The SignPath GitHub Action is present only as a commented placeholder in `.github/workflows/desktop.yml`.
 
 If the app part fails, npm is already out and players' apps simply stay on the version they have: open the run on GitHub and choose **Re-run failed jobs**.
 

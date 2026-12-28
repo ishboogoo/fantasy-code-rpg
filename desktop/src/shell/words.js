@@ -39,6 +39,7 @@
     updCurrent: ['You have the latest version.', '最新バージョンです。'],
     updDownloading: ['Downloading version {v}… {p}%', 'バージョン {v} をダウンロード中… {p}%'],
     updReady: ['Restart to update to {v}', '再起動して {v} に更新'],
+    updAvailable: ['Version {v} is ready. Open the release page.', 'バージョン {v} があります。リリースページを開く。'],
     updError: ['Couldn’t check for updates. Check your internet connection.', '更新を確認できませんでした。インターネット接続を確認してください。'],
     updOff: ['This copy doesn’t update itself.', 'このコピーは自動更新されません。'],
     ok: ['OK', 'OK'],

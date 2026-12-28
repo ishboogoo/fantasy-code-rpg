@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { npmShimTarget, runShell, findProgram, whereHitsOnPath } from "../src/adapters/adapter.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { npmShimTarget, runShell, findProgram, findOnPath } from "../src/adapters/adapter.ts";
 import { classify } from "../src/gate.ts";
 import { permissionsFor } from "../src/rules.ts";
 
@@ -35,16 +38,23 @@ test("checks run through the system shell, and programs can be found", async () 
 
 test("Windows program lookup ignores a copy sitting in the current folder", () => {
   const cwd = "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\fcrpg app test\\my project";
-  assert.deepEqual(whereHitsOnPath([
-    `${cwd}\\git.exe`,
-    "C:\\Program Files\\Git\\cmd\\git.exe",
-    "git.exe",
-    "C:\\Program Files\\Git\\bin\\git.exe",
-  ], cwd), [
-    "C:\\Program Files\\Git\\cmd\\git.exe",
-    "C:\\Program Files\\Git\\bin\\git.exe",
-  ]);
-  assert.deepEqual(whereHitsOnPath([`${cwd}\\git.exe`], cwd), []);
+  const tools = "C:\\Tools";
+  const files = new Set([`${cwd}\\git.exe`, `${tools}\\git.exe`, "C:\\Program Files\\Git\\cmd\\git.exe"]);
+  assert.deepEqual(findOnPath("git", { Path: `${cwd};.;${tools};C:\\Program Files\\Git\\cmd` }, {
+    platform: "win32", cwd, exists: (f) => files.has(f),
+  }), [`${tools}\\git.exe`, "C:\\Program Files\\Git\\cmd\\git.exe"]);
+});
+
+test("a git.exe in the project folder is ignored", () => {
+  const project = mkdtempSync(join(tmpdir(), "fcrpg-proj-"));
+  const tools = mkdtempSync(join(tmpdir(), "fcrpg-tools-"));
+  for (const dir of [project, tools]) {
+    writeFileSync(join(dir, "git.exe"), "not git");
+    writeFileSync(join(dir, "git"), "not git");
+  }
+  const found = findOnPath("git", { PATH: `${project}${process.platform === "win32" ? ";" : ":"}${tools}` }, { cwd: project });
+  assert.equal(found.some((f) => f === project || f.startsWith(project + "/") || f.startsWith(project + "\\")), false);
+  assert.ok(found[0] === join(tools, "git.exe") || found[0] === join(tools, "git"));
 });
 
 test("Windows paths into the harness folder are still forbidden", () => {

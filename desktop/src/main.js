@@ -9,7 +9,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Game } = require('./game');
 const { Settings } = require('./settings');
-const { Updates } = require('./updates');
+const { AUTO_INSTALL, Updates } = require('./updates');
 const { gameEnv } = require('./env');
 const { gitStatus, makeSavePoint, savePoints, startSavePoints, tooBroad, unsaved } = require('./folders');
 const { WIN } = require('./git');
@@ -49,9 +49,12 @@ let opening = false;
 const game = new Game(where, { onExit: (reason) => { closeView(); void tell('crashTitle', 'crashBody', reason); } });
 
 const updates = new Updates({
+  autoInstall: AUTO_INSTALL,
+  currentVersion: () => app.getVersion(),
   load: () => {
     // Only the installed Windows app can replace itself. A Mac app would need Apple signing first.
-    if (!WIN || !app.isPackaged || !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return null;
+    // AUTO_INSTALL stays off until the app is code-signed, so this path is unused until then.
+    if (!AUTO_INSTALL || !WIN || !app.isPackaged || !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return null;
     return require('electron-updater').autoUpdater;
   },
   busy: () => game.busy(),
@@ -304,6 +307,10 @@ const ACTIONS = {
   login: () => setUp('login'),
   lang: () => settings.set({ lang: lang() === 'ja' ? 'en' : 'ja' }),
   update: async () => {
+    if (!AUTO_INSTALL) {
+      if (updates.state.status === 'available' && updates.state.url) return shell.openExternal(updates.state.url);
+      return updates.check();
+    }
     if (updates.state.status !== 'ready') return updates.check();
     if ((await updates.install()) === 'busy') await tell('updBusyTitle', 'updBusyBody');
   },

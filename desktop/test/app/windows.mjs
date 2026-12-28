@@ -1,16 +1,16 @@
-// The whole thing on a real Windows machine: install, play, fight, close, crash, update.
-//   node test/app/windows.mjs <installer.exe> <folder with a newer build and its latest.yml> <pictures folder>
+// The whole thing on a real Windows machine: install, play, fight, close, crash, notice a new release.
+//   node test/app/windows.mjs <installer.exe> <pictures folder>
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { App, listProcesses, until, wait } from "./drive.mjs";
 import { MB, finish, folderSize, measure } from "./measure.mjs";
 
-const [setup, next, pictures] = process.argv.slice(2).map((p) => resolve(p));
+const [setup, pictures] = process.argv.slice(2).map((p) => resolve(p));
 const here = dirname(fileURLToPath(import.meta.url));
 const step = (s) => console.log(`\n== ${s}`);
 const shot = (page, name) => page.picture(join(pictures, `${name}.png`));
@@ -36,25 +36,18 @@ console.log(dir, first);
 const numbers = { installerMB: MB(statSync(setup).size), installedMB: MB(folderSize(dir)), gameMB: MB(folderSize(join(dir, "resources", "game"))) };
 console.log(numbers);
 
-step("Updates come from this machine for the test, not from GitHub");
+step("Update notices come from this machine for the test, not from GitHub");
 const feed = join(dir, "resources", "app-update.yml");
 console.log(readFileSync(feed, "utf8"));
 assert.match(readFileSync(feed, "utf8"), /provider: github/);
-// Laid out like GitHub's release downloads (a folder per version), so an update can fetch only what changed.
-let sent = 0;
+let asked = 0;
 const server = createServer((req, res) => {
-  const [, version, name] = new URL(req.url, "http://x").pathname.split("/");
-  const file = version === `v${first}` ? join(dirname(setup), basename(name)) : join(next, basename(name ?? ""));
-  if (!name || !existsSync(file)) { res.writeHead(404).end(); return; }
-  const size = statSync(file).size;
-  const m = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
-  const start = m ? Number(m[1]) : 0, end = m && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-  res.writeHead(m ? 206 : 200, { "content-length": end - start + 1, "accept-ranges": "bytes", ...(m ? { "content-range": `bytes ${start}-${end}/${size}` } : {}) });
-  sent += end - start + 1;
-  createReadStream(file, { start, end }).pipe(res);
+  asked++;
+  if (req.url !== "/releases/latest") { res.writeHead(404).end(); return; }
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify({ tag_name: "v99.0.0", html_url: "https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v99.0.0" }));
 });
 await new Promise((r) => server.listen(8199, "127.0.0.1", r));
-writeFileSync(feed, "provider: generic\nurl: http://127.0.0.1:8199/v99.0.0/\nuseMultipleRangeRequest: false\nupdaterCacheDirName: fantasy-code-rpg-desktop-updater\n");
 
 step("A project with a hero on a stand-in for Claude Code, made with the game inside the app");
 const work = join(tmpdir(), "fcrpg app test"); // a space on purpose
@@ -93,7 +86,7 @@ const data = join(process.env.APPDATA, "Fantasy Code RPG");
 mkdirSync(data, { recursive: true });
 writeFileSync(join(data, "settings.json"), JSON.stringify({ recent: [project], lang: "en" }));
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === "path");
-const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log };
+const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log, FCRPG_RELEASES_URL: "http://127.0.0.1:8199/releases/latest" };
 
 step("First screen");
 let app = new App(exe, [], { env });
@@ -149,17 +142,15 @@ assert.match(hero.gate, /"permissionDecision":"deny"/);
 assert.equal(hero.node.toLowerCase(), node.toLowerCase());
 assert.deepEqual([opened, count()], [{ app: 0, game: 0 }, { app: 0, game: 0 }], "the stand-in stayed silent, in the app and in the game");
 
-step("The update has arrived, and it won't install during a battle");
+step("A new release is only a notice: version and a link, nothing downloaded");
 await home.click("#update");
-await until("the update", () => home.eval("!document.getElementById('bar-update').hidden"), 180_000);
-numbers.updateMB = MB(sent);
-console.log(`the update took ${numbers.updateMB} MB`);
+await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+console.log(await home.text("#update"));
+assert.match(await home.text("#update"), /99\.0\.0/);
+assert.match(await home.text("#bar-update"), /99\.0\.0/);
 await shot(home, "4-update-ready");
-await home.click("#bar-update");
-await asks(home);
-console.log(await home.text("#ask"));
-assert.match(await home.text("#ask"), /can wait/);
-await home.click("#ask-buttons button");
+assert.equal(versionOf(exe), first, "the installed app stays on this version");
+assert.ok(asked > 0, "the app asked for the latest release");
 assert.ok(await fighting(game));
 
 step("Closing during a battle asks first; 'Keep playing' keeps playing");
@@ -193,29 +184,15 @@ execFileSync("taskkill", ["/F", "/PID", String(app.child.pid)]);
 for (const pid of [hero.pid, hero.helper]) await until(`process ${pid} to stop`, async () => !(await alive(pid)), 40_000);
 await until("everything to stop", () => ours(dir).length === 0, 40_000);
 
-step("Open again, press the update button: it closes, updates and comes back");
+step("Open again: the notice is still only a notice, and the project is still there");
 app = new App(exe, [], { env });
 home = await app.home();
 await until("the checks", () => home.eval("document.getElementById('need-git').dataset.is !== 'wait'"));
 await home.click("#update");
-await until("the update", () => home.eval("document.getElementById('update').classList.contains('ready')"), 180_000);
+await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
 await shot(home, "6-update-button");
-await home.click("#update");
-await app.closed(60_000);
-// While the installer swaps the files the program is briefly missing, so only a real version number counts.
-const second = await until("the new version", () => { const v = existsSync(exe) ? versionOf(exe) : ""; return /^\d+\.\d+\.\d+$/.test(v) && v !== first && v; }, 180_000);
-assert.equal(second, "99.0.0");
-console.log(`${first} → ${second}`);
-await until("the app to come back by itself", () => ours(dir).some((p) => p.startsWith("Fantasy Code RPG.exe")), 120_000);
-await wait(3000);
-execFileSync("taskkill", ["/F", "/IM", "Fantasy Code RPG.exe"]);
-await until("it to stop", () => ours(dir).length === 0, 40_000);
-
-step("The new version still has the project, and closing it leaves nothing running");
-app = new App(exe, [], { env });
-home = await app.home();
-await until("the start page to fill in", () => home.text("#version"));
-assert.match(await home.text("#version"), new RegExp(second.replaceAll(".", "\\.")));
+assert.equal(versionOf(exe), first);
+assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\.")));
 assert.match(await home.text("#recent"), /my project/);
 await home.click("#practice");
 game = await app.game();
