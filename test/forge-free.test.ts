@@ -315,3 +315,36 @@ test("the browser game paints for free from start to finish, and keeps the keys 
     game.close();
   }
 });
+
+test("a saved Cloudflare account can be replaced and then removed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fcrpg-free-key-"));
+  const store = new Store(dir);
+  store.init();
+  const before = process.env.CLOUDFLARE_ART_KEY;
+  delete process.env.CLOUDFLARE_ART_KEY;
+  const game = await startPlay(dir);
+  const at = new URL(game.url);
+  const cmd = async (body: Record<string, unknown>) => await (await fetch(new URL(`/api/cmd${at.search}`, at), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Record<string, any>;
+  const state = async () => await (await fetch(new URL(`/api/state${at.search}`, at))).text();
+  try {
+    await cmd({ cmd: "freeKey", account: ACCOUNT, token: "cf-secret-token" });
+    assert.equal(readFileSync(join(store.root, "secrets.env"), "utf8").includes("cf-secret-token"), true);
+    const replaced = await cmd({ cmd: "freeKey", account: ACCOUNT, token: "cf-replacement-token" });
+    assert.ok(!JSON.stringify(replaced).includes("cf-replacement-token") && !JSON.stringify(replaced).includes("cf-secret-token"));
+    const saved = readFileSync(join(store.root, "secrets.env"), "utf8");
+    assert.equal(saved.includes("cf-replacement-token"), true);
+    assert.equal(saved.includes("cf-secret-token"), false);
+    const kept = await state();
+    assert.ok(kept.includes('"forgeFreeKey":true') && !kept.includes("cf-replacement-token") && !kept.includes(ACCOUNT));
+
+    const removed = await cmd({ cmd: "freeKey", remove: true });
+    assert.match(String(removed.message), /removed/);
+    assert.ok(!JSON.stringify(removed).includes("cf-replacement-token"));
+    assert.equal(readFileSync(join(store.root, "secrets.env"), "utf8").includes("CLOUDFLARE_ART_KEY"), false);
+    const gone = await state();
+    assert.ok(gone.includes('"forgeFreeKey":false') && !gone.includes("cf-replacement-token"));
+  } finally {
+    if (before === undefined) delete process.env.CLOUDFLARE_ART_KEY; else process.env.CLOUDFLARE_ART_KEY = before;
+    game.close();
+  }
+});

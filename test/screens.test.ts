@@ -105,6 +105,56 @@ test("the Art Forge shows three versions, keeps the one you pick, and opens the 
   }
 });
 
+test("a saved Cloudflare account can be replaced or removed, and consent gives the keyboard back", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-forge-key-"));
+  const store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("api.cloudflare.com")) throw new Error("the consent test must not send");
+    return real(input, init);
+  }) as typeof fetch;
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("((document.body && document.body.innerText) || '')"));
+      const key = (name: string) => evalPage(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true }))`);
+      await evalPage("G.cmd('freeKey', { account: '0123456789abcdef0123456789abcdef', token: 'cf-secret-token' }).then(() => G.cmd('freePrefs', { online: true, cloudflare: true })).then(() => G.refresh())");
+      await evalPage("G.go('settings', { from: 'town', painters: true })");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-replace')")), 5000, "the replace control");
+      assert.equal(await evalPage("document.getElementById('forge-cf-account')"), null, "the saved token is not shown again");
+      assert.match(await text(), /REPLACE CLOUDFLARE ACCOUNT/);
+      assert.match(await text(), /REMOVE CLOUDFLARE ACCOUNT/);
+      await evalPage("document.getElementById('forge-cf-replace').click()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-account')")), 5000, "the replacement fields");
+      await evalPage("document.getElementById('forge-cf-keep').click()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-remove')")), 5000, "the saved account again");
+      await evalPage("document.getElementById('forge-cf-remove').click()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-cf-account')")) && !await evalPage("document.getElementById('forge-cf-remove')"), 5000, "the account form after removal");
+      assert.equal(await evalPage("G.state.forgeOnline.hasCloudflareKey"), false);
+
+      await evalPage("G.cmd('freeKey', { account: '0123456789abcdef0123456789abcdef', token: 'cf-secret-token' }).then(() => G.refresh()).then(() => G.go('forge', { mode: 'free' }))");
+      await waitFor(async () => /ONLINE \(YOUR KEY\)/.test(await text()), 5000, "the forge");
+      await evalPage("document.querySelector('#scene textarea').value = 'elf mage with a lantern'");
+      const before = String(await evalPage("[...document.querySelectorAll('#scene .menu button.sel')].map((b) => b.textContent).join('|')"));
+      await evalPage("(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes('FORGE')); b.click(); })()");
+      await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-consent-win')")), 8000, "the consent window");
+      await key("ArrowDown");
+      assert.equal(await evalPage("document.querySelector('#forge-consent-win button.sel').textContent"), "ALWAYS FOR THIS SERVICE");
+      await key("ArrowDown");
+      await key("Enter");
+      await waitFor(async () => !await evalPage("document.getElementById('forge-consent-win')"), 5000, "consent closed");
+      await waitFor(async () => /Cancelled/.test(await text()), 5000, "nothing sent");
+      await key("ArrowDown");
+      const after = String(await evalPage("[...document.querySelectorAll('#scene .menu button.sel')].map((b) => b.textContent).join('|')"));
+      assert.notEqual(after, before, "arrow keys move the forge menu again");
+    });
+  } finally {
+    globalThis.fetch = real;
+    server.close();
+  }
+});
+
 test("the browser screens draw the title, town, party and battle", { skip: !chromeBin || process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-"));
   const store = new Store(dir);

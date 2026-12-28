@@ -237,6 +237,22 @@ export function saveSecret(store: Store, name: string, value: string, env: NodeJ
   markSaved([name], env);
 }
 
+/** Forget one saved key. The value is not returned. A key the player exported themselves is left alone on the next start. */
+export function clearSecret(store: Store, name: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (!SECRET_NAMES.includes(name as typeof SECRET_NAMES[number])) throw new Error("That key name isn't one the guild stores.");
+  const file = secretsFile(store);
+  if (existsSync(file)) {
+    const current = parseEnvFile(readFileSync(file, "utf8"));
+    delete current[name];
+    const body = Object.entries(current).map(([k, v]) => `${k}=${v}`).join("\n");
+    writeFileSync(file, body ? `${body}\n` : "", { mode: 0o600 });
+    try { chmodSync(file, 0o600); } catch { /* Windows may ignore mode bits */ }
+  }
+  delete env[name];
+  const left = (env.FCRPG_SAVED_KEYS ?? "").split(",").filter((saved) => saved && saved !== name);
+  if (left.length) env.FCRPG_SAVED_KEYS = left.join(","); else delete env.FCRPG_SAVED_KEYS;
+}
+
 function keyOf(spec: typeof PROVIDERS[number], env: NodeJS.ProcessEnv): { name?: string; present: boolean } {
   for (const name of spec.keyEnvs ?? []) {
     if (env[name]) return { name, present: true };

@@ -32,7 +32,7 @@ import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { ADAPTERS } from "./adapters/index.ts";
-import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
+import { applyStarterParty, clearSecret, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import {
   applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, installArt, previewForge, previewPicture, readArtShare, shelf, styleNote,
@@ -537,6 +537,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { message: "Stopped." };
       }
       case "freeKey": {
+        if (b.remove === true) {
+          clearSecret(store, CLOUDFLARE_KEY);
+          return { message: "Cloudflare account removed from this computer." };
+        }
         const key = `${String(b.account ?? "").trim()}:${String(b.token ?? "").trim()}`;
         if (!cloudflareKeys({ [CLOUDFLARE_KEY]: key })) throw new Error("That doesn't look right. The account ID has 32 letters and digits. Copy both values from Cloudflare's Workers AI page.");
         saveSecret(store, CLOUDFLARE_KEY, key);

@@ -1141,19 +1141,36 @@
         if (!caps.some(function (c) { return c.value === online.cloudflareCap; })) caps.push({ label: String(online.cloudflareCap), value: online.cloudflareCap });
         row(t('forgeCloudflareCap'), caps, online.cloudflareCap, function (v) { saveOnline({ cloudflareCap: v }); },
           t('forgeCloudflareCapHelp', { n: online.cloudflareUsed || 0, cap: online.cloudflareCap, max: online.cloudflareCapMax || 89 }));
-        if (!online.hasCloudflareKey) {
+        if (!online.hasCloudflareKey || params.replaceKey) {
+          if (online.hasCloudflareKey) box.appendChild(el('div', 'quiet', t('forgeFreeKeyOn')));
           box.appendChild(el('div', 'quiet', t('forgeFreeKeyHelp')));
           var account = el('input'); account.placeholder = t('forgeAccount'); account.autocomplete = 'off'; account.id = 'forge-cf-account';
           var token = el('input'); token.type = 'password'; token.placeholder = t('forgeToken'); token.autocomplete = 'off'; token.id = 'forge-cf-token';
           box.appendChild(account); box.appendChild(token);
-          var save = el('button', 'tinybtn', t('saveKey')); save.type = 'button';
+          var save = el('button', 'tinybtn', t('saveKey')); save.type = 'button'; save.id = 'forge-cf-save';
           save.addEventListener('click', function () {
             G.cmd('freeKey', { account: account.value, token: token.value }).then(function (r) {
               token.value = ''; G.toast(r.message); return G.refresh();
-            }).then(function () { G.paintOnlineSettings(params); }).catch(function (e) { G.toast(e.message, true); });
+            }).then(function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); }).catch(function (e) { G.toast(e.message, true); });
           });
           box.appendChild(save);
-        } else box.appendChild(el('div', 'quiet', t('forgeFreeKeyOn')));
+          if (online.hasCloudflareKey) {
+            var keep = el('button', 'tinybtn', t('cancel')); keep.type = 'button'; keep.id = 'forge-cf-keep';
+            keep.addEventListener('click', function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); });
+            box.appendChild(keep);
+          }
+        } else {
+          box.appendChild(el('div', 'quiet', t('forgeFreeKeyOn')));
+          var replace = el('button', 'tinybtn', t('forgeFreeKeyReplace')); replace.type = 'button'; replace.id = 'forge-cf-replace';
+          replace.addEventListener('click', function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: true })); });
+          var remove = el('button', 'tinybtn', t('forgeFreeKeyRemove')); remove.type = 'button'; remove.id = 'forge-cf-remove';
+          remove.addEventListener('click', function () {
+            G.cmd('freeKey', { remove: true }).then(function (r) {
+              G.toast(r.message); return G.refresh();
+            }).then(function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); }).catch(function (e) { G.toast(e.message, true); });
+          });
+          box.appendChild(replace); box.appendChild(remove);
+        }
       }
       row(t('forgeHordeSetting'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.horde,
         function (v) {

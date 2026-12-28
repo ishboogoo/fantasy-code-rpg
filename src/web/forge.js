@@ -201,7 +201,13 @@
       });
     }
 
-    var job = null;
+    var job = null, consentMenu = null;
+    // The consent window takes the keyboard while it is open. Closing it gives the forge menu back.
+    G.cleanup(function () {
+      if (consentMenu) { G.closeModal(consentMenu); consentMenu = null; }
+      var win = document.getElementById('forge-consent-win');
+      if (win) win.remove();
+    });
     function showConsent(ask) {
       consentBox.innerHTML = '';
       var box = G.win(180, 40, 792, 560, 'scroll');
@@ -217,10 +223,19 @@
       var prompt = el('textarea'); prompt.id = 'forge-consent-prompt'; prompt.readOnly = true; prompt.rows = 6; prompt.value = ask.prompt; box.appendChild(prompt);
       if (ask.extra) box.appendChild(el('div', 'quiet', say(ask.extra)));
       return new Promise(function (done) {
-        G.menu(box, [
-          { label: t('forgeConsentOnce'), action: function () { box.remove(); done('once'); } },
-          { label: t('forgeConsentAlways'), action: function () { box.remove(); done('always'); } },
-          { label: t('cancel'), action: function () { box.remove(); done('cancel'); } },
+        var settled = false;
+        function finish(choice) {
+          if (settled) return;
+          settled = true;
+          box.remove();
+          G.closeModal(consentMenu);
+          consentMenu = null;
+          done(choice);
+        }
+        consentMenu = G.modalMenu(box, [
+          { label: t('forgeConsentOnce'), action: function () { finish('once'); } },
+          { label: t('forgeConsentAlways'), action: function () { finish('always'); } },
+          { label: t('cancel'), action: function () { finish('cancel'); } },
         ], { small: true });
       });
     }

@@ -61,7 +61,7 @@ The game's own server on the player's computer makes the request; the page still
 
 Cloudflare's free tier is about 90 pictures a day. The game enforces a daily cap of 60 by default. The player can lower the cap. The cap cannot be raised past 89, so this game's use stays inside the free tier.
 
-The Cloudflare account is saved as `CLOUDFLARE_ART_KEY`, a name of its own, so a Cloudflare key you already use for other work is never picked up by accident.
+The Cloudflare account is saved as `CLOUDFLARE_ART_KEY`, a name of its own, so a Cloudflare key you already use for other work is never picked up by accident. Settings can replace that account or remove it. The saved token is never shown again.
 
 If a service fails, the game says why and may ask the next opted-in one, with its own consent if needed. If all fail, the versions come from the game's own parts. It never moves on to a paid service, and no shared key ships with the game.
 
