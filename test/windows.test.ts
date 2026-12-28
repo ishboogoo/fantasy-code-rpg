@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { npmShimTarget, runShell, findProgram } from "../src/adapters/adapter.ts";
+import { npmShimTarget, runShell, findProgram, whereHitsOnPath } from "../src/adapters/adapter.ts";
 import { classify } from "../src/gate.ts";
 import { permissionsFor } from "../src/rules.ts";
 
@@ -31,6 +31,20 @@ test("checks run through the system shell, and programs can be found", async () 
   assert.equal((await runShell("echo hi && exit 3", { cwd: process.cwd() })).code, 3);
   assert.ok(await findProgram("git"));
   assert.equal(await findProgram("no-such-program-xyz"), null);
+});
+
+test("Windows program lookup ignores a copy sitting in the current folder", () => {
+  const cwd = "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\fcrpg app test\\my project";
+  assert.deepEqual(whereHitsOnPath([
+    `${cwd}\\git.exe`,
+    "C:\\Program Files\\Git\\cmd\\git.exe",
+    "git.exe",
+    "C:\\Program Files\\Git\\bin\\git.exe",
+  ], cwd), [
+    "C:\\Program Files\\Git\\cmd\\git.exe",
+    "C:\\Program Files\\Git\\bin\\git.exe",
+  ]);
+  assert.deepEqual(whereHitsOnPath([`${cwd}\\git.exe`], cwd), []);
 });
 
 test("Windows paths into the harness folder are still forbidden", () => {

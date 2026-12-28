@@ -4,8 +4,12 @@
 // tool allowlists, or by refusing), never just stated in the prompt.
 
 import { spawn } from "node:child_process";
+import { win32 as winPath } from "node:path";
 import { withoutSavedKeys } from "../keys.ts";
 import type { AdapterKind, Character, Permissions } from "../types.ts";
+
+// Windows looks in the current folder before the PATH. A project must never supply git, Claude Code or any other program.
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 export interface AdapterRequest {
   character: Character;
@@ -91,11 +95,28 @@ export function runShell(command: string, opts: ProcOpts): Promise<ProcResult> {
   return spawnAndCollect(command, [], { ...opts, env: withoutSavedKeys(opts.env ?? process.env) }, true);
 }
 
+/** Windows `where` lists the current folder first. Those hits are not installed programs. */
+export function whereHitsOnPath(lines: string[], cwd: string): string[] {
+  const here = winPath.resolve(cwd).replace(/[\\/]+$/, "").toLowerCase();
+  return lines.map((l) => l.trim()).filter(Boolean).filter((file) => {
+    if (!winPath.isAbsolute(file)) return false;
+    return winPath.dirname(file).replace(/[\\/]+$/, "").toLowerCase() !== here;
+  });
+}
+
+function whereExe(): string {
+  return winPath.join(process.env.SystemRoot || process.env.SYSTEMROOT || "C:\\Windows", "System32", "where.exe");
+}
+
+async function windowsWhere(name: string): Promise<string[]> {
+  const r = await spawnAndCollect(whereExe(), [name], { cwd: process.cwd(), timeoutMs: 5000 }, false);
+  return r.code === 0 ? whereHitsOnPath(r.stdout.split(/\r?\n/), process.cwd()) : [];
+}
+
 /** Where a program is installed, or null. */
 export async function findProgram(name: string): Promise<string | null> {
-  const r = process.platform === "win32"
-    ? await spawnAndCollect("where", [name], { cwd: process.cwd(), timeoutMs: 5000 }, false)
-    : await runShell(`command -v ${name}`, { cwd: process.cwd(), timeoutMs: 5000 });
+  if (process.platform === "win32") return (await windowsWhere(name))[0] ?? null;
+  const r = await runShell(`command -v ${name}`, { cwd: process.cwd(), timeoutMs: 5000 });
   return r.code === 0 ? r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] ?? null : null;
 }
 
@@ -116,8 +137,7 @@ async function resolveWindows(cmd: string): Promise<[string, string[]]> {
   if (/[\\/]/.test(cmd) || /\.(exe|com)$/i.test(cmd)) return [cmd, []];
   const hit = resolved.get(cmd);
   if (hit) return hit;
-  const r = await spawnAndCollect("where", [cmd], { cwd: process.cwd(), timeoutMs: 5000 }, false);
-  const paths = r.code === 0 ? r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
+  const paths = await windowsWhere(cmd);
   let out: [string, string[]] = [cmd, []];
   const exe = paths.find((p) => /\.(exe|com)$/i.test(p));
   const shim = paths.find((p) => /\.cmd$/i.test(p));
