@@ -39,6 +39,7 @@
   "files": [
     "dist",
     "src/web",
+    "claude-pane",
     "assets/generators",
     "assets/cards",
     "assets/brand/rain.png",

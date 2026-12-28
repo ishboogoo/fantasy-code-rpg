@@ -39,6 +39,7 @@ import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./w
 import { evaluateAchievements } from "./achievements.ts";
 import { isPractice, practiceOnly } from "./practice.ts";
 import { MassLoss } from "./losses.ts";
+import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
@@ -78,6 +79,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     version: VERSION,
     settings: settings(w),
     trust: { on: isTrusted(dirname(store.root)), setup: [...projectSetup(dirname(store.root)), ...gitSettings.map((k) => `git: ${k}`)] },
+    pane: paneInstalled(),
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -194,6 +196,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     store.save(w);
     return out;
   });
+
+  const pane = startPaneFeed(store, () => fighting);
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = String(b.id ?? "");
@@ -446,6 +450,11 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         setTrust(projectDir, b.on === true);
         return { message: b.on === true ? "You trust this project." : "This project isn't trusted." };
       }
+      case "pane": {
+        setPane(b.on === true);
+        pane.tick();
+        return { message: b.on === true ? "The guild pane is in Claude Code." : "The guild pane is gone from Claude Code." };
+      }
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
         if (b.knowledge) setKnowledge(w, String(b.knowledge));
@@ -609,7 +618,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     server.listen(port, "127.0.0.1", () => {
       const addr = server.address();
       const p = typeof addr === "object" && addr ? addr.port : port;
-      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => server.close() });
+      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { pane.stop(); server.close(); } });
     });
   });
 }
