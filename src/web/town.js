@@ -230,11 +230,15 @@
   }
 
   function hitBuilding(x, y) {
+    var best = null;
     for (var i = 0; i < buildings.length; i++) {
       var b = buildings[i];
-      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h + 6) return b;
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h + 6) {
+        // The tower stands in front of the Guild Hall, so a click on the overlap opens the Library.
+        if (!best || b.y + b.h > best.y + best.h) best = b;
+      }
     }
-    return null;
+    return best;
   }
   function nearNpc(x, y, reach) {
     reach = reach || 20;
