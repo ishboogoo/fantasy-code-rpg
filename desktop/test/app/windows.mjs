@@ -88,12 +88,29 @@ writeFileSync(join(data, "settings.json"), JSON.stringify({ recent: [project], l
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === "path");
 const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log, FCRPG_RELEASES_URL: "http://127.0.0.1:8199/releases/latest" };
 
+const SIZES = [[768, 432], [1152, 648], [1920, 1080]];
+async function layoutShots(app, home, kind) {
+  for (const [w, h] of SIZES) {
+    await app.resize(w, h);
+    await wait(500);
+    const lang = await home.eval("document.documentElement.lang");
+    await shot(home, `${kind}-${lang}-${w}x${h}`);
+  }
+}
+
 step("First screen");
 let app = new App(exe, [], { env });
 let home = await app.home();
 await until("the checks", () => home.eval("['need-git','need-claude'].every((n) => document.getElementById(n).dataset.is !== 'wait')"));
 await wait(1500);
 await shot(home, "1-start");
+await layoutShots(app, home, "start");
+await home.click("#lang");
+await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
+await layoutShots(app, home, "start");
+await home.click("#lang");
+await until("English", () => home.eval("document.documentElement.lang === 'en'"));
+await app.resize(1240, 740);
 console.log(await home.text("#needs"));
 assert.equal(await home.eval("document.getElementById('need-git').dataset.is"), "ready");
 assert.equal(await home.eval("document.getElementById('need-claude').dataset.is"), "ready");
@@ -152,6 +169,23 @@ await shot(home, "4-update-ready");
 assert.equal(versionOf(exe), first, "the installed app stays on this version");
 assert.ok(asked > 0, "the app asked for the latest release");
 assert.ok(await fighting(game));
+for (const [w, h] of SIZES) {
+  await app.resize(w, h);
+  await wait(500);
+  await shot(game, `battle-en-${w}x${h}`);
+  await shot(home, `battle-notice-en-${w}x${h}`);
+}
+await home.click("#lang");
+await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
+for (const [w, h] of SIZES) {
+  await app.resize(w, h);
+  await wait(500);
+  await shot(game, `battle-ja-${w}x${h}`);
+  await shot(home, `battle-notice-ja-${w}x${h}`);
+}
+await home.click("#lang");
+await until("English", () => home.eval("document.documentElement.lang === 'en'"));
+await app.resize(1240, 740);
 
 step("Closing during a battle asks first; 'Keep playing' keeps playing");
 const press = () => spawnSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${app.child.pid}).CloseMainWindow()`]);

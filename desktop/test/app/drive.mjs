@@ -65,5 +65,27 @@ export class App {
   game(timeoutMs) { return this.page("the game's page", (u) => u.startsWith("http://127.0.0.1"), timeoutMs); }
   async started() { return descendants(await listProcesses(), this.child.pid); }
   closed(timeoutMs) { return until("the app to close", () => this.child.exitCode !== null || this.child.signalCode !== null, timeoutMs); }
+  async resize(width, height) {
+    const info = await fetch(`http://127.0.0.1:${this.port}/json/version`).then((r) => r.json());
+    const ws = new WebSocket(info.webSocketDebuggerUrl);
+    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("no browser debugger")); });
+    let n = 0;
+    const waiting = new Map();
+    ws.onmessage = (m) => { const d = JSON.parse(m.data); if (waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); } };
+    const send = (method, params = {}) => new Promise((ok, no) => {
+      const id = ++n;
+      const timer = setTimeout(() => { waiting.delete(id); no(new Error(`${method} got no answer`)); }, 15_000);
+      waiting.set(id, (d) => { clearTimeout(timer); d.error ? no(new Error(d.error.message)) : ok(d.result); });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+    const home = await this.home();
+    const { targetInfos } = await send("Target.getTargets");
+    const target = targetInfos.find((t) => t.type === "page" && t.url.startsWith("file:")) ?? targetInfos.find((t) => t.type === "page");
+    home.close();
+    const { windowId } = await send("Browser.getWindowForTarget", { targetId: target.targetId });
+    await send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal", width, height } });
+    ws.close();
+    await wait(400);
+  }
 }
 export { listProcesses, descendants };

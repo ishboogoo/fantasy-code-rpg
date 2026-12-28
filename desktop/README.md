@@ -55,7 +55,7 @@ Every pull request that touches the game or the app builds the installer and tri
 
 ## Small, steady speed-ups
 
-Each run also measures download and installed size, start-up time, memory at rest and in a battle, and update size, shows them on the run's page, and **fails if one is clearly worse** than `budgets.json`. Sizes hardly vary, so they have little room; time and memory vary from machine to machine, so they have more. When a number improves, lower it in `budgets.json` so the gain is kept. When it's worth getting worse, raise it in the same pull request and say why.
+Each run also measures download and installed size, start-up time, and memory at rest and in a battle, shows them on the run's page, and **fails if one is clearly worse** than `budgets.json`. Sizes hardly vary, so they have little room; time and memory vary from machine to machine, so they have more. When a number improves, lower it in `budgets.json` so the gain is kept. When it's worth getting worse, raise it in the same pull request and say why.
 
 ## Releases
 

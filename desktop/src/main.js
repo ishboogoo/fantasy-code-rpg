@@ -105,7 +105,7 @@ function open() {
 
   const [width, height] = settings.data.size ?? [1240, 740];
   win = new BrowserWindow({
-    width, height, minWidth: 900, minHeight: 560, show: false, autoHideMenuBar: true, backgroundColor: '#090d1a',
+    width, height, minWidth: 768, minHeight: 432, show: false, autoHideMenuBar: true, backgroundColor: '#090d1a',
     title: 'Fantasy Code RPG', icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
