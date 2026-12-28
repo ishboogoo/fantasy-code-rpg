@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { ADAPTERS } from "./adapters/index.ts";
 import { runProcess, runShell, type AdapterResult } from "./adapters/adapter.ts";
 import { buildPrompt } from "./battle.ts";
-import { canAfford, spend } from "./economy.ts";
+import { canAfford, refillMp, spend } from "./economy.ts";
 import { cleanLine } from "./heroes.ts";
 import { preflightParty } from "./providers.ts";
 import { permissionsFor } from "./rules.ts";
@@ -62,8 +62,9 @@ export const PELL: Character = {
 
 export type NoSpar = "command" | "hands" | "tired" | "broke";
 
-/** Why a hero can't spar right now, or null. */
+/** Why a hero can't spar right now, or null. Elapsed MP is refilled first, as a real battle does. */
 export function cantSpar(world: World, c: Character): NoSpar | null {
+  refillMp(c);
   if (c.adapter === "mock") return null;
   if (c.adapter === "shell") return "command"; // it runs the player's own command, which the ground can't hold to its rules
   if (c.adapter === "anthropic-api" || c.adapter === "openai-compatible") return "hands"; // these can't change files yet
@@ -348,7 +349,9 @@ export async function runMatch(opts: MatchOptions): Promise<{ state: MatchState;
 export function payFor(world: World, costs: Cost[]): void {
   for (const x of costs) {
     const c = world.party.find((h) => h.id === x.hero);
-    if (c && (x.gold || x.mp)) spend(world, c, x.gold, x.mp);
+    if (!c) continue;
+    refillMp(c); // the match may have started after a refill that the saved guild had not written yet
+    if (x.gold || x.mp) spend(world, c, x.gold, x.mp);
   }
 }
 

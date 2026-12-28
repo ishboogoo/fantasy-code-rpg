@@ -293,10 +293,13 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     return {
       busy: sparring, match, trouble: matchTrouble,
       quests: sparQuests().map(({ practice, description: _told, ...q }) => ({ ...q, says: practice.says })),
-      heroes: [...w.party, ...(w.party.some((c) => c.id === PELL.id) ? [] : [PELL])].map((c) => ({
-        id: c.id, name: c.name, job: c.job, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
-        practice: c.adapter === "mock", perUse: c.adapterConfig?.billing === "api", mp: c.mp ? c.mp.current : null, why: cantSpar(w, c),
-      })),
+      heroes: [...w.party, ...(w.party.some((c) => c.id === PELL.id) ? [] : [PELL])].map((c) => {
+        const why = cantSpar(w, c);
+        return {
+          id: c.id, name: c.name, job: c.job, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
+          practice: c.adapter === "mock", perUse: c.adapterConfig?.billing === "api", mp: c.mp ? c.mp.current : null, why,
+        };
+      }),
       spells: spellShelf(store.root).filter((s) => s.open).map((s) => ({ id: s.id, title: s.title, titleJa: s.titleJa, tally: spellTally(past, s) })),
       past: past.slice(-8).reverse(),
     };

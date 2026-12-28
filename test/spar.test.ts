@@ -56,6 +56,12 @@ test("the plan refuses what can't be a fair or safe match", async () => {
   const w = store.load(), plan = (p: Partial<MatchPick>) => () => planMatch(w, store.root, { quest: "shop-sign", heroes: ["ann"], ...p });
   assert.deepEqual(w.party.map((c) => cantSpar(w, c)), [null, "tired", "hands", "command", null]);
   for (const id of ["tired", "api", "cmd"]) assert.throws(plan({ heroes: [id] }));
+  // A rest that has already finished must not keep the hero off the ground.
+  const rested = w.party.find((c) => c.id === "tired")!;
+  rested.mp = { max: 5, current: 0, refillHours: 5, lastRefill: new Date(Date.now() - 6 * 3_600_000).toISOString() };
+  assert.equal(cantSpar(w, rested), null);
+  assert.equal(rested.mp.current, 5);
+  assert.doesNotThrow(plan({ heroes: ["tired"] }));
   assert.throws(plan({ quest: "nope" }), /no such sparring quest/);
   assert.throws(plan({ heroes: ["ann", "ann"] }), /two different heroes/);
   assert.throws(plan({ heroes: ["ann", "sim"], spell: "feather-step" }), /one hero/);
