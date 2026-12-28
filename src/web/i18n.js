@@ -463,6 +463,10 @@ window.tEngine = function (text) {
   Object.keys(window.ENGINE_JA).forEach(function (key) {
     out = out.split(key).join(window.ENGINE_JA[key]);
   });
+  out = out.replace(/Best guess from the (\w+) \((\d+)% sure, bar is (\d+)%\)/g, function (m, seat, confidence, bar) {
+    var name = window.I18N.ja.seats[seat] || seat;
+    return name + 'の推測（確信度' + confidence + '%、必要な確信度' + bar + '%）';
+  });
   out = out.replace(/No one here is strong against this monster\. Try a (.+)\./, function (m, jobs) {
     var table = (window.I18N && window.I18N.ja && window.I18N.ja.jobs) || {};
     var jaJobs = jobs.split(' or ').map(function (job) {
