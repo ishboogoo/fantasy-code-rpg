@@ -27,6 +27,7 @@ import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { isTrusted, projectSetup, setTrust } from "./trust.ts";
 import { gitSetup } from "./git.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
+import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { ADAPTERS } from "./adapters/index.ts";
@@ -84,6 +85,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     settings: settings(w),
     trust: { on: isTrusted(dirname(store.root)), setup: [...projectSetup(dirname(store.root)), ...gitSettings.map((k) => `git: ${k}`)] },
     pane: paneInstalled(),
+    askHome: !isPractice(w) && shouldAskHome(dirname(store.root), settings(w).home, w.battles.length),
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
       const p = permissionsFor(c.tier);
@@ -188,6 +190,8 @@ export interface PlayServer { url: string; close(): void }
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
   const store = new Store(projectDir);
+  /** Signing in to GitHub, one at a time. The page asks how it goes. */
+  let signing: ReturnType<typeof signIn> | undefined;
   const council = new Council(store.chronicleDir);
   const token = randomBytes(16).toString("hex");
   let fighting: string | null = null; // one battle at a time from the browser
@@ -341,9 +345,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
         void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000 })
           .then(() => {
-            // A knowledge switch during the fight writes the guild file; keep that choice when the battle saves.
+            // A knowledge switch or a GitHub home finished during the fight writes the guild file; keep those when the battle saves.
             const latest = store.load();
             if (latest.settings?.knowledge) settings(w).knowledge = latest.settings.knowledge;
+            if (latest.settings?.home) settings(w).home = latest.settings.home;
             const live = w.enemies.find((e) => e.id === id);
             const stored = latest.enemies.find((e) => e.id === id);
             if (live && stored) absorbPhase(live, stored);
@@ -489,6 +494,33 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         setPane(b.on === true);
         pane.tick();
         return { message: b.on === true ? "The guild pane is in Claude Code." : "The guild pane is gone from Claude Code." };
+      }
+      case "homeStatus": return { ...await homeStatus(projectDir) };
+      case "homeHere": return change(async (w) => { settings(w).home = { on: "here" }; return { message: "Your project stays on this computer. You can change that in Settings." }; });
+      case "homeSignIn": {
+        signing?.stop();
+        signing = signIn(projectDir);
+        return {};
+      }
+      case "homeSignInStatus": return { ...(signing?.state ?? { done: true }) };
+      case "homeSignInStop": { signing?.stop(); signing = undefined; return {}; }
+      // An upload can take a while, so the rest of the game doesn't wait for it.
+      case "homeMake": {
+        if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
+        const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
+        // The home is already on GitHub. Record it even if a battle started while the upload ran.
+        if (r.state === "made") await serial(async () => {
+          const w = store.load();
+          settings(w).home = { on: "github", url: r.url };
+          store.save(w);
+        });
+        return { ...r };
+      }
+      case "homeSend": {
+        if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
+        const home = settings(store.load()).home;
+        if (home?.on !== "github" || !home.url) throw new Error("This project has no home on GitHub that the game made.");
+        return { ...await sendHome(projectDir, home.url, b.looked === true) };
       }
       case "settings": return change(async (w) => {
         if (b.playStyle) setPlayStyle(w, String(b.playStyle));
@@ -653,7 +685,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     server.listen(port, "127.0.0.1", () => {
       const addr = server.address();
       const p = typeof addr === "object" && addr ? addr.port : port;
-      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { pane.stop(); server.close(); } });
+      resolve({ url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { signing?.stop(); pane.stop(); server.close(); } });
     });
   });
 }

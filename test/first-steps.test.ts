@@ -23,6 +23,9 @@ test("a new player is led from an empty guild to a kept result, one step at a ti
 
       assert.match(String(await evalPage("document.querySelector('.title-menu').innerText")), /NEW GAME/i);
       await press("Enter");
+      // A new project is asked where it should live, once, before the town.
+      await at("home");
+      await evalPage("G.cmd('homeHere').then(() => G.go('town'))");
       await waitFor(async () => /1 of 4[\s\S]*Form your party/.test(await box()), 5000, "the first step");
       assert.equal(await bar(), "Town|Quests|Party|Vault|Map|Trophies|Raids", "the main loop is on the bar");
       await next("setup");
