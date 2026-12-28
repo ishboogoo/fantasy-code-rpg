@@ -45,6 +45,38 @@ test("Windows program lookup ignores a copy sitting in the current folder", () =
   }), [`${tools}\\git.exe`, "C:\\Program Files\\Git\\cmd\\git.exe"]);
 });
 
+test("Windows program lookup reads the PATH shapes a real install uses", () => {
+  const cwd = "C:\\Users\\mai\\proj";
+  const home = "C:\\Users\\mai";
+  const roaming = "C:\\Users\\mai\\AppData\\Roaming";
+  const files = new Set([
+    `${home}\\.local\\bin\\claude.exe`,
+    `${roaming}\\npm\\claude.cmd`,
+    "C:\\Program Files\\Claude\\claude.exe",
+    "C:\\Tools\\claude.cmd",
+    "C:\\Users\\mai\\outside\\claude.exe",
+    `${cwd}\\claude.exe`,
+    "C:\\Users\\mai\\proj\\bin\\claude.exe",
+  ]);
+  const exists = (f: string) => files.has(f);
+  const at = (Path: string, extra: NodeJS.ProcessEnv = {}) => findOnPath("claude", {
+    Path, USERPROFILE: home, APPDATA: roaming, PATHEXT: ".EXE;.CMD", ...extra,
+  }, { platform: "win32", cwd, exists });
+
+  assert.deepEqual(at("%USERPROFILE%\\.local\\bin"), [`${home}\\.local\\bin\\claude.exe`]);
+  assert.deepEqual(at("%APPDATA%\\npm"), [`${roaming}\\npm\\claude.cmd`]);
+  assert.deepEqual(at("\"C:\\Program Files\\Claude\""), ["C:\\Program Files\\Claude\\claude.exe"]);
+  assert.deepEqual(at("C:\\Tools\\"), ["C:\\Tools\\claude.cmd"]);
+  assert.deepEqual(at("..\\outside"), ["C:\\Users\\mai\\outside\\claude.exe"]);
+  assert.deepEqual(findOnPath("claude", {
+    Path: "C:\\Users\\mai\\outside", PATHEXT: ".CMD;.EXE",
+  }, { platform: "win32", cwd, exists: (f) => f === "C:\\Users\\mai\\outside\\claude.cmd" || f === "C:\\Users\\mai\\outside\\claude.exe" }), [
+    "C:\\Users\\mai\\outside\\claude.cmd",
+    "C:\\Users\\mai\\outside\\claude.exe",
+  ]);
+  assert.deepEqual(at(`${cwd};.;bin;%USERPROFILE%\\.local\\bin`), [`${home}\\.local\\bin\\claude.exe`]);
+});
+
 test("a git.exe in the project folder is ignored", () => {
   const project = mkdtempSync(join(tmpdir(), "fcrpg-proj-"));
   const tools = mkdtempSync(join(tmpdir(), "fcrpg-tools-"));

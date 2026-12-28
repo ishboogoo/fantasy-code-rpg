@@ -2,6 +2,7 @@ name: Comparison test kit
 # Rehearses the kit in bench/ on Windows, Mac and Linux. No AI runs here: a stand-in pastes in known answers.
 on:
   push: { paths: ["bench/**", ".github/workflows/comparison-test.yml"] }
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency: { group: "comparison-test-${{ github.ref }}", cancel-in-progress: true }

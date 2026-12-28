@@ -96,7 +96,35 @@ export function runShell(command: string, opts: ProcOpts): Promise<ProcResult> {
   return spawnAndCollect(command, [], { ...opts, env: withoutSavedKeys(opts.env ?? process.env) }, true);
 }
 
-/** Full paths of `name` on the PATH. The current folder never counts, even when it holds a matching file. */
+function envValue(env: NodeJS.ProcessEnv, name: string): string {
+  const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key ? String(env[key] ?? "") : "";
+}
+
+/** Windows PATH entries may still contain %VARS%. Leave an unknown name as it was. */
+function expandWindows(value: string, env: NodeJS.ProcessEnv): string {
+  return value.replace(/%([^%]+)%/g, (all, name: string) => envValue(env, name) || all);
+}
+
+function windowsExtensions(name: string, env: NodeJS.ProcessEnv): string[] {
+  if (/\.[^\\/]+$/.test(name)) return [""];
+  const raw = envValue(env, "PATHEXT") || ".COM;.EXE;.BAT;.CMD";
+  const out: string[] = [];
+  for (const part of raw.split(";")) {
+    const ext = part.trim();
+    if (!ext) continue;
+    const dotted = ext.startsWith(".") ? ext : `.${ext}`;
+    for (const form of [dotted, dotted.toLowerCase()]) if (!out.includes(form)) out.push(form);
+  }
+  return out;
+}
+
+function inFolder(dir: string, root: string, p: typeof winPath | typeof posixPath): boolean {
+  const rel = p.relative(root, dir);
+  return rel === "" || (!rel.startsWith("..") && !p.isAbsolute(rel));
+}
+
+/** Full paths of `name` on the PATH. The project folder never counts, even when it holds a matching file. */
 export function findOnPath(
   name: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -108,25 +136,52 @@ export function findOnPath(
 ): string[] {
   const win = platform === "win32";
   const p = win ? winPath : posixPath;
-  const here = p.resolve(cwd).replace(/[\\/]+$/, "").toLowerCase();
+  const here = p.resolve(cwd);
   const pathKey = Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH";
-  const exts = win ? (/\.[^\\/]+$/.test(name) ? [""] : [".exe", ".com", ".cmd", ".bat"]) : [""];
+  const exts = win ? windowsExtensions(name, env) : [""];
   const hits: string[] = [];
   for (const entry of String(env[pathKey] || "").split(win ? ";" : ":")) {
-    const dir = entry.trim().replace(/^"|"$/g, "");
-    if (!dir || !p.isAbsolute(dir)) continue;
-    if (p.resolve(dir).replace(/[\\/]+$/, "").toLowerCase() === here) continue;
+    let dir = entry.trim().replace(/^"(.*)"$/, "$1");
+    if (win) dir = expandWindows(dir, env);
+    dir = dir.replace(/[\\/]+$/, "");
+    if (!dir) continue;
+    // A relative entry is resolved from the project, then ignored if it lands in the project.
+    const resolved = p.resolve(p.isAbsolute(dir) ? dir : p.join(here, dir));
+    if (inFolder(resolved, here, p)) continue;
     for (const ext of exts) {
-      const file = p.join(dir, `${name}${ext}`);
+      const file = p.join(resolved, `${name}${ext}`);
       if (exists(file)) hits.push(file);
     }
   }
   return hits;
 }
 
+/**
+ * `where.exe` by its full path. Used when this process cannot look at PATH folders itself,
+ * which is what the comparison kit's Node permission fence does to the game.
+ * Anything in the project folder is dropped.
+ */
+async function whereOnPath(name: string): Promise<string[]> {
+  const root = envValue(process.env, "SystemRoot") || "C:\\Windows";
+  const r = await spawnAndCollect(winPath.join(root, "System32", "where.exe"), [name], {
+    cwd: process.cwd(), timeoutMs: 5000,
+    env: { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" },
+  }, false);
+  const here = winPath.resolve(process.cwd());
+  return (r.code === 0 ? r.stdout.split(/\r?\n/) : []).map((line) => line.trim()).filter((file) => {
+    if (!file || !winPath.isAbsolute(file)) return false;
+    return !inFolder(winPath.resolve(file, ".."), here, winPath);
+  });
+}
+
+async function windowsHits(name: string): Promise<string[]> {
+  const hits = findOnPath(name);
+  return hits.length ? hits : whereOnPath(name);
+}
+
 /** Where a program is installed, or null. */
 export async function findProgram(name: string): Promise<string | null> {
-  if (process.platform === "win32") return findOnPath(name)[0] ?? null;
+  if (process.platform === "win32") return (await windowsHits(name))[0] ?? null;
   const r = await runShell(`command -v ${name}`, { cwd: process.cwd(), timeoutMs: 5000 });
   return r.code === 0 ? r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] ?? null : null;
 }
@@ -148,7 +203,7 @@ async function resolveWindows(cmd: string): Promise<[string, string[]]> {
   if (/[\\/]/.test(cmd) || /\.(exe|com)$/i.test(cmd)) return [cmd, []];
   const hit = resolved.get(cmd);
   if (hit) return hit;
-  const paths = findOnPath(cmd);
+  const paths = await windowsHits(cmd);
   let out: [string, string[]] = [cmd, []];
   const exe = paths.find((p) => /\.(exe|com)$/i.test(p));
   const shim = paths.find((p) => /\.cmd$/i.test(p));
