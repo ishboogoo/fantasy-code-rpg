@@ -1105,6 +1105,7 @@
     var old = document.getElementById('forge-online-win'); if (old) old.remove();
     var box = G.win(136, 24, 880, 560, 'scroll');
     box.id = 'forge-online-win';
+    box.classList.add('forge-online-win');
     box.style.zIndex = '18';
     var online = G.state.forgeOnline || { online: false, cloudflare: false, horde: false, cloudflareCap: 60, cloudflareCapMax: 89 };
     function saveOnline(patch) {

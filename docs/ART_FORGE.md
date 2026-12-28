@@ -10,7 +10,7 @@ The rule behind everything here: **a recipe before a picture**. A hero or monste
 | --- | --- | --- |
 | **A hero picks** (`--mode guided`) | One of your own wired heroes reads the description and answers with parts. The hero works read-only, in an empty folder. | A little of that hero's plan or gold |
 | **My own words** (`--mode remix`) | Words in the description pick the parts, in English or Japanese. Works offline. | Free |
-| **Free online** (browser game only, opt-in) | After you turn it on in Settings, a free service paints a face or a monster. See below. | Free, but slow or busy at times |
+| **Online (your key)** (browser game only, opt-in) | After you turn it on in Settings, Cloudflare paints with your own key. AI Horde is free, and stays behind its warning. See below. | Cloudflare bills your own account, under a daily cap. AI Horde is free. |
 | **Painted by AI** (`--mode ai`) | Your own image key paints a face or a monster. Battle bodies stay the game's own, because converted bodies have failed every time (see [character-art-journey.md](character-art-journey.md)). | One picture per press, billed to your key |
 
 The first two give three versions to choose from. What you asked for is the same in all three; what you left open changes. **Save** keeps the version on screen, exactly.
@@ -44,7 +44,7 @@ Adding a part: add it to the list in `src/forge/remix.ts` or `src/forge/parts.ts
 
 A picture that fails is explained in plain words. It is not redone automatically, because each try costs the player money.
 
-## Free online services
+## Online painters
 
 **Offline is the default.** The Art Forge draws from the game's own parts unless the player turns free online painters on in Settings.
 

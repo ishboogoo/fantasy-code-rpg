@@ -141,6 +141,7 @@ textarea { width: 100%; resize: none; }
 .settings-win .h2 { font-size: 24px; line-height: 28px; }
 .settings-row { display: grid; grid-template-columns: 248px 1fr; align-items: start; margin: 1px 0; }
 .settings-row .h1 { font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#forge-online-win .settings-row .h1 { white-space: normal; overflow: visible; text-overflow: unset; }
 .settings-opts { display: flex; gap: 12px; flex-wrap: wrap; }
 .settings-opts button { font: inherit; font-size: 18px; line-height: 24px; background: none; border: 0; cursor: pointer; text-shadow: 2px 2px 0 #090d1a; }
 .settings-row .quiet { font-size: 12px; line-height: 15px; overflow-wrap: anywhere; }

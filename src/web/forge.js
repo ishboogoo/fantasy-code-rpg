@@ -42,7 +42,7 @@
 
     var kindRow = el('div'); left.appendChild(kindRow);
     var modeRow = el('div'); left.appendChild(modeRow);
-    var how = el('div', 'quiet'); how.id = 'forge-how'; left.appendChild(how);
+    var how = el('div', 'quiet'); how.id = 'forge-how';
     var keyBox = el('div'); // placed under the buttons, so FORGE stays in view
     var consentBox = el('div'); consentBox.id = 'forge-consent';
 
@@ -91,7 +91,31 @@
     }
     refreshToggles();
 
+    // Buttons sit above the help, so BACK TO TOWN stays in view without a hidden scroll.
+    G.menu(left, [
+      { label: t('forgeMake'), action: function () {
+        if (busy) { if (job) G.cmd('freeStop', {}).then(function () { status.textContent = t('forgeStopped'); }); return; }
+        if (!desc.value.trim()) { desc.focus(); return; }
+        busy = true;
+        status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
+        (mode === 'free' ? paintFree() : G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value })).then(function (r) {
+          if (!r || !r.preview) return;
+          savedId = null; showPreview(r.preview); status.textContent = say(r.message || r.preview.message);
+        }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
+      } },
+      { label: t('forgeShelf'), action: openShelf },
+      { label: t('forgeSave'), action: function () {
+        var art = currentArt();
+        if (!art) { G.toast(t('forgeEmpty'), true); return; }
+        if (savedId && savedId === art.id) { G.toast(t('forgeAlready')); return; }
+        G.cmd('forgeSave', { kind: art.kind, id: art.preview || art.id }).then(function (r) { G.toast(r.message); savedId = r.id; })
+          .catch(function (e) { G.toast(e.message || t('forgeFail'), true); });
+      } },
+      { label: t('toTown'), action: function () { G.go(from === 'settings' ? 'settings' : from === 'tavern' ? 'tavern' : 'town', from === 'settings' ? { from: 'town' } : {}); } },
+    ], { small: true });
+
     var status = el('div', 'quiet'); status.setAttribute('role', 'status'); left.appendChild(status);
+    left.appendChild(how);
 
     var right = G.win(454, 8, 686, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('forgePreview')));
@@ -191,7 +215,7 @@
       box.appendChild(url);
       box.appendChild(el('div', 'label', t('forgeConsentPrompt')));
       var prompt = el('textarea'); prompt.id = 'forge-consent-prompt'; prompt.readOnly = true; prompt.rows = 6; prompt.value = ask.prompt; box.appendChild(prompt);
-      if (ask.extra) box.appendChild(el('div', 'quiet', ask.extra));
+      if (ask.extra) box.appendChild(el('div', 'quiet', say(ask.extra)));
       return new Promise(function (done) {
         G.menu(box, [
           { label: t('forgeConsentOnce'), action: function () { box.remove(); done('once'); } },
@@ -227,27 +251,6 @@
       }).then(function (r) { job = null; consentBox.innerHTML = ''; return r; });
     }
 
-    G.menu(left, [
-      { label: t('forgeMake'), action: function () {
-        if (busy) { if (job) G.cmd('freeStop', {}).then(function () { status.textContent = t('forgeStopped'); }); return; }
-        if (!desc.value.trim()) { desc.focus(); return; }
-        busy = true;
-        status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
-        (mode === 'free' ? paintFree() : G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value })).then(function (r) {
-          if (!r || !r.preview) return;
-          savedId = null; showPreview(r.preview); status.textContent = say(r.message || r.preview.message);
-        }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
-      } },
-      { label: t('forgeShelf'), action: openShelf },
-      { label: t('forgeSave'), action: function () {
-        var art = currentArt();
-        if (!art) { G.toast(t('forgeEmpty'), true); return; }
-        if (savedId && savedId === art.id) { G.toast(t('forgeAlready')); return; }
-        G.cmd('forgeSave', { kind: art.kind, id: art.preview || art.id }).then(function (r) { G.toast(r.message); savedId = r.id; })
-          .catch(function (e) { G.toast(e.message || t('forgeFail'), true); });
-      } },
-      { label: t('toTown'), action: function () { G.go(from === 'settings' ? 'settings' : from === 'tavern' ? 'tavern' : 'town', from === 'settings' ? { from: 'town' } : {}); } },
-    ], { small: true });
     left.appendChild(keyBox);
     left.appendChild(consentBox);
 

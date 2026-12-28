@@ -93,8 +93,8 @@ test("the Art Forge shows three versions, keeps the one you pick, and opens the 
       assert.equal(overflow, true, "the shelf stays inside the screen");
 
       // Opening the free way sends nothing by itself. Offline stays the default until Settings opts in.
-      assert.equal(await press("FREE ONLINE"), true);
-      await waitFor(async () => /Free online painters are off/.test(await text()), 5000, "the free online way stays off");
+      assert.equal(await press("ONLINE (YOUR KEY)"), true);
+      await waitFor(async () => /Online painters are off/.test(await text()), 5000, "the online way stays off");
       assert.equal(await evalPage("document.getElementById('forge-horde')"), null, "AI Horde is not a tick on the forge");
       assert.equal(await press("OPEN SETTINGS"), true);
       await waitFor(async () => Boolean(await evalPage("document.getElementById('forge-online-win')")), 5000, "online painter settings");
