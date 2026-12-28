@@ -2,7 +2,8 @@
 // becomes a native-size, palette-snapped, outlined sprite in the game's late-SNES look.
 
 import { decodePng, encodePng, isPng, type RgbaImage } from "./png.ts";
-import { loadPalette, nearestColor, type Palette } from "./palette.ts";
+import { addRim, fitSprite, growSpines } from "./parts.ts";
+import { DEFAULT_PALETTE, loadPalette, nearestColor, type Palette } from "./palette.ts";
 
 export type SpriteKind = "hero" | "portrait" | "enemy";
 
@@ -124,28 +125,81 @@ function boundsOf(img: RgbaImage): { l: number; t: number; r: number; b: number 
   return r < 0 ? null : { l, t, r, b };
 }
 
-/** Nearest-neighbour snap into the native canvas, feet toward the bottom. */
+/**
+ * Shrink into the native canvas, feet toward the bottom. Each new pixel is the average of everything under it, so a
+ * detailed picture turns into clean shades; picking single pixels kept its noise (docs/character-art-journey.md, 7 and 13).
+ */
 export function snapToNative(img: RgbaImage, tw: number, th: number, pad = 2): RgbaImage {
   const box = boundsOf(img);
   const out: RgbaImage = { w: tw, h: th, data: new Uint8Array(tw * th * 4) };
   if (!box) return out;
   const bw = box.r - box.l + 1, bh = box.b - box.t + 1;
-  const innerW = Math.max(1, tw - pad * 2), innerH = Math.max(1, th - pad * 2);
-  const scale = Math.min(innerW / bw, innerH / bh);
+  const scale = Math.min(Math.max(1, tw - pad * 2) / bw, Math.max(1, th - pad * 2) / bh);
   const nw = Math.max(1, Math.round(bw * scale)), nh = Math.max(1, Math.round(bh * scale));
   const ox = Math.round((tw - nw) / 2);
   const oy = th - pad - nh; // stand on the ground
   for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
-    const sx = box.l + Math.min(bw - 1, Math.floor((x + 0.5) / scale));
-    const sy = box.t + Math.min(bh - 1, Math.floor((y + 0.5) / scale));
-    const so = idx(img, sx, sy);
-    if (img.data[so + 3]! < 24) continue;
+    const x0 = box.l + x / nw * bw, x1 = box.l + (x + 1) / nw * bw, y0 = box.t + y / nh * bh, y1 = box.t + (y + 1) / nh * bh;
+    let r = 0, g = 0, b = 0, solid = 0, all = 0;
+    for (let sy = Math.floor(y0); sy < Math.min(Math.ceil(y1), img.h); sy++) for (let sx = Math.floor(x0); sx < Math.min(Math.ceil(x1), img.w); sx++) {
+      const area = (Math.min(x1, sx + 1) - Math.max(x0, sx)) * (Math.min(y1, sy + 1) - Math.max(y0, sy));
+      const o = idx(img, sx, sy);
+      all += area;
+      if (img.data[o + 3]! < 24) continue;
+      solid += area;
+      r += img.data[o]! * area; g += img.data[o + 1]! * area; b += img.data[o + 2]! * area;
+    }
+    if (solid < all / 2) continue;
     const dx = ox + x, dy = oy + y;
     if (dx < 0 || dy < 0 || dx >= tw || dy >= th) continue;
     const d = idx(out, dx, dy);
-    out.data[d] = img.data[so]!; out.data[d + 1] = img.data[so + 1]!; out.data[d + 2] = img.data[so + 2]!; out.data[d + 3] = 255;
+    out.data[d] = Math.round(r / solid); out.data[d + 1] = Math.round(g / solid); out.data[d + 2] = Math.round(b / solid); out.data[d + 3] = 255;
   }
   return out;
+}
+
+/** How bright the game's own art sits on average, so a dark picture is lifted to where it reads on the battle screen. */
+const TARGET_LIGHT: Record<SpriteKind, number> = { hero: 90, portrait: 105, enemy: 105 };
+
+/** Lift a dark picture before its colours snap to the palette. A picture that is bright enough is left alone. */
+export function brighten(img: RgbaImage, kind: SpriteKind): RgbaImage {
+  const out: RgbaImage = { w: img.w, h: img.h, data: new Uint8Array(img.data) };
+  let sum = 0, n = 0;
+  for (let o = 0; o < img.data.length; o += 4) {
+    if (img.data[o + 3]! < 24) continue;
+    sum += 0.299 * img.data[o]! + 0.587 * img.data[o + 1]! + 0.114 * img.data[o + 2]!; n++;
+  }
+  const mean = n ? sum / n : 0;
+  const gain = Math.min(2.2, Math.max(1, TARGET_LIGHT[kind] / Math.max(1, mean)));
+  if (gain === 1) return out;
+  const pivot = mean * gain;
+  for (let o = 0; o < out.data.length; o += 4) for (let k = 0; k < 3; k++) {
+    out.data[o + k] = Math.max(0, Math.min(255, Math.round((img.data[o + k]! * gain - pivot) * 1.1 + pivot)));
+  }
+  return out;
+}
+
+/** Drop loose crumbs that aren't part of the figure. */
+export function dropCrumbs(sprite: Sprite): Sprite {
+  const { W, H } = sprite, grid = cloneGrid(sprite.grid), seen = new Uint8Array(W * H);
+  const parts: number[][] = [];
+  for (let i = 0; i < W * H; i++) {
+    if (seen[i] || !grid[(i - i % W) / W]![i % W]) continue;
+    const part = [i], todo = [i];
+    seen[i] = 1;
+    while (todo.length) {
+      const at = todo.pop()!, x = at % W, y = (at - x) / W;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy, n = ny * W + nx;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[n] || !grid[ny]![nx]) continue;
+        seen[n] = 1; part.push(n); todo.push(n);
+      }
+    }
+    parts.push(part);
+  }
+  const big = Math.max(0, ...parts.map((p) => p.length));
+  for (const p of parts) if (p.length < Math.max(4, big * 0.02)) for (const i of p) grid[(i - i % W) / W]![i % W] = null;
+  return { W, H, grid };
 }
 
 export function quantize(img: RgbaImage, pal: Palette = loadPalette()): Sprite {
@@ -191,139 +245,20 @@ export function convertImage(input: Buffer | RgbaImage | Sprite, kind: SpriteKin
   if (cut.w === size.w && cut.h === size.h) {
     return applyOutline(quantize(cut, pal), pal);
   }
-  const snapped = snapToNative(cut, size.w, size.h, kind === "portrait" ? 1 : 2);
-  return applyOutline(quantize(snapped, pal), pal);
-}
-
-function gridBounds(grid: Array<Array<string | null>>): { l: number; t: number; r: number; b: number } | null {
-  const H = grid.length, W = grid[0]?.length ?? 0;
-  let l = W, t = H, r = -1, b = -1;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[y]![x]) {
-    if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y;
-  }
-  return r < 0 ? null : { l, t, r, b };
-}
-
-function rowEdge(grid: Array<Array<string | null>>, y: number, dir: number): number {
-  const W = grid[0]?.length ?? 0;
-  if (y < 0 || y >= grid.length) return -1;
-  if (dir < 0) { for (let x = 0; x < W; x++) if (grid[y]![x]) return x; }
-  else { for (let x = W - 1; x >= 0; x--) if (grid[y]![x]) return x; }
-  return -1;
-}
-
-function scaleGrid(grid: Array<Array<string | null>>, scale: number): Array<Array<string | null>> {
-  const H = grid.length, W = grid[0]?.length ?? 0;
-  const box = gridBounds(grid);
-  const out = emptyGrid(W, H);
-  if (!box) return out;
-  const bw = box.r - box.l + 1, bh = box.b - box.t + 1;
-  const nw = Math.max(1, Math.round(bw * scale)), nh = Math.max(1, Math.round(bh * scale));
-  const ox = Math.round((W - nw) / 2), oy = H - nh - 1;
-  for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
-    const sx = box.l + Math.min(bw - 1, Math.floor((x + 0.5) / scale));
-    const sy = box.t + Math.min(bh - 1, Math.floor((y + 0.5) / scale));
-    const dx = ox + x, dy = oy + y;
-    if (dx >= 0 && dx < W && dy >= 0 && dy < H) out[dy]![dx] = grid[sy]![sx] ?? null;
-  }
-  return out;
-}
-
-function horn(grid: Array<Array<string | null>>, cx: number, top: number, h: number, lean: number, wide: number, color: string, tip: string): void {
-  const H = grid.length, W = grid[0]?.length ?? 0;
-  for (let i = 0; i < h; i++) {
-    const yy = top - 1 - i;
-    const xx = cx + Math.round(lean * i / Math.max(1, h - 1));
-    const w = i < 2 ? wide : (i > h - 3 ? 0 : Math.max(0, wide - 1));
-    for (let dx = -w; dx <= w; dx++) {
-      const px = xx + dx;
-      if (px >= 0 && yy >= 0 && px < W && yy < H) grid[yy]![px] = i >= h - 2 ? tip : color;
-    }
-  }
-}
-
-function spike(grid: Array<Array<string | null>>, yy: number, dir: number, len: number, color: string): void {
-  const W = grid[0]?.length ?? 0;
-  const edge = rowEdge(grid, yy, dir);
-  if (edge < 0) return;
-  for (let i = 1; i <= len; i++) {
-    const px = edge + dir * i;
-    if (px < 0 || px >= W) break;
-    grid[yy]![px] = color;
-    if (i < len - 1 && yy + 1 < grid.length) grid[yy + 1]![px] = color;
-  }
-}
-
-function aura(grid: Array<Array<string | null>>, color: string): void {
-  const H = grid.length, W = grid[0]?.length ?? 0;
-  const src = cloneGrid(grid);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (src[y]![x]) continue;
-    if (neighbour(src, x, y) && ((x + y) & 1) === 0) grid[y]![x] = color;
-  }
-}
-
-function recolorBody(grid: Array<Array<string | null>>, from: string[], to: string[]): void {
-  for (let y = 0; y < grid.length; y++) for (let x = 0; x < (grid[0]?.length ?? 0); x++) {
-    const c = grid[y]![x];
-    if (!c) continue;
-    const i = from.indexOf(c);
-    if (i >= 0) grid[y]![x] = to[Math.min(i, to.length - 1)]!;
-  }
+  // Monsters keep a margin, so later stages can grow spines without being cut off.
+  const snapped = snapToNative(cut, size.w, size.h, kind === "portrait" ? 1 : kind === "enemy" ? 6 : 2);
+  return applyOutline(dropCrumbs(quantize(brighten(snapped, kind), pal)), pal);
 }
 
 /**
- * Three unmistakable evolution stages from a stage-0 enemy sprite.
- * Changes silhouette, mass and body colour the way foe.cjs does — never a flat sticker.
+ * Three unmistakable evolution stages from one enemy sprite: as it is, with ember spines, then with a taller gold
+ * crest. Spines start on the body, so none float, and nothing is cut off at the edge.
  */
 export function evolveEnemy(base: Sprite, pal: Palette = loadPalette()): [Sprite, Sprite, Sprite] {
-  const ember = pal.ramps.ember ?? ["#9a2a20", "#e05a38", "#ff9a70", "#ffd0b0"];
-  const gold = pal.ramps.gold ?? ["#9a7018", "#e0b040", "#ffe090", "#fff6d0"];
-  const forest = pal.ramps.forest ?? ["#2c5020", "#4c8038", "#80b060", "#c8e8a0"];
-  const arcane = pal.ramps.arcane ?? ["#2a1e44", "#5a38a0", "#9a68e0", "#d0a8ff"];
-  const stage0 = applyOutline({ W: base.W, H: base.H, grid: cloneGrid(base.grid) }, pal);
-
-  // Keep a 2px margin so horns, aura and the outline still fit on the native canvas.
-  const fit = (grid: Array<Array<string | null>>, want: number) => {
-    const box = gridBounds(grid);
-    if (!box) return grid;
-    const bw = box.r - box.l + 1, bh = box.b - box.t + 1;
-    const maxS = Math.min((base.W - 6) / bw, (base.H - 8) / bh);
-    return scaleGrid(grid, Math.min(want, Math.max(1, maxS)));
-  };
-
-  const s1grid = fit(cloneGrid(base.grid), 1.08);
-  recolorBody(s1grid, forest, ember);
-  const box1 = gridBounds(s1grid);
-  if (box1) {
-    const cx = Math.round((box1.l + box1.r) / 2);
-    const shoulder = box1.t + Math.round((box1.b - box1.t) * 0.38);
-    horn(s1grid, cx, box1.t, 8, 2, 2, ember[1]!, ember[3]!);
-    spike(s1grid, shoulder, -1, 4, ember[1]!);
-    spike(s1grid, shoulder, 1, 4, ember[1]!);
-    aura(s1grid, ember[2]!);
-  }
-  const stage1 = applyOutline({ W: base.W, H: base.H, grid: s1grid }, pal);
-
-  const s2grid = fit(cloneGrid(base.grid), 1.16);
-  recolorBody(s2grid, forest, gold);
-  recolorBody(s2grid, ember, gold);
-  const box2 = gridBounds(s2grid);
-  if (box2) {
-    const cx = Math.round((box2.l + box2.r) / 2);
-    const shoulder = box2.t + Math.round((box2.b - box2.t) * 0.38);
-    horn(s2grid, cx - 4, box2.t, 10, -3, 2, gold[1]!, gold[3]!);
-    horn(s2grid, cx + 4, box2.t, 10, 3, 2, gold[1]!, gold[3]!);
-    spike(s2grid, shoulder, -1, 5, gold[1]!);
-    spike(s2grid, shoulder, 1, 5, gold[1]!);
-    spike(s2grid, shoulder + 5, -1, 4, gold[2]!);
-    spike(s2grid, shoulder + 5, 1, 4, gold[2]!);
-    aura(s2grid, gold[2]!);
-    // Crown gem
-    if (box2.t - 11 >= 0) s2grid[Math.max(0, box2.t - 11)]![cx] = arcane[3]!;
-  }
-  const stage2 = applyOutline({ W: base.W, H: base.H, grid: s2grid }, pal);
-  return [stage0, stage1, stage2];
+  const calm = fitSprite(base, NATIVE.enemy.w, NATIVE.enemy.h, 5);
+  const grown = (every: number, tall: number, ramp: "ember" | "gold", shade: number) =>
+    addRim(growSpines(calm, every, tall, ramp), (pal.ramps[ramp] ?? DEFAULT_PALETTE[ramp])[shade]!);
+  return [calm, grown(9, 4, "ember", 1), grown(6, 7, "gold", 2)];
 }
 
 export function fingerprint(sprite: Sprite): string {

@@ -1,17 +1,30 @@
-// Art Forge: dual-mode hero/enemy generation, persistence, sharing, and live-world install.
+// Art Forge: heroes and enemies from an image AI, a wired hero's picks or the player's words, persistence, sharing, and live-world install.
 
 import { generateAiArt, hasImageKey, type ForgeKind } from "./ai.ts";
-import { evolveEnemy, type Sprite } from "./convert.ts";
+import type { Sprite } from "./convert.ts";
 import {
   findArt, loadCatalog, makeId, saveEnemyArt, saveHeroArt, unlockFor,
   type CustomArt, type CustomCatalog, type EnemyArt, type HeroArt,
 } from "./persist.ts";
-import { parseEnemyRemix, parseHeroRemix, remixEnemy, remixHero } from "./remix.ts";
+import { readRecipes, recipePrompt, TAKES } from "./recipe.ts";
+import {
+  nextSeed, parseEnemyRemix, parseHeroRemix, remixEnemy, remixHero,
+  type EnemyChoice, type EnemyRemix, type HeroChoice, type HeroRemix,
+} from "./remix.ts";
+import { SHELF_FOES, SHELF_HEROES } from "./shelf.ts";
 import { decodeShareCode, encodeShareCode, readArtShare, writeArtFile } from "./share.ts";
+import { checkStyle } from "./style.ts";
 import { recruit } from "../roster.ts";
 import type { Enemy, EnemyKind, World } from "../types.ts";
 
-export type ForgeMode = "ai" | "remix";
+/** Who makes the art: an image AI, a wired hero picking the game's parts, or the player's own words picking them. */
+export type ForgeMode = "ai" | "guided" | "remix";
+
+/** Pieces shown at once on the ready-made shelf. */
+const SHELF_PAGE = 8;
+
+/** Ask a wired hero one question and get its text back. The caller decides which hero, and pays for it. */
+export type Guide = (prompt: string) => Promise<{ text: string; by: string }>;
 
 export interface ForgePreview {
   kind: ForgeKind;
@@ -21,69 +34,113 @@ export interface ForgePreview {
   message: string;
   hero?: HeroArt;
   enemy?: EnemyArt;
+  /** Every version made, best guess first. `hero` or `enemy` is the first one. */
+  takes: CustomArt[];
   fallback?: boolean;
 }
 
-function pickMode(mode: string | undefined, env: NodeJS.ProcessEnv): ForgeMode {
-  if (mode === "ai" || mode === "remix") return mode;
-  return hasImageKey(env) ? "ai" : "remix";
+export interface ForgeOptions {
+  mode?: string;
+  name?: string;
+  seed?: string;
+  env?: NodeJS.ProcessEnv;
+  fetch?: typeof fetch;
+  guide?: Guide;
 }
 
-export async function previewForge(
-  kind: ForgeKind,
-  description: string,
-  opts: { mode?: string; name?: string; seed?: string; env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {},
-): Promise<ForgePreview> {
+function pickMode(mode: string | undefined, env: NodeJS.ProcessEnv, guide?: Guide): ForgeMode {
+  if (mode === "ai" || mode === "guided" || mode === "remix") return mode;
+  return guide ? "guided" : hasImageKey(env) ? "ai" : "remix";
+}
+
+function heroArt(spec: HeroRemix, mode: "ai" | "remix", face?: Sprite): HeroArt {
+  const out = remixHero(spec);
+  return {
+    kind: "hero", id: makeId("hero", spec.name, spec.seed), name: spec.name, mode, description: spec.description, createdAt: new Date().toISOString(),
+    remix: out.spec, sprite: out.sprite, portrait: face ?? out.portrait,
+  };
+}
+
+function enemyArt(spec: EnemyRemix, mode: "ai" | "remix", painted?: [Sprite, Sprite, Sprite]): EnemyArt {
+  return {
+    kind: "enemy", id: makeId("enemy", spec.name, spec.seed), name: spec.name, mode, description: spec.description, createdAt: new Date().toISOString(),
+    remix: spec, chassis: spec.chassis, folklore: spec.folklore, stages: painted ?? remixEnemy(spec).stages, unlock: unlockFor(spec.name, spec.seed),
+  };
+}
+
+/** Three versions from the game's own parts. What was asked for stays the same in all of them; what was left open changes. */
+function fromParts(kind: ForgeKind, description: string, opts: ForgeOptions, choices: Array<HeroChoice | EnemyChoice> = []): CustomArt[] {
+  const takes: CustomArt[] = [];
+  const first = kind === "hero" ? parseHeroRemix(description, opts.name, opts.seed) : parseEnemyRemix(description, opts.name, opts.seed);
+  for (let i = 0; i < TAKES; i++) {
+    // The first take keeps the caller's own seed: parsing with first.seed would roll everything a second time.
+    const seed = i ? nextSeed(first.seed, i) : opts.seed, choice = choices[i];
+    if (kind === "hero") {
+      const was = { ...first, ...choices[0] } as HeroRemix;
+      // The same person each time: only colours nobody asked for are rolled again.
+      const keep: HeroChoice = i ? { race: was.race, job: was.job, build: was.build, skin: was.skin, companion: was.companion } : {};
+      const spec = parseHeroRemix(description, i ? first.name : opts.name, seed, (choice as HeroChoice | undefined) ?? keep);
+      // The first take wears the portrait as painted. The others may try the hair they rolled.
+      takes.push(heroArt(i ? { ...spec, hairChosen: true } : spec, "remix"));
+    } else {
+      const was = { ...first, ...choices[0] } as EnemyRemix;
+      takes.push(enemyArt(parseEnemyRemix(description, opts.name?.trim() || undefined, seed, (choice as EnemyChoice | undefined) ?? (i ? { chassis: was.chassis } : {})), "remix"));
+    }
+  }
+  return takes;
+}
+
+function preview(kind: ForgeKind, mode: ForgeMode, description: string, takes: CustomArt[], message: string, fallback = false): ForgePreview {
+  const art = takes[0]!;
+  return {
+    kind, mode, name: art.name, description, message, takes,
+    ...(art.kind === "hero" ? { hero: art } : { enemy: art }), ...(fallback ? { fallback } : {}),
+  };
+}
+
+export async function previewForge(kind: ForgeKind, description: string, opts: ForgeOptions = {}): Promise<ForgePreview> {
   const env = opts.env ?? process.env;
-  let mode = pickMode(opts.mode, env);
-  const name = opts.name;
+  const mode = pickMode(opts.mode, env, opts.guide);
   if (mode === "ai") {
     const ai = await generateAiArt(kind, description, { env, fetch: opts.fetch });
-    if (!ai.ok) {
-      mode = "remix";
-      const remixed = previewRemix(kind, description, name, opts.seed);
-      return { ...remixed, fallback: true, message: `${ai.message} Using Offline Remix instead.` };
-    }
-    if (kind === "hero") {
-      const spec = parseHeroRemix(description, name, opts.seed);
-      const id = makeId("hero", spec.name, spec.seed);
-      const hero: HeroArt = {
-        kind: "hero", id, name: spec.name, mode: "ai", description, createdAt: new Date().toISOString(),
-        remix: spec, sprite: ai.sprite!, portrait: ai.portrait!,
-      };
-      return { kind, mode, name: spec.name, description, message: ai.message, hero };
-    }
-    const spec = parseEnemyRemix(description, name, opts.seed);
-    const id = makeId("enemy", spec.name, spec.seed);
-    const stages = ai.stages ?? evolveEnemy(ai.sprite!);
-    const enemy: EnemyArt = {
-      kind: "enemy", id, name: spec.name, mode: "ai", description, createdAt: new Date().toISOString(),
-      remix: spec, chassis: spec.chassis, folklore: spec.folklore, stages, unlock: unlockFor(spec.name, spec.seed),
-    };
-    return { kind, mode, name: spec.name, description, message: ai.message, enemy };
+    if (!ai.ok) return preview(kind, "remix", description, fromParts(kind, description, opts), `${ai.message} These were made from the game's own parts instead.`, true);
+    const art = kind === "hero"
+      ? heroArt(parseHeroRemix(description, opts.name, opts.seed), "ai", ai.portrait)
+      : enemyArt(parseEnemyRemix(description, opts.name, opts.seed), "ai", ai.stages);
+    return preview(kind, mode, description, [art], ai.message);
   }
-  return previewRemix(kind, description, name, opts.seed);
+  if (mode === "guided") {
+    let why = "No hero is wired to an AI yet.";
+    if (opts.guide) {
+      try {
+        const reply = await opts.guide(recipePrompt(kind, description));
+        const choices = kind === "hero" ? readRecipes("hero", reply.text) : readRecipes("enemy", reply.text);
+        if (choices.length) return preview(kind, mode, description, fromParts(kind, description, opts, choices), `${reply.by} picked the parts.`);
+        why = `${reply.by}'s answer had no parts the game knows.`;
+      } catch (e) { why = e instanceof Error ? e.message : String(e); }
+    }
+    return preview(kind, "remix", description, fromParts(kind, description, opts), `${why} Your own words picked the parts instead.`, true);
+  }
+  return preview(kind, "remix", description, fromParts(kind, description, opts), "Made from the game's own parts.");
 }
 
-function previewRemix(kind: ForgeKind, description: string, name?: string, seed?: string): ForgePreview {
-  if (kind === "hero") {
-    const spec = parseHeroRemix(description, name, seed);
-    const out = remixHero(spec);
-    const id = makeId("hero", spec.name, spec.seed);
-    const hero: HeroArt = {
-      kind: "hero", id, name: spec.name, mode: "remix", description, createdAt: new Date().toISOString(),
-      remix: spec, sprite: out.sprite, portrait: out.portrait,
-    };
-    return { kind, mode: "remix", name: spec.name, description, message: "Forged offline with the Remix Kit.", hero };
-  }
-  const spec = parseEnemyRemix(description, name, seed);
-  const out = remixEnemy(spec);
-  const id = makeId("enemy", spec.name, spec.seed);
-  const enemy: EnemyArt = {
-    kind: "enemy", id, name: spec.name, mode: "remix", description, createdAt: new Date().toISOString(),
-    remix: spec, chassis: spec.chassis, folklore: spec.folklore, stages: out.stages, unlock: unlockFor(spec.name, spec.seed),
-  };
-  return { kind, mode: "remix", name: spec.name, description, message: "Forged offline with the Remix Kit.", enemy };
+/** One page of the ready-made shelf, drawn on the spot. */
+export function shelf(kind: ForgeKind, page = 0, language: "en" | "ja" = "en"): { arts: CustomArt[]; about: string[]; page: number; pages: number } {
+  const all = kind === "hero" ? SHELF_HEROES : SHELF_FOES;
+  const pages = Math.ceil(all.length / SHELF_PAGE), at = Math.min(pages - 1, Math.max(0, Math.floor(page) || 0));
+  const some = all.slice(at * SHELF_PAGE, (at + 1) * SHELF_PAGE);
+  const arts = some.map((s) => {
+    const name = language === "ja" ? s.ja : s.name;
+    const art = "race" in s ? heroArt(parseHeroRemix(s.about, name, s.id, s), "remix") : enemyArt(parseEnemyRemix(s.about, name, s.id, s), "remix");
+    return { ...art, id: `${kind === "hero" ? "h" : "e"}-shelf-${s.id}` };
+  });
+  return { arts, about: some.map((s) => s.about), page: at, pages };
+}
+
+/** Why shared art might look out of place here, or nothing when it fits. A note, not a refusal: the choice is the player's. */
+export function styleNote(art: CustomArt): string {
+  const looks = art.kind === "hero" ? [checkStyle(art.sprite, "hero"), checkStyle(art.portrait, "portrait")] : art.stages.map((s) => checkStyle(s, "enemy"));
+  return [...new Set(looks.flatMap((l) => l.reasons))].join("; ");
 }
 
 export function installArt(fcrpgRoot: string, art: CustomArt, world?: World): CustomArt {
@@ -97,13 +154,11 @@ export async function forgeAndSave(
   fcrpgRoot: string,
   kind: ForgeKind,
   description: string,
-  opts: { mode?: string; name?: string; seed?: string; env?: NodeJS.ProcessEnv; fetch?: typeof fetch; world?: World } = {},
+  opts: ForgeOptions & { world?: World } = {},
 ): Promise<ForgePreview> {
-  const preview = await previewForge(kind, description, opts);
-  const art = preview.hero ?? preview.enemy;
-  if (!art) throw new Error(preview.message);
-  installArt(fcrpgRoot, art, opts.world);
-  return preview;
+  const made = await previewForge(kind, description, opts);
+  installArt(fcrpgRoot, made.takes[0]!, opts.world);
+  return made;
 }
 
 const CHASSIS_KIND: Record<string, EnemyKind> = {
