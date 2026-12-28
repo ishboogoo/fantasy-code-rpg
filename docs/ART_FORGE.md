@@ -1,13 +1,16 @@
 # How the Art Forge works
 
+English | [日本語](ART_FORGE.ja.md)
+
 The rule behind everything here: **a recipe before a picture**. A hero or monster is first described as a short list of the game's own parts, and the game draws it. Image AIs change every few months and draw in their own styles; the parts don't.
 
-## Three ways to make something
+## Four ways to make something
 
 | In the game | What happens | Cost |
 | --- | --- | --- |
 | **A hero picks** (`--mode guided`) | One of your own wired heroes reads the description and answers with parts. The hero works read-only, in an empty folder. | A little of that hero's plan or gold |
 | **My own words** (`--mode remix`) | Words in the description pick the parts, in English or Japanese. Works offline. | Free |
+| **Online (your key)** (browser game only, opt-in) | After you turn it on in Settings, Cloudflare paints with your own key. AI Horde is free, and stays behind its warning. See below. | Cloudflare bills your own account, under a daily cap. AI Horde is free. |
 | **Painted by AI** (`--mode ai`) | Your own image key paints a face or a monster. Battle bodies stay the game's own, because converted bodies have failed every time (see [character-art-journey.md](character-art-journey.md)). | One picture per press, billed to your key |
 
 The first two give three versions to choose from. What you asked for is the same in all three; what you left open changes. **Save** keeps the version on screen, exactly.
@@ -40,6 +43,33 @@ Adding a part: add it to the list in `src/forge/remix.ts` or `src/forge/parts.ts
 5. The **style check** (`src/forge/style.ts`) looks for one clear figure, enough light, enough contrast and few stray pixels. Its limits are set so that all of the game's own art passes.
 
 A picture that fails is explained in plain words. It is not redone automatically, because each try costs the player money.
+
+## Online painters
+
+**Offline is the default.** The Art Forge draws from the game's own parts unless the player turns free online painters on in Settings.
+
+When online is opted in, **a key is needed**. Cloudflare is bring-your-own-account only, with a daily cap. AI Horde stays off until the player turns it on after a warning. There is no keyless painter that runs just because online is on.
+
+The first time a service is used, the game shows the exact prompt text and the destination URL. The player chooses **once**, **always for this service**, or **cancel**. "Always" is stored on this computer, per service. Cancel sends nothing.
+
+The game's own server on the player's computer makes the request; the page still talks to nobody else. The same request is cached locally, so a repeat does not hit the service again.
+
+| Service | When it runs | What is sent | Where |
+| --- | --- | --- | --- |
+| Cloudflare Workers AI | Online opted in, Cloudflare turned on, and the player's own `CLOUDFLARE_ART_KEY` saved | The prompt, and the look sheet for FLUX.2 models | `https://api.cloudflare.com/client/v4/accounts/<account>/ai/run/<model>` |
+| AI Horde | Online opted in and AI Horde turned on after the warning | The prompt. Keyless requests go to a public research dataset. | `https://aihorde.net/api/v2/generate/async` |
+
+Cloudflare's free tier is about 90 pictures a day. The game enforces a daily cap of 60 by default. The player can lower the cap. The cap cannot be raised past 89, so this game's use stays inside the free tier.
+
+The Cloudflare account is saved as `CLOUDFLARE_ART_KEY`, a name of its own, so a Cloudflare key you already use for other work is never picked up by accident. Settings can replace that account or remove it. The saved token is never shown again.
+
+If a service fails, the game says why and may ask the next opted-in one, with its own consent if needed. If all fail, the versions come from the game's own parts. It never moves on to a paid service, and no shared key ships with the game.
+
+**The service list** ships in the npm package as `assets/forge/free-services.json` and is read from the installed files. The game does not fetch that list from GitHub at runtime. The list can switch a service off or name a newer model. It can't add a service or an address: those live in `src/forge/free.ts`.
+
+Services send JPEG or WebP. The browser turns the picture into a PNG and hands it to the converter, which is why this way isn't in the command line yet.
+
+Japanese: [ART_FORGE.ja.md](ART_FORGE.ja.md).
 
 ## What an AI's answer can and can't do
 

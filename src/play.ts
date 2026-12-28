@@ -32,12 +32,14 @@ import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { ADAPTERS } from "./adapters/index.ts";
-import { applyStarterParty, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
+import { applyStarterParty, clearSecret, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import {
-  applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, installArt, previewForge, readArtShare, shelf, styleNote,
+  applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, installArt, previewForge, previewPicture, readArtShare, shelf, styleNote,
   type CustomArt, type ForgePreview,
 } from "./forge/index.ts";
+import { CLOUDFLARE_KEY, cloudflareKeys, FREE_NAMES, localFreeList, paintFree, type ConsentAsk, type ConsentChoice, type FreeResult } from "./forge/free.ts";
+import { cloudflareUsedToday, loadConsent, loadPrefs, savePrefs } from "./forge/online-store.ts";
 import { artGuide, artHelper } from "./forge/guide.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
@@ -146,6 +148,18 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
     customArt: catalogForClient(store.root),
     forgeKeys: { openai: !!process.env.OPENAI_API_KEY, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_API_KEY) },
+    forgeFreeKey: !!cloudflareKeys(process.env),
+    forgeOnline: (() => {
+      const packed = localFreeList();
+      const prefs = loadPrefs(store.root, packed.cloudflareDailyCapMax);
+      return {
+        ...prefs,
+        cloudflareCapMax: packed.cloudflareDailyCapMax,
+        cloudflareUsed: cloudflareUsedToday(store.root),
+        always: loadConsent(store.root).always,
+        hasCloudflareKey: !!cloudflareKeys(process.env),
+      };
+    })(),
     forgeHelper: artHelper(w)?.name ?? null,
     ...achievementSlice(store, w),
   };
@@ -237,6 +251,11 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     forged.set(preview, art);
     if (forged.size > 60) forged.delete(forged.keys().next().value!);
   };
+  /** The free online picture being painted, one at a time. A volunteer service can take minutes, so the page asks how it goes. */
+  let painting: {
+    id: string; kind: "hero" | "enemy"; description: string; name?: string; note: string; stop: AbortController; result?: FreeResult;
+    ask?: ConsentAsk; decide?: (choice: ConsentChoice) => void;
+  } | undefined;
   const remember = (p: ForgePreview): ForgePreview => { p.takes.forEach(keepArt); return p; };
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -464,6 +483,78 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           ? await change((w) => previewForge(kind, description, { ...opts, guide: artGuide(w, store) }))
           : await previewForge(kind, description, opts);
         return { preview: remember(preview), message: preview.message };
+      }
+      case "freePaint": {
+        painting?.stop.abort();
+        painting?.decide?.("cancel");
+        const description = String(b.description ?? "").trim().slice(0, 600);
+        if (!description) throw new Error("Describe it first.");
+        const prefs = loadPrefs(store.root, localFreeList().cloudflareDailyCapMax);
+        if (!prefs.online) throw new Error("Free online painters are off. Turn them on in Settings. The game's own art is the default.");
+        const job: NonNullable<typeof painting> = {
+          id: randomBytes(8).toString("hex"), kind: b.kind === "enemy" ? "enemy" : "hero", description,
+          name: b.name ? String(b.name).slice(0, 40) : undefined, note: "", stop: new AbortController(),
+        };
+        painting = job;
+        void paintFree(job.kind, description, {
+          root: store.root, signal: job.stop.signal, say: (text) => { job.note = text; },
+          askConsent: (ask) => new Promise((resolve) => {
+            job.ask = ask;
+            job.decide = (choice) => { job.ask = undefined; job.decide = undefined; resolve(choice); };
+          }),
+        }).then((r) => { job.result = r; job.ask = undefined; });
+        return { job: job.id };
+      }
+      case "freeConsent": {
+        if (!painting || painting.id !== b.job || !painting.decide) throw new Error("That request is gone. Forge it again.");
+        const choice = b.choice === "always" || b.choice === "once" || b.choice === "cancel" ? b.choice : undefined;
+        if (!choice) throw new Error("Choose once, always for this service, or cancel.");
+        painting.decide(choice);
+        return { message: choice === "cancel" ? "Stopped. Nothing was sent." : "Sending." };
+      }
+      case "freeStatus": {
+        if (!painting || painting.id !== b.job) return { done: true, gone: true };
+        if (painting.ask) return { done: false, needConsent: painting.ask, message: painting.note };
+        const r = painting.result;
+        if (!r) return { done: false, message: painting.note };
+        // Services send JPEG or WebP. The browser already reads those, so it turns the picture into a PNG for the converter.
+        if (r.picture) return { done: true, message: r.message, picture: `data:${r.picture.mime};base64,${r.picture.bytes.toString("base64")}` };
+        const { kind, description, name } = painting;
+        painting = undefined;
+        return { done: true, message: r.message, preview: remember(previewPicture(kind, description, undefined, r.message, { name })) };
+      }
+      case "freeFinish": {
+        if (!painting?.result?.service || painting.id !== b.job) throw new Error("That picture is gone. Forge it again.");
+        const { kind, description, name, result } = painting;
+        painting = undefined;
+        const preview = previewPicture(kind, description, Buffer.from(String(b.png ?? ""), "base64"), FREE_NAMES[result.service!], { name });
+        return { preview: remember(preview), message: preview.fallback ? preview.message : result.message };
+      }
+      case "freeStop": {
+        painting?.stop.abort();
+        painting?.decide?.("cancel");
+        painting = undefined;
+        return { message: "Stopped." };
+      }
+      case "freeKey": {
+        if (b.remove === true) {
+          clearSecret(store, CLOUDFLARE_KEY);
+          return { message: "Cloudflare account removed from this computer." };
+        }
+        const key = `${String(b.account ?? "").trim()}:${String(b.token ?? "").trim()}`;
+        if (!cloudflareKeys({ [CLOUDFLARE_KEY]: key })) throw new Error("That doesn't look right. The account ID has 32 letters and digits. Copy both values from Cloudflare's Workers AI page.");
+        saveSecret(store, CLOUDFLARE_KEY, key);
+        return { message: "Saved on this computer only. It is not shown again." };
+      }
+      case "freePrefs": {
+        const packed = localFreeList();
+        const patch: { online?: boolean; cloudflare?: boolean; horde?: boolean; cloudflareCap?: number } = {};
+        if (b.online === true || b.online === false) patch.online = b.online;
+        if (b.cloudflare === true || b.cloudflare === false) patch.cloudflare = b.cloudflare;
+        if (b.horde === true || b.horde === false) patch.horde = b.horde;
+        if (b.cloudflareCap !== undefined) patch.cloudflareCap = Number(b.cloudflareCap);
+        const prefs = savePrefs(store.root, patch, packed.cloudflareDailyCapMax);
+        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday(store.root) } };
       }
       case "forgeShelf": {
         const w = store.load();

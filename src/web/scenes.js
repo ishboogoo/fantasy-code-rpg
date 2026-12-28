@@ -1090,11 +1090,106 @@
     row(t('musicVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('bgmVolume') || 'med',
       function (v) { G.pref('bgmVolume', v); G.applyBgm(); G.go('settings', params); });
     G.menu(w, [
+      { label: t('forgeOnline'), action: function () { G.paintOnlineSettings(params); } },
       { label: t('artForge'), action: function () { G.go('forge', { from: 'settings' }); } },
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
       { label: t('homeButton'), action: function () { G.go('home', { from: 'settings' }); } },
-      { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : 'town'); } },
+      { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : params.from === 'forge' ? 'forge' : 'town'); } },
     ], { small: true, row: true });
+    if (params.painters) G.paintOnlineSettings(params);
+  };
+
+  /** Free online painters live in their own window so the main Settings list still fits. Offline stays the default. */
+  G.paintOnlineSettings = function (params) {
+    params = params || {};
+    var old = document.getElementById('forge-online-win'); if (old) old.remove();
+    var box = G.win(136, 24, 880, 560, 'scroll');
+    box.id = 'forge-online-win';
+    box.classList.add('forge-online-win');
+    box.style.zIndex = '18';
+    var online = G.state.forgeOnline || { online: false, cloudflare: false, horde: false, cloudflareCap: 60, cloudflareCapMax: 89 };
+    function saveOnline(patch) {
+      G.cmd('freePrefs', patch).then(function () { return G.refresh(); }).then(function () { G.paintOnlineSettings(params); });
+    }
+    function row(label, options, current, onPick, help) {
+      var r = el('div', 'settings-row');
+      r.appendChild(el('div', 'h1', label));
+      var cell = el('div'); r.appendChild(cell);
+      var line = el('div', 'settings-opts');
+      options.forEach(function (o) {
+        var b = el('button', '', o.label); b.type = 'button';
+        b.style.color = o.value === current ? '#f5efe0' : '#a8b8d8';
+        b.addEventListener('click', function () { G.playSfx('confirm'); onPick(o.value); });
+        line.appendChild(b);
+      });
+      cell.appendChild(line);
+      if (help) cell.appendChild(el('div', 'quiet', help));
+      box.appendChild(r);
+    }
+    box.appendChild(el('div', 'h2', t('forgeOnline')));
+    box.appendChild(el('div', 'quiet', t('forgeOnlineHelp')));
+    row(t('forgeOnline'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.online,
+      function (v) { saveOnline({ online: v }); });
+    if (online.online && !((online.cloudflare && online.hasCloudflareKey) || online.horde)) {
+      box.appendChild(el('div', 'quiet', t('forgeFreeNeedKey')));
+    }
+    if (online.online) {
+      row(t('forgeCloudflare'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.cloudflare,
+        function (v) { saveOnline({ cloudflare: v }); }, t('forgeCloudflareHelp'));
+      if (online.cloudflare) {
+        var caps = [10, 20, 40, 60].filter(function (n) { return n <= (online.cloudflareCapMax || 89); }).map(function (n) { return { label: String(n), value: n }; });
+        if (!caps.some(function (c) { return c.value === online.cloudflareCap; })) caps.push({ label: String(online.cloudflareCap), value: online.cloudflareCap });
+        row(t('forgeCloudflareCap'), caps, online.cloudflareCap, function (v) { saveOnline({ cloudflareCap: v }); },
+          t('forgeCloudflareCapHelp', { n: online.cloudflareUsed || 0, cap: online.cloudflareCap, max: online.cloudflareCapMax || 89 }));
+        if (!online.hasCloudflareKey || params.replaceKey) {
+          if (online.hasCloudflareKey) box.appendChild(el('div', 'quiet', t('forgeFreeKeyOn')));
+          box.appendChild(el('div', 'quiet', t('forgeFreeKeyHelp')));
+          var account = el('input'); account.placeholder = t('forgeAccount'); account.autocomplete = 'off'; account.id = 'forge-cf-account';
+          var token = el('input'); token.type = 'password'; token.placeholder = t('forgeToken'); token.autocomplete = 'off'; token.id = 'forge-cf-token';
+          box.appendChild(account); box.appendChild(token);
+          var save = el('button', 'tinybtn', t('saveKey')); save.type = 'button'; save.id = 'forge-cf-save';
+          save.addEventListener('click', function () {
+            G.cmd('freeKey', { account: account.value, token: token.value }).then(function (r) {
+              token.value = ''; G.toast(r.message); return G.refresh();
+            }).then(function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); }).catch(function (e) { G.toast(e.message, true); });
+          });
+          box.appendChild(save);
+          if (online.hasCloudflareKey) {
+            var keep = el('button', 'tinybtn', t('cancel')); keep.type = 'button'; keep.id = 'forge-cf-keep';
+            keep.addEventListener('click', function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); });
+            box.appendChild(keep);
+          }
+        } else {
+          box.appendChild(el('div', 'quiet', t('forgeFreeKeyOn')));
+          var replace = el('button', 'tinybtn', t('forgeFreeKeyReplace')); replace.type = 'button'; replace.id = 'forge-cf-replace';
+          replace.addEventListener('click', function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: true })); });
+          var remove = el('button', 'tinybtn', t('forgeFreeKeyRemove')); remove.type = 'button'; remove.id = 'forge-cf-remove';
+          remove.addEventListener('click', function () {
+            G.cmd('freeKey', { remove: true }).then(function (r) {
+              G.toast(r.message); return G.refresh();
+            }).then(function () { G.paintOnlineSettings(Object.assign({}, params, { replaceKey: false })); }).catch(function (e) { G.toast(e.message, true); });
+          });
+          box.appendChild(replace); box.appendChild(remove);
+        }
+      }
+      row(t('forgeHordeSetting'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.horde,
+        function (v) {
+          if (v && !online.horde) {
+            var warn = G.win(200, 80, 752, 280, 'scroll');
+            warn.id = 'forge-horde-warn';
+            warn.style.zIndex = '20';
+            warn.appendChild(el('div', 'h1', t('forgeHordeWarnTitle')));
+            warn.appendChild(el('div', 'warn', t('forgeHordeWarn')));
+            G.menu(warn, [
+              { label: t('forgeHordeEnable'), action: function () { warn.remove(); saveOnline({ horde: true }); } },
+              { label: t('cancel'), action: function () { warn.remove(); } },
+            ], { small: true, row: true });
+            return;
+          }
+          saveOnline({ horde: !!v });
+        }, t('forgeHordeWarn'));
+    }
+    G.menu(box, [{ label: t('back'), action: function () { box.remove(); } }], { small: true, row: true });
   };
 
   function statusLabel(st) {

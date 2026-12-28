@@ -74,6 +74,23 @@ test("a picture is averaged down, and a dark one is lifted until it reads", () =
   for (let o = 0; o < small.data.length; o += 4) seen.add(small.data[o]!);
   assert.ok([...seen].every((v) => v > 110 && v < 145), "no stripe survives");
 
+  const flat = paint((u, v, x, y) => {
+    const fig = figure()(u, v);
+    if (fig) return fig;
+    const n = ((x * 13 + y * 7) % 9) - 4;
+    return [118 + n, 116 + n, 120 + n];
+  });
+  const cut = removeBackground(flat);
+  let leftover = 0, kept = 0;
+  for (let y = 0; y < cut.h; y++) for (let x = 0; x < cut.w; x++) {
+    const o = (y * cut.w + x) * 4;
+    const fig = figure()(x / cut.w - 0.5, y / cut.h);
+    if (fig) { if (cut.data[o + 3]) kept++; }
+    else if (cut.data[o + 3]) leftover++;
+  }
+  assert.ok(kept > 1000, "the figure stays");
+  assert.ok(leftover < 40, "a flat noisy backdrop connected to the edge is flooded away");
+
   const bright = removeBackground(paint(figure())), dark = removeBackground(paint(figure(0.4)));
   const light = (img: RgbaImage) => { let s = 0; for (let o = 0; o < img.data.length; o += 4) if (img.data[o + 3]) s += img.data[o]! + img.data[o + 1]! + img.data[o + 2]!; return s; };
   assert.ok(light(brighten(dark, "enemy")) > light(dark) * 1.3);

@@ -69,18 +69,25 @@ function dist2(a: Uint8Array, ao: number, r: number, g: number, b: number): numb
   return dr * dr + dg * dg + db * db;
 }
 
+function median(values: number[]): number {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
 /** Knock out a solid or edge-connected background so the sprite sits on transparency. */
 export function removeBackground(img: RgbaImage): RgbaImage {
   const out: RgbaImage = { w: img.w, h: img.h, data: new Uint8Array(img.data) };
   const { w, h, data } = out;
-  const corners = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + (w - 1)) * 4];
-  let br = 0, bg = 0, bb = 0, n = 0, opaqueCorners = 0;
-  for (const o of corners) {
-    if (data[o + 3]! < 16) continue;
-    br += data[o]!; bg += data[o + 1]!; bb += data[o + 2]!; n++; opaqueCorners++;
-  }
-  if (n) { br = Math.round(br / n); bg = Math.round(bg / n); bb = Math.round(bb / n); }
-  const chroma = n >= 2;
+  const edgeR: number[] = [], edgeG: number[] = [], edgeB: number[] = [];
+  const takeEdge = (x: number, y: number) => {
+    const o = idx(out, x, y);
+    if (data[o + 3]! < 16) return;
+    edgeR.push(data[o]!); edgeG.push(data[o + 1]!); edgeB.push(data[o + 2]!);
+  };
+  for (let x = 0; x < w; x++) { takeEdge(x, 0); takeEdge(x, h - 1); }
+  for (let y = 1; y < h - 1; y++) { takeEdge(0, y); takeEdge(w - 1, y); }
+  const chroma = edgeR.length >= 2;
+  const br = median(edgeR), bg = median(edgeG), bb = median(edgeB);
   const seen = new Uint8Array(w * h);
   const qx: number[] = [], qy: number[] = [];
   const push = (x: number, y: number) => {
@@ -96,7 +103,8 @@ export function removeBackground(img: RgbaImage): RgbaImage {
     const o = idx(out, x, y);
     if (data[o + 3]! < 24) return true;
     if (!chroma) return false;
-    return dist2(data, o, br, bg, bb) <= 38 * 38;
+    // Median of the whole edge, then flood-fill. Past 32 the walk eats dark hair and beards.
+    return dist2(data, o, br, bg, bb) <= 32 * 32;
   };
   for (let i = 0; i < qx.length; i++) {
     const x = qx[i]!, y = qy[i]!;
@@ -112,7 +120,6 @@ export function removeBackground(img: RgbaImage): RgbaImage {
     if (r > 220 && b > 220 && g < 50) data[o + 3] = 0;
     if (g > 220 && r < 50 && b < 50) data[o + 3] = 0;
   }
-  void opaqueCorners;
   return out;
 }
 
