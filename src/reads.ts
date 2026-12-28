@@ -152,9 +152,14 @@ export function mayRead(p: string, scope: ReadScope): boolean {
   return !SAVED_KEYS.test(at) && scope.roots.some((r) => within(at, r));
 }
 
-/** True when a hero may write this path: only the battle's own folder. */
+/** Git's own records (.git), however the name is spelled. Git writes them, never a file tool. */
+const GIT_RECORDS = /(^|[\\/])(\.git|git~\d+)[ .]*(::[^\\/]*)?([\\/]|$)/i;
+
+/** True when a hero may write this path: only the battle's own folder, and not git's records in it. */
 export function mayWrite(p: string, scope: ReadScope): boolean {
-  return !scope.roots.length || within(lands(absolute(p, scope)), scope.roots[0]);
+  if (!scope.roots.length) return true;
+  const root = real(scope.roots[0]);
+  return [lands(absolute(p, scope)), resolve(real(scope.cwd), p)].every((at) => !within(at, root) || !GIT_RECORDS.test(relative(root, at))) && within(lands(absolute(p, scope)), root);
 }
 
 /** The folder a wildcard pattern starts from. */

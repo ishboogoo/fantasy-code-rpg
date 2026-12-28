@@ -2,15 +2,17 @@
 // fcrpg — command-line entry point.
 
 import { parseArgs } from "node:util";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
+import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellName, spellNotes, spellRecord, spellShelf, teach, writeSpell } from "./spells.ts";
+import { payFor, planMatch, readyMatch, runMatch, sparQuests, type Corner } from "./spar.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LABELS } from "./knowledge.ts";
 import { overdriveBar, overdriveOf } from "./overdrive.ts";
@@ -27,10 +29,13 @@ import { JOB_TITLES } from "./rules.ts";
 import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
-import { allowOutput, decideTool, moveFor, denyOutput, keepGoingOutput, stopGate, type HookCli } from "./hooks.ts";
+import { allowOutput, decideTool, moveFor, denyOutput, guardFailure, keepGoingOutput, pageGate, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
+import { movedGround } from "./check-ground.ts";
 import type { Battlefield, GateDecision } from "./gate.ts";
 import { readRoots, type ReadScope } from "./reads.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "./trust.ts";
+import { gitSetup } from "./git.ts";
+import { useInstalledPrograms } from "./programs.ts";
 import { permissionsFor, recordFor, reliability, tierFor, title } from "./rules.ts";
 import { dirname } from "node:path";
 import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
@@ -75,6 +80,18 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg close <quest> [--drop]             Mark a quest done (you finished it another way), or drop it
   fcrpg settings [--play-style story|adventurer|tactician] [--knowledge beginner|apprentice|engineer|veteran|hardcore] [--checkpoints on|off]
   fcrpg knowledge [beginner|apprentice|engineer|veteran|hardcore]
+  fcrpg spells                             The master wizard's shelf: every spell, who knows it and how it has done
+  fcrpg spells read <id>                   Read a spell
+  fcrpg spells teach <hero> <id>           Teach a hero a spell (three ready at a time)
+  fcrpg spells ready <hero> <id> [--off]   Make a known spell ready, or put it away
+  fcrpg spells forget <hero> <id>          Forget a spell
+  fcrpg spells share <id> [--file name.md] Print a share code, or write a spell file
+  fcrpg spells add <code-or-file> [--yes]  Read a shared spell; --yes puts it on the shelf
+  fcrpg spells open <id> [--yes]           Read a sealed spell that came with the project; --yes lets heroes learn it
+  fcrpg spells remove <id>                 Take one of the guild's own spells off the shelf
+  fcrpg spar                               The Sparring Ground: small practice quests with nothing at stake
+  fcrpg spar <quest> [hero] [hero] [--spell id-or-file] [--against id-or-file] [--yes]
+                     One hero, two to compare, or one with and without a spell (or with two spells). It says how many AI runs it takes; --yes starts it
   fcrpg gear [hero]                         Show equipment, inventory and relics
   fcrpg equip <hero> <item-id>              Equip a weapon, armor or accessory
   fcrpg unequip <hero> <weapon|armor|accessory>
@@ -107,8 +124,8 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg raid post "<title>" --hp <n> --bounty "<reward>" [--repo owner/name] [--desc "..."] [--kind dragon] [--stage 2] [--creator name]
   fcrpg raid join <code>                   Import a Raid Invite Code (FCRPG-RAID-...)
   fcrpg raid pitch <id> --by "<name>" --note "<contribution>" [--pr <url>] [--damage <n>] [--job fighter]
-  fcrpg forge hero "<description>" [--mode ai|remix] [--name ...]
-  fcrpg forge enemy "<description>" [--mode ai|remix] [--name ...]
+  fcrpg forge hero "<description>" [--mode guided|remix|ai] [--name ...]   A wired hero, your words or an image AI makes it
+  fcrpg forge enemy "<description>" [--mode guided|remix|ai] [--name ...]
   fcrpg forge export <id> [--file name.fcrpg-art.json]   Print a share code, or write a .fcrpg-art.json file
   fcrpg forge import <code-or-file>        Validate and install shared art into .fcrpg/custom-art/
   fcrpg gate --cli claude|codex|gemini     Before-tool hook: one rulebook for all three CLIs (installed automatically)
@@ -120,6 +137,26 @@ Adapters: ${Object.keys(ADAPTERS).join(", ")}
 Jobs:     ${Object.keys(JOB_TITLES).join(", ")}
 Enemies:  slime, goblin, orc, golem, wyvern, lich, mimic, dragon
 `;
+
+/** The Gatekeeper hook must never end in a way that lets an action through, whatever goes wrong, so this comes before everything else. */
+const GUARD = process.argv[2] === "gate";
+function guardFailed(e: unknown): never {
+  const why = e instanceof Error ? e.message : String(e);
+  try {
+    if (process.env.FCRPG_HOME) {
+      const s = new Store(dirname(process.env.FCRPG_HOME)), hero = process.env.FCRPG_CHARACTER || "unknown";
+      s.recordGuardFailure(hero, "gate", why);
+      s.event({ type: "action", hero, quest: process.env.FCRPG_QUEST || undefined, move: "GUARD", target: "", allowed: false, reason: `The Gatekeeper itself failed: ${why.split("\n")[0].slice(0, 200)}` });
+    }
+  } catch { /* the refusal below matters more than the record */ }
+  writeSync(2, guardFailure(why) + "\n");
+  process.exit(2);
+}
+if (GUARD) {
+  process.on("uncaughtException", guardFailed);
+  // A broken promise would otherwise end with exit 1, and the apps treat that as "no verdict".
+  process.on("unhandledRejection", guardFailed);
+}
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -141,7 +178,7 @@ const { values, positionals } = parseArgs({
     knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" }, rally: { type: "boolean" },
     hp: { type: "string" }, bounty: { type: "string" }, by: { type: "string" }, note: { type: "string" },
     pr: { type: "string" }, damage: { type: "string" }, stage: { type: "string" }, desc: { type: "string" }, creator: { type: "string" },
-    mode: { type: "string" },
+    mode: { type: "string" }, spell: { type: "string" }, against: { type: "string" },
   },
 });
 
@@ -149,6 +186,7 @@ const { values, positionals } = parseArgs({
 if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 const cwd = process.cwd();
+if (!isTrusted(cwd)) useInstalledPrograms(cwd);
 const store = new Store(cwd);
 const council = new Council(store.chronicleDir);
 const [cmd, ...rest] = positionals;
@@ -416,6 +454,76 @@ async function main(): Promise<void> {
       if (rest[0]) setKnowledge(world, rest[0]);
       save();
       console.log(box("KNOWLEDGE LEVEL", [knowledgeBanner(knowledgeOf(world.settings)), `Levels: ${Object.values(KNOWLEDGE_LABELS).join(", ").toLowerCase()}`, "Switch: fcrpg knowledge beginner"]));
+      return;
+    }
+    case "spells": {
+      if (process.env.FCRPG_CHARACTER) throw new Error("Only the player looks after spells.");
+      const [what, a, bArg] = rest, home = store.root;
+      const heroOf = (x: string | undefined) => {
+        const c = world.party.find((h) => h.id === x || h.name.toLowerCase() === String(x ?? "").toLowerCase());
+        if (!c) throw new Error("No such hero. See them: fcrpg party");
+        return c;
+      };
+      const NOTES = { runs: "It mentions running or downloading something.", web: "It mentions a web address.", secrets: "It mentions passwords or keys.", overrides: "It mentions ignoring rules or instructions." };
+      if (!what || what === "list") {
+        console.log(box("THE MASTER WIZARD'S SHELF", spellShelf(home).flatMap((s) => {
+          const r = spellRecord(world, s), n = r.won + r.lost;
+          const who = world.party.filter((c) => c.spells?.known.includes(s.id)).map((c) => c.name + (c.spells!.ready.includes(s.id) ? " (ready)" : ""));
+          return [`${s.open ? "✦" : "🔒"} ${spellName(s)}${s.yours ? " (yours)" : ""} · ${s.id}`, `  ${s.plain}`, `  By ${s.author ?? "unknown"}${s.licence ? ` · ${s.licence}` : ""} · ${n ? `won ${r.won} of ${n} fair quests` : "not tried yet"}`,
+            ...(s.open ? [] : [`  Sealed: it came with this project. Read it first: fcrpg spells open ${s.id}`]), ...(who.length ? [`  Known by ${who.join(", ")}`] : [])];
+        })));
+        return;
+      }
+      if (what === "read") { console.log(writeSpell(findSpell(home, String(a)))); return; }
+      if (what === "teach") { const c = heroOf(a), t = teach(home, c, String(bArg)); save(); console.log(`${c.name} learned ${t.spell.title}${t.ready ? " and has it ready" : ". Three are ready already, so put one away to use it"}.`); return; }
+      if (what === "ready") { const c = heroOf(a), s = setReady(home, c, String(bArg), !values.off); save(); console.log(values.off ? `${c.name} puts ${s.title} away.` : `${c.name} has ${s.title} ready.`); return; }
+      if (what === "forget") { const c = heroOf(a); forget(c, String(bArg)); save(); console.log(`${c.name} forgets ${bArg}.`); return; }
+      if (what === "remove") { const s = removeSpell(home, world, String(a)); save(); console.log(`${s.title} left the shelf.`); return; }
+      if (what === "share") {
+        const s = findSpell(home, String(a));
+        if (values.file) { writeFileSync(resolve(cwd, values.file), writeSpell(s)); console.log(`Wrote ${values.file}.`); } else console.log(encodeSpell(s));
+        return;
+      }
+      if (what === "add" || what === "open") {
+        const code = what === "add" ? (a && existsSync(resolve(cwd, a)) ? readFileSync(resolve(cwd, a), "utf8") : String(a ?? "")) : "";
+        const s = what === "add" ? readSpellShare(code) : findSpell(home, String(a));
+        console.log(writeSpell(s));
+        for (const n of spellNotes(s)) console.log(`⚠ ${NOTES[n]}`);
+        if (!values.yes) { console.log(`Your heroes will read this text. If you're happy with it, run the same command with --yes.`); return; }
+        const done = what === "add" ? addSpell(home, code) : openSpell(home, s.id, spellHash(s));
+        console.log(what === "add" ? `${done.title} is on the shelf as ${done.id}.` : `${done.title} is open.`);
+        return;
+      }
+      throw new Error("Usage: fcrpg spells [read|teach|ready|forget|share|add|open|remove]");
+    }
+    case "spar": {
+      if (process.env.FCRPG_CHARACTER) throw new Error("Only the player starts a match.");
+      const [questId, ...heroes] = rest;
+      if (!questId) {
+        console.log(box("THE SPARRING GROUND", [...sparQuests().flatMap((q) => [`${q.name.en} · ${q.id}`, `  ${q.story.en}`]), "",
+          "Nothing here counts: no XP, no trust, no trophies.", "Start one: fcrpg spar shop-sign"]));
+        return;
+      }
+      // A spell on the shelf by its id, or a spell file that isn't kept yet.
+      const spellAt = (x: string | undefined) => (x && existsSync(resolve(cwd, x)) ? readFileSync(resolve(cwd, x), "utf8") : x);
+      const ids = heroes.map((x) => world.party.find((h) => h.id === x || h.name.toLowerCase() === x.toLowerCase())?.id ?? x);
+      const plan = planMatch(world, store.root, { quest: questId, heroes: ids, spell: spellAt(values.spell), against: spellAt(values.against) });
+      const cornerName = (c: Corner) => (c.spell === undefined ? c.hero.name : c.spell ? `with ${c.spell.title}` : "without a spell");
+      const who = `${plan.kind === "spell" ? `${plan.corners[0].hero.name}, ` : ""}${plan.corners.map(cornerName).join(" and ")}`;
+      console.log(`${plan.quest.name.en}: ${who}.`);
+      if (plan.aiRuns) {
+        console.log(`This starts ${plan.aiRuns} AI run${plan.aiRuns > 1 ? "s" : ""} on your own plan or key, up to ${plan.quest.maxTurns} steps each.`);
+        if (!values.yes) { console.log("Run the same command with --yes to start it."); return; }
+      } else console.log("Practice heroes play back a prepared fight. It costs nothing.");
+      await readyMatch(store, plan, cwd);
+      const { state, costs } = await runMatch({ store, plan });
+      const now = store.load(); payFor(now, costs); store.save(now);
+      const m = state.result!, corner = (i: number) => { const x = cornerName(plan.corners[i]); return x[0].toUpperCase() + x.slice(1); };
+      console.log(box("THE MATCH", [
+        ...m.corners.map((c, i) => `${corner(i)}: ${c.passed} of ${c.of} conditions, ${c.turns} turns, ${c.files} file${c.files === 1 ? "" : "s"} changed, sent back ${c.sentBack} time${c.sentBack === 1 ? "" : "s"}${c.foul ? ", stopped for a forbidden move" : ""}${c.unfinished ? `, didn't finish (${state.corners[i].unfinished})` : ""}`),
+        ...(m.better === "even" ? ["No difference seen."] : typeof m.better === "number" ? [`${corner(m.better)}: better this time${plan.corners[m.better].spell ? ", so worth a real try" : ""}.`] : []),
+        ...(plan.aiRuns ? ["One match says little: the same hero can do better or worse on the next try."] : []),
+      ]));
       return;
     }
     case "gear": {
@@ -757,7 +865,8 @@ async function gate(): Promise<void> {
   const id = process.env.FCRPG_CHARACTER;
   const home = process.env.FCRPG_HOME;
   const raw = await readStdin();
-  if (!id || !home) return;
+  // Only the game installs this hook, and it always says who is acting and where the guild is.
+  if (!id || !home) throw new Error("it wasn't told which hero is acting, or where the guild is");
   const s = new Store(dirname(home));
   const world = s.load();
   const c = world.party.find((x) => x.id === id);
@@ -773,8 +882,15 @@ async function gate(): Promise<void> {
   const scope: ReadScope = { cwd: here, roots: readRoots(battleDir, dirname(home)) };
   // Claude Code parks long command output in its own session folder and tells the hero to read it there.
   if (event.transcript_path?.endsWith(".jsonl")) scope.roots.push(join(event.transcript_path.slice(0, -6), "tool-results"));
+  // One of the quest's own checks, asked for by number: the game runs it, whatever the hero's rank.
+  const asked = normalizeTool(cli, tool, event.tool_input ?? {});
+  const only = process.env.FCRPG_CRITERIA ? process.env.FCRPG_CRITERIA.split(",") : undefined;
+  const wish = c && asked.tool === "Bash" ? checkRequest(String(asked.input.command ?? ""), foe ? heroChecks(foe, only) : [], c.tier >= tierFor("exec")) : null;
   const decision: GateDecision = c ? decideTool(cli, tool, event.tool_input ?? {}, permissionsFor(paused ? 0 : c.tier), field, scope)
     : { allow: false, reason: `Unknown character ${id}.` };
+  // Something forbidden dressed up as a check is still forbidden, and still counts.
+  const forbidden = !decision.allow && !decision.need && !decision.mild;
+  if (c && wish && ("n" in wish || !forbidden)) { await heroCheck(cli, s, c, foe, wish, { battleDir, only, paused }); return; }
   const m = moveFor(cli, tool, event.tool_input ?? {}, event.cwd ?? process.cwd());
   if (decision.allow) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: true });
@@ -816,11 +932,48 @@ async function gate(): Promise<void> {
   console.log(denyOutput(cli, decision.reason));
 }
 
+/** A hero asked for one of its quest's checks. Never a mark against the hero, and never a step up in rank. */
+async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | undefined, wish: { n: number } | { hint: string }, at: { battleDir: string; only?: string[]; paused: boolean }): Promise<void> {
+  const no = (reason: string) => { console.log(checkOutput(cli, reason)); };
+  if (process.env.FCRPG_DESK === "1") return no("This is a read-only job, so there are no checks to run.");
+  if (at.paused) return no("The guild is paused, so no checks run until fcrpg resume.");
+  if ("hint" in wish) return no(wish.hint);
+  if (!foe || foe.approved === false || !process.env.FCRPG_CWD) return no("There are no approved checks to run here.");
+  const check = heroChecks(foe, at.only).find((k) => k.n === wish.n)!;
+  const target = `check ${check.n}: ${check.check}`.slice(0, 80);
+  // The player is asked first in two cases: there is no private copy, so the check would run in their own folder;
+  // or the hero may not run commands, and this battle has changed what the check starts from.
+  const base = process.env.FCRPG_BASE;
+  const moved = base && c.tier < tierFor("exec") ? await movedGround(at.battleDir, base, check.check) : { files: [], stamp: "" };
+  const agreed = join(s.root, "hooks", `check-${foe.id}-${c.id}-${check.n}.agreed`);
+  const settled = moved?.files.length && existsSync(agreed) && readFileSync(agreed, "utf8") === moved.stamp;
+  if (!base || !moved || (moved.files.length && !settled)) {
+    const why = !base ? "Runs one of this quest's checks in your own folder: this battle has no private copy."
+      : moved ? `This battle changed what the check starts from (${moved.files.slice(0, 3).join(", ")}${moved.files.length > 3 ? ` and ${moved.files.length - 3} more` : ""}), so it may not do what you approved.`
+      : "The game can't tell whether this battle changed what the check starts from.";
+    const book = new AskBook(s.chronicleDir);
+    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: why });
+    s.event({ type: "ask", ask: ask.id, hero: c.id, quest: foe.id, move: "TRIAL", target, need: "exec", needWords: NEED_WORDS.exec });
+    const answer = await book.wait(ask.id, (s.load().settings?.askTimeoutSec ?? 300) * 1000);
+    s.event({ type: "answer", ask: ask.id, hero: c.id, decision: answer.decision, to: answer.to, expired: answer.status === "expired" });
+    if (answer.decision !== "allow") return no("The Guild Master didn't allow that check just now. The game runs every check when you finish.");
+    // The yes was for the files as they were when the question went up. A party member, or an edit sent along with
+    // this request, may have changed them while you were reading.
+    const nowMoved = base && moved ? await movedGround(at.battleDir, base, check.check) : null;
+    if (moved && base && nowMoved?.stamp !== moved.stamp) return no(`What this check starts from changed again while the Guild Master was deciding, so it didn't run. Ask for it again: fcrpg check ${check.n}.`);
+    // The same files, unchanged since this yes, don't need asking about again in this battle (battle() clears it).
+    if (moved?.files.length) { mkdirSync(join(s.root, "hooks"), { recursive: true }); writeFileSync(agreed, moved.stamp); }
+  }
+  const r = await runHeroCheck({ home: s.root, quest: foe, characterId: c.id, cwd: at.battleDir, n: wish.n, only: at.only });
+  if (r.ran) s.event({ type: "action", hero: c.id, quest: foe.id, move: "TRIAL", target, allowed: true, passed: r.passed });
+  no(r.text);
+}
+
 /** Let this project's own setup for AI apps run (or stop letting it). Only the player decides this. */
 async function trustCmd(): Promise<void> {
   if (process.env.FCRPG_CHARACTER) throw new Error("Only the player decides which projects are trusted.");
   if (values.off || rest[0] === "off") { setTrust(cwd, false); console.log("🔒 This project isn't trusted. Heroes ignore any setup it brings."); return; }
-  const setup = projectSetup(cwd), guild = guildNotYours(cwd);
+  const setup = [...projectSetup(cwd), ...(await gitSetup(cwd)).map((k) => `git: ${k}`)], guild = guildNotYours(cwd);
   if (isTrusted(cwd)) { console.log(`🔓 You already trust this project${setup.length ? ` (${setup.join(", ")})` : ""}. Undo: fcrpg trust --off`); return; }
   setTrust(cwd, true);
   console.log(box("TRUST", ["You trust this project.",
@@ -846,7 +999,9 @@ async function stopGateCmd(): Promise<void> {
   if (!quest || !hero || hero.tier + 1 < tierFor("write")) { console.log("{}"); return; }
   const event = JSON.parse(raw || "{}") as { cwd?: string };
   const only = process.env.FCRPG_CRITERIA ? process.env.FCRPG_CRITERIA.split(",") : undefined;
-  const r = await stopGate({ home, quest, characterId: id, cwd: event.cwd ?? process.cwd(), only });
+  const cwd = event.cwd ?? process.cwd();
+  let r = await stopGate({ home, quest, characterId: id, cwd, only });
+  if (!r.keepGoing) r = await pageGate({ home, quest, characterId: id, cwd, online: permissionsFor(hero.tier).network });
   console.log(r.keepGoing ? keepGoingOutput(cli, r.reason) : "{}");
 }
 
@@ -872,8 +1027,9 @@ async function forgeCmd(): Promise<void> {
   const sub = rest[0];
   if (sub === "hero" || sub === "enemy") {
     const description = rest.slice(1).join(" ").trim();
-    if (!description) throw new Error(`Usage: forge ${sub} "<description>" [--mode ai|remix] [--name ...]`);
-    const preview = await forgeAndSave(store.root, sub, description, { mode: values.mode, name: values.name, world });
+    if (!description) throw new Error(`Usage: forge ${sub} "<description>" [--mode guided|remix|ai] [--name ...]`);
+    const { artGuide } = await import("./forge/guide.ts");
+    const preview = await forgeAndSave(store.root, sub, description, { mode: values.mode, name: values.name, world, guide: values.mode === "guided" ? artGuide(world, store) : undefined });
     store.save(world);
     const art = preview.hero ?? preview.enemy;
     console.log(box("ART FORGE", [preview.message, `${preview.name} (${art?.id})`, `Saved in .fcrpg/custom-art/`]));
@@ -907,7 +1063,6 @@ async function play(): Promise<void> {
     try {
       const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=Fantasy Code RPG", "-c", "user.email=fcrpg@localhost", ...a], { cwd: dir, stdio: "ignore" });
       g("init", "-q"); writeFileSync(join(dir, "README.md"), "# Demo project\n");
-      const { mkdirSync } = await import("node:fs");
       mkdirSync(join(dir, "src"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
       writeFileSync(join(dir, "src", "login.ts"), "export interface Login { email: string }\nexport function login(x: Login) { return x.email; }\n");
       writeFileSync(join(dir, "src", "app.ts"), "import { login } from './login.ts';\nexport const boot = () => login({ email: '' });\n");
@@ -995,4 +1150,4 @@ async function demo(n: number): Promise<void> {
   console.log(`\nWorld saved in ${dir}/.fcrpg — open chronicle/ to see the shared context.`);
 }
 
-main().catch((e: unknown) => { console.error(`✖ ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });
+main().catch((e: unknown) => { if (GUARD) guardFailed(e); console.error(`✖ ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });

@@ -4,6 +4,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Added
+- **The Sparring Ground**, by the training dummy in town. One hero fights a small ready-made quest, two heroes are compared on it, or one hero fights it twice to try a spell. It shows how many AI runs a match takes before it starts, never touches your project, and gives no XP, trust or trophies. Practice heroes fight for free. Also `fcrpg spar`.
+
 ### Fixed
 - On Windows, the game takes Git, Claude Code and other programs from the PATH, never from a copy sitting in the project folder.
 

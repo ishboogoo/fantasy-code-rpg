@@ -48,7 +48,7 @@ test("ENGINE_JA keys still match English engine messages", async () => {
   assert.equal(reasons.length, 7);
   for (const reason of reasons) assert.ok(ENGINE_JA[reason], reason);
 
-  const files = ["stages.ts", "party.ts", "battle.ts", "combos.ts", "adapters/mock.ts"].map(source);
+  const files = ["stages.ts", "party.ts", "battle.ts", "combos.ts", "adapters/mock.ts", "forge/index.ts", "forge/style.ts", "forge/guide.ts", "forge/ai.ts", "forge/free.ts", "github.ts", "play.ts", "checks.ts"].map(source);
   for (const key of Object.keys(ENGINE_JA)) {
     assert.ok(reasons.includes(key) || files.some(text => text.includes(key)), `Stale ENGINE_JA key: ${key}`);
   }
