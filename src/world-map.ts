@@ -3,10 +3,11 @@
 // lift the fog of war and add the next connected level. State lives in
 // `.fcrpg/world-map.json` so the Chronicle stays readable with `cat`.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { enemyStage, keptVictory } from "./enemies.ts";
 import type { Enemy, EnemyKind, World } from "./types.ts";
+import { writeIfChanged } from "./write-if-changed.ts";
 
 export type Biome =
   | "town" | "meadow" | "forest" | "marsh" | "stronghold" | "crags"
@@ -173,7 +174,7 @@ export function loadWorldMap(root: string): WorldMapState {
 
 export function saveWorldMap(root: string, map: WorldMapState): void {
   mkdirSync(root, { recursive: true });
-  writeFileSync(worldMapFile(root), JSON.stringify(map, null, 2) + "\n");
+  writeIfChanged(worldMapFile(root), JSON.stringify(map, null, 2) + "\n");
 }
 
 export function listCustomArt(root: string): string[] {

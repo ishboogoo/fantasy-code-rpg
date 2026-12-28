@@ -5,7 +5,7 @@
 // would no longer show the same numbers. Every trophy checks the deed its
 // description names: nothing unlocks from asking for a quest or changing a setting.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { keptVictory } from "./enemies.ts";
 import { loadCatalog } from "./forge/persist.ts";
@@ -13,6 +13,7 @@ import { knowledgeOf } from "./knowledge.ts";
 import { questTypeOf } from "./quests.ts";
 import type { BattleReport, QuestType, World } from "./types.ts";
 import { clearedLands } from "./world-map.ts";
+import { writeIfChanged } from "./write-if-changed.ts";
 
 export type TrophyTier = "bronze" | "silver" | "gold" | "mythic";
 export type AchievementCategory = "combat" | "bestiary" | "exploration" | "party" | "craft";
@@ -194,9 +195,9 @@ export function loadSave(root: string): AchievementSave {
       unlocked: raw.unlocked && typeof raw.unlocked === "object" ? raw.unlocked : {},
       // Trophies already won stay won. Part-way counts from older rules start again from what really happened.
       progress: raw.rules === RULES && raw.progress && typeof raw.progress === "object" ? raw.progress : {},
+      battleKnowledge: raw.battleKnowledge && typeof raw.battleKnowledge === "object" ? raw.battleKnowledge : {},
       clearedLands: Array.isArray(raw.clearedLands) ? raw.clearedLands.filter((x) => typeof x === "string") : [],
       rules: RULES,
-      battleKnowledge: raw.battleKnowledge && typeof raw.battleKnowledge === "object" ? raw.battleKnowledge : {},
     };
   } catch {
     return emptySave();
@@ -205,7 +206,7 @@ export function loadSave(root: string): AchievementSave {
 
 export function writeSave(root: string, save: AchievementSave): void {
   mkdirSync(root, { recursive: true });
-  writeFileSync(achievementsFile(root), JSON.stringify(save, null, 2) + "\n");
+  writeIfChanged(achievementsFile(root), JSON.stringify(save, null, 2) + "\n");
 }
 
 function battleKind(world: World, b: BattleReport): string {

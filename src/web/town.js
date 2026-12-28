@@ -1,5 +1,5 @@
 // Guild Town: the handcrafted 960×540 map, scrolled by a 480×270 camera.
-// Landmarks, collisions, bridges and NPC posts match town-map.png.
+// Landmarks, collisions, bridges and NPC posts match town-map.webp.
 (function () {
   var W = 960, H = 540, VW = 480, VH = 270, TILE = 16;
   var P = {
@@ -54,7 +54,7 @@
   ];
 
   var mapImg = typeof Image !== 'undefined' ? new Image() : { complete: false, naturalWidth: 0 };
-  if (mapImg.src !== undefined) mapImg.src = '/scenes/town-map.png';
+  if (mapImg.src !== undefined) mapImg.src = '/scenes/town-map.webp';
   var npcImgs = {};
   npcs.forEach(function (n) {
     var img = typeof Image !== 'undefined' ? new Image() : { complete: false, naturalWidth: 0 };

@@ -103,6 +103,7 @@ Layout to respect in a frame: the art window is the box from (30, 96) to (570, 4
 ## From design to game (for builders)
 
 - Heroes are drawn by `assets/generators/hero.cjs` (job, race, build, rank → pixels); portraits by `portrait.cjs`; monsters by `foe.cjs`, one `if (kind === '…')` block each.
+- Finished pictures are packed one letter per pixel to keep the game small. Paste a new one in as `{"W":…,"H":…,"grid":[…]}` and run `node scripts/pack-art.ts`; nothing is lost.
 - A new monster that becomes a quest type also needs an entry in `EnemyKind` (`src/types.ts`), its weaknesses in `WEAKNESS` (`src/rules.ts`) and, if it fits one, a quest type's `kinds` (`src/quests.ts`).
 - Preview your work with `fcrpg play --demo`, and press **P** in the game for a screenshot to post in the issue.
 

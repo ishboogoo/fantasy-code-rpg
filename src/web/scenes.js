@@ -128,7 +128,7 @@
     var logo = el('div', 'title-logo');
     var mark = el('div', 'title-logo-mark');
     var emblem = el('img', 'px');
-    emblem.src = '/scenes/title-logo.png';
+    emblem.src = '/scenes/title-logo.webp';
     emblem.alt = 'Fantasy Code RPG';
     emblem.width = 512;
     emblem.height = 338;
