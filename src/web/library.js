@@ -163,7 +163,8 @@
     var top = rootOf(s), stars = (G.state.spells || []).filter(function (x) { return x.open && rootOf(x) === top; });
     if (stars.indexOf(s) < 0) { G.go('library', { spell: s.id }); return; }
     var go = function (x) { G.playSfx('blip'); G.go('library', { page: 'sky', spell: x.id }); };
-    wizard(t(stars.length > 1 ? 'lib.sayingSky' : 'lib.sayingOne', { spell: titleOf(top) }), { page: 'sky', spell: s.id });
+    var dim = s.record && s.record.light === 'dim';
+    wizard(t(dim ? 'lib.sayingDim' : stars.length > 1 ? 'lib.sayingSky' : 'lib.sayingOne', { spell: titleOf(top) }), { page: 'sky', spell: s.id });
     var sky = G.sky(stars, s.id, function (x) { return x === top || !x.mark ? titleOf(x) : x.mark + (x.yours && x === s ? ' · ' + t('lib.yours') : ''); }, function (x) { if (x === s) read(); else go(x); });
     G.sceneEl.appendChild(sky);
     var card = G.win(340, 398, 800, 126, 'scroll'), from = s.from && find(s.from), st = stateOf(s, c), v = { name: c ? c.name : '', spell: titleOf(s) }, back = { page: 'sky', spell: s.id };
@@ -176,7 +177,7 @@
     if (c && !st) items.push({ label: t('lib.teach', { name: c.name }), action: function () { act('teachSpell', { hero: c.id, spell: s.id }, function (x) { return t(x.ready ? 'lib.learned' : 'lib.learnedAway', v); }, back); } });
     else if (c) items.push({ label: t(st === 'ready' ? 'lib.putAway' : 'lib.makeReady'), action: function () { act('readySpell', { hero: c.id, spell: s.id, on: st !== 'ready' }, t(st === 'ready' ? 'lib.wentAway' : 'lib.madeReady', v), back); } });
     if (G.scenes.spar) items.push({ label: t('lib.sparWith'), action: function () { G.go('spar', from ? { spell: s.id, against: from.id, hero: c && c.id } : { spell: s.id, hero: c && c.id }); } });
-    items.push({ label: t('lib.own'), action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { startOn({ from: s.id }, r.spell); }); } });
+    items.push({ label: t(dim ? 'lib.mend' : 'lib.own'), action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { startOn({ from: s.id }, r.spell, dim ? s.trouble : null); }); } });
     items.push({ label: t('back'), action: function () { G.go('library'); } });
     var menu = G.menu(G.win(340, 536, 800, null), items, { row: true, small: true }), inFoot = params.foot || stars.length < 2;
     function mark() { menu.el.classList.toggle('idle', !inFoot); }

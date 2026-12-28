@@ -40,6 +40,8 @@ test("a result, a setup card and a short message read as Japanese", () => {
   assert.equal(ja.tEngine("Aria equips Focus Ring."), "Ariaは集中の指輪をそうびした。");
   assert.equal(ja.tEngine("Kept: 2 save point(s) merged from fcrpg/q1-b1."), "受け取りました（セーブポイント2件）。");
   assert.equal(ja.tEngine("A hero's own words. Nothing we know."), "A hero's own words. Nothing we know.", "what we don't know stays as it was said");
+  assert.equal(ja.tEngine("Say what went wrong."), "何が起きたか書いてください。");
+  assert.equal(ja.tEngine("Counted as a lost battle for Trap Sense."), "「Trap Sense」の負けとして数えました。");
   assert.equal(en.tEngine("Tests confirmed: c1."), "Tests confirmed: c1.");
 });
 

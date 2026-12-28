@@ -144,6 +144,8 @@
     ['It still says the same as the spell it came from.', 'もとの呪文と、まだ同じことが書いてあります。'],
     ["{a} isn't yours to change. Make your own version of it.", '「{a}」はあなたの呪文ではないので、書きかえられません。自分の版を作ってください。'],
     ['The wizard has answered.', '師匠が答えました。'],
+    ['Say what went wrong.', '何が起きたか書いてください。'],
+    ['Counted as a lost battle for {a}.', '「{a}」の負けとして数えました。'],
   ];
   var GEAR = {
     'weapon-typecheck': ['型見の剣', '番のあとに、名前や形の食いちがいを調べます。', 'tsconfig.json があれば tsc --noEmit を実行。'],
