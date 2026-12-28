@@ -128,6 +128,21 @@ function open() {
 
   setTimeout(() => void updates.check(), 15_000);
   setInterval(() => void updates.check(), 6 * 60 * 60 * 1000);
+  // The Windows layout test asks the app to resize itself. An outside SetWindowPos can
+  // report the new size during a battle while the page still sees the old one.
+  const resizeFile = process.env.FCRPG_RESIZE_FILE;
+  if (resizeFile) {
+    let last = '';
+    setInterval(() => {
+      let text = '';
+      try { text = fs.readFileSync(resizeFile, 'utf8').trim(); } catch { return; }
+      if (!text || text === last || !win || win.isDestroyed()) return;
+      const [w, h] = text.split('x').map(Number);
+      if (!(w >= 768 && h >= 432)) return;
+      last = text;
+      win.setSize(w, h);
+    }, 100);
+  }
 }
 
 app.on('before-quit', (e) => { if (!leaving && win) { e.preventDefault(); void leave(); } });

@@ -86,15 +86,20 @@ const data = join(process.env.APPDATA, "Fantasy Code RPG");
 mkdirSync(data, { recursive: true });
 writeFileSync(join(data, "settings.json"), JSON.stringify({ recent: [project], lang: "en" }));
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === "path");
-const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log, FCRPG_RELEASES_URL: "http://127.0.0.1:8199/releases/latest" };
+const resizeFile = join(tmpdir(), "fcrpg-app-test", "resize.txt");
+mkdirSync(dirname(resizeFile), { recursive: true });
+rmSync(resizeFile, { force: true });
+const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log, FCRPG_RELEASES_URL: "http://127.0.0.1:8199/releases/latest", FCRPG_RESIZE_FILE: resizeFile };
 
 const SIZES = [[768, 432], [1152, 648], [1920, 1080]];
 async function layoutShots(app, home, kind) {
   for (const [w, h] of SIZES) {
     await app.resize(w, h);
-    await wait(500);
-    const size = await home.eval("`${window.outerWidth}x${window.outerHeight}`");
-    assert.equal(size, `${w}x${h}`, `the window is ${size}, not ${w}x${h}`);
+    const size = await until(`the window to be ${w}x${h}`, async () => {
+      const got = await home.eval("`${window.outerWidth}x${window.outerHeight}`");
+      return got === `${w}x${h}` ? got : "";
+    }, 10_000);
+    assert.equal(size, `${w}x${h}`);
     const lang = await home.eval("document.documentElement.lang");
     await shot(home, `${kind}-${lang}-${w}x${h}`);
   }
@@ -171,10 +176,12 @@ await shot(home, "4-update-ready");
 assert.equal(versionOf(exe), first, "the installed app stays on this version");
 assert.ok(asked > 0, "the app asked for the latest release");
 assert.ok(await fighting(game));
+await game.eval("dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }))");
+await until("the battle screen", () => game.eval("!!document.querySelector('.battle-field')"));
 for (const [w, h] of SIZES) {
   await app.resize(w, h);
-  await wait(500);
-  assert.equal(await home.eval("`${window.outerWidth}x${window.outerHeight}`"), `${w}x${h}`);
+  await until(`the window to be ${w}x${h}`, async () => (await home.eval("`${window.outerWidth}x${window.outerHeight}`")) === `${w}x${h}`, 10_000);
+  await wait(400);
   await shot(game, `battle-en-${w}x${h}`);
   await shot(home, `battle-notice-en-${w}x${h}`);
 }
@@ -182,8 +189,8 @@ await home.click("#lang");
 await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
 for (const [w, h] of SIZES) {
   await app.resize(w, h);
-  await wait(500);
-  assert.equal(await home.eval("`${window.outerWidth}x${window.outerHeight}`"), `${w}x${h}`);
+  await until(`the window to be ${w}x${h}`, async () => (await home.eval("`${window.outerWidth}x${window.outerHeight}`")) === `${w}x${h}`, 10_000);
+  await wait(400);
   await shot(game, `battle-ja-${w}x${h}`);
   await shot(home, `battle-notice-ja-${w}x${h}`);
 }

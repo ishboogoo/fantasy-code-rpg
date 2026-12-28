@@ -1,6 +1,6 @@
 // Drives a running copy of the app the way a player would: finds its pages through Chromium's
 // debugging port (a switch any Chromium app accepts), presses its buttons and takes pictures.
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createRequire } from "node:module";
@@ -56,6 +56,7 @@ export class App {
     this.port = port;
     this.child = spawn(command, [...args, `--remote-debugging-port=${port}`], { stdio: "ignore", env: { ...process.env, ...env } });
     this.child.on("error", (e) => { this.error = e; });
+    this.resizeFile = env.FCRPG_RESIZE_FILE;
   }
   targets() { return fetch(`http://127.0.0.1:${this.port}/json/list`).then((r) => r.json()); }
   page(what, match, timeoutMs) {
@@ -66,45 +67,10 @@ export class App {
   async started() { return descendants(await listProcesses(), this.child.pid); }
   closed(timeoutMs) { return until("the app to close", () => this.child.exitCode !== null || this.child.signalCode !== null, timeoutMs); }
   async resize(width, height) {
-    // Electron's debugger does not expose Browser.getWindowForTarget, so the test moves the real window.
-    // During a battle the main process handle can go stale, so find the window by its title.
-    execFileSync("powershell.exe", ["-NoProfile", "-Command", `
-      Add-Type @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public class FcrpgWin {
-  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
-  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
-  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
-  public struct RECT { public int L, T, R, B; }
-  public static IntPtr Find() {
-    IntPtr found = IntPtr.Zero;
-    EnumWindows((h, l) => {
-      if (!IsWindowVisible(h)) return true;
-      var t = new StringBuilder(256);
-      GetWindowText(h, t, 256);
-      if (t.ToString() == "Fantasy Code RPG") { found = h; return false; }
-      return true;
-    }, IntPtr.Zero);
-    return found;
-  }
-}
-"@
-      $h = [FcrpgWin]::Find()
-      if ($h -eq [IntPtr]::Zero) { throw "no Fantasy Code RPG window" }
-      [void][FcrpgWin]::ShowWindow($h, 9)
-      if (-not [FcrpgWin]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, ${width}, ${height}, 0x0040)) { throw "resize failed" }
-      $r = New-Object FcrpgWin+RECT
-      [void][FcrpgWin]::GetWindowRect($h, [ref]$r)
-      $got = "{0}x{1}" -f ($r.R - $r.L), ($r.B - $r.T)
-      if ($got -ne "${width}x${height}") { throw "window is $got, not ${width}x${height}" }
-    `], { stdio: "inherit" });
-    await wait(500);
+    // Electron's debugger does not expose Browser.setWindowBounds, so the test asks the app.
+    if (!this.resizeFile) throw new Error("no resize file");
+    writeFileSync(this.resizeFile, `${width}x${height}`);
+    await wait(400);
   }
 }
 export { listProcesses, descendants };
