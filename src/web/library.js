@@ -198,6 +198,8 @@
       } });
       if (s.open) items.push({ label: t(s.yours ? 'lib.edit' : 'lib.own'), action: function () {
         var mine = s.yours ? { edit: id } : { from: id };
+        // The same spell is already open: keep the draft and the wizard's questions.
+        if (work && (work.edit || work.from) === id) { G.go('library', { page: 'make' }); return; }
         // Another spell half-written? Ask before it goes.
         if (work && (work.edit || work.from) !== id && work.step !== 'wish') { G.go('library', { page: 'make', then: mine, text: r.spell }); return; }
         work = newWork(mine, r.spell); G.go('library', { page: 'make' });
