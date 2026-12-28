@@ -301,7 +301,7 @@ test("the browser game paints for free from start to finish, and keeps the keys 
     assert.equal(done.preview.mode, "ai", JSON.stringify(done.message));
     assert.match(done.message, /Painted for free by Cloudflare/);
     assert.equal(done.preview.hero.mode, "ai", "it is labelled as made with an AI");
-    assert.equal((await cmd({ cmd: "forgeSave", id: done.preview.hero.id })).id, done.preview.hero.id);
+    assert.equal((await cmd({ cmd: "forgeSave", id: done.preview.hero.preview })).id, done.preview.hero.id);
     assert.equal((await cmd({ cmd: "freeStatus", job })).gone, true);
 
     const capped = await cmd({ cmd: "freePrefs", cloudflareCap: 200 });
