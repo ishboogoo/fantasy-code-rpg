@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { classify, type Battlefield, type GateDecision } from "./gate.ts";
 import type { ReadScope } from "./reads.ts";
 import { runShell } from "./adapters/adapter.ts";
+import { redactSecrets, stripAnsi } from "./adapters/stream.ts";
 import type { Enemy, Permissions } from "./types.ts";
 
 export type HookCli = "claude" | "codex" | "gemini";
@@ -72,6 +73,11 @@ export function keepGoingOutput(cli: HookCli, reason: string): string {
   return JSON.stringify(cli === "gemini" ? { decision: "deny", reason } : { decision: "block", reason });
 }
 
+/** The end of a check's output, as a hero may see it: no colour codes, no keys, and not too much of it. */
+function lastWords(r: { stdout: string; stderr: string }, lines: number): string {
+  return redactSecrets(stripAnsi(r.stdout + r.stderr)).trim().split("\n").slice(-lines).join("\n").slice(-4000);
+}
+
 // ---------- No proof, no victory ----------
 
 export const MAX_PUSHES = 3;
@@ -94,11 +100,67 @@ export async function stopGate(opts: { home: string; quest: Enemy; characterId: 
   const failed: string[] = [];
   for (const k of checks) {
     const r = await runShell(k.check!, { cwd: opts.cwd, timeoutMs: 10 * 60_000 });
-    if (r.code !== 0) failed.push(`- ${k.id}: \`${k.check}\` failed.\n${(r.stdout + r.stderr).trim().split("\n").slice(-15).join("\n")}`);
+    if (r.code !== 0) failed.push(`- ${k.id}: \`${k.check}\` failed.\n${lastWords(r, 15)}`);
   }
   if (!failed.length) return { keepGoing: false, reason: "Every check passes." };
   writeFileSync(counter, String(pushes + 1));
   return { keepGoing: true, reason: `The enemy still stands. These checks fail, so the quest isn't done yet:\n${failed.join("\n")}\nFix them, then finish.` };
+}
+
+// ---------- Checks while you work ----------
+//
+// Any hero may ask for one of its quest's own checks by typing exactly `fcrpg check 2`. The hero never
+// runs a command: the game reads the number, runs the check you approved in the battle's own copy, and
+// answers with the result. The stop gate already ran these checks up to MAX_PUSHES times when a hero wanted
+// to finish; this lets a hero have them run more often, and see what they print each time.
+
+/** Runs one hero may ask for in one battle, so nobody can keep your computer busy. */
+export const MAX_CHECK_RUNS = 12;
+/** Shorter than the final check's limit: the AI app's whole turn, and the wait for your answer, must fit around it. */
+export const CHECK_MINUTES = 3;
+
+/** The quest's checks a hero may ask for, by number. In a Siege, only those of the hero's own part. */
+export function heroChecks(quest: Pick<Enemy, "criteria">, only?: string[]): Array<{ n: number; id: string; check: string }> {
+  return quest.criteria.filter((k) => k.check).map((k, i) => ({ n: i + 1, id: k.id, check: k.check! })).filter((k) => !only || only.includes(k.id));
+}
+
+/**
+ * What a shell command asks of the checks: a number to run, a word on how to ask, or null (not about checks).
+ * Only the exact words count. Anything around them is turned down, never run.
+ */
+export function checkRequest(command: string, checks: Array<{ n: number; check: string }>, mayRun = false): { n: number } | { hint: string } | null {
+  const said = command.trim();
+  const m = /^fcrpg check ([1-9]\d?)$/.exec(said);
+  const list = checks.length ? `You can ask for: ${checks.map((k) => `fcrpg check ${k.n}`).join(", ")}.` : "This quest has no checks you can run.";
+  if (m) return checks.some((k) => k.n === Number(m[1])) ? { n: Number(m[1]) } : { hint: `There is no check ${m[1]} for you here. ${list}` };
+  if (/(^|[;&|(\n]\s*)fcrpg\s+check\b/.test(said)) return { hint: `Ask for a check by itself, with nothing before or after it. ${list}` };
+  const same = mayRun ? undefined : checks.find((k) => k.check.trim() === said);
+  return same ? { hint: `That is one of this quest's checks. Type \`fcrpg check ${same.n}\` and the game runs it for you.` } : null;
+}
+
+/** Run one approved check for a hero, with the limits the stop gate uses, and say how it went. */
+export async function runHeroCheck(opts: { home: string; quest: Enemy; characterId: string; cwd: string; n: number; only?: string[] }): Promise<{ ran: boolean; passed: boolean; text: string }> {
+  const k = heroChecks(opts.quest, opts.only).find((x) => x.n === opts.n);
+  if (!k) return { ran: false, passed: false, text: "There is no such check." };
+  const dir = join(opts.home, "hooks");
+  mkdirSync(dir, { recursive: true });
+  const counter = join(dir, `check-${opts.quest.id}-${opts.characterId}.count`);
+  const runs = existsSync(counter) ? Number(readFileSync(counter, "utf8")) || 0 : 0;
+  if (runs >= MAX_CHECK_RUNS) return { ran: false, passed: false, text: `You have asked for ${runs} check runs in this battle, and that is the most. The game runs every check again when you finish.` };
+  writeFileSync(counter, String(runs + 1));
+  const r = await runShell(k.check, { cwd: opts.cwd, timeoutMs: CHECK_MINUTES * 60_000 });
+  const said = lastWords(r, 40);
+  const passed = r.code === 0;
+  return { ran: true, passed, text: `The game ran check ${k.n} [${k.id}] for you: it ${passed ? "PASSES" : r.timedOut ? `didn't finish in ${CHECK_MINUTES} minutes, so it says nothing yet; the final check waits longer` : `FAILS (exit ${r.code})`}.${said ? `\nIts last words:\n${said}` : ""}` };
+}
+
+/**
+ * Hand a check's result to the hero. The hero's own command must not run as well, so every CLI is told "deny",
+ * and the reason carries the result.
+ */
+export function checkOutput(cli: HookCli, text: string): string {
+  if (cli === "gemini") return JSON.stringify({ decision: "deny", reason: text });
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text } });
 }
 
 // ---------- Settings writers ----------
