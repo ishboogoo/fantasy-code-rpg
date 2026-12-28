@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { cleanEnv, fenceRunsTests, insideTheApp, limits, setUpGuard } from "../lib/claude.mjs";
+import { dirname, isAbsolute, join } from "node:path";
+import { claudeBin, cleanEnv, fenceRunsTests, insideTheApp, limits, setUpGuard } from "../lib/claude.mjs";
 import { git, run, wipe } from "../lib/tools.mjs";
 import { whatItCost } from "../lib/cost.mjs";
 const { command, tool } = createRequire(import.meta.url)("../guard/rules.cjs");
@@ -55,6 +55,11 @@ test("a program can't start other programs", async () => {
   assert.notEqual((await line("npm run bad")).code, 0);
 });
 test("git can't reach the internet", async () => assert.match((await line("git ls-remote https://github.com/ishboogoo/fantasy-code-rpg.git")).err, /not allowed/));
+test("the run may read the Claude folder it starts", async () => {
+  const got = await claudeBin();
+  if (!isAbsolute(got.bin)) return;
+  assert.ok(limits(root).NODE_OPTIONS.includes(dirname(got.bin)), limits(root).NODE_OPTIONS);
+});
 test("the Claude Code inside the desktop app is found, newest first", () => {
   const home = join(top, "home"), put = (...p) => { const f = join(home, ...p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, ""); return f; };
   put("Roaming", "Claude", "claude-code", "2.1.99", "claude.exe");
