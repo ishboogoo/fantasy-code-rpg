@@ -199,7 +199,7 @@
     nextBox.addEventListener('click', goNext);
     G.sceneEl.appendChild(nextBox);
     var noParty = !s.party.length;
-    var marks = { guild: noParty || waits.board + waits.vault > 0, board: waits.board > 0, gate: waits.gate > 0 };
+    var marks = { guild: noParty || waits.board + waits.vault > 0, board: waits.board > 0, gate: waits.gate > 0, library: waits.library > 0 };
     G.sceneEl.appendChild(talk);
 
     var party = s.party.length ? s.party.slice(0, 8) : [{ id: 'wanderer', name: 'Hero', job: 'fighter', tier: 0, adapter: 'mock', status: [] }];
@@ -237,7 +237,7 @@
     var PLACE = { forge: 'artForge', trophies: 'trophyHall', raids: 'raidBoard', guild: 'guildHall' };
     var targets = {
       tavern: 'tavern', forge: 'forge', board: 'board', gate: 'battle',
-      trophies: 'trophies', airship: 'worldmap', raids: 'raids',
+      trophies: 'trophies', airship: 'worldmap', raids: 'raids', library: 'library',
     };
     function savePos() { G.pref('town.x', String(walk.x)); G.pref('town.y', String(walk.y)); }
     function enterBuilding(id) {
@@ -258,11 +258,10 @@
         { label: t('board'), action: function () { G.go('board'); } },
         { label: room('warroom'), action: function () { G.go('warroom'); } },
         { label: room('vault'), action: function () { G.go('vault'); } },
-        { label: room('library'), action: function () { G.go('library'); } },
         { label: t('guildSetup'), action: function () { G.go('setup', { from: 'town' }); } },
         { label: t('settings'), action: function () { G.go('settings', { from: 'town' }); } },
         { label: t('back'), action: function () { talk.style.display = 'none'; G.setMenu(null); } },
-      ], { small: true, start: noParty ? 5 : waits.vault ? 3 : waits.counter ? 0 : waits.warroom ? 2 : 0 });
+      ], { small: true, start: noParty ? 4 : waits.vault ? 3 : waits.counter ? 0 : waits.warroom ? 2 : 0 });
     }
     function openTalk(who, lines, action) {
       talk.style.display = 'block';
