@@ -246,6 +246,7 @@
     });
     var cur = 0;
     if (opts.memory && G.pref('cur.' + opts.memory)) cur = Math.min(+G.pref('cur.' + opts.memory), items.length - 1);
+    if (opts.start != null) cur = opts.start;
     while (items[cur] && items[cur].disabled && cur < items.length - 1) cur++;
     function select(i, blip) { cur = i; buttons.forEach(function (b, j) { b.classList.toggle('sel', j === i); }); if (opts.memory) G.pref('cur.' + opts.memory, i); if (blip) G.playSfx('blip'); }
     select(cur);
@@ -289,7 +290,7 @@
     return G.refresh().then(function () {
       if (mine !== trip) return; // a second key press already went somewhere else; draw only that scene
       G.scenes[name](params || {});
-      G.drawKnowledge();
+      G.drawBar();
       if (G.syncBgm) G.syncBgm(name);
       if (!G.reduceMotion()) {
         G.sceneEl.classList.remove('scene-in');
@@ -298,16 +299,60 @@
       } else G.sceneEl.classList.remove('scene-in');
     });
   };
-  G.drawKnowledge = function () {
+  /** What waits for the player: [counts by place], shown on the bar, over the town's doors and in the next step. */
+  G.waiting = function () {
+    var s = G.state, open = s.quests.filter(G.isOpen);
+    var w = {
+      counter: open.filter(function (q) { return q.questions.length; }).length,
+      warroom: open.filter(function (q) { return !q.questions.length && !q.approved; }).length,
+      vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length,
+      gate: s.fighting ? 1 : 0,
+    };
+    w.board = w.counter + w.warroom;
+    return w;
+  };
+  /** The one thing to do next, in the order the main loop runs: ask, approve, depart, judge, keep. */
+  G.nextStep = function () {
+    var s = G.state, w = G.waiting(), open = s.quests.filter(G.isOpen);
+    function step(n, key, scene, params, q) { return { n: n, text: G.t('next.' + key, { name: q ? q.name : '', n: w.vault }), scene: scene, params: params || {} }; }
+    var asked = open.filter(function (q) { return q.questions.length; })[0];
+    var unread = open.filter(function (q) { return !q.questions.length && !q.approved; })[0];
+    var ready = open.filter(function (q) { return !q.questions.length && q.approved && q.status !== 'review' && q.status !== 'engaged'; })[0];
+    if (s.fighting) return step(3, 'fight', 'battle');
+    if (w.vault) return step(4, 'vault', 'vault');
+    if (!s.party.length) return step(1, 'party', 'setup', { from: 'town' });
+    if (asked) return step(2, 'answer', 'counter', { id: asked.id }, asked);
+    if (unread) return step(3, 'approve', 'warroom', { id: unread.id }, unread);
+    if (ready) return step(3, 'depart', 'warroom', { id: ready.id }, ready);
+    return step(2, 'ask', 'counter');
+  };
+  /** Nobody has finished a quest here yet, so the next step is also a first step. */
+  G.newGuild = function () { return !G.state.quests.some(function (q) { return q.status === 'defeated'; }); };
+
+  // The bar on every screen but the title: the main loop first, then the places around it.
+  var NAV = [
+    { id: 'town', scenes: ['town'] },
+    { id: 'board', scenes: ['board', 'counter', 'warroom'] },
+    { id: 'party', scenes: ['party', 'card', 'gear', 'tavern'] },
+    { id: 'battle', scenes: ['battle'], when: function () { return G.state.fighting; } },
+    { id: 'vault', scenes: ['vault'] },
+    { id: 'worldmap', scenes: ['worldmap'] },
+    { id: 'trophies', scenes: ['trophies'], aside: true },
+    { id: 'raids', scenes: ['raids'], aside: true },
+  ];
+  G.drawBar = function () {
     var old = document.getElementById('kbar'); if (old) old.remove();
     if (!G.state || G.current() === 'title') { document.body.classList.remove('kbar-on'); return; }
-    var bar = G.el('div', 'kbar'); bar.id = 'kbar';
-    ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].forEach(function (lv) {
-      var b = G.el('button', (G.state.knowledge || 'adventurer') === lv ? 'sel' : '', G.t(lv));
-      b.type = 'button';
-      b.addEventListener('click', function () {
-        G.cmd('knowledge', { level: lv }).then(function () { return G.go(G.current(), currentParams); });
-      });
+    var bar = G.el('nav', 'kbar'); bar.id = 'kbar'; bar.setAttribute('aria-label', G.t('navLabel'));
+    var w = G.waiting();
+    NAV.forEach(function (n) {
+      if (n.when && !n.when()) return;
+      var here = n.scenes.indexOf(G.current()) >= 0, count = n.id === 'battle' ? 0 : w[n.id] || 0;
+      var b = G.el('button', (here ? 'sel' : '') + (n.aside ? ' aside' : '') + (count || n.id === 'battle' ? ' waits' : ''), G.t('nav.' + n.id) + (count ? ' ' + count : ''));
+      b.type = 'button'; b.dataset.go = n.id;
+      if (here) b.setAttribute('aria-current', 'page');
+      if (count) b.setAttribute('aria-label', G.t('navWaits', { name: G.t('nav.' + n.id), n: count }));
+      b.addEventListener('click', function () { G.playSfx('confirm'); G.go(n.id, { from: G.current() }); });
       bar.appendChild(b);
     });
     G.stage.appendChild(bar);

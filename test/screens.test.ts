@@ -79,7 +79,7 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
   try {
     await withGame(server.url, async (evalPage) => {
       assert.equal(await evalPage("G.current()"), "title");
-      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /CONTINUE|NEW QUEST|ENTER GUILD TOWN/);
+      assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /CONTINUE|NEW GAME/);
       assert.equal(await evalPage("Boolean(document.querySelector('#scene canvas'))"), true, "the title paints the opening vista");
       assert.equal(await evalPage("Boolean(document.querySelector('.title-logo img[src*=\"title-logo\"]'))"), true, "the title shows the illustrated emblem");
       assert.match(String(await evalPage("((document.body && document.body.innerText) || '')")), /WORLD MAP|World Map|TROPHY HALL|RAID BOARD|GUILD SETUP/);

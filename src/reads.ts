@@ -225,16 +225,35 @@ function linksOut(dir: string, scope: ReadScope): boolean {
   return false;
 }
 
+/** Options of grep and rg that neither bring the search text themselves nor read a file. */
+const SEARCH_FLAGS = /^(-[chHiIlLnoqrRsvwxEF]+|--(line-number|ignore-case|recursive|count|word-regexp|fixed-strings)|--(include|exclude|exclude-dir)=.*)$/;
+
+/**
+ * The search text of a simple grep or rg: the first word after its options, which may look like a path
+ * (`grep -n '/tmp' README.md`) without being one. Null whenever the command leaves any doubt, and then
+ * every word is checked as a path: an option not listed above, a redirect, a variable, a wildcard or braces.
+ */
+function searchText(part: Word[], simple: boolean): Word | null {
+  if (!simple || !/^(grep|rg)$/i.test(part[0].text)) return null;
+  const args = part.slice(1), option = (x: Word) => x.text.startsWith("-") || x.win.startsWith("-");
+  if (args.some((x) => x.open || x.wild || /[{}]/.test(x.text) || (option(x) && !SEARCH_FLAGS.test(x.text)))) return null;
+  return args.find((x) => !option(x)) ?? null;
+}
+
 /** The first path a looking command names that a hero may not read, or null. Words that name no real file (a search pattern) are left alone. */
 export function commandReadsOutside(command: string, scope: ReadScope): string | null {
   let cwd = scope.cwd;
-  for (const part of shellParts(command, scope.cwd, scope.home).parts) {
+  const { parts, plain } = shellParts(command, scope.cwd, scope.home);
+  const simple = plain && !/[<>]|\$[\w{]/.test(command.replace(/2>\s*\/dev\/null/g, " "));
+  for (const part of parts) {
     const here = { ...scope, cwd };
     const prog = part[0].text;
     const moves = /^(cd|chdir|pushd|Set-Location|sl)$/i.test(prog);
     if (!moves && (!LOOKERS.test(part.map((x) => x.text).join(" ")) || NO_FILES.test(prog))) continue;
     const dirs: string[] = [];
+    const text = searchText(part, simple);
     for (const word of part.slice(1)) {
+      if (word === text) continue;
       for (const t of new Set([word.text, word.win.replace(/\\/g, "/")])) {
         const names = [t, t.match(/^--?[\w-]+[=:](.+)$/s)?.[1], t.match(/^-\w(.+)$/s)?.[1]].filter((x): x is string => !!x);
         for (const name of names.flatMap(braces)) {

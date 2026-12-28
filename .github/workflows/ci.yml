@@ -23,3 +23,25 @@ jobs:
           mkdir -p /tmp/pkgtest && cd /tmp/pkgtest && npm init -y >/dev/null
           npm install "$GITHUB_WORKSPACE"/fantasy-code-rpg-*.tgz
           npx fcrpg demo --battles 5
+  # Speed and size against the version this pull request starts from, on the same machine.
+  speed:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      - run: npm ci || npm install
+      - run: npm run build
+      - name: The version to compare with
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          cp -r node_modules "$RUNNER_TEMP/base/node_modules"
+          cd "$RUNNER_TEMP/base" && npm run build
+      - name: Compare
+        run: |
+          set -o pipefail
+          node scripts/speed.ts --compare "$RUNNER_TEMP/base" | tee -a "$GITHUB_STEP_SUMMARY"

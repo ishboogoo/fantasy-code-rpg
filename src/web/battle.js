@@ -564,7 +564,10 @@
     var bench = cp.bench || [];
     var items = [];
     function answer(cmd, extra) {
-      G.cmd('checkpoint', Object.assign({ id: cp.id, decision: cmd }, extra)).then(function () { G.closeCheckpoint(); }, function () { G.closeCheckpoint(); });
+      G.cmd('checkpoint', Object.assign({ id: cp.id, decision: cmd }, extra)).then(function () { G.closeCheckpoint(); }, function () {
+        // The answer didn't arrive: keep the window for another try, unless the battle has moved on.
+        G.refresh().then(function (s) { if (!(s.checkpoints || []).some(function (c) { return c.id === cp.id; })) G.closeCheckpoint(); }, function () { G.toast(G.t('notSent'), true); });
+      });
     }
     (cp.commands || ['continue']).forEach(function (cmd) {
       var label = CP_LABEL[cmd] ? t(CP_LABEL[cmd]) : cmd, help = t('checkpointHelp.' + cmd) || '';

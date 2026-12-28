@@ -10,7 +10,7 @@
     ember: ['#9a2a20', '#e05a38', '#ff9a70', '#ffd0b0'],
   };
   var vista = new Image();
-  vista.src = '/scenes/title-vista.png';
+  vista.src = '/scenes/title-vista.webp';
 
   function paint(ctx, t) {
     t = t || 0;

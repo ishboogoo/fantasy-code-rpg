@@ -17,6 +17,14 @@ export function commandFrom(typed: string): BattleCommand {
   return hit ?? typed as BattleCommand;
 }
 
+/** A line typed at a save point, such as `guard src/a.ts`. Anything that isn't on offer continues the battle. */
+export function answerFrom(line: string, offered: BattleCommand[]): { decision: BattleCommand; to?: string; files?: string[] } {
+  const [typed = "", arg] = line.trim().split(/\s+/);
+  const decision = commandFrom(typed);
+  if (!offered.includes(decision)) return { decision: "continue" };
+  return { decision, to: decision === "tag-in" ? arg : undefined, files: decision === "guard" && arg ? arg.split(",") : undefined };
+}
+
 export interface Checkpoint {
   id: string;
   battle: string;

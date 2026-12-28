@@ -37,6 +37,7 @@ import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLin
 import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, QuestType, World } from "./types.ts";
 import { discoverProviders, loadSecrets, preflightParty } from "./providers.ts";
 import { practiceOnly } from "./practice.ts";
+import { trophyLines } from "./achievements.ts";
 import { runDoctor, runSetup, runTest, setupHint } from "./setup.ts";
 import { exportBountyMarkdown, inviteCode, joinRaid, leaderboard, listViews, loadRaids, pitchIn, postBounty, saveRaids, seedDemoRaids, shortCode } from "./raids.ts";
 
@@ -559,6 +560,7 @@ async function main(): Promise<void> {
       const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!(values.rally || values.overdrive), onEvent: (l) => console.log(l) });
       save();
       console.log(reportScreen(world, r));
+      for (const line of trophyLines(world, store)) console.log(line);
       return;
     }
     case "suggest": {
@@ -577,6 +579,7 @@ async function main(): Promise<void> {
       const offer = adventurerOffer(world);
       if (offer) console.log(`💡 ${offer}`);
       save();
+      for (const line of trophyLines(world, store)) console.log(line);
       return;
     }
     case "undo": {
