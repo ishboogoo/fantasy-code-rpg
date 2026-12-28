@@ -55,6 +55,7 @@ import { isPractice, practiceOnly } from "./practice.ts";
 import { MassLoss } from "./losses.ts";
 import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
 import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
+import { cantSpar, pastMatches, payFor, planMatch, readyMatch, runMatch, spellTally, sparQuests, PELL, type MatchPick, type MatchState } from "./spar.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -96,6 +97,9 @@ function draftOf(v: unknown): SpellDraft {
   const d = (v ?? {}) as Record<string, unknown>, text = (x: unknown): string => typeof x === "string" ? x : "";
   return { title: text(d.title), plain: text(d.plain), body: text(d.body), changes: text(d.changes) };
 }
+
+/** A spell in a request: its id, its text, or the spell itself. */
+function spellIn(v: unknown): string | Spell | undefined { return !v ? undefined : typeof v === "object" ? v as Spell : String(v); }
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
 export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []): Record<string, unknown> {
@@ -252,6 +256,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   const council = new Council(store.chronicleDir);
   const token = randomBytes(16).toString("hex");
   let fighting: string | null = null; // one battle at a time from the browser
+  let match: MatchState | null = null; // the match on the Sparring Ground, or the last one fought there
+  let sparring = false;
+  let matchTrouble: string | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   /** Changes to the world run one after another, so two clicks can't overwrite each other. */
   const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = queue.then(fn); queue = p.catch(() => undefined); return p; };
@@ -279,6 +286,24 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
     ask?: ConsentAsk; decide?: (choice: ConsentChoice) => void;
   } | undefined;
   const remember = (p: ForgePreview): ForgePreview => { p.takes.forEach(keepArt); return p; };
+  /** What the Sparring Ground shows. Kept out of the big state, so no other screen pays for it. */
+  function ground(): Record<string, unknown> {
+    const w = store.load();
+    const past = pastMatches(store);
+    return {
+      busy: sparring, match, trouble: matchTrouble,
+      quests: sparQuests().map(({ practice, description: _told, ...q }) => ({ ...q, says: practice.says })),
+      heroes: [...w.party, ...(w.party.some((c) => c.id === PELL.id) ? [] : [PELL])].map((c) => {
+        const why = cantSpar(w, c);
+        return {
+          id: c.id, name: c.name, job: c.job, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
+          practice: c.adapter === "mock", perUse: c.adapterConfig?.billing === "api", mp: c.mp ? c.mp.current : null, why,
+        };
+      }),
+      spells: spellShelf(store.root).filter((s) => s.open).map((s) => ({ id: s.id, title: s.title, titleJa: s.titleJa, tally: spellTally(past, s) })),
+      past: past.slice(-8).reverse(),
+    };
+  }
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = String(b.id ?? "");
@@ -382,6 +407,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       });
       case "battle": {
         if (fighting) throw new Error("A battle is already under way.");
+        if (sparring) throw new Error("A match is on at the Sparring Ground. Let it finish first.");
         const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 8);
         const w0 = store.load();
         const q = quest(w0);
@@ -419,6 +445,23 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           .catch((e: unknown) => store.event({ type: "say", text: `✖ ${e instanceof Error ? e.message : String(e)}` }))
           .finally(() => { fighting = null; store.event({ type: "idle" }); });
         return { message: "The party sets out.", party: partyIds };
+      }
+      case "spar": {
+        if (fighting) throw new Error("A battle is under way. The Sparring Ground opens again when it ends.");
+        if (sparring) throw new Error("A match is already on.");
+        if (store.isPaused()) throw new Error("The guild is paused. No match can start until fcrpg resume.");
+        const pick: MatchPick = { quest: String(b.quest ?? ""), heroes: (Array.isArray(b.heroes) ? b.heroes : []).map(String).slice(0, 3), spell: spellIn(b.spell), against: spellIn(b.against) };
+        const plan = planMatch(store.load(), store.root, pick);
+        // The player pressed start on a number of AI runs. If that number changed meanwhile, ask again instead.
+        if (plan.aiRuns !== Number(b.aiRuns ?? 0)) throw new Error("This match takes a different number of AI runs than the screen said. Look again, then start it.");
+        sparring = true;
+        match = null; matchTrouble = null;
+        try { await readyMatch(store, plan, projectDir); } catch (e) { sparring = false; throw e; }
+        void runMatch({ store, plan, onState: (s) => { match = s; } })
+          .then(({ costs }) => serial(async () => { const w = store.load(); payFor(w, costs); store.save(w); }))
+          .catch((e: unknown) => { match = null; matchTrouble = e instanceof Error ? e.message : String(e); })
+          .finally(() => { sparring = false; });
+        return { message: "The match begins." };
       }
       case "recruit": return change(async (w) => {
         const c = recruit(w, String(b.name ?? ""), String(b.adapter ?? "") as AdapterKind, String(b.job ?? "") as JobLine,
@@ -804,7 +847,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!file.startsWith(dir) || !existsSync(file)) return send(404, "text/plain", "Not found");
         return send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
       }
-      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []))));
+      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting, sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []))));
       if (url.pathname === "/api/world-map") {
         const w = store.load();
         return send(200, "application/json", JSON.stringify(worldMapView(syncWorldMap(store.root, w))));
@@ -827,6 +870,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         }
         return send(200, "application/json", JSON.stringify(board));
       }
+      if (url.pathname === "/api/spar") return send(200, "application/json", JSON.stringify(ground()));
       if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections(projectDir)));
       if (url.pathname === "/api/providers") {
         loadSecrets(projectDir);

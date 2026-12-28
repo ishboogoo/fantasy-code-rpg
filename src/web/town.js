@@ -190,7 +190,7 @@
         }
       }
     });
-    if (state.marks) buildings.forEach(function (b) {
+    if (state.marks) buildings.concat(inspect).forEach(function (b) {
       if (!state.marks[b.id]) return;
       var a = MARK_AT[b.id] || { x: b.door.x, y: b.door.y - 60 };
       drawMark(ctx, a.x - cam.x, a.y - cam.y - (((tick / 16) | 0) % 2));
@@ -199,7 +199,7 @@
   }
 
   // Something waits behind this door: a gold "!" over it.
-  var MARK_AT = { guild: { x: 767, y: 194 }, board: { x: 705, y: 192 }, library: { x: 812, y: 206 } };
+  var MARK_AT = { guild: { x: 767, y: 194 }, board: { x: 705, y: 192 }, library: { x: 812, y: 206 }, dummy: { x: 876, y: 250 } };
   var MARK = ['.kkkkk.', 'kgggggk', 'kghhhgk', 'kghhhgk', 'kgghggk', 'kgghggk', 'kgggggk', 'kgghggk', 'kgggggk', '.kkgkk.', '..kgk..', '...k...'];
   function drawMark(ctx, x, y) {
     MARK.forEach(function (row, yy) {

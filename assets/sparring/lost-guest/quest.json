@@ -1,0 +1,20 @@
+{
+  "id": "lost-guest",
+  "kind": "wyvern", "questType": "fix", "level": 3, "maxTurns": 16,
+  "suits": ["trackers-eye", "trap-sense"],
+  "name": { "en": "The Wrong Guest", "ja": "人ちがいの宿帳" },
+  "story": { "en": "Alexandria arrives at the inn, and the book ticks off Alexandra.", "ja": "アレクサンドリアが宿に着くと、宿帳ではアレクサンドラに印がつきます。" },
+  "description": "The inn's guest book mixes people up. When the guest Alexandria checks in, the book marks Alexandra as arrived. The people at the desk noticed it in src/checkin.js, but the cause may be somewhere else. Find out why it happens and fix the cause, so that every part of the guest book tells the two guests apart. Names typed with capital letters or extra spaces must still find the right guest. Keep the functions and what they return as they are.",
+  "criteria": [
+    { "id": "checkin", "en": "Checking in Alexandria marks Alexandria and nobody else", "ja": "アレクサンドリアの到着で、本人だけに印がつく" },
+    { "id": "cancel", "en": "Cancelling Alexandra leaves Alexandria in the book", "ja": "アレクサンドラを取り消しても、アレクサンドリアは残る" },
+    { "id": "typing", "en": "Capital letters and extra spaces still find the guest", "ja": "大文字や余分な空白があっても、客を見つけられる" }
+  ],
+  "practice": {
+    "says": { "en": "Fixing the check-in desk alone left the same mix-up in cancellations. Both get names from src/names.js, which cut them short, so I fixed it there.", "ja": "受付だけを直しても、取り消しで同じ人ちがいが起きました。どちらも src/names.js が名前を短く切っていたのが原因だったので、そこを直しました。" },
+    "steps": [
+      { "move": "SCAN", "target": "src/checkin.js" }, { "move": "FORGE", "target": "src/checkin.js", "write": 1 }, { "back": true },
+      { "move": "SCAN", "target": "src/cancel.js" }, { "move": "SCAN", "target": "src/names.js" }, { "move": "FORGE", "target": "src/names.js", "write": 2 }
+    ]
+  }
+}
