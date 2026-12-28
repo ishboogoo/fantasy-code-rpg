@@ -1,0 +1,2 @@
+[{ "name": "only file names are fixed", "from": { "commit": "79b7790", "paths": ["src/instance.ts"] } },
+ { "name": "in-place battles no longer check at all", "from": "solution", "edits": [{ "file": "src/battle.ts", "find": "return changedSince(before, after);", "replace": "return [];" }] }]

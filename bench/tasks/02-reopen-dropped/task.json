@@ -1,0 +1,2 @@
+{ "title": "Dropped quest can't be marked done", "kind": "fix", "source": "game", "start": "1982d33", "solution": { "commit": "71ceabc", "paths": ["src/enemies.ts"] },
+  "prompt": "If I drop a quest with `fcrpg close q1 --drop` and later finish it another way and run `fcrpg close q1`, the quest still shows as escaped, even though it says it was marked done. My latest choice should win, and it should still be right after I close and reopen the game. The same thing happens from the browser." }
