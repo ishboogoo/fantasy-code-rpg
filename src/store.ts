@@ -20,7 +20,7 @@ export class Store {
 
   get chronicleDir(): string { return join(this.root, "chronicle"); }
   get scrollsDir(): string { return join(this.chronicleDir, "scrolls"); }
-  /** The Stop spell: a flag file in the guild folder. Present means every hero is treated as Tier 0. */
+  /** The pause: a flag file in the guild folder. Present means every hero is treated as Tier 0. */
   get pauseFile(): string { return join(this.root, "paused"); }
 
   exists(): boolean { return existsSync(join(this.root, "world.json")); }

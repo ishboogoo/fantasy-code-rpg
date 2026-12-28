@@ -245,7 +245,6 @@
     G.onKey(function (e) {
       if (e.key === 'ArrowDown') { if (raids.length) { cur = (cur + 1) % raids.length; paint(); } return true; }
       if (e.key === 'ArrowUp') { if (raids.length) { cur = (cur - 1 + raids.length) % raids.length; paint(); } return true; }
-      if (e.key === 'p' || e.key === 'P') { openPost(); return true; }
       return false;
     });
 

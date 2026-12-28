@@ -15,7 +15,7 @@ export function refillMp(c: Character, now = new Date()): void {
 
 export function canAfford(world: World, c: Character, gold: number, mp: number): string | null {
   if (gold > 0 && world.treasury.gold - world.treasury.spent < gold) return "The treasury is empty.";
-  if (mp > 0 && c.mp && c.mp.current < mp) return `${c.name} is out of MP. Rest at the Inn.`;
+  if (mp > 0 && c.mp && c.mp.current < mp) return `${c.name} is out of MP. Rest at the Tavern.`;
   return null;
 }
 

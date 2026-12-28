@@ -177,11 +177,11 @@ test("four-hero battle HUD, Japanese settings, and battle facing stay inside the
       await evalPage("G.cmd('settings', { language: 'ja' }).then(() => G.go('settings'))");
       await waitFor(async () => /知識レベル/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "Japanese settings");
       const ja = String(await evalPage("((document.body && document.body.innerText) || '')"));
-      assert.match(ja, /知識レベル：アドベンチャー/);
+      assert.match(ja, /知識レベル：エンジニア/);
       assert.match(ja, /戦闘スピード/);
       assert.match(ja, /ふつう/);
       assert.match(ja, /はやい/);
-      assert.doesNotMatch(ja, /Knowledge: Adventurer/);
+      assert.doesNotMatch(ja, /Knowledge level: Engineer/);
       assert.doesNotMatch(ja, /セーブポイントで止まる/);
       const wraps = await evalPage(`(() => {
         return [...document.querySelectorAll('.settings-row .h1')].every((n) => n.scrollHeight <= n.clientHeight + 1);

@@ -393,6 +393,8 @@
   };
   G.stars = function (trust) { var n = Math.round(trust * 5); return '●●●●●'.slice(0, n) + '○○○○○'.slice(0, 5 - n); };
   G.proofWords = function (p) { return G.t(p === 'command' ? 'proofCommand' : p === 'human' ? 'proofHuman' : 'proofJudge'); };
+  /** What a knowledge level is called on screen. "adventurer" is only its saved id: that word is a play style. */
+  G.levelName = function (lv) { return G.t(lv === 'adventurer' ? 'engineer' : lv); };
   /** Knowledge-level blurbs come from the engine in English; show the matching line in the chosen language. */
   G.knowledgeHelp = function () {
     var lv = (G.state && G.state.knowledge) || 'adventurer';
