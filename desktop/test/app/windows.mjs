@@ -93,6 +93,8 @@ async function layoutShots(app, home, kind) {
   for (const [w, h] of SIZES) {
     await app.resize(w, h);
     await wait(500);
+    const size = await home.eval("`${window.outerWidth}x${window.outerHeight}`");
+    assert.equal(size, `${w}x${h}`, `the window is ${size}, not ${w}x${h}`);
     const lang = await home.eval("document.documentElement.lang");
     await shot(home, `${kind}-${lang}-${w}x${h}`);
   }
@@ -172,6 +174,7 @@ assert.ok(await fighting(game));
 for (const [w, h] of SIZES) {
   await app.resize(w, h);
   await wait(500);
+  assert.equal(await home.eval("`${window.outerWidth}x${window.outerHeight}`"), `${w}x${h}`);
   await shot(game, `battle-en-${w}x${h}`);
   await shot(home, `battle-notice-en-${w}x${h}`);
 }
@@ -180,6 +183,7 @@ await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"
 for (const [w, h] of SIZES) {
   await app.resize(w, h);
   await wait(500);
+  assert.equal(await home.eval("`${window.outerWidth}x${window.outerHeight}`"), `${w}x${h}`);
   await shot(game, `battle-ja-${w}x${h}`);
   await shot(home, `battle-notice-ja-${w}x${h}`);
 }

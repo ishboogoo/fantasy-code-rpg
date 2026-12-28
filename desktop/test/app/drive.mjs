@@ -1,6 +1,6 @@
 // Drives a running copy of the app the way a player would: finds its pages through Chromium's
 // debugging port (a switch any Chromium app accepts), presses its buttons and takes pictures.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createRequire } from "node:module";
@@ -66,26 +66,22 @@ export class App {
   async started() { return descendants(await listProcesses(), this.child.pid); }
   closed(timeoutMs) { return until("the app to close", () => this.child.exitCode !== null || this.child.signalCode !== null, timeoutMs); }
   async resize(width, height) {
-    const info = await fetch(`http://127.0.0.1:${this.port}/json/version`).then((r) => r.json());
-    const ws = new WebSocket(info.webSocketDebuggerUrl);
-    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("no browser debugger")); });
-    let n = 0;
-    const waiting = new Map();
-    ws.onmessage = (m) => { const d = JSON.parse(m.data); if (waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); } };
-    const send = (method, params = {}) => new Promise((ok, no) => {
-      const id = ++n;
-      const timer = setTimeout(() => { waiting.delete(id); no(new Error(`${method} got no answer`)); }, 15_000);
-      waiting.set(id, (d) => { clearTimeout(timer); d.error ? no(new Error(d.error.message)) : ok(d.result); });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-    const home = await this.home();
-    const { targetInfos } = await send("Target.getTargets");
-    const target = targetInfos.find((t) => t.type === "page" && t.url.startsWith("file:")) ?? targetInfos.find((t) => t.type === "page");
-    home.close();
-    const { windowId } = await send("Browser.getWindowForTarget", { targetId: target.targetId });
-    await send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal", width, height } });
-    ws.close();
-    await wait(400);
+    // Electron's debugger does not expose Browser.getWindowForTarget, so the test moves the real window.
+    execFileSync("powershell.exe", ["-NoProfile", "-Command", `
+      Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class FcrpgWin {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+}
+"@
+      $p = Get-Process -Id ${this.child.pid}
+      if ($p.MainWindowHandle -eq [IntPtr]::Zero) { throw "no window" }
+      [void][FcrpgWin]::ShowWindow($p.MainWindowHandle, 9)
+      if (-not [FcrpgWin]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, 0, 0, ${width}, ${height}, 0x0040)) { throw "resize failed" }
+    `], { stdio: "inherit" });
+    await wait(500);
   }
 }
 export { listProcesses, descendants };
