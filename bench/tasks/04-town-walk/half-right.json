@@ -1,0 +1,2 @@
+[{ "name": "doors fixed, shaking not", "from": null, "edits": [{ "file": "src/web/walk.js", "find": "if (state.ignoreDoor <= 0) {", "replace": "if (state.ignoreDoor <= 0 && !state.thenEnter && !state.path && !state.enter) {" }] },
+ { "name": "shaking fixed, doors not", "from": "solution", "edits": [{ "file": "src/web/walk.js", "find": "if (state.ignoreDoor <= 0 && !state.thenEnter && !state.path && !state.enter) {", "replace": "if (state.ignoreDoor <= 0) {" }] }]

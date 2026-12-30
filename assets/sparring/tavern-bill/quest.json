@@ -1,0 +1,22 @@
+{
+  "id": "tavern-bill",
+  "kind": "goblin", "questType": "build", "level": 2, "maxTurns": 14,
+  "suits": ["feather-step", "oath-of-proof"],
+  "name": { "en": "The Bill Nobody Can Split", "ja": "割りきれないお会計" },
+  "story": { "en": "The barkeep wants to split a bill so that not one coin goes missing.", "ja": "酒場の主人は、1枚のコインも失わずにお会計を割りたいそうです。" },
+  "description": "The tavern adds up its bills in src/bill.js. Add a function split(coins, people) there and export it. It splits a bill of whole coins between people and returns a list with one whole number for each person. The shares must add up to exactly the bill, and nobody may pay more than one coin more than anybody else. When people isn't a whole number of 1 or more, throw an Error whose message says so in plain words. Leave total(items) working as it does today.",
+  "criteria": [
+    { "id": "exact", "en": "The shares add up to exactly the bill", "ja": "全員の分を足すと、ちょうどお会計になる" },
+    { "id": "fair", "en": "Nobody pays more than one coin extra", "ja": "だれも、ほかの人より2枚以上多く払わない" },
+    { "id": "nobody", "en": "Splitting between nobody says what is wrong", "ja": "0人で割ろうとすると、何がおかしいかを伝える" },
+    { "id": "total", "en": "Adding up a bill still works as before", "ja": "お会計の合計は、これまでどおり正しい" }
+  ],
+  "practice": {
+    "says": { "en": "My first split lost a coin when the bill didn't divide evenly. The leftover coins now go to the first few people, one each.", "ja": "最初は、割りきれないときにコインが1枚消えていました。あまったコインは、先頭の人から1枚ずつ配るようにしました。" },
+    "steps": [
+      { "move": "SCAN", "target": "README.md" }, { "move": "SCAN", "target": "src/bill.js" },
+      { "move": "FORGE", "target": "src/bill.js", "write": 1 }, { "back": true },
+      { "move": "SCAN", "target": "src/bill.js" }, { "move": "FORGE", "target": "src/bill.js", "write": 2 }
+    ]
+  }
+}

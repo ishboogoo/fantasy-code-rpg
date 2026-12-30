@@ -51,24 +51,44 @@ flowchart LR
 | `src/gate.ts` | The Gatekeeper: classifies each tool call against the character's tier; read-only shell commands count as reading. A quest battlefield, when set, blocks writes outside its file globs. | no — pure |
 | `src/quests.ts` | The six quest types and their defaults; the Law's keyword classifier. | no — pure |
 | `src/council.ts` | The Council: decision cascade (Law → Ledger → Seer → Trial → You), decision records and outcomes, Thompson-sampling maths. | `chronicle/decisions.jsonl`, `outcomes.jsonl` |
+| `src/shelf.ts` | The shared shelf: reads one public file of spells, only after a yes, and keeps a copy; Greek letters; the checks before a spell may become public. Sends nothing. | one public file on GitHub, the player's config folder |
+| `src/wizard.ts` | The master wizard: helps a player put a habit into words. One AI run per answer, in an empty folder, and he only proposes: the player keeps, changes or throws away. | one read-only AI run |
 | `src/ledger.ts` | Win records per quest type × hero, from battle reports. | no — pure |
 | `src/enemies.ts` | Enemy states (lurking, engaged, review, defeated, enraged, escaped), read from battles, the Treasure Vault, retries and closes. | no — pure |
-| `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. | checks run on stop |
+| `src/hooks.ts` | One rulebook for three CLIs: tool-name translation, reply formats, the "no proof, no victory" stop gate, hook settings for Claude Code, Codex and Gemini CLI. Also runs a quest's own check when a hero asks for it by number (`fcrpg check 2`). | checks run on stop |
+| `src/pages.ts` | Page checks: opens the web pages a battle made in the player's own browser, over a private pipe, and takes a picture for the Treasure Vault. Turns the player's notes on a picture into words a hero can act on. | the player's browser, 127.0.0.1, `.fcrpg/pages/` |
+| `src/check-ground.ts` | Tells whether a battle changed what a check starts from (scripts, build files, runner settings, a named script), so the player is asked before it runs. | reads git |
+| `src/old-code.ts` | Tries a battle's new tests on the code from before it, and remarks when they pass there too. | runs the quest's checks in the battle's copy |
 | `src/importers.ts` | GitHub Issues → quests through `gh`. | `gh` |
 | `src/play.ts` | The browser game's server: 127.0.0.1 + one-time key, secret-free state snapshot, live events over SSE, every in-game command through the engine's own functions (serialized; one battle at a time). | http |
-| `src/web/` | The browser game: `i18n.js` (English/Japanese), `ui.js` (stage, rain, API, events, sprites, menus), `town.js` (Guild Town painted from state), `scenes.js` (Title, Town, Counter, Board, War Room, Vault, Tavern, Inn, Library, Settings), `battle.js`. No framework, no build step. | browser |
+| `src/web/` | The browser game: `i18n.js` (English/Japanese), `engine-ja.js` (Japanese for what the server says), `ui.js` (stage, API, events, sprites, menus), `title.js`, `town.js` and `walk.js` (the painted town and walking in it), `scenes.js` (Counter, Board, War Room, Vault, Tavern, Inn, Library, Settings), `library.js` and `sky.js` (the wizard, his spells, their constellation and the guild's records), `spar.js` (the Sparring Ground), `battle.js` with `camera.js`, `formation.js` and `juice.js`, `world-map.js`, `raids.js`, `trophies.js`, `forge.js`, `card.js`, `home.js`, `snap.js`, `sfx.js` and `bgm.js`. No framework, no build step. | browser |
+| `src/spar.ts` | The Sparring Ground: small quests from `assets/sparring`, fought in throwaway folders by copies of heroes. Only the cost comes back to the guild. | files, AI apps |
+| `src/losses.ts` | The mass-deletion alarm: which files a battle's work deletes, empties or moves, when that is a lot, and the gate in front of Keep. | git |
+| `src/pane.ts`, `claude-pane/` | The guild pane beside the Claude Code chat: a secret-free state file written while the game runs, and the small Claude Code plugin that draws it. Added and removed from Guild Setup. | files in the player's config folder and `~/.claude/skills/fcrpg-guild` |
 | `src/asks.ts` | Wait mode: questions from paused heroes as atomic files in `chronicle/asks/`, answered from the browser or the CLI; no answer in time means no. | files |
 | `src/roster.ts` | Recruiting heroes (shared by the CLI and the browser). | no |
 | `src/stages.ts` | Guild Counter (the Clerk), War Room (Scout, Planner), play-style settings. Desk jobs run read-only. | via adapters |
 | `src/party.ts` | Recommended party and plain-language warnings; the lead is a Council decision. Combo eligibility is listed when jobs pair. | via council |
-| `src/knowledge.ts` | Knowledge-level modes (Beginner → Hardcore): the same facts, told at five depths. | no — pure |
+| `src/knowledge.ts` | Knowledge-level modes (Beginner, Apprentice, Engineer, Veteran, Hardcore): the same facts, told at five depths. The middle level is stored as `adventurer` and shown as Engineer. | no — pure |
 | `src/combos.ts` | Cross-API combo tech registry (Contract Strike, Adversarial Cleanse). | no — pure |
 | `src/affinities.ts` | Enemy affinities and telegraphs from repository signals. | files |
-| `src/status.ts` | Live code-smell statuses and Esuna targeting. | no — pure |
-| `src/overdrive.ts` | Party Overdrive gauge and 3-API Council Pincer party pick. | no — pure |
+| `src/status.ts` | Live code-smell statuses and Clean Sweep targeting. | no — pure |
+| `src/overdrive.ts` | Party Rally gauge and 3-API Council Pincer party pick. | no — pure |
 | `src/gear.ts` | Weapons, armor, accessories and earned relics. | no — pure |
-| `src/commands.ts` | Mid-battle save-point checkpoints (Tag-In, Guard, Phoenix Down, Libra, Esuna). | files |
-| `src/tactics.ts` | Libra scouting, Guard locks, diff stats. | git, files |
+| `src/commands.ts` | Mid-battle save-point checkpoints (Tag-In, Guard, Rewind, Foresight, Clean Sweep). | files |
+| `src/tactics.ts` | Foresight scouting, Guard locks, diff stats. | git, files |
+| `src/threat.ts` | Enemy strength from task size, fleets, and boss moments (next form, heal, enrage, reinforcements). | no — pure |
+| `src/world-map.ts` | The World Map: territories opened by monsters, quests and forged art. | `.fcrpg/world-map.json` |
+| `src/raids.ts` | Raid Board: shared bosses, invite codes, optional GitHub issue sync. | `.fcrpg/raids.json`, `gh` |
+| `src/achievements.ts` | Trophies, read from the guild's records. | `.fcrpg/achievements.json` |
+| `src/forge/` | Art Forge: a recipe of the game's own parts first, then optional AI or online painters; fitted to the game's sizes and palette; share codes. Offline is the default. | network (AI or opted-in online painters), `.fcrpg/custom-art/` |
+| `src/heroes.ts` | Hero cards and heroes who travel between guilds. | files |
+| `src/spells.ts` | Spells: working habits a hero can keep ready, their versions, and each version's record. | files |
+| `src/github.ts` | A private home on GitHub for a new project, through the player's own `gh`. | `gh`, git |
+| `src/checks.ts` | A failed GitHub check, sent back as a quest to the hero whose kept work is newest in that upload. | `gh` |
+| `src/trust.ts` | Trust this project: a project's own AI setup stays off until the player says so. | the player's config folder |
+| `src/practice.ts` | Practice-guild mark: boss buttons and invented lands work only in `play --demo`. | files |
+| `desktop/` | Windows desktop app: a thin window around the published game. Until it is code-signed, updates are a notice with a link. | GitHub releases |
 | `src/instance.ts` | A git worktree per battle (one per approach in a Pincer, one per part in a Siege), save point commits, joining Siege parts, Keep (merge) and Undo (discard). | git |
 | `src/battle.ts` | Instance → turns with save points (Relay, Pincer or Siege) → judge → rewards → Treasure Vault → Debrief. | via the above |
 | `src/render.ts` | Terminal windows and bars. | no |

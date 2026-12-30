@@ -15,6 +15,7 @@ import { permissionsFor } from "../src/rules.ts";
 import { request } from "../src/stages.ts";
 import { Store } from "../src/store.ts";
 import { failingCheck, libraScout } from "../src/tactics.ts";
+import { gitTrusted } from "../src/git.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "../src/trust.ts";
 import type { Character, Enemy } from "../src/types.ts";
 
@@ -208,6 +209,18 @@ test("checks run without the guild's saved keys, and a project's .env only gives
     for (const k of Object.keys(process.env)) if (!(k in old)) delete process.env[k];
     Object.assign(process.env, old);
   }
+});
+
+test("trusting a linked worktree outside the main checkout also trusts its git setup", () => {
+  const main = mkdtempSync(join(tmpdir(), "sp-main-"));
+  const linked = mkdtempSync(join(tmpdir(), "sp-linked-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: main });
+  execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: main });
+  execFileSync("git", ["worktree", "add", "-q", linked, "-b", "side"], { cwd: main });
+  setTrust(linked, true);
+  assert.equal(isTrusted(linked), true);
+  assert.equal(gitTrusted(linked), true);
+  setTrust(linked, false);
 });
 
 test("a quest in someone else's words waits for the player, even in Story mode", async () => {

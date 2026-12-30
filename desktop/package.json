@@ -1,0 +1,35 @@
+{
+  "name": "fantasy-code-rpg-desktop",
+  "productName": "Fantasy Code RPG",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The desktop app for Fantasy Code RPG: double-click to play, updates itself.",
+  "main": "src/main.js",
+  "license": "MIT",
+  "author": {
+    "name": "Alex Ishiguro",
+    "url": "https://github.com/ishboogoo"
+  },
+  "homepage": "https://github.com/ishboogoo/fantasy-code-rpg#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ishboogoo/fantasy-code-rpg.git"
+  },
+  "bundledNode": "24.24.0",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "prepare-game": "node scripts/prepare.js",
+    "dist": "node scripts/build.js"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "semver@^7": "7.8.6"
+  }
+}

@@ -141,6 +141,7 @@ textarea { width: 100%; resize: none; }
 .settings-win .h2 { font-size: 24px; line-height: 28px; }
 .settings-row { display: grid; grid-template-columns: 248px 1fr; align-items: start; margin: 1px 0; }
 .settings-row .h1 { font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#forge-online-win .settings-row .h1 { white-space: normal; overflow: visible; text-overflow: unset; }
 .settings-opts { display: flex; gap: 12px; flex-wrap: wrap; }
 .settings-opts button { font: inherit; font-size: 18px; line-height: 24px; background: none; border: 0; cursor: pointer; text-shadow: 2px 2px 0 #090d1a; }
 .settings-row .quiet { font-size: 12px; line-height: 15px; overflow-wrap: anywhere; }
@@ -213,13 +214,19 @@ body.reduce *, body.reduce *::before, body.reduce *::after { animation: none !im
 
 .pcard { border: 2px solid var(--gold2); border-radius: 3px; padding: 8px 10px; margin: 8px 0; }
 .pcard.ready { border-color: var(--gold); }
+.loss-title, .loss-bad { color: var(--red); }
+.loss-group { margin: 8px 0; }
+.loss-files { overflow-wrap: anywhere; }
 .pcard .st { font-size: 14px; }
 .st-ready { color: #7dff9a; }
 .st-needs-login, .st-missing { color: var(--gold); }
 .st-invalid-key, .st-quota, .st-unreachable { color: var(--red); }
 .cmdrow { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .cmdrow code { flex: 1; font: inherit; font-size: 13px; color: var(--parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outside-log { font: inherit; font-size: 13px; line-height: 18px; margin: 6px 0; padding: 6px 8px; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--gold2); }
 .copybtn, .tinybtn, .forge-btn { font: inherit; font-size: 14px; background: none; border: 2px solid var(--gold2); color: var(--cream); border-radius: 3px; padding: 2px 8px; cursor: pointer; }
+.pcard .panerow { border-top: 1px solid var(--gold2); margin-top: 8px; padding-top: 6px; }
+.pcard .panerow .tinybtn { margin-top: 6px; }
 .pcard input[type=password] { width: 100%; margin-top: 6px; }
 .heroes-field { position: absolute; left: 0; top: 0; width: 1152px; height: 228px; pointer-events: none; }
 .battle-layer { position: absolute; left: 0; top: 148px; width: 1152px; height: 270px; overflow: hidden; }
@@ -333,3 +340,79 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .raid-dot { width: 10px; height: 10px; border-radius: 2px; margin-top: 8px; flex: none; }
 .inn-mp { display: flex; flex-direction: column; gap: 3px; }
 .inn-mp .bar { height: 6px; max-width: 180px; }
+
+/* ---- The Library: the wizard, the shelf and a spell's page ---- */
+.lib-wizard .lib-portrait { display: block; width: 165px; height: 185px; margin: 0 auto 4px; }
+.lib-wizard .h1 { text-align: center; }
+.lib-says { font-size: 14px; line-height: 20px; margin: 4px 0 10px; }
+.lib-hero { width: 100%; justify-content: space-between; background: none; color: inherit; font: inherit; text-shadow: inherit; text-align: left; padding: 3px 6px; }
+.lib-hero span:last-child { font-size: 13px; }
+.lib-spell { justify-content: space-between; padding: 1px 8px; line-height: 21px; }
+.lib-spell .gold { white-space: pre-wrap; }
+.lib-text { min-width: 0; }
+.lib-small { font-size: 13px; line-height: 18px; }
+.lib-spell .pill { flex: none; margin: 0; }
+.pill.lib-ready { color: var(--gold); }
+.pill.lib-known { color: var(--silver); border-color: var(--silver); }
+.pill.lib-sealed { color: var(--red); border-color: var(--red); }
+.lib-stars { color: #90d0ff; }
+.lib-link { font: inherit; background: none; border: 0; padding: 0; color: var(--cream); text-decoration: underline; cursor: pointer; }
+.sky { box-sizing: content-box; position: absolute; left: 340px; top: 8px; width: 782px; height: 360px; border: 9px solid #6c4028; box-shadow: inset 0 0 0 3px #4a2a18; }
+.sky canvas { display: block; width: 783px; height: 360px; image-rendering: pixelated; }
+.sky-star { position: absolute; transform: translate(-50%, -24px); min-width: 60px; padding: 46px 4px 2px; background: none; border: 0; font: inherit; font-size: 14px; line-height: 18px; color: #a8b8d8; text-shadow: 2px 2px 0 #08081c; cursor: pointer; white-space: nowrap; }
+.sky-star.yours { color: #c8e8a0; }
+.sky-star.sel, .sky-star:hover { color: var(--gold); }
+.lib-check { display: flex; gap: 8px; align-items: center; margin: 2px 0 8px; font-size: 14px; }
+.lib-check input { width: auto; }
+.lib-field { width: 100%; box-sizing: border-box; margin: 2px 0 8px; }
+.lib-body { font-size: 14px; line-height: 21px; overflow-wrap: anywhere; margin: 8px 0 0; padding: 10px 14px; border: 2px solid var(--gold2); border-radius: 3px; background: rgba(9,13,26,.55); }
+.lib-run { white-space: pre-wrap; }
+.lib-h1, .lib-h2 { color: var(--gold); font-size: 18px; line-height: 24px; margin: 14px 0 6px; }
+.lib-h1:first-child, .lib-h2:first-child { margin-top: 0; }
+.lib-h2 { color: var(--cream); font-size: 16px; }
+.lib-gist { font-size: 14px; line-height: 21px; margin-top: 6px; white-space: pre-wrap; }
+.lib-more { position: sticky; bottom: -10px; margin: 0 -16px -10px; padding: 14px 18px 4px; text-align: right; color: var(--gold); font-size: 14px; line-height: 20px; background: linear-gradient(180deg, rgba(10,16,38,0), #0a1026 70%); pointer-events: none; }
+.menu.idle button.sel { color: inherit; }
+.menu.idle button.sel::before { content: none; }
+
+/* ---- The Sparring Ground ---- */
+.spar-foe, .spar-heroes { position: absolute; bottom: 332px; pointer-events: none; display: flex; align-items: flex-end; }
+.spar-foe { left: 180px; }
+.spar-heroes { right: 170px; gap: 20px; }
+.spar-rows { margin-top: 2px; }
+.spar-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 1px 8px 1px 26px; border: 0; background: none; color: inherit; font: inherit; font-size: 18px; line-height: 30px; text-align: left; text-shadow: inherit; cursor: pointer; position: relative; }
+.spar-row > .label { width: 132px; flex: none; }
+.spar-row > .spar-value { flex: 1; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spar-turn { flex: none; width: 28px; text-align: center; color: var(--gold2); }
+.spar-row.spar-act > .label { width: auto; color: inherit; }
+.spar-row.sel { color: var(--gold); }
+.spar-row.sel::before { content: "▶"; position: absolute; left: 4px; color: var(--gold); }
+.spar-row.off { opacity: .5; }
+.spar-needs { margin: 4px 0 8px; font-size: 15px; line-height: 21px; }
+.spar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.spar-head .h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.spar-clock { flex: none; }
+.spar-ring { position: relative; height: 158px; margin: 4px 0 8px; overflow: hidden; border: 2px solid var(--gold2); border-radius: 3px; }
+.spar-ring .foe { position: absolute; left: 40px; bottom: 6px; line-height: 0; }
+.spar-ring .hero { right: 48px; bottom: 8px; line-height: 0; }
+.spar-feed { font-size: 14px; line-height: 20px; }
+.spar-past { margin: 8px 0; }
+
+/* ---- Treasure Vault: a picture of the page a battle made ---- */
+.page-look { display: flex; gap: 14px; align-items: flex-start; margin: 8px 0; }
+.page-look > div { min-width: 0; font-size: 14px; line-height: 20px; }
+.page-look img { width: 288px; height: 180px; flex: none; object-fit: cover; object-position: top; border: 3px solid var(--gold2); border-radius: 3px; background: var(--night0); cursor: zoom-in; }
+.page-look img.big { width: 720px; height: auto; cursor: zoom-out; }
+.note-btn { padding: 2px 10px; border: 2px solid var(--gold2); border-radius: 3px; background: var(--night0); color: var(--white); font: inherit; cursor: pointer; }
+.note-btn:hover, .note-btn:focus-visible { border-color: var(--gold); color: var(--gold); }
+.page-look .note-btn { margin-top: 6px; }
+.note-paper { position: relative; cursor: crosshair; }
+.note-paper img { display: block; width: 100%; background: var(--night0); }
+.note-pin, .note-aim { position: absolute; transform: translate(-50%, -50%); }
+.note-pin, .note-num { width: 26px; height: 26px; padding: 0; border: 2px solid var(--night0); border-radius: 50%; background: var(--gold); color: var(--night0); font-size: 14px; line-height: 22px; font-weight: bold; text-align: center; box-sizing: border-box; flex: none; }
+.note-pin { cursor: pointer; }
+.note-aim { width: 28px; height: 28px; border: 3px solid var(--gold); border-radius: 50%; box-shadow: 0 0 0 2px var(--night0); pointer-events: none; }
+.note-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin: 8px 0; }
+.note-row textarea { flex: 1; min-width: 0; }
+.note-where { width: 100%; padding-left: 32px; }
+.page-look:has(img.big) { flex-wrap: wrap; }

@@ -13,3 +13,7 @@ updates:
       # quietly use something newer Node versions added.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+  # The desktop app: Electron (security fixes matter here: it's the browser inside the app), its updater and its builder.
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule: { interval: weekly }

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' file:; font-src file:; img-src 'self' file:">
+<title>Fantasy Code RPG</title>
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<img id="vista" alt="">
+<header id="bar" hidden>
+  <button id="leave" type="button"></button>
+  <span id="guild"></span>
+  <button id="bar-update" type="button" hidden></button>
+</header>
+<main id="home">
+  <img id="logo" alt="Fantasy Code RPG">
+  <div class="panels">
+    <section class="win" id="play" aria-labelledby="play-title">
+      <h2 id="play-title"></h2>
+      <button class="big" id="practice" type="button"><b></b><small></small></button>
+      <button class="big" id="open" type="button"><b></b><small></small></button>
+      <h3 id="recent-title"></h3>
+      <ul id="recent"></ul>
+    </section>
+    <section class="win" id="needs" aria-labelledby="needs-title">
+      <h2 id="needs-title"></h2>
+      <div class="need" id="need-git"><i aria-hidden="true"></i><p><b></b><span></span></p><button type="button"></button></div>
+      <div class="need" id="need-claude"><i aria-hidden="true"></i><p><b></b><span></span></p><button type="button"></button></div>
+      <p id="others" class="quiet"></p>
+      <button class="link" id="again" type="button"></button>
+    </section>
+  </div>
+  <footer>
+    <span id="version"></span>
+    <button class="link" id="update" type="button"></button>
+    <button class="link" id="lang" type="button"></button>
+  </footer>
+</main>
+<div id="veil" hidden>
+  <div class="win" id="ask" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+    <h2 id="ask-title"></h2>
+    <p id="ask-body"></p>
+    <pre id="ask-detail"></pre>
+    <div id="ask-buttons"></div>
+  </div>
+</div>
+<script src="words.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

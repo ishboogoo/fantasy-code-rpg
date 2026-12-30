@@ -56,7 +56,7 @@ test("while paused the Gatekeeper treats a knight as a novice and does not ask",
   store.pause();
   const write = await gate(dir, "knight", { tool_name: "Edit", tool_input: { file_path: "src/a.ts" } });
   assert.match(write, /deny/);
-  assert.match(write, /paused|Stop spell|Novice/);
+  assert.match(write, /paused|Novice/);
   assert.equal(new AskBook(store.chronicleDir).all().length, 0, "pause never opens Wait mode");
   assert.equal(store.violationCount("knight"), 0, "being frozen is not a violation");
   const read = await gate(dir, "knight", { tool_name: "Read", tool_input: { file_path: "src/a.ts" } });

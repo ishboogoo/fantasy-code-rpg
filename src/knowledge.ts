@@ -8,13 +8,18 @@ export type KnowledgeLevel = (typeof KNOWLEDGE_LEVELS)[number];
 export const KNOWLEDGE_LABELS: Record<KnowledgeLevel, string> = {
   beginner: "Beginner",
   apprentice: "Apprentice",
-  adventurer: "Adventurer",
+  adventurer: "Engineer", // saved as "adventurer"; shown with a name the play style of that name doesn't share
   veteran: "Veteran",
   hardcore: "Hardcore",
 };
 
 export function isKnowledgeLevel(value: unknown): value is KnowledgeLevel {
   return typeof value === "string" && (KNOWLEDGE_LEVELS as readonly string[]).includes(value);
+}
+
+/** The saved id for what someone typed: an id, or the name a level is shown with. */
+export function knowledgeId(typed: string): KnowledgeLevel | undefined {
+  return KNOWLEDGE_LEVELS.find((id) => id === typed || KNOWLEDGE_LABELS[id].toLowerCase() === typed.toLowerCase());
 }
 
 export function knowledgeOf(settings?: { knowledge?: string } | null): KnowledgeLevel {
@@ -74,10 +79,10 @@ export function explainAffinity(level: KnowledgeLevel, id: string, vars: Explain
     },
     "status-flaky": {
       beginner: "Some checks here look flaky: they can fail even when the code is fine, like a door that sticks on humid days. Re-run before trusting a single red result.",
-      apprentice: "Status: Flaky. {signals} sign(s) of timing or retry-sensitive tests. Confirm a failure twice.",
-      adventurer: "Status: Flaky — {signals} fragility signal(s). Foresight before spending a full turn.",
-      veteran: "Status: Flaky. Signals={signals} in {paths}. Do not treat one red run as proof.",
-      hardcore: "Status:Flaky signals={signals} paths={paths}",
+      apprentice: "Trouble: Flaky. {signals} sign(s) of timing or retry-sensitive tests. Confirm a failure twice.",
+      adventurer: "Trouble: Flaky — {signals} fragility signal(s). Foresight before spending a full turn.",
+      veteran: "Trouble: Flaky. Signals={signals} in {paths}. Do not treat one red run as proof.",
+      hardcore: "Trouble:Flaky signals={signals} paths={paths}",
     },
     "immune-diff": {
       beginner: "This quest shrugs off huge dumps of changes. A giant rewrite is hard to review, like trying to spot one typo in a whole notebook at once. Small, focused edits work better.",
@@ -119,30 +124,30 @@ export function explainStatus(level: KnowledgeLevel, id: string, vars: ExplainVa
     "scope-creep": {
       beginner: "Scope Creep: the work spilled outside the agreed area, like painting past the tape on a wall. Later heroes should stay inside {scope}.",
       apprentice: "Scope Creep: edits landed outside the battlefield ({files}).",
-      adventurer: "Status: Scope Creep — {files} outside {scope}.",
+      adventurer: "Trouble: Scope Creep — {files} outside {scope}.",
       veteran: "Scope Creep. Off-field paths: {files}. Battlefield={scope}.",
-      hardcore: "STATUS scope-creep files={files} scope={scope}",
+      hardcore: "TROUBLE scope-creep files={files} scope={scope}",
     },
     "tunnel-vision": {
       beginner: "Tunnel Vision: the same check failed {n} turns in a row. Repeating the same swing is not helping; try a different hero or a scout look.",
       apprentice: "Tunnel Vision: `{check}` failed {n} consecutive turn(s).",
-      adventurer: "Status: Tunnel Vision — `{check}` ×{n}.",
+      adventurer: "Trouble: Tunnel Vision — `{check}` ×{n}.",
       veteran: "Tunnel Vision. Check `{check}` failed {n} turns; last exit {code}.",
-      hardcore: "STATUS tunnel-vision check={check} n={n} exit={code}",
+      hardcore: "TROUBLE tunnel-vision check={check} n={n} exit={code}",
     },
     "hallucinated-api": {
       beginner: "Hallucinated API: the code mentions a name that does not exist, like calling a shop that is not on this street. A type check is the spell that catches made-up names.",
       apprentice: "Hallucinated API: typecheck/import error — {detail}",
-      adventurer: "Status: Hallucinated API — {detail}",
+      adventurer: "Trouble: Hallucinated API — {detail}",
       veteran: "Hallucinated API. Missing symbol/import: {detail}",
-      hardcore: "STATUS hallucinated-api {detail}",
+      hardcore: "TROUBLE hallucinated-api {detail}",
     },
     "over-engineered": {
       beginner: "Over-Engineered: the change is much bigger than this small quest needs ({loc} lines for a level {level} job). Extra machinery makes later fixes harder.",
       apprentice: "Over-Engineered: {loc} lines changed on a Lv {level} quest (budget ~{budget} lines).",
-      adventurer: "Status: Over-Engineered — {loc} LOC vs Lv {level} (cap {budget}).",
+      adventurer: "Trouble: Over-Engineered — {loc} LOC vs Lv {level} (cap {budget}).",
       veteran: "Over-Engineered. Diff {loc} LOC / {files} files on Lv {level}; expected ≤{budget} LOC.",
-      hardcore: "STATUS over-engineered loc={loc} files={files} lv={level} cap={budget}",
+      hardcore: "TROUBLE over-engineered loc={loc} files={files} lv={level} cap={budget}",
     },
   };
   return pick(level, table[id] ?? { beginner: id, apprentice: id, adventurer: id, veteran: id, hardcore: id }, vars);
@@ -206,11 +211,11 @@ export function explainCommand(level: KnowledgeLevel, id: string, vars: ExplainV
       hardcore: "FORESIGHT predict={predict} checks={checks} tsc={typecheck} loc={loc} exit={code} {detail}",
     },
     esuna: {
-      beginner: "Clean Sweep: a focused cleanup that treats the current trouble (the status effect) before the judges score the battle. Like wiping mud off boots before coming inside.",
+      beginner: "Clean Sweep: a focused cleanup that treats the current trouble before the judges score the battle. Like wiping mud off boots before coming inside.",
       apprentice: "Clean Sweep: tidy up {status} with a short, targeted pass.",
       adventurer: "Clean Sweep vs {status}.",
       veteran: "Clean Sweep: revert noise from {status}; keep proven files.",
-      hardcore: "CMD sweep status={status}",
+      hardcore: "CMD sweep trouble={status}",
     },
     overdrive: {
       beginner: "Rally: the party's special meter is full. Spend it on a tough quest so several helpers try solutions at once and a judge picks the strongest.",
@@ -245,10 +250,10 @@ export function explainCouncil(level: KnowledgeLevel, vars: ExplainVars = {}): s
 
 export function knowledgeBanner(level: KnowledgeLevel): string {
   return pick(level, {
-    beginner: "Knowledge: Beginner — plain words, everyday analogies.",
-    apprentice: "Knowledge: Apprentice — approachable developer explanations.",
-    adventurer: "Knowledge: Adventurer — practical engineering terms.",
-    veteran: "Knowledge: Veteran — architecture and risk.",
-    hardcore: "Knowledge: Hardcore — metrics, paths, exit codes.",
+    beginner: "Knowledge level: Beginner — plain words, everyday analogies.",
+    apprentice: "Knowledge level: Apprentice — approachable developer explanations.",
+    adventurer: "Knowledge level: Engineer — practical engineering terms.",
+    veteran: "Knowledge level: Veteran — architecture and risk.",
+    hardcore: "Knowledge level: Hardcore — metrics, paths, exit codes.",
   });
 }

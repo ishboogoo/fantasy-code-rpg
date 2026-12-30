@@ -215,6 +215,15 @@
   };
   // Built-in foes leave foe2 already facing right. Custom Art Forge enemies use the same convention.
   G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), G.foeSprite(q), k || 3, false); };
+  /** Which AI a hero runs on, as a name to read. */
+  G.company = function (c) { return c.company === 'Simulated' ? G.t('simulated') : c.company === 'A command' ? G.t('ownCommand') : c.company; };
+  /** What a hero wears in a slot, by its name instead of its id. */
+  G.worn = function (c, slot) {
+    var id = (c.gear || {})[slot];
+    if (!id) return '—';
+    var item = (G.state.inventory || []).concat((G.state.relics || []).map(function (r) { return r.item; })).filter(function (i) { return i.id === id; })[0];
+    return item ? gearWords(item).name : id;
+  };
   G.kind = function (x) { var d = G.t('kindsMon'); return (d && d[x]) || x; };
 
   // ---- DOM helpers ----
@@ -228,7 +237,7 @@
   };
   var toastTimer;
   G.toast = function (text, bad) {
-    var t = document.getElementById('toast'); t.textContent = text; t.style.color = bad ? 'var(--red)' : 'var(--white)'; t.style.display = 'block';
+    var t = document.getElementById('toast'); t.textContent = window.tEngine ? tEngine(text) : text; t.style.color = bad ? 'var(--red)' : 'var(--white)'; t.style.display = 'block';
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.style.display = 'none'; }, 3200);
   };
 
@@ -307,6 +316,8 @@
       warroom: open.filter(function (q) { return !q.questions.length && !q.approved; }).length,
       vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length,
       gate: s.fighting ? 1 : 0,
+      // Came with the project and waits to be read, or a hero carries it and it has started to fail.
+      library: (s.spells || []).filter(function (x) { return !x.open || (x.record.light === 'dim' && s.party.some(function (c) { return c.spells && c.spells.ready.indexOf(x.id) >= 0; })); }).length,
     };
     w.board = w.counter + w.warroom;
     return w;
@@ -324,6 +335,8 @@
     if (asked) return step(2, 'answer', 'counter', { id: asked.id }, asked);
     if (unread) return step(3, 'approve', 'warroom', { id: unread.id }, unread);
     if (ready) return step(3, 'depart', 'warroom', { id: ready.id }, ready);
+    // A check that failed on GitHub, and isn't a quest yet.
+    if ((s.failedChecks || []).some(function (id) { return !s.quests.some(function (q) { return q.id === id; }); })) return step(2, 'checks', 'home', { from: 'town', checks: true });
     return step(2, 'ask', 'counter');
   };
   /** Nobody has finished a quest here yet, so the next step is also a first step. */
@@ -393,6 +406,8 @@
   };
   G.stars = function (trust) { var n = Math.round(trust * 5); return '●●●●●'.slice(0, n) + '○○○○○'.slice(0, 5 - n); };
   G.proofWords = function (p) { return G.t(p === 'command' ? 'proofCommand' : p === 'human' ? 'proofHuman' : 'proofJudge'); };
+  /** What a knowledge level is called on screen. "adventurer" is only its saved id: that word is a play style. */
+  G.levelName = function (lv) { return G.t(lv === 'adventurer' ? 'engineer' : lv); };
   /** Knowledge-level blurbs come from the engine in English; show the matching line in the chosen language. */
   G.knowledgeHelp = function () {
     var lv = (G.state && G.state.knowledge) || 'adventurer';

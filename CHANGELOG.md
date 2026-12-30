@@ -2,31 +2,55 @@
 
 All notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org/); until 1.0, a minor version may change how saved guilds or commands work, and the notes will say how.
 
-## [Unreleased]
-
 ## [0.5.0]
 
 ### Upgrading from 0.4.0
-- Nothing to convert, and no new trust question for a guild that already works in 0.4.0.
-- The five wording levels moved off the top bar. They are in Settings and Guild Setup.
+- Nothing to convert, and no new trust question for a guild that already works in 0.4.0, with one exception: if the project's own git settings name programs to run, the game says which ones and waits for `fcrpg trust`. Git LFS, a second GitHub key and git's own password helpers don't count.
+- In a project you haven't trusted, its git hooks no longer run for the game's own save points or for heroes. Trust the project to use them.
+- The five wording levels moved off the top bar. They are in Settings and Guild Setup. The middle one, Adventurer, is now called Engineer; your choice carries over, and the old word still works.
+- Keep Claude Code at 2.1.295 or later. That is where the Gatekeeper's new refusal works in full.
+- On Windows, a check that is a file in the project needs its folder in front while the project isn't trusted: `.\build.bat` instead of `build.bat`.
+- New commands: `fcrpg spells` and `fcrpg spar`. Existing commands keep working. New files appear in `.fcrpg/` as you play, such as `sparring.json` and the spells you keep.
 
 ### Added
+- **A Windows app.** One file to download and double-click. The game opens in its own window, shows what is missing for real battles and helps you get it. It isn't code-signed yet, so Windows may warn you, and a new release is only a notice with a link: the app never installs an update itself.
+- **Spells.** A master wizard in the Library teaches your heroes ways of working, written as text they read before they act. Six lessons to start with, credited to their authors. A hero keeps up to three ready. Trade a spell with a friend by code or file. A spell that arrives with a project stays sealed until you have read it.
+- **Make your own spells,** alone or with the wizard, who asks a few questions and writes a draft for you to change. It says how many AI runs it takes before you press.
+- **A spell's constellation.** Every version of a spell is a star, linked to the one it came from, and brighter the better it has done in your own guild. A spell that keeps failing dims, and the wizard offers to mend it.
+- **The Sparring Ground,** by the training dummy in town. One hero fights a small ready-made quest, two heroes are compared on it, or one hero fights it twice to try a spell. It shows how many AI runs a match takes before it starts, never touches your project, and gives no XP, trust or trophies. Practice heroes fight for free. Also `fcrpg spar`.
+- **Heroes see the web pages they make.** The game opens a page in the browser you already have, shows the hero what is wrong with it, and leaves a picture for you at the Treasure Vault.
+- **Write on that picture and send the heroes back.** Click a spot, say what to change, and the same heroes carry on from the work that is there.
+- **A private home on GitHub.** A new project is asked once where it should live. One press makes a private repository with your own GitHub sign-in, and SEND LATEST sends what you have kept since. Your guild's own files and files that look like they hold a key stay on your computer.
+- **A failed check on GitHub can go back to the hero who did the work,** as a quest with GitHub's log beside it. It waits for your approval like any other.
+- **Your guild beside the Claude Code chat.** ADD THE PANE in Guild Setup shows the battle, each hero and what needs you, after `/guild`. It only shows things.
+- **The Art Forge starts from parts.** One of your heroes, or your own words, picks from the game's own pieces, and you choose from three versions. A ready-made shelf has 24 heroes and 24 monsters.
+- **Online painters for the Art Forge,** off until you turn them on: your own free Cloudflare account, or the volunteers of AI Horde. Each asks before it gets your words the first time.
+- **Every hero can run its quest's own checks while working,** at any rank, by asking for `fcrpg check 2`. The game runs the check you approved and hands back the result.
+- **A question before big losses.** When a battle deletes, empties or moves many files, Keep lists them first and waits for a second yes.
+- **Tests that can't fail are pointed out.** The game tries a battle's new tests on the old code and says so if they still pass. It's a remark and never changes the result.
 - **Guild Town shows what's waiting.** A "next step" line always names the one thing to do next, and Q (or a click) goes there. A new guild sees it as four first steps: form a party, ask, approve and depart, keep the result. A "!" stands over each door with something waiting inside, on the mini-map too.
 - **Trophies in the terminal.** `fcrpg battle` and `fcrpg keep` record cleared lands and trophies too, and print the trophies you win.
-- **A speed and size check.** `node scripts/speed.ts` measures start-up, screens, memory and size, and every pull request is compared with the version it starts from.
+- **For contributors:** `node scripts/speed.ts` compares speed and size with the version a pull request starts from, `bench/` holds a test of the game against Claude Code alone (no results yet), and part of the tests now runs on Windows.
 
 ### Changed
+- **Each word means one thing.** Battles count Turns, faults in the work are Trouble, and a paused guild is simply paused.
+- **Japanese throughout.** Battle results, Guild Setup, gear, traits and most messages read as Japanese. What stays in English is names, commands, and text that you or your heroes wrote.
 - **The top bar opens the main loop:** Town, Quests, Party, Vault and Map with their counts, then Trophies and Raids. Battle appears while one is under way.
-- The Guild Hall's menu shows the counts and opens on the room that waits. The Inn's MP and rest times are on each hero's line at the Tavern. The title screen has one entry, "Continue" or "New game", in place of two that did the same.
-- **Judges know what they haven't seen.** On a big change every changed file is named, small files are shown whole, and each cut says how many lines are missing. A judge gives a file and line with each "no", and you see it with the result at the Treasure Vault.
+- The Guild Hall's menu shows the counts and opens on the room that waits. The Inn's turns and rest times are on each hero's line at the Tavern. The Library has its own door in town. The title screen has one entry, "Continue" or "New game", in place of two that did the same.
+- **Judges know what they haven't seen.** On a big change every cut says how many lines are missing, small files are shown whole where they fit, and files left out are named. A judge gives a file and line with each "no", and you see it with the result at the Treasure Vault.
+- **A Gatekeeper that can't do its job refuses.** The hero is told it was the guard and not the action, the battle log shows it, and it costs no trust.
+- **The game uses the programs installed on your computer.** On Windows, Git, Claude Code and the rest are started from the PATH, never from a copy in the project folder.
 - **Quicker screens.** The game reads your project once instead of for every quest on every screen, and the browser keeps the game's own files between visits. An update still shows at once.
-- **About half the installed size.** The finished pictures are packed more tightly, with every pixel the same.
+- **Smaller pictures.** The finished pictures are packed more tightly, with every pixel the same.
 - "Reduce motion" now stills the townsfolk too.
 
 ### Fixed
 - In a terminal battle, the save-point question shows and takes the new words: `rewind`, `foresight` and `sweep`. In 0.4.0 they just continued the battle. The old words still work.
 - Heroes can search for text that looks like a folder, such as `grep -n '/tmp' README.md`, without being told they left the project.
 - If your answer at a save point doesn't reach the game, the window stays open so you can try again. A hero's question works the same way.
+- In the Art Forge, Save keeps the exact version on screen. Before, it made the art again.
+- In Japanese, the button that throws a result away no longer reads like "do it again".
+- P takes a screenshot at the Raid Board too.
 - The World Map and the trophies agree on which lands are cleared. A forged monster lives in its own land only.
 - Esc closes the box you are reading in town, and Esc in the Guild Hall's menu no longer leaves the town. A trophy banner no longer covers the map's "new territory" line.
 

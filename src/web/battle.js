@@ -270,7 +270,8 @@
       quest.children[0].textContent = q ? q.name : t('noBattle');
       quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ATK ' + (q.atk || 1) + ' · DEF ' + (q.def || 1) + ' · ' + t('stage') + ' ' + (q.stage || 0) + (q.rage ? ' · ' + t('enragedBuff') : '') : '';
       var liveQ = q && G.quest(q.id);
-      quest.children[3].innerHTML = ((liveQ && liveQ.affinities) || []).map(function (a) { return '<span class="badge" title="' + (a.text || '') + '">' + a.label + '</span>'; }).join('');
+      quest.children[3].innerHTML = '';
+      ((liveQ && liveQ.affinities) || []).forEach(function (a) { var w = traitWords(a), badge = el('span', 'badge', w.label); badge.title = w.text; quest.children[3].appendChild(badge); });
       drawHpBar(hp, maxHp);
       foeHolder.innerHTML = ''; foeEl = null;
       if (q) {
@@ -369,7 +370,7 @@
     function foeXY() { return [210 + Math.random() * 60, 230 + Math.random() * 60]; }
     function think(id, on, ask) { var h = heroEls[id]; if (!h) return; h.w.classList.toggle('thinking', !!on); h.w.classList.toggle('asking', !!ask); h.bubble.textContent = ask ? '?' : '…'; }
 
-    // Party panel: HP (tries left) and MP (turns left) for every hero.
+    // Party panel: HP (tries left) and turns left (MP is the plan's quota, shown at the Tavern) for every hero.
     var rows = {};
     function vit(id) { b.vit = b.vit || {}; return b.vit[id] = b.vit[id] || { hp: VIT_HP, mp: b.maxTurns || 20 }; }
     function drawParty() {
@@ -397,7 +398,7 @@
       var r = rows[id]; if (!r) return;
       var v = b ? vit(id) : { hp: VIT_HP, mp: 20 }, max = b ? (b.maxTurns || 20) : 20;
       r.hp.children[0].textContent = t('hp') + ' ' + v.hp + '/' + VIT_HP; r.hp.querySelector('b').style.width = (100 * v.hp / VIT_HP) + '%';
-      r.mp.children[0].textContent = t('mp') + ' ' + v.mp + '/' + max; r.mp.querySelector('b').style.width = (100 * v.mp / max) + '%';
+      r.mp.children[0].textContent = t('turnsLeft') + ' ' + v.mp + '/' + max; r.mp.querySelector('b').style.width = (100 * v.mp / max) + '%';
     }
     function hurtHero(id, live) {
       var v = vit(id); v.hp = Math.max(0, v.hp - 1); drawVitals(id);
@@ -452,7 +453,7 @@
         if (b) drawQuest(b.q, b.hp, b.maxHp);
       } else if (e.type === 'combo_ready' || e.type === 'combo') {
         var comboLabel = G.comboName(e.name || e.id, e.id);
-        hud.children[1].innerHTML = '<span class="badge combo">⚡ ' + comboLabel + '</span>';
+        hud.children[1].innerHTML = ''; hud.children[1].appendChild(el('span', 'badge combo', '⚡ ' + comboLabel));
         if (live) { sfx('combo'); flash(t('comboPop') + ' ' + comboLabel, true); pop(t('comboPop'), 'combo', 520, 200); }
         say('⚡ ' + comboLabel, 'gold');
       } else if (e.type === 'telegraph') {
