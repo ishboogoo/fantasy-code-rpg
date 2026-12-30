@@ -11,7 +11,7 @@ body:
     validations: { required: true }
   - type: textarea
     id: what
-    attributes: { label: What should exist when this quest is done? }
+    attributes: { label: "What should exist when this quest is done?" }
     validations: { required: true }
   - type: textarea
     id: criteria

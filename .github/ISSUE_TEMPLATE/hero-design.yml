@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for designing for the guild! Read [docs/ART_GUIDE.md](../blob/main/docs/ART_GUIDE.md) first: it has the palette, the sprite sizes and the rules.
+        Read the [art guide](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/docs/ART_GUIDE.md) for the palette, sprite sizes and rules.
         Sketches, mood boards and words are all welcome. You don't need finished pixel art.
   - type: dropdown
     id: kind

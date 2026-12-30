@@ -1,22 +1,34 @@
 name: "👺 Goblin sighting (bug)"
-description: Something is broken
+description: "Something is broken / 不具合を報告する"
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use a sample project. Leave out local game links, terminal output, private files and account details.
+        For permission, self-review, privacy or spending problems, [report privately](https://github.com/ishboogoo/fantasy-code-rpg/security/policy).
+
+        投稿は公開されます。練習用の例を使い、ゲームのURL、端末の出力、非公開のファイルやアカウント情報は載せないでください。
+        権限、自己採点、情報漏えい、予算制限の問題は[非公開で報告してください](https://github.com/ishboogoo/fantasy-code-rpg/security/policy)。
   - type: textarea
     id: what
-    attributes: { label: What happened, and what did you expect? }
+    attributes:
+      label: "What happened, and what did you expect? / 実際の動作と期待した動作は？"
     validations: { required: true }
   - type: textarea
     id: repro
-    attributes: { label: Steps to reproduce, render: shell }
+    attributes:
+      label: "What steps led to it? / どの操作で起きましたか？"
     validations: { required: true }
   - type: input
     id: env
-    attributes: { label: "Node version, OS, adapter and CLI version (e.g. claude --version)" }
+    attributes:
+      label: "Game version, device and language / ゲームのバージョン、端末、言語"
+      description: "If known, include the OS, app or browser, Node and coding tool versions. / 分かれば OS、アプリかブラウザー、Node や開発ツールのバージョンもどうぞ。"
   - type: checkboxes
     id: security
     attributes:
-      label: Security
+      label: "Public report / 公開の確認"
       options:
-        - label: This is NOT a tier bypass or self-grading exploit (those go to a private security advisory — see SECURITY.md)
+        - label: "This is safe to share publicly and does not describe a security issue. / 公開できる内容で、セキュリティ上の問題ではありません。"
           required: true

@@ -4,18 +4,22 @@ Welcome, adventurer. Fantasy Code RPG is built in the open, and every kind of co
 
 For starter ideas, original sound submissions and feedback in English or Japanese, open the [community playbook](docs/COMMUNITY_PLAYBOOK.md).
 
-## Four ways to help
+## Pick a first task
 
 Explore the [open campaign ideas](docs/GUILD_BOARD.md) or suggest a new one. To share a task with another person or coding agent, use the [working agreement](docs/COOPERATION.md) and [task card](docs/TASK_CARD.md).
 
 | You are | Start here |
 |---|---|
-| Curious, no code needed | Run `npx fantasy-code-rpg play --demo` and tell us what confused you, in an [issue](https://github.com/ishboogoo/fantasy-code-rpg/issues/new/choose) or a [Discussion](https://github.com/ishboogoo/fantasy-code-rpg/discussions) |
-| A Codex or Gemini CLI user | Run one real battle and report what worked: [#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3), [#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), with the [checklist](docs/CLI_VERIFICATION.md). This helps the project most right now |
-| An artist or a storyteller | Design a monster or a hero in words or sketches: [#14](https://github.com/ishboogoo/fantasy-code-rpg/issues/14) |
-| A coder | Pick a quest below |
+| A new player or translator | [Try one practice quest](https://github.com/ishboogoo/fantasy-code-rpg/issues/162). Where did you hesitate? A reply in English or Japanese is enough |
+| A Windows player | [Time the game closing](https://github.com/ishboogoo/fantasy-code-rpg/issues/161) after practice. A rough time is useful |
+| A musician or sound designer | [Pitch an original boss track](https://github.com/ishboogoo/fantasy-code-rpg/issues/85) or [describe a cue](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=sound.yml) and its silent equivalent |
+| An artist or storyteller | [Describe a monster or hero](https://github.com/ishboogoo/fantasy-code-rpg/issues/14) in words or an original sketch |
+| A developer or tester | Check the [patch priorities](ROADMAP.md#patch-priorities-for-051) and existing branches. Agree on one failing example before writing a fix |
+| An experienced Codex or Gemini CLI user | [#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4) need real battles. Read the [checklist](docs/CLI_VERIFICATION.md) first. Use only an authorized account, a disposable project and an agreed budget. Live runs may cost money |
 
-日本語での Issue や Pull Request も歓迎です。
+日本語での Issue や Pull Request も歓迎です。[練習の感想](https://github.com/ishboogoo/fantasy-code-rpg/issues/162)、[Windows の終了時間](https://github.com/ishboogoo/fantasy-code-rpg/issues/161)、[音の提案](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=sound.yml) はコードを書かずに送れます。投稿は公開されるため、ゲームのURLやログは載せないでください。
+
+Please leave local game links, logs and private details out of public posts. Follow [SECURITY.md](SECURITY.md) privately for suspected security issues. Playtest replies need no assignment.
 
 ## Picking a quest
 

@@ -8,19 +8,30 @@ The [open campaign board](GUILD_BOARD.md) lists experiments for players, artists
 
 | What you have | Where it fits | Useful first contribution |
 | --- | --- | --- |
-| A confusing moment or better wording | Discussion, or [Goblin sighting](../.github/ISSUE_TEMPLATE/bug.yml) for a reproducible bug | One screen, the exact words, what you expected and what happened |
-| A sound or music idea | [Sound, music or scene idea](../.github/ISSUE_TEMPLATE/sound.yml) | One scene, when the cue starts and stops, and what it means to the player |
-| A new choice in a fight | [New job, enemy or mechanic](../.github/ISSUE_TEMPLATE/class.yml) | A short example turn and a way to tell whether the change helps |
-| A character or creature | [Hero design](../.github/ISSUE_TEMPLATE/hero-design.yml) or [Enemy design](../.github/ISSUE_TEMPLATE/enemy-design.yml) | A paragraph or original sketch following the [art guide](ART_GUIDE.md) |
-| Code, tests or documentation | An existing quest, or the Quest form for a new one | One observable result and a way for someone else to check it |
+| A first impression or a better word | [Beginner playtest #162](https://github.com/ishboogoo/fantasy-code-rpg/issues/162) or [one short report](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=playtest.yml) | Name a button and what you expected it to do |
+| A question or a rough idea | [Q&A](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/q-a) or [Ideas](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/ideas) | Say where you got stuck or describe one choice you wish you had |
+| An ordinary bug or slow exit | [Bug report](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=bug.yml) or [Windows timing #161](https://github.com/ishboogoo/fantasy-code-rpg/issues/161) | Give steps, the version and what happened. Distinguish a window closing from the program stopping |
+| A cue or a tune | [Sound form](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=sound.yml) or [original boss music #85](https://github.com/ishboogoo/fantasy-code-rpg/issues/85) | Describe when a cue starts and stops, and how someone playing in silence gets the message |
+| A new choice in a fight | [Mechanic form](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=class.yml) | Give one example turn and how to check whether it helps |
+| A character or creature | [Hero](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=hero-design.yml) or [enemy](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=enemy-design.yml) | Follow the [art guide](ART_GUIDE.md). Start with words or an original sketch |
+| Code, tests or documentation | [Open tasks](https://github.com/ishboogoo/fantasy-code-rpg/issues) or [propose a quest](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=quest.yml) | Give one observable result and how to check it |
 
-These links show the existing forms. Check for a related discussion or quest first. If you want to build something, ask for assignment before spending time on a full implementation.
+Look for a related report first. Reply on the matching task or file one new report. A comment on a playtest needs no assignment. Before implementing a change, ask a maintainer to confirm scope and ownership.
 
-**Keep private details out of examples.** Use a practice quest and crop screenshots. Leave out private files, chat, account details and game data. For a possible permission bypass, self-grading, secret leak or budget failure, follow the [private reporting instructions](../SECURITY.md).
+**Keep private details out of examples.** Use a practice quest. Never paste a local game link or terminal screenshot. The link contains an access key. Leave out logs, private files, chat, accounts and game data. For a possible permission bypass, self-grading, secret leak or budget failure, follow the [private reporting instructions](../SECURITY.md).
 
 ## Try a ten-minute visit
 
-In a trusted checkout, follow [Setup](../CONTRIBUTING.md#setup) and start `node src/cli.ts play --demo`. Choose Beginner, try **Stop repeat crashes** and open the Vault. Before clicking Yes, say what you think will happen. Try walking away and returning. Can you still tell what needs your decision?
+Use the [0.5.0 Windows app](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0) (unsigned) and select **Practice guild**, or run `npx fantasy-code-rpg@0.5.0 play --demo` with Node.js 22.18+ and open the local link. Stay with the simulated team. The general cost warning also appears in practice. Real providers can cost money.
+
+1. On the game title choose **SETTINGS → Beginner → Back → CONTINUE**.
+2. In town press **Q** to open the first quest about a login crash. Choose **Start**. What do you expect to happen?
+3. To continue, choose **Yes, start work** and **Keep going** at any save points. If you stop, tell us where.
+4. In the Vault, predict what **Yes** does before answering a goal. You can choose **Decide later**. [Reply on #162](https://github.com/ishboogoo/fantasy-code-rpg/issues/162) with your prediction. No need to accept anything.
+
+**日本語で試す**　Windows 版（署名なし）の **練習ギルド** か、上のコマンドで起動した体験版を使います。料金の注意書きが表示されますが、最初の練習用チームは外部 AI を使いません。
+
+**せってい → ビギナー → もどる → つづきから → 町で Q → 開始**。進む場合は **はい、始める** を選び、途中で **続ける** を選びます。宝物庫で目標の **はい** を押すと、何が起こると思いましたか？ **あとで決める** を選んでも大丈夫です。[#162](https://github.com/ishboogoo/fantasy-code-rpg/issues/162) に一言でどうぞ。ゲームのURLにはアクセスキーが含まれます。URL や画面の画像、ログは投稿しないでください。
 
 Example reports in either language are enough.
 
