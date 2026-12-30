@@ -2,7 +2,9 @@
 // first resolved executable for each name, so keep its path stable and replace only the script.
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { channel } from "node:diagnostics_channel";
+import type { ChildProcess } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findOnPath } from "../../src/adapters/adapter.ts";
@@ -46,4 +48,25 @@ export function fakeCli(t: TestContext, name: "claude" | "codex" | "gemini", scr
   testEnv(t, "PATH", bin);
   assert.deepEqual(findOnPath(name), [cmd]);
   return mkdtempSync(join(tmpdir(), `fake-${name}-`));
+}
+
+/** On Windows the adapter starts Node directly. Its timeout can fire before the
+ * fixture writes a file. Observe the actual stand-in at spawn, before user code.
+ * On Unix the wrapper execs the fixture, which must install its SIGTERM handler. */
+export function watchHungCli(t: TestContext, name: "codex" | "gemini", dir: string): () => number {
+  if (process.platform !== "win32") return () => Number(readFileSync(join(dir, "pid.txt"), "utf8"));
+  const started: number[] = [];
+  const events = channel("child_process");
+  const observe = (message: unknown) => {
+    const child = (message as { process: ChildProcess }).process;
+    child.once("spawn", () => {
+      if (child.spawnargs[1] === join(bin, name + ".cjs") && child.pid) started.push(child.pid);
+    });
+  };
+  events.subscribe(observe);
+  t.after(() => { events.unsubscribe(observe); });
+  return () => {
+    assert.equal(started.length, 1, "exactly one stand-in started");
+    return started[0];
+  };
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fakeCli, testEnv } from "./support/fake-cli.ts";
+import { fakeCli, testEnv, watchHungCli } from "./support/fake-cli.ts";
 import { join } from "node:path";
 import { parseCodexTranscript, codex } from "../src/adapters/cli.ts";
 import { LineBuffer, parseJsonl } from "../src/adapters/stream.ts";
@@ -121,14 +121,15 @@ process.exit(1);
 test("the Codex adapter stops a hung CLI on timeout and cleans up", async (t) => {
   const dir = fakeCli(t, "codex", `
 const fs = require("node:fs");
-fs.writeFileSync("pid.txt", String(process.pid));
 process.on("SIGTERM", () => {});
+if (process.platform !== "win32") fs.writeFileSync("pid.txt", String(process.pid));
 setInterval(() => {}, 1000);
 `);
+  const getPid = watchHungCli(t, "codex", dir);
   testEnv(t, "FCRPG_TIMEOUT_MS", "800");
   const result = await runHero(dir);
   assert.match(String(result.error), /timed out/i);
-  const pid = Number(readFileSync(join(dir, "pid.txt"), "utf8"));
+  const pid = getPid();
   await new Promise((r) => setTimeout(r, 200));
   let alive = true;
   try { process.kill(pid, 0); } catch { alive = false; }
