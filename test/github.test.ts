@@ -262,6 +262,40 @@ test("a project with git settings that start programs waits for the player's tru
   });
 });
 
+test("the home and its checks run git the way battles do: plain until the project is trusted", { skip: windows }, async () => {
+  await withGithub({}, async () => {
+    const url = "https://github.com/mira-dev/shop";
+    const dir = project({ "a.txt": "1" }), ran = join(dir, "..", `ran-${Date.now()}`);
+    const tool = join(dir, "tool.sh");
+    writeFileSync(tool, `#!/bin/sh\necho x >> "${ran}"\n`);
+    chmodSync(tool, 0o755);
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "one");
+    // A hook of the project's own stays quiet, and nothing else changes.
+    writeFileSync(join(dir, ".git", "hooks", "pre-push"), readFileSync(tool));
+    chmodSync(join(dir, ".git", "hooks", "pre-push"), 0o755);
+    assert.equal((await makeHome(dir, "shop")).state, "made");
+    assert.equal((await sendHome(dir, url)).state, "sent");
+    assert.equal(existsSync(ran), false);
+
+    // A setting that starts a program is named, and nothing runs until the player has looked.
+    const theirs = project({ "a.txt": "1" });
+    git(theirs, "init", "-q", "-b", "main");
+    git(theirs, "add", "-A");
+    git(theirs, "commit", "-q", "-m", "one");
+    git(theirs, "remote", "add", "origin", `${url}.git`);
+    git(theirs, "config", "core.fsmonitor", tool);
+    assert.equal((await homeStatus(theirs)).step, "needs-trust");
+    for (const go of [() => makeHome(theirs, "other"), () => sendHome(theirs, url), () => lookAtChecks(theirs, url)]) {
+      await assert.rejects(go(), /git settings that can start programs.*core\.fsmonitor/);
+    }
+    assert.equal(existsSync(ran), false);
+    setTrust(theirs, true);
+    assert.equal((await homeStatus(theirs)).step, "has-home");
+  });
+});
+
 test("a battle started during the upload still records the GitHub home", { skip: windows }, async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1" });
