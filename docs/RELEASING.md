@@ -56,16 +56,28 @@ On npmjs.com → your package → **Settings** → **Trusted Publisher** → Git
 
 Save. From now on, no npm token lives anywhere: GitHub proves to npm that the release workflow is publishing, and npm adds a provenance badge to each version. A new trusted publisher must be used within 2 days or it expires, so do the next release soon after, or re-save it later. Then, under the package's Settings, set publishing access to require 2FA and disallow tokens.
 
+## Rehearse a release locally
+
+Use a clean worktree on the reviewed commit, temporary game and CLI profiles and the Node version specified by `desktop/package.json` in `bundledNode`. Keep the version unchanged for the rehearsal. Run the [contributor checks](../AGENTS.md), including the Windows app and Linux gameplay, and use the following packaging checks.
+
+1. Run `npm ci` at the root and `npm --prefix desktop ci`. Run `npm --prefix desktop ls node-gyp tar minimatch` and `npm --prefix desktop test` with the build tools installed.
+2. Run `npm pack --dry-run` and check that the compiled CLI, web assets, fonts, licence, README and changelog are present. Exclude private projects, credentials, local profiles and the optional paintings.
+3. Run `npm pack`. Install that exact tarball under a new temporary prefix, then run its own `fcrpg demo --battles 5`. Use the same installation for the [offline artwork checks](OFFLINE_ART.md). Build the pack from this commit and compare its checksum with the one the game expects.
+4. In a temporary project made by the last published version, check that the new game can read a saved guild and a pending draft. Verify that older drafts need a decision on each goal. Keep the original folder and private copies available until review is complete.
+5. On Windows, run `npm --prefix desktop run prepare-game` and `npm --prefix desktop run dist -- --win nsis --x64`. Check the installer in the Windows CI job, which covers install, play, process cleanup and uninstall on an isolated machine. Check English and Japanese. Record the signing state and the tested file hashes.
+
+Prepare the player notes in the Unreleased section. Include changes to commands and saved guilds, costs and any remaining limitations. Keep rehearsal artifacts private. The current release workflow publishes npm and GitHub release notes before building the Windows installer. It does not attach the optional artwork file. Review rights, the final checksum and the intended distribution separately before offering an artwork download.
+
 ## Every release after that
 
 Releases happen by themselves when a new version reaches `main`:
 
-1. In a pull request, add a `## [x.y.z]` section at the top of `CHANGELOG.md` and bump the version with `npm version x.y.z --no-git-tag-version`.
-2. Merge it once CI passes.
+1. After explicit maintainer approval of the version and publication, start from the reviewed main commit. In a pull request, move the approved Unreleased notes under `## [x.y.z]` in `CHANGELOG.md`, then bump the version with `npm version x.y.z --no-git-tag-version`. Check the notes between that heading and the next `## [` heading. The workflow copies only those lines to GitHub.
+2. Repeat the packaging checks on the versioned commit. Check independent review, code-owner approval, required CI, the speed comparison and the Windows installer before the maintainer authorizes the merge.
 
-The **Release** workflow sees that `main` carries a version with no tag yet, runs the tests, publishes it to npm (with provenance, through trusted publishing), and creates the `vx.y.z` tag and GitHub release with the changelog section as notes. If the changelog has no section for the new version, it stops and publishes nothing.
+The **Release** workflow sees that `main` carries a version with no tag yet, runs the tests, publishes it to npm (with provenance, through trusted publishing), and creates the `vx.y.z` tag and GitHub release with the changelog section as notes. For a new version arriving on `main`, a missing version heading stops publication. An empty section still passes this check.
 
-You can still release by hand by creating a release with a new `v*` tag on GitHub; the workflow then publishes and fills in the notes.
+A manually pushed `v*` tag also triggers publication. It must match `package.json` and skips the changelog heading check. Get separate maintainer approval before creating any release or tag.
 
 Version numbers: until 1.0, bump the **minor** number (0.3.0) for anything that changes commands or saved guilds, and the **patch** number (0.2.1) for fixes.
 

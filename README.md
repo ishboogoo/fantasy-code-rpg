@@ -23,8 +23,9 @@ Walk the town, send a party out, and watch the camera pull back when the fight b
 
 ## What's built so far
 
-This is the playable guild on `main`, version **0.4.0**.
+This guide describes the source on `main`. The [changelog](CHANGELOG.md) separates features under development from published versions. To try the newest features, [run the source](#local-development).
 
+- **From idea to quest.** Sketch an idea at the Tavern, choose specialists in the War Room and check the Quest Queue for the next task. The Treasure Vault shows what passed and what still needs your decision.
 - **16-bit SNES art and a mythical title vista.** Original pixel scenes, an illustrated logo, star sparkles, phoenix embers, and a start menu that opens the guild.
 - **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter.
 - **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Engineer, Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
@@ -43,7 +44,7 @@ Under the paint, Fantasy Code RPG is still a progressive-trust harness. Agents s
 
 ## Quick start
 
-Node **22.18 or newer**. The published package has zero runtime dependencies.
+For the published npm version, use Node **22.18 or newer**. The core game has zero runtime dependencies.
 
 ```bash
 npx fantasy-code-rpg play --demo
@@ -51,18 +52,26 @@ npx fantasy-code-rpg play --demo
 
 That opens a practice guild with simulated heroes, a few quests, and the browser game. Use the link it prints.
 
-Install the `fcrpg` command:
+Install the `fcrpg` command to play again later.
 
 ```bash
 npm install -g fantasy-code-rpg
 fcrpg play --demo
 ```
 
-Watch the terminal demo instead:
+You can also watch a practice battle in your terminal.
 
 ```bash
 npx fantasy-code-rpg demo
 ```
+
+**Windows.** Check the [release files](https://github.com/ishboogoo/fantasy-code-rpg/releases) for `Fantasy-Code-RPG-Setup.exe`. If your version has no installer, use the browser demo above. The Windows app is unsigned. It shows a link when a new release is available and leaves installation to you.
+
+### Upgrading an existing guild from 0.4.0
+
+1. Finish any active battles, then close the game. Back up your project and the hidden `.fcrpg/` folder privately. A Git commit alone can miss local saves. Leave the folders holding unfinished drafts where they are.
+2. After upgrading, run `fcrpg play` in the same project. Open the Treasure Vault and answer each outstanding question, including those on older drafts.
+3. **Keep** a verified victory to unlock the quests that depend on it. If you choose **Save unfinished work**, the changes still enter your project, but those quests stay locked. Use `fcrpg queue` to see what's waiting.
 
 ### Play in your own project
 
@@ -87,7 +96,7 @@ fcrpg keep <battle-id> <key> # Bring the reviewed changes into your project
 fcrpg undo <battle-id>       # or throw them away
 ```
 
-Every battle runs in its own copy of the project. The Treasure Vault shows which checks passed and which goals need you to try something. Answer **Yes**, **No** or **Not yet** for each question. You can leave and come back. Only **Keep** brings the work into your project. **Save unfinished work** also brings the changes in, with a separate warning, and leaves later quests locked.
+Every battle runs in its own copy of the project. The Treasure Vault shows which checks passed and which goals need you to try something. Answer **Yes**, **No** or **Not yet** for each question. You can leave and come back. Answering a question leaves the draft in the Vault until you decide whether to take the changes.
 
 If the project has moved on, choose **Check together** to try the listed checks on a private copy of the combined changes. Review that version again. A conflict or failed project safety check leaves your original draft in the Vault. If a goal needs another opinion, choose **Ask reviewers**. See the reviewers, cost and the exact text they will receive. Nothing goes out until you agree. Every reviewer must say Yes. You still answer your own questions and choose Keep separately. A changed draft needs fresh answers.
 
@@ -98,7 +107,7 @@ In the terminal, use the latest key from `fcrpg vault <battle-id>`. Follow the p
 ```bash
 git clone https://github.com/ishboogoo/fantasy-code-rpg.git
 cd fantasy-code-rpg
-npm install
+npm ci
 npm test
 npm run typecheck
 node src/cli.ts play --demo
@@ -148,7 +157,9 @@ In the **Quest Queue**, select a quest and open **Chronicle**. Choose the reques
 
 **Take a look around.** Select **View scene** at the Tavern, Forge or Vault to see the whole room. Choose **Back** or press **Esc** to return to your work. For still scenes, turn on **Less movement** (or **Reduce motion**) in Settings.
 
-**Want more detailed artwork?** In this review build, the packaged game and Windows app start with classic artwork. You can keep playing offline as is. If you have the matching `.fcrpg-art` file (8.36 MB), open **Settings → Art pack → Choose file**. Pick the file, then choose **Yes, install**. To switch back, open **Art pack** and choose **Yes, remove**. Restart the game after either change. The game never downloads the pack. If you run from source, the extra art is already included. [Build or check a pack](docs/OFFLINE_ART.md).
+**Want more detailed artwork?** Source play includes all 20 Moonwatch paintings and character sheets. The packaged game and Windows app start with classic art. The optional `.fcrpg-art` file (8.36 MB) is separate. You can [build and verify it from the matching source](docs/OFFLINE_ART.md). The game never downloads it.
+
+Open **Settings → Art pack → Choose file**, select the pack and choose **Yes, install**. To switch back, choose **Yes, remove**. Restart the game after either change. Projects sharing a game settings folder share the artwork too.
 
 **New to the guild?** Pick **Beginner** on a fresh title screen or choose **Beginner** or **Apprentice** in Settings. Select **Help** in a room for the next step. To practise, add practice heroes in Guild Setup. If you already have real AI helpers, they stay connected. Check which hero you pick.
 
@@ -181,7 +192,9 @@ See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided
 
 ## Status and safety
 
-**v0.4.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, and raids are playable. `main` also has the Windows desktop app, spells, the Sparring Ground, and Page Check. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
+**Alpha.** Practice uses simulated heroes. Connected assistants may spend money or use your subscription. Claude Code has been tested on a real installation. Codex and Gemini CLI still need [live battle checks](docs/CLI_VERIFICATION.md). Keep those heroes at low ranks and start in a project you can afford to break.
+
+Heroes work in private Git copies. Project-supplied AI settings stay off until you run `fcrpg trust` there. Keep `.fcrpg/` out of public commits and screenshots. It can contain private code, settings and conversation history. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 

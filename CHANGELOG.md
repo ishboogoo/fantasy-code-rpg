@@ -4,13 +4,29 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Upgrading an existing guild
+- Finish active battles and close the game before switching versions. Back up your project and its hidden `.fcrpg/` folder privately. Leave any draft worktrees in place. Open the same project with `fcrpg play` and check the Treasure Vault for pending work.
+- **Review each goal before keeping a draft**, including drafts saved by the previous version. In the terminal, run `fcrpg vault <battle-id>` and follow the commands it prints. Use the latest key after each answer. Saving unfinished work brings the changes into your project but keeps dependent quests locked.
+- **Engineer** is the new display name for the middle knowledge level. Existing settings and the command word `adventurer` still work. The Adventurer play style keeps its name.
+
 ### Added
+- **Tavern Round Table.** Talk through an idea with specialists, sketch a screen or diagram, and turn an approved plan into linked quests. Choose what to share and review the cost before inviting a connected assistant.
+- **Quest Queue and War Room.** See which quests can start, assign goals, and choose a specialist pair. Use `fcrpg queue`, `fcrpg assign` and `fcrpg brief` from the terminal. Heroes can pass evidence to the next worker and request help.
+- **Portable Chronicle.** Export selected context as Markdown and a JSON Canvas map for Obsidian or another agent. Review returned evidence, open questions and suggested quests before accepting them.
+- **Treasure Vault.** Check combined changes when the project moves on, request an independent review, and inspect interrupted battles. Page Check and Picture Notes let you point to a problem and send the party back.
+- **Windows desktop app.** Play with practice heroes or open an existing project. The optional Claude Code guild pane shows activity across projects that share a Claude Code folder.
+- **New scenes, heroes and enemies.** Battle sounds and animations follow the work. Source play includes the Moonwatch paintings. Packaged builds start with classic art and support a separate, optional offline art pack.
+- **The Library and Art Forge.** Teach heroes spells, share them by code, and use new recipes in the Forge. Online painters are optional.
 - **The Sparring Ground**, by the training dummy in town. One hero fights a small ready-made quest, two heroes are compared on it, or one hero fights it twice to try a spell. It shows how many AI runs a match takes before it starts, never touches your project, and gives no XP, trust or trophies. Practice heroes fight for free. Also `fcrpg spar`.
 
 ### Fixed
+- Updated the desktop build tools that unpack archives and select files for the installer. Added checks for both tasks.
+- The Windows start screen fits at 768×432. Practice follows the launcher's language, and notices follow the open guild's language.
+- If someone changes the plan in another window, the War Room asks you to review it again. Pending wins cannot grant extra permissions, and cleanup preserves draft copies with later edits, notes or commits.
 - On Windows, the game takes Git, Claude Code and other programs from the PATH, never from a copy sitting in the project folder.
 
 ### Changed
+- Beginner and Apprentice use shorter choices and offer room-by-room help in English and Japanese. If a draft removes many files, the Vault asks you to confirm a second time before Keep.
 - The desktop app only notifies about a new GitHub release until it is code-signed. It shows the version and a link, and never downloads or installs the update itself.
 
 ## [0.4.0]

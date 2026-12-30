@@ -4,7 +4,9 @@
 
 Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good first issues](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Progress on each Act is tracked in the [milestones](https://github.com/ishboogoo/fantasy-code-rpg/milestones).
 
-**Where we are (December 2026).** Version 0.4.0 is published. The browser game is playable from title screen to Treasure Vault, and `main` also has the Windows desktop app, spells in the Library, the Sparring Ground, Page Check and Picture Notes, a private GitHub home, and the guild pane. What the open milestones still need: real battles run with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), heroes sharing notes mid-battle through the Chronicle server, and the first community-made hero, monster or card art. ✅ means it is on `main`; the [changelog](CHANGELOG.md) says which release has it.
+**Where we are (December 2026).** Version 0.4.0 is published. On `main`, start in the Tavern, assign work in the War Room, follow the Quest Queue and review each goal in the Treasure Vault. The portable Chronicle can bring selected context and findings between people and agents. The Windows app and browser game both support the [offline artwork pack](docs/OFFLINE_ART.md). See the [changelog](CHANGELOG.md) for what has shipped.
+
+**Still open.** Verify live battles with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), explore live sharing through the Chronicle server, and welcome community character designs and original sound contributions. ✅ means a change is on `main`.
 
 ## Act I — "Leaving the Village" (v0.1 ✅ done, not published)
 

@@ -1,11 +1,13 @@
 # Handoff for the next coding agent
 
-Public-safe notes for the next coding agent (Claude Code). The repository is public: this page names only the GitHub handle `ishboogoo` and "the maintainer".
+Public notes for people and coding agents. Start with [the working agreement](COOPERATION.md). Keep local project data and private coordination out of Git.
 
-- **Date:** 2026-12-29
-- **`main` HEAD at time of writing:** `ca19363` (`ca19363cdc0de4f66a650c5dc43f91ecdf587f2b`, docs refresh [#80](https://github.com/ishboogoo/fantasy-code-rpg/pull/80))
-- **Open pull requests:** none
-- **Version:** `0.4.0` on npm and on `main` (`package.json`)
+## Release preparation · 2026-12-30
+
+- Published version and source version remain `0.4.0`. Check [main](https://github.com/ishboogoo/fantasy-code-rpg/commits/main) and [open PRs](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before taking a task.
+- [#154](https://github.com/ishboogoo/fantasy-code-rpg/pull/154) added Windows fixes and cross-agent contribution guidance. [#158](https://github.com/ishboogoo/fantasy-code-rpg/pull/158) integrated the guild pane, Tavern, War Room, queue, Vault, portable Chronicle, guided play, artwork and battle cues. The separate draft stages are already included.
+- [#159](https://github.com/ishboogoo/fantasy-code-rpg/pull/159) updates the desktop packaging tools. Use the exact Node version from `desktop/package.json` for desktop builds. See [desktop checks](../desktop/README.md#working-on-it).
+- A version change on `main` can publish immediately. Review the current [unreleased changes](../CHANGELOG.md#unreleased) and [offline artwork instructions](OFFLINE_ART.md) before preparing a release. Earlier release drafts predate the combined changes.
 
 Start with [CONTRIBUTING.md](../CONTRIBUTING.md), [docs/MAINTAINING.md](MAINTAINING.md), [ROADMAP.md](../ROADMAP.md) and [docs/DECISIONS.md](DECISIONS.md). How releases work: [docs/RELEASING.md](RELEASING.md).
 
@@ -47,15 +49,15 @@ A desktop update signing key still needs to be set up by the maintainer.
 
 ## Known rough spots
 
-- At 768x432 the desktop start page scrolls and crops the logo.
-- The game screen stays English when the desktop app notice is Japanese.
 - Art Forge auto-names "a grumpy old lighthouse keeper" as "A Grumpy", and the face doesn't look old.
 - Minor label/bracket overlap on the spell constellation.
 - Sparring Ground has not yet been run with a real AI.
 - Hero sprites are small and crowded at fleet zoom.
 - The battle log is dense with file paths.
 
-## Open issues
+## Issue references
+
+Check the tracker before starting work. The hidden flag and Windows browser fixes are in #154. Keep the macOS check separate.
 
 - [#85](https://github.com/ishboogoo/fantasy-code-rpg/issues/85) Compose a boss battle track
 - [#84](https://github.com/ishboogoo/fantasy-code-rpg/issues/84) Run the browser screen tests on macOS and Windows
@@ -66,7 +68,7 @@ A desktop update signing key still needs to be set up by the maintainer.
 
 ## Suggested next steps
 
-1. File the rough spots above as issues.
-2. Real-install runs for Codex ([#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3)) and Gemini ([#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4)); checklist in [docs/CLI_VERIFICATION.md](CLI_VERIFICATION.md).
-3. A real-AI Sparring Ground run.
+1. Reproduce any remaining rough spot on current main before proposing an issue. Look for an existing report first.
+2. With explicit approval for a live run, verify Codex ([#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3)) and Gemini ([#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4)); checklist in [docs/CLI_VERIFICATION.md](CLI_VERIFICATION.md).
+3. Validate Sparring with a connected assistant only after approval for the account and cost.
 4. A 0.5.0 release only when the maintainer asks.
