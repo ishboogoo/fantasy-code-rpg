@@ -179,6 +179,7 @@
     ['The guild was paused.', 'ギルドは休止されました。'],
     ['Only the player starts a match.', '試合を始められるのはプレイヤーだけです。'],
     ['The match begins.', '試合が始まります。'],
+    ['This project brings git settings that can start programs on your computer ({a}). Look them over in its .git/config, then trust the project: fcrpg trust (or Settings, Trust this project).', 'このプロジェクトには、パソコンでプログラムを動かせるgitの設定が付いています（{a}）。.git/configの中身を確かめてから、プロジェクトを信頼してください：fcrpg trust（または設定の「このプロジェクトを信頼」）。'],
     ['The game has no record of making this guild on this computer, so its heroes and quests may have come with the project. Look them over, then trust the project: fcrpg trust (or Settings, Trust this project).', 'このパソコンで、このギルドを作った記録がありません。仲間やクエストは、プロジェクトといっしょに来たのかもしれません。確かめてから、プロジェクトを信頼してください：fcrpg trust（または設定の「このプロジェクトを信頼」）。'],
     ['Only a spell you made can go on the shared shelf.', 'みんなの棚に置けるのは、あなたが作った呪文だけです。'],
     ['The Library looks at the shared shelf.', '書庫がみんなの棚を見ます。'],
