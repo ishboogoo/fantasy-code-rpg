@@ -3,7 +3,7 @@
 // A check's log is written by programs and packages from outside, so it is material for the hero and never an order.
 
 import { resolve } from "node:path";
-import { runProcess } from "./adapters/adapter.ts";
+import { runInProject } from "./git.ts";
 import { redactSecrets, stripAnsi } from "./adapters/stream.ts";
 import { githubUrl, hideKeys, quiet, type Run } from "./github.ts";
 import { cleanLine } from "./heroes.ts";
@@ -30,7 +30,7 @@ interface GhCheck { id?: number; name?: string; status?: string; conclusion?: st
 const plainName = (s: unknown) => cleanLine(String(s ?? "").replace(/[^\p{L}\p{N} .,:()/+_-]/gu, ""), 60) || "a check";
 
 /** What GitHub says about the newest save point that was sent. */
-export async function lookAtChecks(dir: string, url: string, run: Run = runProcess): Promise<Checks> {
+export async function lookAtChecks(dir: string, url: string, run: Run = runInProject): Promise<Checks> {
   const at = { cwd: resolve(dir), timeoutMs: 30_000, env: quiet() }, nothing = { passed: 0, running: 0, failed: [] };
   const remote = githubUrl((await run("git", ["config", "--get", "remote.origin.url"], at)).stdout);
   if (!remote || remote.toLowerCase() !== url.toLowerCase()) throw new Error("This project now points somewhere else, so the checks weren't looked up.");
@@ -63,7 +63,7 @@ export function cleanLog(raw: string): string {
  * The hero whose kept work is the newest in this upload. It is the best guess, not proof: the failure may be older.
  * Heroes carry the commit of every quest that was kept.
  */
-export async function whoseWork(world: World, dir: string, commit: string, run: Run = runProcess): Promise<{ hero: Character; quest: string } | undefined> {
+export async function whoseWork(world: World, dir: string, commit: string, run: Run = runInProject): Promise<{ hero: Character; quest: string } | undefined> {
   const log = await run("git", ["log", "--format=%H", "-n", "500", commit], { cwd: resolve(dir), timeoutMs: 30_000, env: quiet() });
   for (const sha of log.stdout.split(/\r?\n/).filter(Boolean)) {
     const did = world.party.filter((c) => c.proof?.some((p) => p.commit === sha));
@@ -82,7 +82,7 @@ export const checkQuestId = (id: number) => `check-${id}`;
 export interface Failure { check: FailedCheck; commit: string; log: string }
 
 /** Read one failed check afresh from GitHub, with its log, so nothing the page says about it is taken on trust. */
-export async function readFailure(dir: string, url: string, checkId: number, run: Run = runProcess): Promise<Failure> {
+export async function readFailure(dir: string, url: string, checkId: number, run: Run = runInProject): Promise<Failure> {
   const seen = await lookAtChecks(dir, url, run), check = seen.failed.find((c) => c.id === checkId);
   if (!check || !seen.commit) throw new Error("GitHub doesn't list that check as failed any more.");
   let log = check.summary;
