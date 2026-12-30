@@ -767,15 +767,17 @@
       if (invite) invite.hidden = !!(tactic && (tactic.select.value || (tactic.pair && tactic.pair.value)));
     }
     tactics.addEventListener('change', toggleInvites, true);
-    // Approving, saving or replanning redraws this room. Keep the two
-    // assignments for that redraw only, never as a default on a new visit.
+    // Keep the player's picks for this redraw only. A suggested new
+    // formation still needs its own review, including any extra turn.
     var carried = params.pairPlan;
     delete params.pairPlan;
     function redraw(replan) {
+      if (!mid.isConnected) return;
       var next = { id: q.id };
       var pairId = tactic && tactic.pair && tactic.pair.value;
-      if (pairId || invited) {
-        next.pairPlan = { id: pairId || '', picks: picks, formation: replan === true ? null : formation };
+      if (pairId || invited || (replan !== true && picks.lead)) {
+        next.pairPlan = { id: pairId || '', picks: picks, formation: replan === true ? null : formation,
+          single: replan !== true && tactic && tactic.select.value, retry: replan !== true && retry.checked };
       }
       G.go('warroom', next);
     }
@@ -846,6 +848,10 @@
       function present(id) { return id && G.hero(id) ? id : null; }
       picks = { lead: present(carried.picks.lead), support: present(carried.picks.support), extras: carried.picks.extras.map(present) };
       if (tactic && tactic.pair) tactic.pair.value = carried.id;
+      if (tactic && carried.single) {
+        tactic.select.value = carried.single;
+        tactic.select.dispatchEvent(new Event('change'));
+      }
       invited = true;
       if (carried.id && (!tactic || !tactic.pair || !tactic.pair.value)) {
         G.toast(G.lang() === 'ja' ? '二人の作戦を使えなくなりました。チームを確認してください。' : 'That pair is no longer available. Check your team.', true);
@@ -887,7 +893,7 @@
     });
     var fHelp = el('div', 'quiet'); fHelp.style.cssText = 'font-size:13px;line-height:18px';
     var retry = el('input'), retryLabel = el('label', 'relay-return', t('team.retry'));
-    retry.type = 'checkbox'; retryLabel.prepend(retry);
+    retry.type = 'checkbox'; retry.checked = !!(carried && carried.retry); retryLabel.prepend(retry);
     retryLabel.appendChild(el('div', 'quiet', t('team.cost')));
     function paintF() {
       [].forEach.call(fBtns.children, function (bt, i) { if (guided) bt.setAttribute('aria-pressed', String(formations[i] === formation)); bt.style.color = formations[i] === formation ? '#f5efe0' : '#a8b8d8'; });

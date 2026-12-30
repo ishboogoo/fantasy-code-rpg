@@ -9,6 +9,7 @@
     ['Check this combined copy again before asking for a review.', '確認を頼む前に、まとめたコピーをもう一度確認してください。'],
     ['These changes cannot be shared as a complete text review. Keep the draft or try a smaller quest.', 'すべての変更を文章で共有できません。下書きを残すか、依頼を小さくしてください。'],
     ['This review changed. Open the Vault again.', '確認内容が変わりました。宝物庫を開き直してください。'],
+    ['Run the safety check on this alternate draft before keeping it.', 'もう一つの案を残す前に、安全確認を実行してください。'],
     ['Your project changed. Check the combined draft in the Vault before keeping it.', 'プロジェクトが変わりました。宝物庫で変更をまとめた結果を確認してください。'],
     ['The goals changed. Review the quest again before starting over.', '目標が変わりました。依頼の内容を確認してからやり直してください。'],
     ['Check each goal first or save this as unfinished work.', '各目標を確認するか、途中まで保存してください。'],

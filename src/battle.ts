@@ -409,8 +409,28 @@ export function siegeBrief(enemy: Enemy, part: SiegePart, others: Array<{ part: 
 function countedTrial(b: BattleReport, id: string) {
   // Older reports predate per-hero trials. In a modern report, a missing
   // entry means that hero earned no trust (e.g. the other Pincer approach).
-  if (b.counted) return b.counted[id];
+  if (b.counted) return Object.hasOwn(b.counted, id) ? b.counted[id] : undefined;
   if (b.party.some(m => m.characterId === id)) return trialFor(b.verdict.outcome, b.verdict.correctness);
+}
+
+function priorXp(report: BattleReport | undefined, id: string) {
+  return report && Object.hasOwn(report.xpAwarded, id) ? report.xpAwarded[id] : 0;
+}
+
+function removeTrial(hero: Character, report: BattleReport) {
+  const trial = countedTrial(report, hero.id);
+  if (!trial) return;
+  const rec = recordFor(hero, report.vault?.trials?.find(t => t.id === hero.id)?.job);
+  rec.successes = Math.max(0, rec.successes - trial.s);
+  rec.failures = Math.max(0, rec.failures - trial.f);
+  rec.battles = Math.max(0, rec.battles - 1);
+}
+
+function withoutXp(hero: Character, amount: number) {
+  // Work backwards from the actual level, including imports and veterans.
+  let level = hero.level, xp = hero.xp - amount;
+  while (xp < 0 && level > 1) xp += xpToNext(--level);
+  return { level, xp: Math.max(0, xp), totalXp: Math.max(0, hero.totalXp - amount) };
 }
 
 /** XP is visible immediately. Before expanding permissions, back out the
@@ -418,10 +438,10 @@ function countedTrial(b: BattleReport, id: string) {
 function earnedPromotion(world: World, hero: Character, replaced?: BattleReport): boolean {
   if (!canPromote(hero)) return false;
   const record = { ...recordFor(hero) };
-  let { level, xp } = hero;
+  let withheld = 0;
   for (const b of world.battles) {
     if (b === replaced || (b.review !== "pending" && b.review !== "undone")) continue;
-    xp -= b.xpAwarded[hero.id] ?? 0;
+    withheld += priorXp(b, hero.id);
     if (b.review !== "pending") continue; // Undo already reversed the trial.
     const trial = countedTrial(b, hero.id);
     const job = b.vault?.trials?.find(t => t.id === hero.id)?.job;
@@ -430,9 +450,7 @@ function earnedPromotion(world: World, hero: Character, replaced?: BattleReport)
     record.failures -= trial.f;
     record.battles--;
   }
-  // Use the hero's actual starting level, including imports and veterans.
-  while (xp < 0 && level > 1) xp += xpToNext(--level);
-  return canPromote({ ...hero, level, records: { [hero.job]: record } });
+  return canPromote({ ...hero, ...withoutXp(hero, withheld), records: { [hero.job]: record } });
 }
 
 export async function battle(opts: BattleOptions): Promise<BattleReport> {
@@ -1302,10 +1320,12 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   // A result sent back with notes is one piece of work: the new result takes the old one's place, in trust and in XP.
   const replaces = earlier && verdict.outcome !== "critical" ? earlier : undefined;
   if (replaces) {
-    for (const c of party) {
-      const old = countedTrial(replaces, c.id);
-      const rec = recordFor(c);
-      if (old) { rec.successes = Math.max(0, rec.successes - old.s); rec.failures = Math.max(0, rec.failures - old.f); rec.battles = Math.max(0, rec.battles - 1); }
+    // A revision can change workers. Reverse every old trial before its
+    // report disappears. Only returning workers carry XP into this round.
+    for (const c of world.party) {
+      removeTrial(c, replaces);
+      const xp = priorXp(replaces, c.id);
+      if (xp && !party.includes(c)) Object.assign(c, withoutXp(c, xp));
     }
   }
 
@@ -1320,7 +1340,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   for (const c of party) {
     // Repeat Slime kills pay less and less (rules.ts); grinding never cuts an award below 1.
     const factor = grindFactor(c.id, { kind: enemy.kind, questType: questTypeOf(enemy) }, world.battles);
-    const xp = Math.max(0, grindXp(xpAward(enemy, c.job, perf, share, verdict.outcome), factor) - (earlier?.xpAwarded[c.id] ?? 0));
+    const xp = Math.max(0, grindXp(xpAward(enemy, c.job, perf, share, verdict.outcome), factor) - priorXp(earlier, c.id));
     const levels = gainXp(c, xp);
     xpAwarded[c.id] = xp;
     const rec = recordFor(c);
@@ -1428,7 +1448,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   if (replaces) {
     report.notes = opts.again!.notes; report.round = (replaces.round ?? 1) + 1;
     report.celebrated = chainWon || verdict.outcome === "victory" || replaces.celebrated || undefined;
-    for (const [id, xp] of Object.entries(replaces.xpAwarded)) report.xpAwarded[id] = (report.xpAwarded[id] ?? 0) + xp;
+    for (const id of Object.keys(report.xpAwarded)) report.xpAwarded[id] += priorXp(replaces, id);
     report.costGold = +(report.costGold + replaces.costGold).toFixed(4); report.costMp += replaces.costMp; report.turns += replaces.turns;
     report.promotions = [...new Set([...replaces.promotions, ...report.promotions])];
     dropPictures(join(store.root, "pages"), replaces.pages);
@@ -1469,7 +1489,16 @@ export async function keepBattle(world: World, store: Store, battleId: string, c
   const enemy = world.enemies.find(e => e.id === b.enemyId)!;
   const { msg, view } = await landDraft(world, battleId, cwd, other, agreed, choice);
   const changed = !!b.instance?.savePoints.length;
-  if (other) b.fairTrial = false;
+  if (other) {
+    // Pincer provisionally scored only the primary. A different choice
+    // keeps both heroes' participation XP but cannot certify that trial.
+    b.fairTrial = false;
+    const primary = b.contributors?.[0] ?? b.party[0]?.characterId;
+    const hero = world.party.find(c => c.id === primary);
+    if (hero) removeTrial(hero, b);
+    b.counted = {};
+    if (b.vault) b.vault.trials = [];
+  }
   b.review = "kept";
   if (!other && !view.combined && view.complete && b.proposed) acceptDebrief(world, store, b.enemyId, b.proposed);
   delete b.proposed;

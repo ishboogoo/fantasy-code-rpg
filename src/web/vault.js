@@ -128,7 +128,9 @@
       var count = view.goals.filter(function (g) { return g.met; }).length;
       var top = el('div', 'vault-count');
       top.setAttribute('role', 'status');
-      var summary = view.needsCheck ? copy('Your project changed. Check both changes together first.', 'プロジェクトが変わりました。変更をまとめて確認しましょう。')
+      var summary = view.needsCheck && other && view.guard
+        ? copy('Check this other draft before you keep it. The first safety check only covered the first draft.', 'もう一つの案を残す前に、安全を確認しましょう。最初の確認は一つ目の案だけが対象です。')
+        : view.needsCheck ? copy('Your project changed. Check both changes together first.', 'プロジェクトが変わりました。変更をまとめて確認しましょう。')
         : (ja ? view.goals.length + ' 件中 ' + count + ' 件を確認' : count + ' of ' + view.goals.length + ' goals checked');
       top.appendChild(el('span', 'gold', summary));
       if (!view.needsCheck) {

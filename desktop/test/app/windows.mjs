@@ -254,7 +254,18 @@ await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"
 await home.click("#recent li button");
 game = await app.game();
 await wait(1500);
-await call(game, { cmd: "battle", id: "q1", party: ["aria"], interactive: false });
+// Stopping a fight leaves an interrupted draft. A fresh departure must
+// wait for the player's decision, including after closing the game view.
+const interrupted = await game.eval("G.refresh().then(() => G.state.recoveries.find(r => r.quest === 'q1'))");
+assert.ok(interrupted?.id, "the interrupted fight is still waiting in the Vault");
+const restart = { cmd: "battle", id: "q1", party: ["aria"], interactive: false };
+const blocked = await call(game, restart);
+assert.equal(blocked.ok, false);
+assert.match(blocked.message, /interrupted battle/i);
+const aside = await call(game, { cmd: "dismissRecovery", id: "q1", action: "aside", battle: interrupted.id, confirm: true });
+assert.equal(aside.ok, true, aside.message);
+const restarted = await call(game, restart);
+assert.equal(restarted.ok, true, restarted.message);
 await until("the hero to start", () => existsSync(log) && readFileSync(log, "utf8"), 60_000).catch((e) => { console.log("stand-in, in the battle:", count(), existsSync(log) ? "log written" : "no hero log"); throw e; });
 await wait(500);
 hero = JSON.parse(readFileSync(log, "utf8"));

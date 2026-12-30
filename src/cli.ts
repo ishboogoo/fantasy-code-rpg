@@ -867,7 +867,9 @@ async function guildCommand(): Promise<void> {
         ...(view.guard ? ["Safety check — " + view.guard] : []),
       ]));
       if (view.needsCheck) {
-        console.log("The project changed. Run the checks above on a combined copy and review it again.");
+        console.log(other && view.guard
+          ? "Run the safety check on a copy of this alternate draft and review the results before keeping it."
+          : "The project changed. Run the checks above on a combined copy and review it again.");
         console.log("fcrpg recheck " + id + " " + view.key + flag);
       } else {
         if (view.canAssess) console.log("Preview independent review with fcrpg assess " + id + " " + view.key + flag);

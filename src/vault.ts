@@ -104,7 +104,9 @@ function rows(b: BattleReport, q: Enemy, other: boolean) {
 export async function vaultView(w: World, id: string, cwd: string, other = false) {
   const { b, q, chosen, combined } = review(w, id, other);
   const head = chosen ? await projectHead(cwd) : undefined;
-  const needsCheck = !!chosen && head !== chosen.base;
+  // Pincer compares ordinary checks on both drafts but runs the safety
+  // guard on the primary only. Ask before checking a guarded alternate.
+  const needsCheck = !!chosen && (head !== chosen.base || (other && !!q.guard && !combined));
   if (chosen && needsCheck) await integrationState(cwd, chosen);
   const goals = rows(b, q, other);
   const key = digest([id, head, other, chosen, goalStamp(q), q.battlefield, b.vault?.revision, goals]);
@@ -172,7 +174,8 @@ export async function landDraft(w: World, id: string, cwd: string, other: boolea
   const { b, q, chosen, combined } = review(w, id, other);
   await prerequisiteContext(w, q, cwd);
   const view = await vaultView(w, id, cwd, other);
-  if (view.needsCheck) throw new Error(moved);
+  if (view.needsCheck) throw new Error(other && q.guard
+    ? "Run the safety check on this alternate draft before keeping it." : moved);
   if ((choice.key !== undefined || combined || b.vault?.revision || choice.partial) && choice.key !== view.key)
     throw new Error(stale);
   if (chosen) {

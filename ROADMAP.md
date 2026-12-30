@@ -60,7 +60,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | **Town tabby** | 🟢 | The tabby crouches, chases a firefly and lands in both directions, with a still pose when motion is off. |
 | **Ask for a new opinion in the Vault** | 🟢 | Preview a combined copy, see who can check it and what it costs, then ask once. Only unanimous evidence plus the player's own answers and Keep can open a follow-up. |
 | **Check the combined project** | 🟢 | When the project changes, try the draft with the latest work in a private copy. Keep the exact version you reviewed before the next quest can open. |
-| **Review safely across windows** | 🟢 | A changed plan asks you to reopen the War Room. Only settled work can earn more permissions. The Vault leaves edited copies and local notes in place. Find preserved copies with `git worktree list`. |
+| **Review safely across windows** | 🟢 | A changed plan asks you to reopen the War Room. The alternate in a tied Pincer gets its own safety check. Only settled work can earn more permissions. The Vault leaves edited copies and local notes in place. Find preserved copies with `git worktree list`. |
 | **Review one goal at a time** | 🟢 | See checks and independent votes, answer each question, come back later or explicitly save unfinished work without unlocking a follow-up. |
 | **Find the missing specialists** | 🟢 | See what each teacher adds. Invite either for free or skip both. Keep working with the same heroes and leave an independent reviewer available. |
 | **Check the current draft** | 🟢 | Give each goal a separate result and repeat earlier command checks on retries. Conflicting results hold back the next quest. |
