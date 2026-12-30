@@ -7,7 +7,7 @@ import { runShell } from "../src/adapters/adapter.ts";
 import { startPlay } from "../src/play.ts";
 import { PELL, cantSpar, compare, pastMatches, planMatch, readyMatch, runMatch, sparQuests, type MatchPick, type PastCorner } from "../src/spar.ts";
 import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
-import { GROUND, guild, hero, starts } from "./support/spar.ts";
+import { browserPath, GROUND, guild, hero, starts } from "./support/spar.ts";
 
 test("every sparring quest starts unsolved, the half-right change fails, and the prepared fight ends in a win", async () => {
   for (const q of sparQuests()) {
@@ -131,6 +131,7 @@ test("a new player walks up to the training dummy and wins a first fight with th
   const { dir } = guild(), server = await startPlay(dir, 0);
   const press = (key: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }))`;
   try {
+    const isolatedPath = process.env.PATH;
     await withGame(server.url, async (page) => {
       await page("G.pref('town.x', '876'), G.pref('town.y', '322'), G.go('town')");
       await page(press("e")); await page(press("Enter"));
@@ -142,6 +143,7 @@ test("a new player walks up to the training dummy and wins a first fight with th
       assert.match(String(await page("document.querySelector('#scene').innerText")), /5 turns · 1 file changed · /);
       await page(press("Enter"));
       await waitFor(async () => (await page("G.current()")) === "setup", 5000, "the way on: a party of your own");
-    });
+    }, browserPath);
+    assert.equal(process.env.PATH, isolatedPath, "only Chrome gets the system path");
   } finally { server.close(); }
 });

@@ -42,7 +42,7 @@ export async function waitFor(fn: () => Promise<boolean>, ms: number, label: str
 }
 
 /** A tiny Chrome DevTools client: open the game, run page script, read the screen. */
-export async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>): Promise<void> {
+export async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>, browserPath = process.env.PATH): Promise<void> {
   if (!chromeBin) throw new Error("Chrome not found. Set CHROME_BIN to the browser executable.");
   const profile = mkdtempSync(join(tmpdir(), "fcrpg-chrome-"));
   const chrome = spawn(chromeBin, [
@@ -50,7 +50,7 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
     "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
-  ], { stdio: "ignore", windowsHide: true });
+  ], { stdio: "ignore", windowsHide: true, env: { ...process.env, PATH: browserPath } });
   const closed = new Promise<void>((done) => chrome.once("close", () => done()));
   try {
     await once(chrome, "spawn");
