@@ -43,7 +43,9 @@ function project(t: TestContext) {
 async function session(t: TestContext, dir: string) {
   const server = await startPlay(dir, 0);
   t.after(() => server.close());
-  const url = new URL(server.url), headers = { "x-fcrpg-token": url.searchParams.get("t")! };
+  // Synchronous CLI checks can block this test's server past its idle timeout.
+  // A fresh socket keeps the next observation about the writer, not the pool.
+  const url = new URL(server.url), headers = { "x-fcrpg-token": url.searchParams.get("t")!, connection: "close" };
   const state = async () => await (await fetch(url.origin + "/api/state", { headers })).json() as { fighting: string | null };
   const cmd = async (cmd: string, id: string, party = ["maker"]) => await (await fetch(url.origin + "/api/cmd",
     { headers, method: "POST", body: JSON.stringify({ cmd, id, party }) })).json() as { ok: boolean; message: string };
