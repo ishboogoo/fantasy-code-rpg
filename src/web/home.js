@@ -35,7 +35,7 @@
     var stay = own && own.on === 'github' ? back : { label: t('homeHere'), action: here };
     function say(text) { note.textContent = window.tEngine ? window.tEngine(text) : text; }
     /** A little air between the words and the choices. */
-    function menu(items, opts) { var gap = el('div'); gap.style.height = '12px'; body.appendChild(gap); G.menu(body, items, opts || {}); }
+    function menu(items, opts) { var gap = el('div'); gap.style.height = '12px'; body.appendChild(gap); return G.menu(body, items, opts || {}); }
     function clear() { body.innerHTML = ''; body.appendChild(note); say(''); }
 
     /** Nothing leaves while something looks wrong: show it, and let the player decide. */
@@ -85,24 +85,41 @@
       G.cmd('homeChecks').then(function (r) {
         busy = false; if (!alive) return;
         clear(); head.textContent = t('homeChecks'); say(t('checks.' + r.state, { n: r.failed.length, passed: r.passed, running: r.running }));
-        var items = [];
+        var items = [], list = null;
         if (r.state === 'failed') {
           body.appendChild(el('div', 'quiet', r.hero ? t('checksWhose', { hero: r.hero.name, quest: r.hero.quest }) : t('checksNobody')));
+          list = el('div', 'scroll check-list');
           r.failed.forEach(function (f) {
-            var row = el('div'); row.style.margin = '6px 0'; row.appendChild(el('span', '', '✖ ' + f.name + '  '));
+            var row = el('div', 'check-row'); row.appendChild(el('span', 'check-name', '✖ ' + f.name));
             if (f.url) row.appendChild(link(f.url, t('checksSee')));
-            body.appendChild(row);
-            items.push(f.quest ? { label: t('checksOnBoard', { name: f.name }), action: function () { G.go('warroom', { id: f.quest }); } }
-              : { label: r.hero ? t('checksSend', { name: f.name, hero: r.hero.name }) : t('checksQuest', { name: f.name }), action: function () {
+            list.appendChild(row);
+            items.push(f.quest ? { label: t('checksOnBoard'), action: function () { G.go('warroom', { id: f.quest }); } }
+              : { label: r.hero ? t('checksSend', { hero: r.hero.name }) : t('checksQuest'), action: function () {
                 run('checkSendBack', { id: f.id }, function (x) { G.toast(window.tEngine(x.message)); G.go('warroom', { id: x.quest }); });
               } });
           });
+          body.appendChild(list);
           body.appendChild(el('div', 'quiet', t('checksCost')));
         } else items.push({ label: t('homeAgain'), action: checks });
         var mine = G.state.settings && G.state.settings.home;
         if (mine && mine.on === 'github') items.push({ label: t('homeSend'), action: function () { run('homeSend', {}, function (sent) { G.cmd('homeStatus').then(function (s) { if (alive) { paint(s); say(sent.message); } }); }); } });
         items.push({ label: t('back'), action: function () { params.checks = false; G.cmd('homeStatus').then(function (s) { if (alive) paint(s); }); } });
-        menu(items, { small: r.failed.length > 1 });
+        var m = menu(items, { small: r.failed.length > 1 });
+        if (!list) return;
+        // Each failure's button moves up beside its name. It is still one menu, so the arrow keys walk through all of it,
+        // and a long list scrolls by itself while the buttons under it stay in view.
+        var buttons = [].slice.call(m.el.children), press = m.key;
+        r.failed.forEach(function (f, i) {
+          var cell = el('div', 'menu small'); cell.appendChild(buttons[i]); list.children[i].appendChild(cell);
+          buttons[i].setAttribute('aria-label', buttons[i].textContent + ': ' + f.name);
+        });
+        var over = w.scrollHeight - w.clientHeight;
+        if (over > 0) list.style.maxHeight = Math.max(84, list.clientHeight - over) + 'px';
+        m.key = function (e) {
+          var used = press(e), on = list.querySelector('button.sel');
+          if (on) on.scrollIntoView({ block: 'nearest' });
+          return used;
+        };
       }).catch(function (e) { busy = false; if (alive) say(e.message); });
     }
 
