@@ -54,6 +54,10 @@ The first time an unsigned installer is opened, Windows may say **"Windows prote
 
 ## Working on it
 
+Windows builds, tests and local launches compile `scripts/ProcessList.cs` with the 64-bit .NET Framework compiler included with Windows. Run `npm test` or `npm start` in this folder before invoking individual Windows scripts directly. The installer carries the resulting read-only helper next to Node. The installed game never runs the compiler.
+
+The helper takes a fresh Windows snapshot and reports only process IDs, parent IDs and creation times. The game checks the count and the reader’s identity before selecting descendants. An unreadable timestamp in the relevant branch can trigger one fresh snapshot within the same 15 seconds. If identity is still uncertain, cleanup fails and the app can report it.
+
 Use the Node version in `desktop/package.json` under `bundledNode` for desktop builds and tests. Install the root dependencies first with `npm ci`. The build tools require a newer Node patch than the game's minimum.
 
 ```bash

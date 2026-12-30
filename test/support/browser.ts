@@ -73,7 +73,7 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
   const chrome = spawn(chromeBin, [
     "--headless=new", "--disable-gpu", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
-    "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio",
+    "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--mute-audio",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore", windowsHide: true, env: { ...process.env, PATH: browserPath } });
   const closed = new Promise<void>((done) => chrome.once("close", () => done()));
@@ -95,10 +95,13 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
     let nextId = 0;
     type Reply = { error?: unknown; result?: Record<string, unknown> };
     const pending = new Map<number, (msg: Reply) => void>();
+    let stopped = false;
     function disconnected() {
+      stopped = true;
       for (const respond of pending.values()) respond({ error: "Chrome socket closed" });
       pending.clear();
     }
+    chrome.once("exit", disconnected);
     ws.addEventListener("error", disconnected);
     ws.addEventListener("close", disconnected);
     ws.addEventListener("message", (ev) => {
@@ -108,7 +111,7 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
     const send = async (method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
       const id = ++nextId;
       const reply = new Promise<Record<string, unknown>>((resolve, reject) => {
-        if (ws.readyState !== WebSocket.OPEN) return reject(new Error("Chrome socket closed"));
+        if (stopped || ws.readyState !== WebSocket.OPEN) return reject(new Error("Chrome socket closed"));
         pending.set(id, (msg) => {
           if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
           else resolve(msg.result ?? {});
@@ -124,10 +127,12 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
         ws.addEventListener("error", () => reject(new Error("Chrome socket")), { once: true });
         ws.addEventListener("close", () => reject(new Error("Chrome socket closed")), { once: true });
       }), 10000, "Chrome socket");
-      const { targetId } = await send("Target.createTarget", { url: "about:blank" }) as { targetId: string };
+      // Chrome already launched a blank page in this test's private profile.
+      // Reusing it avoids creating and then shutting down another renderer.
+      const { targetInfos } = await send("Target.getTargets") as { targetInfos: Array<{ type: string; url: string; targetId: string }> };
+      const tab = targetInfos.find((t) => t.type === "page" && t.url === "about:blank");
+      const { targetId } = tab ?? await send("Target.createTarget", { url: "about:blank" });
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
-      await send("Page.enable", {}, sessionId);
-      await send("Runtime.enable", {}, sessionId);
       const evalPage = async (expression: string) => {
         const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId) as {
           exceptionDetails?: { text?: string; exception?: { description?: string } };
@@ -137,13 +142,16 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
         return r.result?.value;
       };
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
-      await send("Page.navigate", { url }, sessionId);
+      const navigation = await send("Page.navigate", { url }, sessionId);
+      if (navigation.errorText) throw new Error("Chrome could not open the game page");
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => /CONTINUE|NEW GAME|つづきから|はじめから/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
+      await waitFor(async () => Boolean(await evalPage("/CONTINUE|NEW GAME|つづきから|はじめから/.test(document.body?.innerText || '')")), 10000, "the title screen");
       await run(evalPage);
     } catch (error) {
       failures.push(error);
     } finally {
+      // A shorter screen wait may still have a longer CDP command in flight.
+      disconnected();
       try {
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ id: ++nextId, method: "Browser.close" }));

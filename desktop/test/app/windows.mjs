@@ -32,6 +32,7 @@ console.log(found);
 const dir = dirname(found.match(/"([^"]+)"/)[1]);
 const exe = join(dir, "Fantasy Code RPG.exe");
 assert.ok(existsSync(exe), exe);
+assert.ok(existsSync(join(dir, "resources", "node", "ProcessList.exe")), "installed process snapshot helper");
 const first = versionOf(exe);
 console.log(dir, first);
 const numbers = { installerMB: MB(statSync(setup).size), installedMB: MB(folderSize(dir)), gameMB: MB(folderSize(join(dir, "resources", "game"))) };

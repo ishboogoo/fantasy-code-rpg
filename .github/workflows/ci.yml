@@ -23,6 +23,28 @@ jobs:
           mkdir -p /tmp/pkgtest && cd /tmp/pkgtest && npm init -y >/dev/null
           npm install "$GITHUB_WORKSPACE"/fantasy-code-rpg-*.tgz
           npx fcrpg demo --battles 5
+  # The installer uses Electron. Exercise the separate Chrome test path on Windows too.
+  windows-browser:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "24.24.0" }
+      - name: Exercise the keyboard tutorial, screen checks and browser cleanup
+        shell: pwsh
+        run: |
+          Remove-Item Env:GH_TOKEN, Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+          $scratch = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'browser-guild')
+          foreach ($key in 'GH_CONFIG_DIR','FCRPG_CONFIG','FCRPG_INSTANCES','CLAUDE_CONFIG_DIR','CODEX_HOME','GEMINI_CLI_HOME') {
+            $dir = New-Item -ItemType Directory (Join-Path $scratch.FullName $key)
+            [Environment]::SetEnvironmentVariable($key, $dir.FullName, 'Process')
+          }
+          node --input-type=module -e "import { chromeBin } from './test/support/browser.ts'; if (!chromeBin) throw Error('Chrome required on this runner')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --import ./test/setup.ts --test --test-concurrency=1 test/browser-cleanup.test.ts test/screens.test.ts test/spar.test.ts
   # Speed and size against the version this pull request starts from, on the same machine.
   speed:
     if: github.event_name == 'pull_request'

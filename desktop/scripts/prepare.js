@@ -16,6 +16,7 @@ if (process.version !== wanted && !anyNode) {
 }
 fs.rmSync(build, { recursive: true, force: true });
 fs.mkdirSync(path.join(build, 'node'), { recursive: true });
+require('./compile-process-list');
 
 // The same files as `npm publish` would send, unpacked. `npm pack` compiles them first.
 execSync('npm pack --pack-destination desktop/build', { cwd: repo, stdio: 'inherit' });

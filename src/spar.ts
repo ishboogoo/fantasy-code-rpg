@@ -15,7 +15,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { ADAPTERS } from "./adapters/index.ts";
-import { runProcess, runShell, type AdapterResult } from "./adapters/adapter.ts";
+import { runProcess, type AdapterResult } from "./adapters/adapter.ts";
+import { withoutSavedKeys } from "./keys.ts";
 import { buildPrompt } from "./battle.ts";
 import { canAfford, refillMp, spend } from "./economy.ts";
 import { cleanLine } from "./heroes.ts";
@@ -195,7 +196,12 @@ function foe(quest: SparQuest): Enemy {
 }
 
 async function passing(quest: SparQuest, folder: string): Promise<string[]> {
-  const ok = await Promise.all(quest.criteria.map(async (k) => (await runShell(checkCommand(quest, k.id), { cwd: folder, timeoutMs: 20_000 })).code === 0));
+  // Each condition still gets a separate referee. Its executable and arguments
+  // are known, so no shell or command-line quoting is needed for live progress.
+  const referee = join(GROUND, quest.id, "check.mjs");
+  const env = withoutSavedKeys(process.env);
+  const ok = await Promise.all(quest.criteria.map(async (k) =>
+    (await runProcess(process.execPath, [referee, k.id], { cwd: folder, env, timeoutMs: 20_000 })).code === 0));
   return quest.criteria.filter((_, i) => ok[i]).map((k) => k.id);
 }
 
