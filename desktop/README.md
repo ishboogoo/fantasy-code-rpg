@@ -36,7 +36,8 @@ The first time an unsigned installer is opened, Windows may say **"Windows prote
 - The game's page runs in its own sandboxed view with **no connection to the app**. It can reach the game's server and nothing else. The app's own page can only press a fixed list of buttons (`ACTIONS` in `main.js`).
 - Pages can't use the camera, microphone, location or notifications, or read the clipboard. The game may copy to the clipboard, and its screenshot button can capture its own page only. Links open in the player's browser, `https` only.
 - Drives, the home folder and system folders can't be opened as a project.
-- Closing during a battle asks first, then stops the heroes and everything they started. If the app crashes or is ended from Task Manager, the game notices and does the same.
+- Closing during a battle asks first, then stops the heroes and everything they started. Repeated clicks wait for that decision and cleanup. Keep playing cancels all pending close requests. If the app crashes or is ended from Task Manager, the game notices and does the same.
+- The idle launcher accepts a single native close. The Windows installer test closes both a practice guild and the launcher after a return from practice. It checks the exit code and remaining processes separately. A window disappearing or an Electron quit event alone cannot establish that Windows finished shutting down the app.
 - Updates come only from this repository's GitHub releases. Until the app is code-signed, the app never downloads or installs them: it shows the new version and a link to the release page. `AUTO_INSTALL` in `src/updates.js` is the one switch that turns download-and-install back on; downloaded files must then pass the minisign check.
 
 ## Working on it

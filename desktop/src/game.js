@@ -23,9 +23,12 @@ async function pickPort(ports = PORTS, free = portFree) {
 
 class Game {
   /** @param where { node, entry, host } the bundled Node, the game's cli file and host.mjs */
-  constructor(where, { onExit = () => {} } = {}) {
+  constructor(where, { onExit = () => {}, stop = stopTree } = {}) {
     this.where = where;
     this.onExit = onExit;
+    this.stopProcessTree = stop;
+    this.starting = null;
+    this.stopping = null;
     this.child = null;
     this.link = null;
     this.tail = '';
@@ -34,8 +37,8 @@ class Game {
   get running() { return !!this.child; }
 
   /** The game's report on which AI tools this computer has (yes/no and next steps, never keys). */
-  async doctor(cwd) {
-    const env = await gameEnv();
+  async doctor(cwd, env) {
+    env ??= await gameEnv();
     return new Promise((resolve, reject) => {
       execFile(this.where.node, [this.where.host, this.where.entry, 'doctor', '--json'],
         { cwd, env, windowsHide: true, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 },
@@ -44,9 +47,20 @@ class Game {
   }
 
   async start({ dir, practice = false, language = 'en' }) {
-    if (this.child) throw new Error('The game is already running.');
+    if (this.child || this.starting || this.stopping) throw new Error('The game is already running.');
+    const attempt = {};
+    this.starting = attempt;
+    try {
+      return await this.launch(attempt, dir, practice, language);
+    } finally {
+      if (this.starting === attempt) this.starting = null;
+    }
+  }
+
+  async launch(attempt, dir, practice, language) {
     const env = { ...(await gameEnv()), FCRPG_DESKTOP: '1', FCRPG_DESKTOP_LANG: language };
     const args = [this.where.host, this.where.entry, 'play', '--port', String(await pickPort()), ...(practice ? ['--demo'] : [])];
+    if (this.starting !== attempt) return null;
     const child = spawn(this.where.node, args, { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     this.child = child;
     this.tail = '';
@@ -54,9 +68,10 @@ class Game {
     child.stdin.on('error', () => {});
     child.stderr.setEncoding('utf8').on('data', (d) => { this.tail = (this.tail + d).slice(-2000); });
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { reject(new Error('The game took too long to start.')); void this.stop(); }, 60_000);
+      const timer = setTimeout(() => { reject(new Error('The game took too long to start.')); }, 60_000);
+      attempt.cancel = () => { clearTimeout(timer); resolve(null); };
       child.stdout.setEncoding('utf8').on('data', (d) => {
-        if (this.link) return; // only the first lines matter; the rest is not kept
+        if (this.child !== child || this.stopping || this.link) return; // only the first lines matter; the rest is not kept
         out = (out + d).slice(-8000);
         const m = out.match(LINK);
         if (!m) return;
@@ -71,6 +86,7 @@ class Game {
         const started = !!this.link;
         this.child = null;
         this.link = null;
+        if (this.stopping) return;
         const reason = this.tail.trim().split('\n').slice(-3).join('\n') || why;
         if (started) this.onExit(reason);
         else reject(new Error(reason));
@@ -92,11 +108,19 @@ class Game {
 
   /** Stop the game and every program its heroes started. */
   async stop() {
+    if (this.stopping) return this.stopping;
+    this.starting?.cancel?.();
+    this.starting = null;
     const child = this.child;
+    if (!child) return;
+    // Keep the handle and link until cleanup succeeds. If the process census
+    // fails, the next close still checks the battle and can retry.
+    if (child.exitCode === null && child.pid) {
+      this.stopping = this.stopProcessTree(child.pid);
+      try { await this.stopping; } finally { this.stopping = null; }
+    }
     this.child = null;
     this.link = null;
-    if (!child || child.exitCode !== null) return;
-    if (child.pid) await stopTree(child.pid);
   }
 }
 

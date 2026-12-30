@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { descendants, parseProcesses, stopTree, listProcesses } = require('../src/tree');
+const { checkedProcesses, descendants, parseProcesses, stopTree, listProcesses } = require('../src/tree');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function gone(pid) {
@@ -17,6 +17,18 @@ const first = (child) => new Promise((r) => child.stdout.once('data', (d) => r(S
 test('finds everything a program started, and nobody else', () => {
   const list = parseProcesses('1 0\n10 1\n11 10\n12 11\n20 1\nPID PPID\n');
   assert.deepEqual(descendants(list, 10), [11, 12]);
+});
+
+test('a failed or empty process list cannot pass as proof of cleanup', () => {
+  const out = `${process.pid} 1`;
+  assert.throws(() => checkedProcesses({ ok: false, out }));
+  assert.throws(() => checkedProcesses({ ok: true, out: '' }));
+  assert.equal(checkedProcesses({ ok: true, out })[0].pid, process.pid);
+});
+
+test('a wide tree stays in breadth-first order and a cycle cannot bring back the root', () => {
+  const list = parseProcesses('1 6\n2 1\n3 1\n4 2\n5 3\n6 4\n7 4\n8 99');
+  assert.deepEqual(descendants(list, 1), [2, 3, 4, 5, 6, 7]);
 });
 
 test('Windows reuses numbers: an older "child" belongs to someone else', () => {
