@@ -497,6 +497,37 @@ test("a new project is asked where it should live, and staying here goes to town
   } finally { game.close(); }
 });
 
+test("ten failed checks each have their own button, and the buttons under them stay in view", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-checks-"));
+  new Store(dir).init();
+  const game = await startPlay(dir);
+  try {
+    await withGame(game.url, async (evalPage) => {
+      const key = (name: string) => evalPage(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true }))`);
+      // Whether a button is really on screen: inside the window, and not scrolled away in the list.
+      const inView = (find: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].${find}; if (!b) return 'no button'; const r = b.getBoundingClientRect();
+        for (let p = b.parentElement; p && p.id !== 'scene'; p = p.parentElement) if (p.classList.contains('scroll')) { const q = p.getBoundingClientRect(); if (r.top < q.top - 1 || r.bottom > q.bottom + 1) return 'out of view'; } return true; })()`);
+      // GitHub's answers are made up here, and nothing is sent.
+      await evalPage(`(() => { const real = G.cmd, refresh = G.refresh; window.sent = [];
+        G.refresh = () => refresh().then((s) => { s.settings.home = { on: 'github' }; return s; });
+        G.cmd = (name, extra) => name === 'homeStatus' ? Promise.resolve({ step: 'has-home', url: 'https://github.com/a/b' })
+          : name === 'homeChecks' ? Promise.resolve({ state: 'failed', passed: 3, running: 0, hero: { id: 'aria', name: 'Aria', quest: 'Add tax to the cart, and show it on every page that has a price' },
+            failed: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: 'check number ' + (i + 1), url: 'https://github.com/a/b/actions/runs/1/job/' + i, quest: null })) })
+          : name === 'checkSendBack' ? (window.sent.push(extra.id), new Promise(() => {})) : real(name, extra); })()`);
+      for (const [lang, back, send] of [["en", "Back", "SEND BACK TO Aria"], ["ja", "もどる", "Ariaに戻す"]]) {
+        await evalPage(`G.cmd('settings', { language: '${lang}' }).then(() => G.go('home', { from: 'settings', checks: true }))`);
+        await waitFor(async () => Number(await evalPage(`[...document.querySelectorAll('.check-list button')].filter((b) => b.textContent === '${send}').length`)) === 10, 8000, "ten buttons");
+        assert.equal(await inView(`find((b) => b.textContent === '${back}')`), true, `${lang}: the way back is in view`);
+        assert.equal(await inView("find((b) => /number 10$/.test(b.getAttribute('aria-label')))"), "out of view");
+        for (let i = 0; i < 9; i++) await key("ArrowDown");
+        assert.equal(await inView("find((b) => /number 10$/.test(b.getAttribute('aria-label')))"), true, `${lang}: the arrow keys bring the last check into view`);
+      }
+      await key("Enter");
+      assert.deepEqual(await evalPage("window.sent"), [10], "the button belongs to the check beside it");
+    });
+  } finally { game.close(); }
+});
+
 test("coming back to the same spell keeps the half-written draft", { skip: !chromeBin || process.platform === "win32" }, async () => {
   process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-draft-cfg-"));
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-draft-"));

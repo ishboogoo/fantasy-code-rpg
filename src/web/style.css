@@ -67,6 +67,10 @@ textarea { width: 100%; resize: none; }
 .bar { height: 8px; background: #1a1428; border: 2px solid var(--ink); position: relative; }
 .bar > b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--mp); }
 .scroll { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gold2) transparent; }
+.check-list { max-height: 184px; margin: 8px 0; }
+.check-row { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; margin: 2px 0; }
+.check-row .check-name { overflow-wrap: anywhere; grid-column: 1; }
+.check-row .menu { grid-column: 3; }
 #toast { left: 50%; top: 12px; transform: translateX(-50%); display: none; z-index: 50; white-space: nowrap; }
 .plate { position: absolute; transform: translateX(-50%); font-size: 16px; color: var(--cream); text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink);
          white-space: nowrap; pointer-events: none; }
