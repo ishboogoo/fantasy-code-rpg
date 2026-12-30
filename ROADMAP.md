@@ -1,5 +1,7 @@
 # Roadmap — the World Map
 
+[Open campaign ideas](docs/GUILD_BOARD.md) collects future experiments, ways to test them and a short proposal template. Shipped milestones are listed below.
+
 Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good first issues](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Progress on each Act is tracked in the [milestones](https://github.com/ishboogoo/fantasy-code-rpg/milestones).
 
 **Where we are (December 2026).** Version 0.4.0 is published. The browser game is playable from title screen to Treasure Vault, and `main` also has the Windows desktop app, spells in the Library, the Sparring Ground, Page Check and Picture Notes, a private GitHub home, and the guild pane. What the open milestones still need: real battles run with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), heroes sharing notes mid-battle through the Chronicle server, and the first community-made hero, monster or card art. ✅ means it is on `main`; the [changelog](CHANGELOG.md) says which release has it.

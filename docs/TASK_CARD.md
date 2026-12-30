@@ -1,0 +1,35 @@
+# Task card
+
+Copy this into a separate, reviewed handoff or a draft issue. Use a short role label when a real name is unnecessary. A task can be a question, playtest, design or code change. Mark unknowns. Keep private details out.
+
+## Assignment
+
+- Task ID and goal in one sentence
+- Current state and when it was checked
+- Previous card or issue and which version this replaces
+- Writer, independent reviewer and person coordinating related work
+- Agreed base SHA, branch or local reference, exact tip SHA and tree
+- Paths owned and shared interfaces to coordinate
+- Dependencies, overlapping work and approval still needed
+- Allowed actions and spending limit, defaulting to local practice and no spend
+
+## Progress
+
+- What a player or contributor should be able to do
+- What changed and why, including any alternative rejected
+- What remains unverified and one reason this might fail
+- Test command or playtest steps, platform, runtime, expected and actual result
+- Negative test, failures, skips, screenshots or other evidence for this exact tip
+- For art or audio, creator, origin, licence, redistribution permission and credits
+
+## Return
+
+- Work still outside the commit, if any
+- Smallest useful next action and who should take it
+- Questions for the maintainer
+- Checks to repeat on the combined revision
+- Reviewer decision and evidence, completed separately by the reviewer
+
+### Example
+
+> H01 · A writer changed the wording for a permission prompt. A reviewer on another device should first verify the expected commit, then check in both languages that No is initially selected. A new edit after review needs another check. The current draft has no approval to run real commands, post or merge.

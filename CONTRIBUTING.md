@@ -4,6 +4,8 @@ Welcome, adventurer. Fantasy Code RPG is built in the open, and every kind of co
 
 ## Four ways to help
 
+Explore the [open campaign ideas](docs/GUILD_BOARD.md) or suggest a new one. To share a task with another person or coding agent, use the [working agreement](docs/COOPERATION.md) and [task card](docs/TASK_CARD.md).
+
 | You are | Start here |
 |---|---|
 | Curious, no code needed | Run `npx fantasy-code-rpg play --demo` and tell us what confused you, in an [issue](https://github.com/ishboogoo/fantasy-code-rpg/issues/new/choose) or a [Discussion](https://github.com/ishboogoo/fantasy-code-rpg/discussions) |
