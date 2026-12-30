@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [22, 24]
         tasks: ["01,02,07", "03,08", "04,09", "05,06,10"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -19,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.node }}" }
       - run: git config --global core.autocrlf false
       - run: node --test bench/test/guard.test.mjs bench/test/verdict.test.mjs
       - if: "!cancelled()"
@@ -29,6 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        node: [22, 24]
         file: ["Try-Windows.cmd", "Start-Windows.cmd --only 01,07 --no-lessons", "Start-Windows.cmd --only 06,09 --no-lessons"]
     runs-on: windows-latest
     timeout-minutes: 15
@@ -38,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.node }}" }
       - run: git config --global core.autocrlf false
       - shell: powershell
         run: bench/test/pretend-windows.ps1
@@ -57,7 +59,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - shell: bash
         run: |
           npm install --prefix /tmp/cc @anthropic-ai/claude-code >/dev/null
