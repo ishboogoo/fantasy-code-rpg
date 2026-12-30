@@ -164,6 +164,7 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
   w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
   w.enemies.push({ id: "q1", name: "Login crashes", kind: "goblin", level: 1, description: "Login crashes", status: "lurking", budget: {},
     criteria: [{ id: "fix", description: "it works", met: false }] });
+  w.enemies.push({ id: "q2", name: "Search is slow", kind: "goblin", level: 1, description: "Search is slow", status: "lurking", budget: {}, criteria: [{ id: "fast", description: "it is fast", met: false }] });
   store.save(w);
   const server = await startPlay(dir, 0);
   try {
@@ -191,6 +192,15 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       await waitFor(async () => /Aria/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "party", 8000, "the party screen");
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
       await waitFor(async () => /Guild Town/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "town", 8000, "leaving the party screen");
+
+      // From a quest's War Room, the Party button on the bar leads back to that same quest.
+      const shows = async (scene: string, text: string) => (await evalPage("G.current()")) === scene && String(await evalPage("document.querySelector('#scene').innerText")).includes(text);
+      await evalPage("G.go('warroom', { id: 'q2' })");
+      await waitFor(() => shows("warroom", "Search is slow"), 5000, "the second quest");
+      await evalPage("document.querySelector('#kbar [data-go=party]').click()");
+      await waitFor(() => shows("party", "Aria"), 5000, "the party screen");
+      await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+      await waitFor(() => shows("warroom", "Search is slow"), 5000, "the same quest again");
 
       await evalPage("G.go('battle')");
       await waitFor(async () => /No battle under way/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "the battle screen");
