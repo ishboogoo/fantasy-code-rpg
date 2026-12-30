@@ -124,7 +124,10 @@
     function done(result) { head.remove(); left.remove(); right.remove(); leave(result); }
     function close() {
       if (pending) return;
-      if (!warning && JSON.stringify(d) !== initial) { warning = true; refresh(); cancel.focus(); }
+      if (!warning && JSON.stringify(d) !== initial) {
+        if (G.guided()) G.askFirst(G.t('basics.drop'), G.t('basics.lost'), G.t('basics.yesDrop'), function () { done(); });
+        else { warning = true; refresh(); cancel.focus(); }
+      }
       else done();
     }
     function submit() {

@@ -496,7 +496,11 @@
           if (live) { sfx('cancel'); flash(t('blocks', { who: who })); var hx = heroXY(e.hero); spark(hx[0] + 30, hx[1] + 60, 'shield'); }
           say('🛡 ' + who + ': ' + (e.reason || ''), 'gold'); hurtHero(e.hero, live); return;
         }
-        var line = G.say(who, e.move, e.target); if (live) flash(line); say(line);
+        // Keep the exact target in the log. Long paths should not cover the battle.
+        var action = G.guided() && t('battleGuide.move.' + e.move, { who: who });
+        var line = action ? action + ' · ' + e.target : G.say(who, e.move, e.target);
+        if (live) flash(action || line);
+        say(line);
         if (live) sfx(e.move === 'FORGE' || e.move === 'CAST' || e.move === 'SUMMON' || e.move === 'INVOKE' ? 'spell' : 'slash');
         if (live && heroEls[e.hero]) {
           setPose(e.hero, 'attack'); anim(heroEls[e.hero].w, 'lunge', 520); setTimeout(function () { setPose(e.hero, 'idle'); }, motion() ? pace(520) : 0);
@@ -573,6 +577,10 @@
     var w = el('div', 'win'); w.style.cssText = 'left:216px;top:80px;width:720px;z-index:41';
     w.setAttribute('role', 'alertdialog'); w.setAttribute('aria-label', t('saveCommands'));
     w.appendChild(el('div', 'h1 gold', t('saveCommands')));
+    if (G.guided()) {
+      w.style.maxHeight = '480px';
+      w.classList.add('scroll');
+    }
     w.appendChild(el('div', 'quiet', t('savePoint') + ' ' + String(cp.sha || '').slice(0, 8) + ' · ' + t('checkpointAsk')));
     var bench = cp.bench || [];
     var items = [];
@@ -598,6 +606,11 @@
     function explain() { var i = [].indexOf.call(m.el.children, m.el.querySelector('.sel')); help.textContent = (items[i] || items[0]).help; }
     var key = m.key; m.key = function (e) { var r = key(e); explain(); return r; };
     m.el.addEventListener('mousemove', explain); explain();
+    if (G.guided()) m.el.addEventListener('focusin', function (e) {
+      var i = [].indexOf.call(m.el.children, e.target);
+      if (items[i]) help.textContent = items[i].help;
+    });
     cpEl = el('div'); cpEl.appendChild(shade); cpEl.appendChild(w); G.stage.appendChild(cpEl);
+    if (G.guided()) m.el.querySelector('.sel')?.focus();
   };
 })();

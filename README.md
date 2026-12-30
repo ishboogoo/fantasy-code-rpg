@@ -131,6 +131,10 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 
 In the **Quest Queue**, select a quest and open **Chronicle**. Choose the request lines and earlier quests to include. Review the files, then save a new folder. Give a teammate or coding agent the reviewed `Handoff.md`, or open the folder as its own vault in Obsidian and choose `Route.canvas`. The game sends nothing. Each battle, review and Keep still needs its usual checks. See [portable handoffs](docs/ARCHITECTURE.md#portable-chronicle).
 
+**New to the guild?** Pick **Beginner** on a fresh title screen or choose **Beginner** or **Apprentice** in Settings. Select **Help** in a room for the next step. To practise, add practice heroes in Guild Setup. If you already have real AI helpers, they stay connected. Check which hero you pick.
+
+At the Counter, choose **Yes, talk it over** to explore an idea at the Round Table or **No, I’m ready** to write a request. Read the goals and check the cost before you start. A hero asking to change files still needs your permission when the rules require it. You decide what to keep in the Vault.
+
 **Bring a reply back.** At Beginner or Apprentice, open **Quest list → Share a note**. Answer one question at a time. Save the copy, choose **Ask for a reply** and give your helper the request and the reviewed `Handoff.md`. In the same quest, choose **Replies → Bring back a reply**. Other levels use **Quest Queue → Chronicle** and **Reports**. Paste the completed reply or open its text file. Read it before saving.
 
 Review one idea at a time. Ask someone else to check it and record what they saw. You can save a private note, set it aside or come back later. A saved quest idea opens an editable draft. Choose how to check it, whether to finish the original quest first and whether to add it. Nothing starts automatically. See [the return format and limits](docs/ARCHITECTURE.md#returning-to-the-guild).

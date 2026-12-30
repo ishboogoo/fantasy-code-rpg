@@ -134,7 +134,7 @@
         pick.dataset.plan = p.id;
         pick.appendChild(el('span', 'quiet', (p.quest ? p.quest + ' · ' : '') + t('revision', { n: p.revision }) + ' · ' + t('pinned', { n: p.lines.filter(function (l) { return l.pinned; }).length })));
       });
-      if (!book.plans.length) list.appendChild(el('div', 'rt-empty', t('nothing')));
+      if (!book.plans.length) list.append(G.illustration('tavern'), el('div', 'rt-empty', t('nothing')));
       name.focus();
     }
     function open(p) {

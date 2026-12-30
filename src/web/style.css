@@ -392,6 +392,22 @@ body.battle-fast .spark { animation-duration: .28s; }
 .kbar { position: absolute; left: 0; top: 0; width: 1152px; height: 32px; z-index: 30; display: flex; justify-content: center; align-items: center; gap: 6px;
         background: linear-gradient(180deg, #15204a 0%, #0a1026 100%); border-bottom: 2px solid #c8a45c; }
 .kbar button { font: inherit; font-size: 13px; background: rgba(10,16,38,.75); color: var(--silver); border: 2px solid #c8a45c; border-radius: 3px; cursor: pointer; padding: 2px 6px; }
+.kbar .guild-help { border-color: #82dccc; color: #aef4df; margin-left: 12px; }
+.kbar button:focus-visible, .guild-question button:focus-visible { outline: 2px solid var(--ivory); outline-offset: 1px; }
+.guild-question {
+  color: var(--cream); background: var(--night1); border: 3px solid var(--gold);
+  width: min(620px, 93vw); padding: clamp(14px, 3vh, 26px); border-radius: 6px;
+  max-height: 90vh; font: 18px/1.45 'DotGothic16', sans-serif; overflow-wrap: anywhere;
+}
+.guild-question[open] { display: flex; flex-direction: column; gap: 16px; }
+.guild-question::backdrop { background: rgba(4, 8, 24, .78); }
+.guild-question h2 { margin: 0; font-size: 1.24em; color: var(--gold); }
+.guild-question .guide-body { overflow: auto; white-space: pre-wrap; user-select: text; min-height: 2em; }
+.guild-question .guide-buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; padding: 3px; }
+.guild-question button { min-height: 38px; }
+.guild-question button::before { content:'▶ '; visibility:hidden; }
+.guild-question button:focus { border-color:var(--gold); color:var(--gold); background:#1b3269; }
+.guild-question button:focus::before { visibility:visible; }
 .kbar button.sel { color: var(--gold); border-color: var(--gold); background: rgba(21,32,74,.95); }
 .kbar button.waits { color: var(--gold); }
 .kbar button.aside { border-color: #4a5a8a; }
@@ -607,3 +623,9 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .note-row textarea { flex: 1; min-width: 0; }
 .note-where { width: 100%; padding-left: 32px; }
 .page-look:has(img.big) { flex-wrap: wrap; }
+
+.story-art { display:block; height:auto; max-width:100%; margin:14px auto;
+  flex:none; outline:2px solid #a07848; box-shadow:0 0 0 4px #08081c; }
+.party-plain .slot { grid-template-columns:72px 270px minmax(0,1fr) !important; }
+.party-plain .party-numbers { display:none; }
+.party-stats { float:right; }

@@ -28,6 +28,10 @@
     function close() {
       if (pending) return;
       if (JSON.stringify(data) !== original && !discard) {
+        if (G.guided()) {
+          G.askFirst(G.t('basics.drop'), G.t('basics.lost'), G.t('basics.yesDrop'), function () { discard = true; close(); });
+          return;
+        }
         discard = true; render(); head.querySelector('[data-act=discard]').focus(); return;
       }
       head.remove(); left.remove(); right.remove(); leave(latest);

@@ -264,8 +264,9 @@
     var buttons = items.map(function (it, i) {
       var b = G.el('button', '', it.label); b.type = 'button';
       if (it.disabled) b.disabled = true;
-      b.addEventListener('mousemove', function () { if (!it.disabled && cur !== i) select(i, true); });
+      b.addEventListener('mousemove', function () { if (!it.disabled && cur !== i && !(G.guided() && box.contains(document.activeElement))) select(i, true); });
       b.addEventListener('click', function () { if (!it.disabled) { select(i); G.playSfx('confirm'); it.action(); } });
+      if (G.guided()) b.addEventListener('focus', function () { if (!it.disabled) select(i); });
       box.appendChild(b); return b;
     });
     var cur = 0;
@@ -279,7 +280,7 @@
       key: function (e) {
         var next = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
         if (e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S') next = (e.key === 's' || e.key === 'S') ? 1 : -1;
-        if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j, true); e.preventDefault(); return true; }
+        if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j, true); if (G.guided() && box.contains(document.activeElement)) buttons[j].focus(); e.preventDefault(); return true; }
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') { if (!items[cur].disabled) { G.playSfx('confirm'); items[cur].action(); } e.preventDefault(); return true; }
         return false;
       },
@@ -293,6 +294,7 @@
    *  keyboard while the player walks between scenes, and the scene's own menu is untouched when it closes. */
   var modalMenu = null;
   G.modalMenu = function (parent, items, opts) {
+    G.closeGuide();
     var scene = activeMenu;
     modalMenu = G.menu(parent, items, opts);
     activeMenu = scene;
@@ -305,6 +307,7 @@
   var current = null, sceneKey = null, cleanups = [], trip = 0;
   G.cleanup = function (fn) { cleanups.push(fn); };
   G.go = function (name, params) {
+    G.closeGuide();
     cleanups.forEach(function (f) { f(); }); cleanups = [];
     G.sceneEl.innerHTML = ''; activeMenu = null; sceneKey = null;
     current = name; currentParams = params || {}; G.showRain(name !== 'title');
@@ -364,7 +367,7 @@
   // The bar on every screen but the title: the main loop first, then the places around it.
   var NAV = [
     { id: 'town', scenes: ['town'] },
-    { id: 'board', scenes: ['board', 'counter', 'warroom', 'portable', 'returns'] },
+    { id: 'board', scenes: ['board', 'counter', 'queue', 'warroom', 'portable', 'returns'] },
     { id: 'party', scenes: ['party', 'card', 'gear', 'tavern', 'table'] },
     { id: 'battle', scenes: ['battle'], when: function () { return G.state.fighting; } },
     { id: 'vault', scenes: ['vault'] },
@@ -387,12 +390,38 @@
       b.addEventListener('click', function () { G.playSfx('confirm'); G.go(n.id, { from: G.current() }); });
       bar.appendChild(b);
     });
+    if (G.guided()) {
+      var help = G.el('button', 'guild-help', G.t('basics.helpOpen'));
+      help.type = 'button'; help.setAttribute('aria-haspopup', 'dialog');
+      help.addEventListener('click', function () { G.roomHelp(currentParams); });
+      bar.appendChild(help);
+    }
     G.stage.appendChild(bar);
   };
   var currentParams = {};
   G.current = function () { return current; };
   G.onKey = function (fn) { sceneKey = fn; };
   addEventListener('keydown', function (e) {
+    if (activeMenu && !activeMenu.el.isConnected) activeMenu = null;
+    if (modalMenu && G.guided() && e.key === 'Tab') {
+      var alarm = modalMenu.el.closest('[role=alertdialog]');
+      if (alarm) {
+        var stops = Array.from(alarm.querySelectorAll('[tabindex="0"],button:not(:disabled)'));
+        var at = stops.indexOf(document.activeElement);
+        var target = stops[at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
+        if (target) target.focus();
+        e.preventDefault();
+        return;
+      }
+    }
+    // Activating the button or section you tabbed to must never trigger
+    // the last RPG menu selection in a different part of the room.
+    if ((G.guided() || e.target.classList?.contains('title-beginner')) && (e.key === 'Enter' || e.key === ' ') && e.target.matches &&
+        e.target.matches('button,summary,a[href]')) {
+      if (modalMenu && !modalMenu.el.contains(e.target)) e.preventDefault();
+      if (document.querySelector('[role=alertdialog]') && !e.target.closest('[role=alertdialog]')) e.preventDefault();
+      return;
+    }
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
       if (e.key === 'Escape') e.target.blur();
       return;

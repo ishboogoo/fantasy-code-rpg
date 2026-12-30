@@ -212,8 +212,8 @@
     var why = el('textarea', 'lib-field'); why.rows = 5; why.maxLength = 300; why.setAttribute('aria-label', t('lib.whatHappened')); why.placeholder = t('lib.whatHappened'); right.appendChild(why);
     G.menu(G.win(340, 536, 800, null), [
       { label: t('lib.countIt'), action: function () { if (!why.value.trim()) { why.focus(); return; } act('spellTrouble', { spell: s.id, why: why.value }, t('lib.counted', { spell: titleOf(s) }), { spell: s.id }); } },
-      { label: t('back'), action: back },
-    ], { row: true, small: true });
+      { label: t(G.guided() ? 'sideGuide.skip' : 'back'), action: back },
+    ], { row: true, small: true, start: G.guided() ? 1 : 0 });
     pageKeys(back);
   }
 
@@ -288,9 +288,13 @@
       if (s.open) items.push({ label: t(dim ? 'lib.mend' : s.yours ? 'lib.edit' : 'lib.own'), action: function () {
         startOn(s.yours && !dim ? { edit: id } : { from: id }, r.spell, dim ? s.trouble : null);
       } });
-      if (!s.builtIn && (s.yours || !s.shared)) items.push({ label: t('lib.remove'), action: function () { act('removeSpell', { spell: id }, t('lib.gone', v), {}); } });
+      if (!s.builtIn && (s.yours || !s.shared)) items.push({ label: t('lib.remove'), action: function () {
+        function remove() { act('removeSpell', { spell: id }, t('lib.gone', v), {}); }
+        if (G.guided()) G.askFirst(t('sideGuide.removeAsk', v), t('sideGuide.removeInfo'), t('sideGuide.removeYes'), remove);
+        else remove();
+      } });
       items.push({ label: t('back'), action: out });
-      G.menu(foot, items, { row: true, small: true });
+      G.menu(foot, items, { row: true, small: true, start: G.guided() && !s.open ? items.length - 1 : 0 });
       pageKeys(out, paper);
     }, function () { G.go('library'); });
   }
@@ -350,10 +354,20 @@
       f.value = value || ''; f.disabled = !!w.busy; f.setAttribute('aria-label', label); f.className = 'lib-field';
       f.addEventListener('input', function () { set(f.value); }); right.appendChild(f); return f;
     }
-    var throwAway = { label: t('lib.throwAway'), disabled: !!w.busy, action: function () { work = null; G.go('library'); } };
+    var throwAway = { label: t('lib.throwAway'), disabled: !!w.busy, action: function () {
+      function discard() { if (work === w && !w.busy) { work = null; G.go('library'); } }
+      if (G.guided() && (w.wish || w.draft || w.talk.length))
+        G.askFirst(t('sideGuide.discardAsk'), t('sideGuide.discardInfo'), t('sideGuide.discardYes'), discard);
+      else discard();
+    } };
     var alone = { label: t('lib.alone'), disabled: !!w.busy, action: function () { w.step = 'draft'; w.draft = w.draft || Object.assign({ title: '', plain: '', body: '', changes: '' }, w.base || {}); G.go('library', { page: 'make' }); } };
     function wizardButton(label, extra, ready) {
-      return { label: t(label) + ' ' + t('lib.oneRun'), disabled: !c || !!w.busy, action: function () { if (ready && !ready()) return; ask(extra && extra()); } };
+      return { label: t(label) + ' ' + t('lib.oneRun'), disabled: !c || !!w.busy, action: function () {
+        if (ready && !ready()) return;
+        function send() { if (work === w && !w.busy && c === G.state.wizardsVoice) ask(extra && extra()); }
+        if (G.guided()) G.askFirst(t('sideGuide.wizardAsk', v), t('sideGuide.wizardInfo'), t('sideGuide.wizardYes'), send);
+        else send();
+      } };
     }
 
     if (w.step === 'wish') {
@@ -410,8 +424,8 @@
         var paper = page(r.spell, r.spell.body, r.notes);
         G.menu(G.win(340, 536, 800, null), [
           { label: t('lib.add'), action: function () { G.cmd('addSpell', { code: code }).then(function (a) { G.toast(t('lib.shelved', { spell: titleOf(r.spell) })); G.go('library', { spell: a.id }); }); } },
-          { label: t('back'), action: function () { G.go('library'); } },
-        ], { row: true, small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'back'), action: function () { G.go('library'); } },
+        ], { row: true, small: true, start: G.guided() ? 1 : 0 });
         pageKeys(function () { G.go('library'); }, paper);
       }, function () { /* the toast says why */ });
     }
@@ -455,8 +469,8 @@
     ['lib.sharedWhat', 'lib.sharedSealed', 'lib.sharedLook'].forEach(function (k) { var d = el('div', '', '• ' + t(k)); d.style.margin = '8px 0'; right.appendChild(d); });
     G.menu(G.win(340, 536, 800, null), [
       { label: t(on ? 'lib.goOffline' : 'lib.goOnline'), action: function () { G.cmd('shelfOnline', { on: !on }).then(function () { return on ? null : G.cmd('refreshShelf'); }).then(function () { G.go('library'); }, function () { G.go('library'); }); } },
-      { label: t('back'), action: function () { G.go('library'); } },
-    ], { row: true, small: true });
+      { label: t(G.guided() ? 'sideGuide.skip' : 'back'), action: function () { G.go('library'); } },
+    ], { row: true, small: true, start: G.guided() ? 1 : 0 });
     pageKeys(function () { G.go('library'); });
   }
 
@@ -488,7 +502,7 @@
           navigator.clipboard.writeText(r.code).then(function () { G.toast(t('lib.copied')); go(); }, function () { G.toast(t('lib.pasteYourself'), true); G.go('library', { page: 'share', code: r.code, spell: params.spell }); });
         } },
         { label: t('back'), action: back },
-      ], { row: true, small: true });
+      ], { row: true, small: true, start: G.guided() ? 1 : 0 });
       pageKeys(back, right);
     }, back);
   }
