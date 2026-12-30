@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { runShell } from "./adapters/adapter.ts";
 import { gitTrusted, runGit } from "./git.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
-import { changes } from "./instance.ts";
+import { changes, folderIn, namesFrom } from "./instance.ts";
 
 export interface DiffStats {
   files: string[];
@@ -18,7 +18,7 @@ export interface DiffStats {
 export async function filesSince(cwd: string, from: string): Promise<string[]> {
   const named = await runGit(["diff", "--name-only", "-z", `${from}..HEAD`], { cwd, timeoutMs: 60_000 });
   if (named.code !== 0) return [];
-  return named.stdout.split("\0").filter(Boolean);
+  return namesFrom(await folderIn(cwd), named.stdout.split("\0").filter(Boolean));
 }
 
 export async function diffStats(cwd: string, inst?: InstanceInfo): Promise<DiffStats> {
@@ -32,8 +32,8 @@ export async function diffStats(cwd: string, inst?: InstanceInfo): Promise<DiffS
     }
     return { files: ch.files, loc, stat: ch.stat };
   }
-  const named = await runGit(["diff", "--name-only", "HEAD"], { cwd, timeoutMs: 30_000 });
-  const files = named.stdout.split("\n").map((s) => s.trim()).filter(Boolean);
+  const named = await runGit(["diff", "--name-only", "-z", "HEAD"], { cwd, timeoutMs: 30_000 });
+  const files = namesFrom(await folderIn(cwd), named.stdout.split("\0").filter(Boolean));
   return { files, loc: 0, stat: "" };
 }
 

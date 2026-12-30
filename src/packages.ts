@@ -103,10 +103,10 @@ export async function bringPackages(projectDir: string, copy: string, onStart: (
   return { brought, left };
 }
 
-/** What a project has that a battle's copy doesn't, in words for the player when a check fails. "" when nothing is missing. */
-export function missingNote(projectDir: string, copy: string, left: string[] = []): string {
+/** What a project has that a battle's copy doesn't, in words for the player when a check fails. "" when nothing is missing. `top` is the copy's own top folder, when the project is a folder inside it. */
+export function missingNote(projectDir: string, copy: string, left: string[] = [], top = copy): string {
   const env = existsSync(projectDir) ? readdirSync(projectDir).filter((f) => /^\.env(\.|$)/.test(f) && !existsSync(join(copy, f))) : [];
   return (left.length ? ` These installed packages didn't come along: ${left.join(", ")}. A check that needs them fails.` : "")
     + (env.length ? ` Heroes never get your ${env.join(", ")}, because it can hold passwords. A check that needs it fails.` : "")
-    + (existsSync(join(projectDir, ".gitmodules")) ? " This project uses git submodules, and a battle's copy has none of their files. A check that needs them fails." : "");
+    + (existsSync(join(top, ".gitmodules")) ? " This project uses git submodules, and a battle's copy has none of their files. A check that needs them fails." : "");
 }

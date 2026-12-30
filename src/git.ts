@@ -6,7 +6,7 @@
 
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { runProcess, type ProcResult } from "./adapters/adapter.ts";
+import { runProcess, type ProcOpts, type ProcResult } from "./adapters/adapter.ts";
 import { isTrusted, trustedWithin } from "./trust.ts";
 
 function real(p: string): string { try { return realpathSync.native(p); } catch { return resolve(p); } }
@@ -121,7 +121,7 @@ export async function gitNotYours(cwd: string): Promise<string | null> {
 }
 
 /** Run git for the game. Differences are always git's own plain text, whatever viewer is set up. */
-export async function runGit(args: string[], opts: { cwd: string; timeoutMs?: number }): Promise<ProcResult> {
+export async function runGit(args: string[], opts: ProcOpts): Promise<ProcResult> {
   let at = 0;
   while (args[at] === "-c") at += 2;
   const plain = args[at] === "diff" ? [...args.slice(0, at + 1), "--no-ext-diff", "--no-textconv", ...args.slice(at + 1)] : args;
@@ -131,11 +131,19 @@ export async function runGit(args: string[], opts: { cwd: string; timeoutMs?: nu
   return runProcess("git", [...QUIET, ...plain], opts);
 }
 
-/** The same for the git a hero runs, passed through the environment. In a project you trust nothing changes. */
+/** The same for the git that another program runs, such as a hero's app, passed through the environment. In a project you trust nothing changes. */
 export function heroGitEnv(cwd: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (gitTrusted(cwd)) return env;
   const n = Number(env.GIT_CONFIG_COUNT) || 0;
   return { ...env, GIT_CONFIG_COUNT: String(n + 2),
     [`GIT_CONFIG_KEY_${n}`]: "core.fsmonitor", [`GIT_CONFIG_VALUE_${n}`]: "false",
     [`GIT_CONFIG_KEY_${n + 1}`]: "core.hooksPath", [`GIT_CONFIG_VALUE_${n + 1}`]: "/dev/null" };
+}
+
+/** Run a program in the player's project under the same rule: git itself, or one that starts git, such as GitHub's `gh`. */
+export async function runInProject(cmd: string, args: string[], opts: ProcOpts): Promise<ProcResult> {
+  if (cmd === "git") return runGit(args, opts);
+  const stop = await gitNotYours(opts.cwd);
+  if (stop) throw new Error(stop);
+  return runProcess(cmd, args, { ...opts, env: heroGitEnv(opts.cwd, opts.env ?? process.env) });
 }

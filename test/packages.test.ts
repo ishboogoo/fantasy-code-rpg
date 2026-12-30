@@ -21,14 +21,14 @@ function project(files: Record<string, string>, ignore = "node_modules\n.venv/\n
   git("init", "-q", "-b", "main");
   for (const [f, text] of Object.entries({ ".gitignore": ignore, "sum.cjs": "exports.add = (a, b) => a - b;\n", "check.cjs": "require('tool'); if (require('./sum.cjs').add(2, 2) !== 4) process.exit(1);\n", ...files })) put(f, text);
   git("add", "-A"); git("commit", "-q", "-m", "x");
-  const fight = async (command: string) => {
-    const store = new Store(dir); store.init();
+  const fight = async (command: string, folder = "") => {
+    const cwd = join(dir, folder), store = new Store(cwd); store.init();
     const w = store.load();
     w.party.push({ id: "smith", name: "Smith", adapter: "shell", adapterConfig: { command }, job: "fighter", tier: 2, level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
     w.enemies.push({ id: "q1", name: "x", kind: "orc", level: 2, description: "", status: "lurking", approved: true, budget: { gold: 2 }, criteria: [{ id: "works", description: "works", met: false, check: `"${process.execPath}" check.cjs` }] });
     store.save(w);
     const lines: string[] = [];
-    const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, onEvent: (l) => lines.push(l) });
+    const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd, onEvent: (l) => lines.push(l) });
     return { r, lines: lines.join("\n") };
   };
   return { dir, git, put, fight };
@@ -118,6 +118,18 @@ test("when it takes too long, or the player says so, half a folder is never left
     assert.deepEqual(await stop(), { brought: [], left: ["node_modules"] });
     assert.equal(existsSync(join(copy, "node_modules")), false);
   }
+});
+
+test("a guild in one folder of a bigger project gets that folder's packages and the shared ones", sh, async () => {
+  const p = project({ "apps/shop/sum.cjs": "exports.add = (a, b) => a - b;\n", "apps/shop/check.cjs": "require('tool'); require('own'); if (require('./sum.cjs').add(2, 2) !== 4) process.exit(1);\n" });
+  p.put("node_modules/tool/index.js", "1"); p.put("apps/shop/node_modules/own/index.js", "1");
+  const { r } = await p.fight(FIX, "apps/shop");
+  assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+  assert.deepEqual((await changes(r.instance!)).files, ["sum.cjs"]);
+  p.put("apps/shop/.env", "A=1"); p.put(".gitmodules", ""); p.put("apps/shop/check.cjs", "process.exit(1);\n");
+  p.git("add", "-A"); p.git("commit", "-qm", "modules");
+  const lost = (await p.fight(FIX, "apps/shop")).r.verdict.notes;
+  assert.match(lost, /never get your \.env,/); assert.match(lost, /submodules/);
 });
 
 test("a failed check says what the battle's copy was missing", sh, async () => {
