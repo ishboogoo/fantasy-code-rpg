@@ -21,7 +21,16 @@
 
   function updateWords() {
     const u = s.update, v = { v: u.version, p: u.percent };
-    return { idle: t('updCheck'), off: t('updOff'), checking: t('updChecking'), current: t('updCurrent'), downloading: t('updDownloading', v), ready: t('updReady', v), available: t('updAvailable', v), error: t('updError') }[u.status];
+    switch (u.status) {
+      case 'idle': return t('updCheck');
+      case 'off': return t('updOff');
+      case 'checking': return t('updChecking');
+      case 'current': return t('updCurrent');
+      case 'downloading': return t('updDownloading', v);
+      case 'ready': return t('updReady', v);
+      case 'available': return t('updAvailable', v);
+      default: return t('updError');
+    }
   }
 
   function draw(next) {
@@ -40,7 +49,8 @@
     text($('leave'), t('leave'));
     text($('guild'), open ? (s.playing.practice ? t('practiceTag') : s.playing.name) : '');
     $('bar-update').hidden = s.update.status !== 'ready' && s.update.status !== 'available';
-    text($('bar-update'), updateWords());
+    const notice = updateWords();
+    text($('bar-update'), notice);
 
     text($('play-title'), s.opening ? t('starting') : t('play'));
     text($('practice').querySelector('b'), t('practice'));
@@ -80,7 +90,7 @@
     $('again').disabled = busy;
 
     text($('version'), t('version', { v: s.version }));
-    text($('update'), updateWords());
+    text($('update'), notice);
     $('update').classList.toggle('ready', s.update.status === 'ready' || s.update.status === 'available');
     text($('lang'), s.lang === 'ja' ? 'English' : '日本語');
     $('lang').disabled = s.opening;

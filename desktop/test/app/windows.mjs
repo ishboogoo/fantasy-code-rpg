@@ -17,7 +17,7 @@ const shot = (page, name) => page.picture(join(pictures, `${name}.png`));
 const alive = async (pid) => (await listProcesses()).some((p) => p.pid === pid);
 const powershell = (c) => execFileSync("powershell.exe", ["-NoProfile", "-Command", c], { encoding: "utf8" }).trim();
 /** Programs running from the installed app's folder. */
-const ours = (dir) => powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
+const ours = (dir) => powershell(`Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
 // The start page runs the game's own tool check for a moment, so this waits for that to end too.
 const noNode = () => until("the game's server to be gone", () => !ours(dir).some((p) => p.startsWith("node.exe")), 30_000);
 const versionOf = (exe) => powershell(`(Get-Item '${exe}' -ErrorAction SilentlyContinue).VersionInfo.ProductVersion`).split(".").slice(0, 3).join("."); // Windows adds a fourth number
@@ -230,7 +230,19 @@ assert.ok(await fighting(game));
 await battleShots(app, home, game, "en");
 
 step("Closing during a battle asks first; 'Keep playing' keeps playing");
-const press = () => spawnSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${app.child.pid}).CloseMainWindow()`]);
+function press() {
+  const result = powershell(`(Get-Process -Id ${app.child.pid} -ErrorAction Stop).CloseMainWindow()`);
+  assert.equal(result, "True", "Windows must accept the close request");
+}
+async function closeAndCheck(label) {
+  const start = performance.now();
+  press();
+  await app.closed(30_000);
+  assert.equal(app.child.exitCode, 0, `${label} must exit normally after one close request`);
+  console.log(`${label} exited in ${Math.round(performance.now() - start)} ms including the native request`);
+  await until("everything to stop", () => ours(dir).length === 0, 20_000);
+  console.log(`${label} process cleanup confirmed after ${Math.round(performance.now() - start)} ms`);
+}
 press();
 await asks(home);
 await shot(home, "5-battle-question");
@@ -288,9 +300,22 @@ await home.click("#practice");
 game = await app.game();
 await wait(2000);
 await shot(game, "7-after-update");
-press();
-await app.closed(30_000);
-await until("everything to stop", () => ours(dir).length === 0, 20_000);
+await closeAndCheck("Practice guild");
+
+step("Close the idle launcher once after returning from a new practice guild");
+app = new App(exe, [], { env });
+home = await app.home();
+await until("the launcher", () => home.eval("!!document.getElementById('play-title').textContent"));
+await home.click("#practice");
+game = await app.game();
+await until("the practice title", () => game.eval("window.G && G.current() === 'title'"));
+game.close();
+await home.click("#leave");
+await atHome(home);
+await until("the launcher checks to finish", () => home.eval("!document.getElementById('again').disabled"));
+await noNode();
+home.close();
+await closeAndCheck("Idle launcher");
 
 step("Size, speed and memory");
 Object.assign(numbers, await measure(exe, [], { env }));
