@@ -26,6 +26,13 @@ export function settings(world: World): Settings {
   return (world.settings ??= { playStyle: "story" });
 }
 
+/** The game and its pane use the desktop language until this guild saves a choice. */
+export function playLanguage(world: World): "en" | "ja" {
+  const saved = world.settings?.language;
+  if (saved === "en" || saved === "ja") return saved;
+  return process.env.FCRPG_DESKTOP === "1" && process.env.FCRPG_DESKTOP_LANG === "ja" ? "ja" : "en";
+}
+
 export function needsApproval(world: World): boolean {
   return settings(world).playStyle !== "story";
 }

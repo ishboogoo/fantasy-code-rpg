@@ -1310,6 +1310,7 @@
     var partyBox = el('div'); right.appendChild(partyBox);
 
     function paint(data) {
+      if (!left.isConnected) return;
       scan.remove();
       var os = osKey(data.platform);
       (data.providers || []).forEach(function (p) {
@@ -1344,12 +1345,33 @@
         });
         card.appendChild(test);
         if (p.id === 'claude-code') {
-          var paneOn = !!G.state.pane, pane = el('div', 'panerow');
+          var paneOn = !!G.state.pane, pane = el('div', 'panerow'), version = 0;
           pane.appendChild(el('div', '', t('guildPane')));
-          pane.appendChild(el('div', 'quiet', t(paneOn ? 'guildPaneOn' : 'guildPaneHelp')));
-          var toggle = el('button', 'tinybtn', t(paneOn ? 'guildPaneRemove' : 'guildPaneAdd')); toggle.type = 'button';
+          var help = el('div', 'quiet'), toggle = el('button', 'tinybtn');
+          pane.appendChild(help); toggle.type = 'button';
+          function showPane(on) {
+            paneOn = G.state.pane = on;
+            help.textContent = t(on ? 'guildPaneOn' : 'guildPaneHelp');
+            toggle.textContent = t(on ? 'guildPaneRemove' : 'guildPaneAdd');
+          }
+          showPane(paneOn);
+          // Other games share this pane. Leave the rest of the form and its unsaved inputs alone.
+          var timer = setInterval(function () {
+            if (toggle.disabled) return;
+            var request = ++version;
+            G.api('/api/pane').then(function (r) {
+              if (request === version && typeof r.installed === 'boolean' && r.installed !== paneOn) showPane(r.installed);
+            }).catch(function () {});
+          }, 2000);
+          G.cleanup(function () { version++; clearInterval(timer); });
           toggle.addEventListener('click', function () {
-            G.cmd('pane', { on: !paneOn }).then(function () { G.toast(t(paneOn ? 'guildPaneRemoved' : 'guildPaneAdded')); G.go('setup', params); }).catch(function () {});
+            var request = ++version, on = !paneOn;
+            toggle.disabled = true;
+            G.cmd('pane', { on: on }).then(function () {
+              if (request !== version) return;
+              showPane(on);
+              G.toast(t(on ? 'guildPaneAdded' : 'guildPaneRemoved'));
+            }).catch(function () {}).finally(function () { toggle.disabled = false; });
           });
           pane.appendChild(toggle);
           card.appendChild(pane);

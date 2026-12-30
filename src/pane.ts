@@ -1,21 +1,25 @@
 // The guild pane: your guild beside the Claude Code chat (claude-pane/).
 //
 // The pane never talks to the game's server, so the one-time key stays between the game and its own page.
-// While the game runs, it writes one small file into the player's own config folder; the pane reads that file.
+// Each game writes a small display file. During an upgrade, older games still use their own pane folders.
 // The file holds what the pane draws and nothing else: no keys, prompts, commands, file names or AI settings.
 //
 // Claude Code loads a plugin folder it finds under ~/.claude/skills when a session starts, in the desktop app too
 // (https://code.claude.com/docs/en/plugins/create). So adding the pane is one press in Guild Setup, with no terminal.
 
-import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { refillMp } from "./economy.ts";
 import { CheckpointBook } from "./commands.ts";
 import { title } from "./rules.ts";
+import { playLanguage } from "./stages.ts";
 import { configDir } from "./trust.ts";
 import type { Need } from "./gate.ts";
 import type { Store } from "./store.ts";
@@ -33,43 +37,166 @@ const MARK = "feed.json";
 /** Claude Code's own folder. It has the same name on Windows. */
 export function claudeDir(env: NodeJS.ProcessEnv = process.env): string { return env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"); }
 export function paneDir(): string { return join(claudeDir(), "skills", NAME); }
-export function feedDir(): string { return join(configDir(), "pane"); }
+// Only the display files are shared, even with a separate FCRPG_CONFIG per project.
+export function feedDir(): string { return resolve(paneDir(), ".fcrpg-feeds"); }
+function feedPath(): string { return feedDir().replace(/\\/g, "/"); }
 
-function mark(): { madeBy?: string; feed?: string } | null {
+interface PaneMark { madeBy?: string; feed?: string; legacy?: string[] }
+function mark(): PaneMark | null {
   try {
     if (!lstatSync(paneDir()).isDirectory()) return null; // a link leads somewhere the game didn't make
-    return JSON.parse(readFileSync(join(paneDir(), MARK), "utf8")) as { madeBy?: string; feed?: string };
+    return JSON.parse(readFileSync(join(paneDir(), MARK), "utf8")) as PaneMark;
   } catch { return null; }
 }
 
 export function paneInstalled(): boolean { return mark()?.madeBy === "fantasy-code-rpg"; }
 
-function writePane(): void {
-  for (const f of FILES) {
-    mkdirSync(dirname(join(paneDir(), f)), { recursive: true });
-    cpSync(join(SHIPPED, f), join(paneDir(), f));
-  }
-  // Forward slashes work in Claude Code on Windows too, and need no escaping.
-  writeFileSync(join(paneDir(), MARK), JSON.stringify({ madeBy: "fantasy-code-rpg", feed: feedDir().replace(/\\/g, "/") }) + "\n");
+/** Earlier releases announced one absolute, local .../pane folder. Never use
+ * a previous game's path as a destination for writes or cleanup. */
+function oldFolders(m: PaneMark | null): string[] {
+  if (m?.madeBy !== "fantasy-code-rpg") return [];
+  const paths = [m.feed, ...(Array.isArray(m.legacy) ? m.legacy.slice(0, 3) : [])];
+  return [...new Set(paths.filter((p): p is string => typeof p === "string" && isAbsolute(p)
+    && !p.startsWith("//") && p.endsWith("/pane") && resolve(p).replace(/\\/g, "/") === p))].slice(0, 3);
 }
 
-/** Only ever on the player's own press in Guild Setup. */
-export function setPane(on: boolean): void {
-  if (on) {
-    if (!existsSync(claudeDir())) throw new Error("Claude Code hasn't been opened on this computer yet. Open it once, then try again.");
-    if (existsSync(paneDir()) && !paneInstalled()) throw new Error(`There is already a folder called ${NAME} in Claude Code's skills folder that the game didn't make, so nothing was changed.`);
-    writePane();
-  } else if (paneInstalled()) {
-    rmSync(paneDir(), { recursive: true, force: true });
+function writeMark(stage: string, legacy: string[], feed = feedPath()): void {
+  writeFileSync(join(stage, MARK), JSON.stringify({ madeBy: "fantasy-code-rpg", feed, legacy }) + "\n", { mode: 0o600 });
+}
+
+/** Assemble the files out of view. Publish a first install in one rename. On
+ * refresh, replace only shipped files, leaving any other files alone. */
+function writePane(stage: string): void {
+  for (const f of FILES) {
+    mkdirSync(dirname(join(stage, f)), { recursive: true });
+    copyFileSync(join(SHIPPED, f), join(stage, f), constants.COPYFILE_EXCL);
   }
+  // An explicit Add may reach this point before the next feed tick sees the
+  // old marker. Carry over only folders that have a running game.
+  writeMark(stage, activeFolders(olderGames(oldFolders(mark()))));
+  if (!existsSync(paneDir())) {
+    mkdirSync(dirname(paneDir()), { recursive: true });
+    renameSync(stage, paneDir());
+  } else {
+    for (const f of [...FILES, MARK]) {
+      mkdirSync(dirname(join(paneDir(), f)), { recursive: true });
+      renameSync(join(stage, f), join(paneDir(), f));
+    }
+  }
+}
+
+interface PaneLock { stage: string; release(): void }
+const OWNER = "fantasy-code-rpg";
+
+/** Signal zero only checks existence. A permissions error is not evidence of an exit. */
+function exited(pid: number): boolean {
+  try { process.kill(pid, 0); return false; }
+  catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; }
+}
+
+// A nonempty directory can be published atomically but cannot be replaced by
+// another game. Its only entry names the process and holds that game's staging area.
+function tryPaneLock(): PaneLock | undefined {
+  const lock = join(claudeDir(), ".fcrpg-guild.lock");
+  if (existsSync(lock)) {
+    try {
+      if (!lstatSync(lock).isDirectory()) return;
+      const owners = readdirSync(lock);
+      const owner = owners.length === 1 && /^fcrpg-([1-9]\d*)-([a-zA-Z0-9]{6})$/.exec(owners[0]!);
+      if (!owner || !exited(Number(owner[1]))) return;
+      // Claim this exact owner in place. If the recovering game also stops,
+      // the next waiter must find a marked owner, never an empty lock.
+      const abandoned = join(lock, owner[0]);
+      if (!lstatSync(abandoned).isDirectory() || readFileSync(join(abandoned, "owner"), "utf8") !== OWNER) return;
+      const retired = join(claudeDir(), "." + owner[0]);
+      if (existsSync(retired)) return;
+      const claimed = join(lock, `fcrpg-${process.pid}-${owner[2]}`);
+      renameSync(abandoned, claimed);
+      try { renameSync(lock, retired); }
+      catch (e) {
+        // A transient rename failure must not leave this live process as owner.
+        renameSync(claimed, abandoned);
+        throw e;
+      }
+      void rm(retired, { recursive: true, force: true }).catch(() => {});
+    } catch { return; } // another game got there first
+  }
+  const pending = mkdtempSync(join(claudeDir(), ".fcrpg-pane-"));
+  const owner = `fcrpg-${process.pid}-${pending.slice(-6)}`;
+  const marker = join(pending, owner, "owner");
+  function discard(): void {
+    if (existsSync(marker)) unlinkSync(marker);
+    if (existsSync(join(pending, owner))) rmdirSync(join(pending, owner));
+    rmdirSync(pending);
+  }
+  try {
+    mkdirSync(join(pending, owner));
+    writeFileSync(marker, OWNER);
+    renameSync(pending, lock);
+  } catch (e) {
+    discard();
+    if (["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes((e as NodeJS.ErrnoException).code ?? "")) return;
+    throw e;
+  }
+  return {
+    stage: join(lock, owner, "files"),
+    release() {
+      // Move the lock away before emptying it. POSIX permits replacing an empty directory.
+      renameSync(lock, pending);
+      if (existsSync(join(pending, owner, "files"))) {
+        void rm(pending, { recursive: true, force: true }).catch(() => {});
+      } else discard();
+    },
+  };
+}
+
+// Within this process, keep requests in click order even while waiting for a different game.
+let paneChanges = Promise.resolve();
+
+/** Only ever on the player's own press in Guild Setup. */
+export function setPane(on: boolean): Promise<void> {
+  const change = paneChanges.then(() => applyPaneChange(on));
+  paneChanges = change.catch(() => undefined); // report this error to its caller, then allow the next request
+  return change;
+}
+
+async function applyPaneChange(on: boolean): Promise<void> {
+  if (!existsSync(claudeDir())) {
+    if (!on) return;
+    throw new Error("Claude Code hasn't been opened on this computer yet. Open it once, then try again.");
+  }
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const lock = tryPaneLock();
+    if (!lock) { await delay(25); continue; }
+    try {
+      if (on) {
+        if (existsSync(paneDir()) && !paneInstalled()) throw new Error(`There is already a folder called ${NAME} in Claude Code's skills folder that the game didn't make, so nothing was changed.`);
+        if (!paneCurrent()) writePane(lock.stage);
+      } else if (paneInstalled()) {
+        // A game interrupted during cleanup must not leave a half-removed installation.
+        renameSync(paneDir(), lock.stage);
+        await rm(lock.stage, { recursive: true, force: true });
+      }
+      return;
+    } finally { lock.release(); }
+  }
+  throw new Error("The guild pane is busy. Try again in a moment.");
+}
+
+function paneCurrent(): boolean {
+  const installed = mark();
+  return installed?.feed === feedPath() && Array.isArray(installed.legacy)
+    && FILES.every((f) => { try { return readFileSync(join(SHIPPED, f)).equals(readFileSync(join(paneDir(), f))); } catch { return false; } });
 }
 
 /** A newer game brings a newer pane: bring an installed copy up to date. */
 export function refreshPane(): void {
-  if (!paneInstalled()) return;
-  const same = mark()?.feed === feedDir().replace(/\\/g, "/")
-    && FILES.every((f) => { try { return readFileSync(join(SHIPPED, f)).equals(readFileSync(join(paneDir(), f))); } catch { return false; } });
-  if (!same) writePane();
+  if (!paneInstalled() || paneCurrent()) return;
+  const lock = tryPaneLock();
+  if (!lock) return; // the other writer is updating or removing it
+  try {
+    if (paneInstalled() && !paneCurrent()) writePane(lock.stage);
+  } finally { lock.release(); }
 }
 
 // ---------- What it shows ----------
@@ -129,7 +256,7 @@ export function paneState(store: Store, live: Live | null): PaneState {
   const w = store.load();
   // Same refill the browser shows. This look does not write the guild file.
   for (const c of w.party) refillMp(c);
-  const lang = w.settings?.language === "ja" ? "ja" : "en";
+  const lang = playLanguage(w);
   const t = WORDS[lang];
   const name = (id: string): string => w.party.find((c) => c.id === id)?.name ?? id;
   const asks = new AskBook(store.chronicleDir).waiting();
@@ -221,9 +348,109 @@ const TAIL = 512 * 1024;
 
 export interface PaneFeed { tick(): void; stop(): void }
 
+// A session already open in Claude Code keeps the original, single-folder
+// reader. Give it short-lived display copies, never the other game's settings.
+const OLD_FILE = /^([1-9]\d*)-[a-z0-9]{8,10}\.json$/;
+const DISPLAY_KEYS = ["v", "lang", "guild", "needsTitle", "needs", "battle", "name", "hp", "max", "heroes",
+  "rank", "doing", "tone", "mp", "art", "w", "h", "paths", "note"];
+
+interface OlderGame { folder: string; text: string; time: Date }
+function activeFolders(games: Map<string, OlderGame>): string[] {
+  return [...new Set([...games.values()].map((g) => g.folder))];
+}
+
+function olderGames(folders: string[]): Map<string, OlderGame> {
+  const found = new Map<string, OlderGame>();
+  for (const folder of folders) {
+    try {
+      if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) continue;
+      for (const name of readdirSync(folder)) {
+        const match = OLD_FILE.exec(name);
+        if (!match || found.has(name) || exited(Number(match[1]))) continue;
+        try {
+          const path = join(folder, name), info = lstatSync(path);
+          if (!info.isFile() || info.size > 512_000 || Date.now() - info.mtimeMs >= 15_000) continue;
+          const state = JSON.parse(readFileSync(path, "utf8"));
+          if (state?.v !== 1 || typeof state.guild !== "string" || !Array.isArray(state.heroes)) continue;
+          found.set(name, { folder, text: JSON.stringify(state, DISPLAY_KEYS), time: info.mtime });
+          if (found.size === 3) return found;
+        } catch { /* closed or replaced during the read */ }
+      }
+    } catch { /* the previous game no longer has a feed */ }
+  }
+  return found;
+}
+
+/** Keep the original path available to newly loaded readers even if this
+ * process stops abruptly. On the last normal exit, hand back the single
+ * folder too, so sessions opened before the upgrade still get live updates. */
+function syncOlderGames(dir: string, known: string[], closing: boolean): void {
+  const installed = mark();
+  if (installed?.madeBy !== "fantasy-code-rpg" || installed.feed !== feedPath() || !lstatSync(dir).isDirectory()) return;
+  const local = resolve(configDir(), "pane").replace(/\\/g, "/");
+  const sources = [...new Set([...oldFolders(installed), ...known, local])];
+  const games = olderGames(sources);
+  const active = activeFolders(games);
+  const copies = readdirSync(dir).filter((name) => name.startsWith("old-") && OLD_FILE.test(name.slice(4)));
+  if (!active.length && !copies.length && !installed.legacy?.length) return;
+  const lock = tryPaneLock();
+  if (!lock) return;
+  try {
+    const current = mark();
+    if (current?.madeBy !== "fantasy-code-rpg" || current.feed !== feedPath() || !lstatSync(dir).isDirectory()) return;
+    const last = closing && !readdirSync(dir).some((name) => /^[1-9]\d*-[a-f0-9]{32}\.json$/.test(name));
+    for (const [name, game] of games) {
+      if (last) break;
+      const dest = join(dir, "old-" + name);
+      const info = lstatSync(dest, { throwIfNoEntry: false });
+      if (info && !info.isFile()) continue;
+      if (!info || info.mtime.getTime() !== game.time.getTime() || readFileSync(dest, "utf8") !== game.text) {
+        mkdirSync(lock.stage, { recursive: true });
+        const tmp = join(lock.stage, name);
+        writeFileSync(tmp, game.text, { mode: 0o600 });
+        utimesSync(tmp, game.time, game.time);
+        renameSync(tmp, dest);
+      }
+    }
+    const target = last ? active[0] ?? feedPath() : feedPath();
+    if (target !== current.feed || JSON.stringify(current.legacy) !== JSON.stringify(active)) {
+      mkdirSync(lock.stage, { recursive: true });
+      writeMark(lock.stage, active, target);
+      renameSync(join(lock.stage, MARK), join(paneDir(), MARK));
+    }
+    for (const name of copies) {
+      const file = join(dir, name);
+      if ((last || !games.has(name.slice(4))) && lstatSync(file, { throwIfNoEntry: false })?.isFile()) unlinkSync(file);
+    }
+  } finally { lock.release(); }
+}
+
+/** A desktop game can be stopped without getting a chance to remove its feed.
+ * A surviving game can retire it after a missed heartbeat and a confirmed exit. */
+function tidyFeeds(dir: string, starting: boolean): void {
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const name of readdirSync(dir)) {
+    const owner = /^([1-9]\d*)-[a-z0-9]+\.json(\.tmp)?$/.exec(name);
+    if (!owner || (!starting && (owner[2] || Number(owner[1]) === process.pid))) continue;
+    try {
+      const path = join(dir, name);
+      const stat = lstatSync(path);
+      if (!stat.isFile()) continue;
+      const age = Date.now() - stat.mtimeMs;
+      // Older writers only touch an unchanged file. Once deleted, a living
+      // writer cannot restore it after waking up.
+      if ((starting && age > 60_000 && !OLD_FILE.test(name)) || (age > TICK_MS && exited(Number(owner[1])))) unlinkSync(path);
+    } catch { /* the other game may have removed it already */ }
+  }
+}
+
 /** Keep this game's file up to date while it runs. Without the pane installed, this writes nothing. */
 export function startPaneFeed(store: Store, fighting: () => string | null): PaneFeed {
-  const file = join(feedDir(), `${process.pid}-${Date.now().toString(36)}.json`);
+  const dir = feedDir();
+  // Keep the last announced folders in memory across a remove/add. Nothing
+  // reads from them while the pane is off. Only live feeds go in the marker.
+  let previous = oldFolders(mark());
+  const file = join(dir, `${process.pid}-${randomUUID().replaceAll("-", "")}.json`);
   let offset = 0, partial = "", live: Live | null = null, last = "", stamp = "";
 
   const events = (): void => {
@@ -245,17 +472,31 @@ export function startPaneFeed(store: Store, fighting: () => string | null): Pane
     .map((p) => { try { return statSync(p).mtimeMs; } catch { return 0; } }).join() + JSON.stringify(live)
     + store.load().party.map((c) => c.mp && Date.now() - new Date(c.mp.lastRefill).getTime() >= c.mp.refillHours * 3_600_000 ? "1" : "0").join();
 
-  const drop = (): void => { try { unlinkSync(file); } catch { /* never written */ } last = stamp = ""; };
+  const drop = (): void => {
+    try { if (paneInstalled() && lstatSync(dir).isDirectory()) unlinkSync(file); } catch { /* already removed */ }
+    last = stamp = "";
+  };
   const tick = (): void => {
     try {
-      if (!paneInstalled() || !store.exists()) { if (last) drop(); return; }
+      const installed = mark();
+      if (installed?.madeBy !== "fantasy-code-rpg" || !store.exists()) { if (last) drop(); return; }
+      previous = [...new Set([...oldFolders(installed), ...previous])].slice(0, 3);
+      if (installed.feed !== feedPath() || !Array.isArray(installed.legacy)) refreshPane();
+      // Another game may create the feed folder first. Never follow a link
+      // or recreate the parent plugin if it was removed during this tick.
+      if (!existsSync(dir)) {
+        try { mkdirSync(dir, { mode: 0o700 }); }
+        catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
+      }
+      if (!lstatSync(dir).isDirectory()) return;
       events();
       if (live && !fighting() && Date.now() - live.at > QUIET_MS) live = null;
+      // Another game may have cleaned up this file while our process was asleep.
+      if (last && !existsSync(file)) last = stamp = "";
       const s = now();
       if (s !== stamp) {
         const text = JSON.stringify(paneState(store, live));
         if (text !== last) {
-          mkdirSync(feedDir(), { recursive: true, mode: 0o700 });
           writeFileSync(`${file}.tmp`, text, { mode: 0o600 });
           renameSync(`${file}.tmp`, file); // the pane never sees half a file
           last = text;
@@ -264,19 +505,23 @@ export function startPaneFeed(store: Store, fighting: () => string | null): Pane
       }
       const t = new Date();
       utimesSync(file, t, t); // "still running"
+      tidyFeeds(dir, false);
+      syncOlderGames(dir, previous, false);
     } catch { stamp = ""; } // a file being written or read right now: the next look, two seconds later, tries again
   };
 
   try {
     refreshPane();
-    // Files left by a game that was closed abruptly.
-    for (const f of existsSync(feedDir()) ? readdirSync(feedDir()) : []) {
-      const p = join(feedDir(), f);
-      if (/\.json(\.tmp)?$/.test(f) && Date.now() - statSync(p).mtimeMs > 60_000) unlinkSync(p);
-    }
+    if (paneInstalled()) tidyFeeds(dir, true);
+    tidyFeeds(join(configDir(), "pane"), true); // files left by versions that used a per-game feed
   } catch { /* the game matters more than its pane */ }
   tick();
   const timer = setInterval(tick, TICK_MS);
   timer.unref();
-  return { tick, stop() { clearInterval(timer); if (last) drop(); } };
+  return { tick, stop() {
+    clearInterval(timer);
+    if (!last) return;
+    drop();
+    try { syncOlderGames(dir, previous, true); } catch { /* shutdown never waits for the pane */ }
+  } };
 }

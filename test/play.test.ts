@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
+import { paneState } from "../src/pane.ts";
 import { startPlay } from "../src/play.ts";
 import { moveFor } from "../src/hooks.ts";
 import { baseXp } from "../src/rules.ts";
@@ -62,6 +63,7 @@ test("the desktop language is a fallback until a guild saves its own choice", as
     const res = await fetch(state, { headers });
     assert.equal(res.headers.get("content-language"), language);
     assert.equal((await res.json()).settings.language, language);
+    assert.equal(paneState(store, null).lang, language, "the guild pane follows the game");
   }
   await check("en"); // A standalone browser ignores the desktop preference.
   process.env.FCRPG_DESKTOP = "1";

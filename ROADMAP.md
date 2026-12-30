@@ -60,7 +60,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ **Page Check** and **Picture Notes** at the Treasure Vault | 🐗 | Heroes see the pages they make; you can write on the picture |
 | ✅ Heroes can run a quest's own checks while working | 👺 | `fcrpg check 2`; the final check still decides |
 | ✅ Mass-deletion alarm before Keep | 👺 | A second yes when a battle takes many files away |
-| ✅ Guild pane beside the Claude Code chat | 👺 | Shows the guild; it does not answer heroes |
+| Shared guild pane profiles and upgrades | 👺 | Under review. Shows up to three guilds without answering heroes. Keeps live guilds visible through upgrades, follows each game's language and restores updates after sleep. Supports separate settings, interrupted recovery and Japanese Windows paths. |
 | ✅ Private GitHub home, and a failed GitHub check sent back to the hero | 🐗 | [docs/GITHUB_HOME.md](docs/GITHUB_HOME.md) |
 | ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
 | ✅ Comparison test kit: the game against Claude Code alone | 🐗 | [bench/README.md](bench/README.md). No results yet |

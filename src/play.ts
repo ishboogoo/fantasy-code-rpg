@@ -29,7 +29,7 @@ import { overdriveOf } from "./overdrive.ts";
 import { setKnowledge } from "./stages.ts";
 import { QUEST_TYPES, proofOf, questTypeOf } from "./quests.ts";
 import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
-import { answer, request, setPlayStyle, settings, warRoom } from "./stages.ts";
+import { answer, playLanguage, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { isTrusted, projectSetup, setTrust } from "./trust.ts";
 import { gitSetup } from "./git.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
@@ -101,13 +101,6 @@ function draftOf(v: unknown): SpellDraft {
 
 /** A spell in a request: its id, its text, or the spell itself. */
 function spellIn(v: unknown): string | Spell | undefined { return !v ? undefined : typeof v === "object" ? v as Spell : String(v); }
-
-/** Use the desktop language until the player chooses one for this guild. Opening it never saves a default. */
-function playLanguage(w: World): "en" | "ja" {
-  const saved = w.settings?.language;
-  if (saved === "en" || saved === "ja") return saved;
-  return process.env.FCRPG_DESKTOP === "1" && process.env.FCRPG_DESKTOP_LANG === "ja" ? "ja" : "en";
-}
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
 export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []) {
@@ -759,7 +752,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { message: b.on === true ? "You trust this project." : "This project isn't trusted." };
       }
       case "pane": {
-        setPane(b.on === true);
+        await setPane(b.on === true);
         pane.tick();
         return { message: b.on === true ? "The guild pane is in Claude Code." : "The guild pane is gone from Claude Code." };
       }
@@ -866,6 +859,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!/^[\w-]+\.jpg$/.test(name) || !existsSync(file)) return send(404, "text/plain", "Not found");
         return send(200, TYPES[".jpg"], readFileSync(file));
       }
+      if (url.pathname === "/api/pane" && req.method === "GET") return send(200, "application/json", JSON.stringify({ installed: paneInstalled() }));
       if (url.pathname === "/api/state") {
         const state = snapshot(store, council, { fighting, sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []));
         res.setHeader("content-language", state.settings.language);

@@ -1,13 +1,20 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { AskBook } from "../src/asks.ts";
 import { claudeDir, feedDir, follow, lookOf, paneDir, paneInstalled, paneState, setPane, startPaneFeed, type Live, type PaneState } from "../src/pane.ts";
 import { startPlay } from "../src/play.ts";
 import { Store } from "../src/store.ts";
+import { testEnv } from "./support/fake-cli.ts";
+import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
 const hero = (id: string, name: string, more: Record<string, unknown> = {}) => ({ id, name, adapter: "anthropic-api" as const, job: "fighter" as const, tier: 1 as const, level: 2, xp: 0, totalXp: 0,
   records: {}, status: [], recruitedAt: "", adapterConfig: { baseUrl: "https://secret.example", apiKey: "sk-secret" }, ...more });
@@ -62,38 +69,230 @@ test("the battle is followed from the events", () => {
   assert.equal(follow(l, ev({ type: "battle_end" })), null);
 });
 
-test("adding the pane touches only its own folder, and never one the game didn't make", () => {
-  rmSync(claudeDir(), { recursive: true, force: true });
-  assert.throws(() => setPane(true), /hasn't been opened/);
+test("adding the pane touches only its own folder, and never one the game didn't make", async (t) => {
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(mkdtempSync(join(tmpdir(), "sp-first-")), "claude"));
+  await assert.rejects(setPane(true), /hasn't been opened/);
   mkdirSync(claudeDir(), { recursive: true });
-  setPane(true);
+  await setPane(true);
   assert.equal(paneInstalled(), true);
   assert.deepEqual(readdirSync(claudeDir()), ["skills"]);
   assert.equal(readFileSync(join(paneDir(), "hooks", "register.js"), "utf8"), readFileSync(new URL("../claude-pane/hooks/register.js", import.meta.url), "utf8"));
-  setPane(false);
+  await setPane(false);
   assert.equal(existsSync(paneDir()), false);
 
   mkdirSync(paneDir(), { recursive: true });
   writeFileSync(join(paneDir(), "mine.txt"), "the player's own");
-  assert.throws(() => setPane(true), /didn't make/);
-  setPane(false);
+  await assert.rejects(setPane(true), /didn't make/);
+  await setPane(false);
   assert.ok(existsSync(join(paneDir(), "mine.txt")), "someone else's folder stays");
-  rmSync(paneDir(), { recursive: true });
+  await rm(paneDir(), { recursive: true });
 });
 
-test("a link in place of the pane's folder is left alone", () => {
+test("a quick remove and add leaves the guild pane installed", async (t) => {
+  testEnv(t, "CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "sp-pane-order-")));
+  await setPane(true);
+  await Promise.all([setPane(false), setPane(true)]);
+  assert.equal(paneInstalled(), true);
+  assert.equal(readFileSync(join(paneDir(), "hooks", "register.js"), "utf8"), readFileSync(new URL("../claude-pane/hooks/register.js", import.meta.url), "utf8"));
+  await setPane(false);
+  assert.equal(existsSync(paneDir()), false);
+});
+
+/** Separate game processes, joined through the same settings command used by Guild Setup. */
+async function openGuild(t: TestContext, project: string, config = process.env.FCRPG_CONFIG) {
+  const child = fork(new URL("./support/pane-game.ts", import.meta.url), [project], {
+    execArgv: [], windowsHide: true, env: { ...process.env, FCRPG_CONFIG: config },
+  });
+  const exited = once(child, "exit");
+  const close = async () => {
+    if (child.connected) child.disconnect();
+    await exited;
+  };
+  t.after(close);
+  const url = await Promise.race([
+    once(child, "message").then(([address]) => new URL(address)),
+    exited.then(() => { throw new Error("The test game closed before it was ready."); }),
+  ]);
+  const change = async (on: boolean) => {
+    const response = await fetch(new URL("/api/cmd", url), {
+      method: "POST", headers: { "x-fcrpg-token": url.searchParams.get("t")! }, body: JSON.stringify({ cmd: "pane", on }),
+    });
+    const result = await response.json() as { ok: boolean; message: string };
+    assert.ok(result.ok, result.message);
+  };
+  const interrupt = async () => { child.kill("SIGKILL"); await exited; };
+  return { pid: child.pid!, change, close, interrupt };
+}
+
+test("separate games share the pane, restore a missing feed and close independently", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "shared guild 夢-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "config"));
+  mkdirSync(claudeDir());
+  const [a, b] = await Promise.all([openGuild(t, join(root, "Avalon")), openGuild(t, join(root, "Briar"))]);
+  assert.notEqual(a.pid, b.pid);
+  const guilds = () => feeds().filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(feedDir(), f), "utf8")).guild).sort();
+  for (let round = 0; round < 3; round++) {
+    await Promise.all([a.change(true), b.change(true)]);
+    assert.deepEqual(guilds(), ["Avalon", "Briar"]);
+    await Promise.all([a.change(false), b.change(false)]);
+    assert.equal(existsSync(paneDir()), false);
+    assert.deepEqual(guilds(), []);
+  }
+  await Promise.all([a.change(true), b.change(true)]);
+  const old = join(feedDir(), feeds().find((f) => f.startsWith(a.pid + "-"))!);
+  unlinkSync(old); // another game cleaned up this stale file while Avalon was asleep
+  for (let i = 0; i < 100 && !existsSync(old); i++) await delay(100);
+  assert.deepEqual(guilds(), ["Avalon", "Briar"]);
+  await a.close();
+  assert.deepEqual(guilds(), ["Briar"]);
+  assert.ok(paneInstalled());
+  const c = await openGuild(t, join(root, "Cedar"));
+  assert.deepEqual(guilds(), ["Briar", "Cedar"]);
+  await c.interrupt();
+  await waitFor(async () => feeds().length === 1, 12000, "the stopped game's feed to disappear");
+  assert.deepEqual(guilds(), ["Briar"]);
+  await b.change(false);
+  assert.deepEqual(guilds(), []);
+  assert.deepEqual(readdirSync(claudeDir()), ["skills"]);
+});
+
+test("one installed pane shows games with separate configuration folders, even after the latest game closes", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "guild's profiles 夢-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "settings A"));
+  mkdirSync(claudeDir());
+  // A single guild shows its heroes without a project heading.
+  const store = new Store(join(root, "Avalon"));
+  store.init();
+  const world = store.load();
+  world.party.push(hero("aria", "Aria", { adapter: "mock", adapterConfig: {} }));
+  store.save(world);
+  const a = await openGuild(t, join(root, "Avalon"));
+  await a.change(true);
+  const p = await pane(null);
+  await p.fire("command.run");
+  const visible = async () => {
+    await p.tick();
+    const text = p.words(await p.draw());
+    return ["Aria", "Briar"].filter((name) => text.includes(name));
+  };
+  assert.deepEqual(await visible(), ["Aria"]);
+  const b = await openGuild(t, join(root, "Briar"), join(root, "設定 B"));
+  assert.deepEqual(await visible(), ["Aria", "Briar"], "opening a project keeps the first guild visible");
+  for (const [profile, project] of [["settings A", "Avalon"], ["設定 B", "Briar"]] as const) {
+    const records = join(root, profile, "guilds");
+    const names = readdirSync(records);
+    assert.equal(names.length, 1, "each profile keeps its own guild record");
+    assert.ok(readFileSync(join(records, names[0]!), "utf8").trim().toLowerCase().endsWith(project.toLowerCase()));
+    assert.equal(existsSync(join(root, profile, "pane")), false);
+  }
+  await Promise.all([a.change(true), b.change(true)]);
+  assert.deepEqual(await visible(), ["Aria", "Briar"]);
+  await b.close();
+  assert.deepEqual(await visible(), ["Aria"]);
+  await a.change(false);
+  assert.deepEqual(await visible(), []);
+});
+
+test("two games recover a pane even if the first recovery was interrupted", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "pane-recovery-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "config"));
+  mkdirSync(claudeDir());
+  const interrupt = async (step: "install" | "recovery") => {
+    const worker = fork(new URL("./support/interrupt-pane.ts", import.meta.url), [step], { execArgv: [], windowsHide: true });
+    const [code] = await once(worker, "exit");
+    assert.equal(code, step === "install" ? 73 : 74, `stopped during ${step}`);
+    assert.equal(existsSync(paneDir()), false, "no partial installation");
+  };
+  await interrupt("install");
+  await interrupt("recovery");
+  const lock = join(claudeDir(), ".fcrpg-guild.lock");
+  assert.equal(readdirSync(lock).length, 1, "the next game still has a known owner to check");
+
+  const [a, b] = await Promise.all([openGuild(t, join(root, "Avalon")), openGuild(t, join(root, "Briar"))]);
+  await Promise.all([a.change(true), b.change(true)]);
+  assert.equal(paneInstalled(), true);
+  assert.equal(readFileSync(join(paneDir(), "hooks", "register.js"), "utf8"), readFileSync(new URL("../claude-pane/hooks/register.js", import.meta.url), "utf8"));
+  assert.equal(existsSync(lock), false);
+  await a.change(false);
+});
+
+test("startup refresh leaves an active writer alone and a later game recovers its abandoned lock", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "pane-owner-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "config"));
+  mkdirSync(claudeDir());
+  const owner = await openGuild(t, join(root, "Avalon"));
+  await owner.change(true);
+  const lock = join(claudeDir(), ".fcrpg-guild.lock");
+  mkdirSync(lock);
+  const holder = join(lock, `fcrpg-${owner.pid}-abcdef`);
+  mkdirSync(holder);
+  writeFileSync(join(holder, "owner"), "fantasy-code-rpg");
+  const extra = join(paneDir(), "notes.txt");
+  writeFileSync(extra, "keep me");
+  const hook = join(paneDir(), "hooks", "register.js");
+  writeFileSync(hook, "// older version");
+  startPaneFeed(guild(), () => null).stop();
+  assert.equal(readFileSync(hook, "utf8"), "// older version");
+  await owner.close();
+  writeFileSync(join(holder, "owner"), "unrelated");
+  startPaneFeed(guild(), () => null).stop();
+  assert.equal(readFileSync(join(holder, "owner"), "utf8"), "unrelated");
+  assert.equal(readFileSync(hook, "utf8"), "// older version");
+  writeFileSync(join(holder, "owner"), "fantasy-code-rpg");
+  startPaneFeed(guild(), () => null).stop();
+  assert.match(readFileSync(hook, "utf8"), /export function register/);
+  assert.equal(readFileSync(extra, "utf8"), "keep me");
+  assert.equal(existsSync(lock), false);
+  await setPane(false);
+});
+
+test("Guild Setup follows another game's pane changes without replacing the form", { skip: skipBrowser }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "pane-setup-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "config"));
+  mkdirSync(claudeDir());
+  const other = await openGuild(t, join(root, "Briar"));
+  const server = await startPlay(join(guild().root, ".."), 0);
+  try {
+    await withGame(server.url, async (page) => {
+      // Keep provider discovery offline. The pane state and commands use the real game servers.
+      await page(`(() => {
+        const api = G.api;
+        G.api = (path, body) => path === "/api/providers" ? Promise.resolve({ providers: [
+          { id: "claude-code", label: "Claude Code", kind: "cli", status: "ready" },
+          { id: "sample", label: "Example", kind: "api", status: "ready" }
+        ] }) : api(path, body);
+        return G.go('setup').then(() => true);
+      })()`);
+      const label = (text: string) => waitFor(async () => await page("document.querySelector('.panerow button')?.textContent") === text, 10000, text);
+      await label("ADD THE PANE");
+      await page("document.querySelector('.pcard input').value = 'unsaved'");
+      await other.change(true);
+      await label("REMOVE THE PANE");
+      await other.change(false);
+      await label("ADD THE PANE");
+      assert.equal(await page("document.querySelector('.pcard input').value"), "unsaved");
+    });
+  } finally { server.close(); }
+});
+
+test("a link in place of the pane's folder is left alone", async () => {
   mkdirSync(join(claudeDir(), "skills"), { recursive: true });
   const elsewhere = mkdtempSync(join(tmpdir(), "sp-elsewhere-"));
   writeFileSync(join(elsewhere, "feed.json"), JSON.stringify({ madeBy: "fantasy-code-rpg" }));
   // A directory junction needs no special symlink privileges on Windows.
   const windows = process.platform === "win32";
   symlinkSync(elsewhere, paneDir(), windows ? "junction" : "dir");
-  assert.throws(() => setPane(true), /didn't make/);
-  setPane(false);
+  await assert.rejects(setPane(true), /didn't make/);
+  await setPane(false);
   assert.deepEqual(readdirSync(elsewhere), ["feed.json"]);
   assert.ok(existsSync(paneDir()), "the link is still there");
   if (windows) rmdirSync(paneDir());
-  else rmSync(paneDir());
+  else unlinkSync(paneDir());
 });
 
 test("the game writes for the pane only when it's installed, never its key, and tidies up", async () => {
@@ -102,8 +301,9 @@ test("the game writes for the pane only when it's installed, never its key, and 
   assert.deepEqual(feeds(), []);
   quiet.stop();
 
-  mkdirSync(feedDir(), { recursive: true });
-  const left = join(feedDir(), "1-old.json");
+  const legacy = join(process.env.FCRPG_CONFIG!, "pane");
+  mkdirSync(legacy, { recursive: true });
+  const left = join(legacy, "1-old.json");
   writeFileSync(left, "{}"); utimesSync(left, 1, 1);
   const server = await startPlay(join(store.root, ".."), 0);
   try {
@@ -123,15 +323,142 @@ test("the game writes for the pane only when it's installed, never its key, and 
     await cmd(true);
   } finally { server.close(); }
   assert.deepEqual(feeds(), [], "closing the game takes its file away");
-  setPane(false);
+  await setPane(false);
 });
 
-test("a newer game brings an installed pane up to date", () => {
-  setPane(true);
+test("two guilds started by one process in the same millisecond keep distinct feeds", async (t) => {
+  testEnv(t, "CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "pane-same-time-")));
+  testEnv(t, "FCRPG_CONFIG", mkdtempSync(join(tmpdir(), "pane-profiles-")));
+  await setPane(true);
+  const a = guild(), b = guild(), now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const first = startPaneFeed(a, () => null), second = startPaneFeed(b, () => null);
+  try {
+    assert.equal(feeds().length, 2);
+    first.stop();
+    assert.equal(feeds().length, 1);
+  } finally { first.stop(); second.stop(); await setPane(false); }
+});
+
+test("an upgrade keeps the old game visible, follows its changes and hands the pane back on close", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "guild upgrade 夢-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "new"));
+  mkdirSync(claudeDir());
+  await setPane(true);
+  const old = join(root, "old", "pane"), marker = join(paneDir(), "feed.json");
+  mkdirSync(old, { recursive: true });
+  const file = join(old, `${process.pid}-${Date.now().toString(36)}.json`);
+  const previous = () => writeFileSync(marker, JSON.stringify({ madeBy: "fantasy-code-rpg", feed: old.replace(/\\/g, "/") }));
+  previous();
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(state({ guild: "Oak", note: "old status" })), privateNote: "never copy" }));
+  const feed = startPaneFeed(guild(), () => null);
+  try {
+    const view = await pane(null);
+    await view.fire("command.run");
+    const words = async () => { await view.tick(); return view.words(await view.draw()); };
+    assert.match(await words(), /old status/);
+    assert.match(await words(), /Rook/);
+    assert.equal(feeds().length, 2, "a session still running the single-folder reader sees both files");
+    const copy = join(feedDir(), feeds().find((n) => n.startsWith("old-"))!);
+    assert.doesNotMatch(readFileSync(copy, "utf8"), /never copy/);
+    writeFileSync(file, state({ note: "direct update" }));
+    assert.match(await words(), /direct update/, "the updated reader does not need the new game to keep copying");
+    previous(); // an older game has refreshed the installed copy again
+    writeFileSync(file, state({ guild: "Oak", note: "changed status" }));
+    feed.tick();
+    assert.equal((await words()).split("changed status").length, 2, "exactly one copy of the updated status");
+    await setPane(false);
+    feed.tick();
+    assert.equal(paneInstalled(), false);
+    unlinkSync(file); // the older game also sees the removal
+    await setPane(true);
+    feed.tick();
+    assert.equal(feeds().length, 1);
+    writeFileSync(file, state({ note: "returned" }));
+    feed.tick();
+    assert.match(await words(), /returned/, "a delayed old writer reappears after a reinstall");
+    feed.stop();
+    assert.equal(JSON.parse(readFileSync(marker, "utf8")).feed, old.replace(/\\/g, "/"));
+    writeFileSync(file, state({ note: "still running" }));
+    assert.match(await words(), /still running/);
+    assert.doesNotMatch(await words(), /Rook/);
+  } finally { feed.stop(); await setPane(false); }
+  assert.match(readFileSync(file, "utf8"), /still running/);
+});
+
+test("a sleeping older game keeps its file, resumes and closes without leaving a duplicate", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "pane-sleep-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "config"));
+  mkdirSync(claudeDir());
+  await setPane(true);
+  const old = join(root, "config", "pane");
+  mkdirSync(old, { recursive: true });
+  const file = join(old, `${process.pid}-${Date.now().toString(36)}.json`);
+  writeFileSync(file, state({ note: "awake" }));
+  utimesSync(file, 1, 1);
+  const feed = startPaneFeed(guild(), () => null);
+  try {
+    assert.ok(existsSync(file), "older games cannot restore an unchanged file after sleep");
+    assert.equal(feeds().length, 1);
+    utimesSync(file, new Date(), new Date());
+    feed.tick();
+    assert.equal(feeds().length, 2);
+    unlinkSync(file);
+    feed.tick();
+    assert.equal(feeds().length, 1);
+    assert.deepEqual(JSON.parse(readFileSync(join(paneDir(), "feed.json"), "utf8")).legacy, []);
+  } finally { feed.stop(); await setPane(false); }
+});
+
+test("a busy upgrade retries the old feed path without touching another profile's files", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "pane-upgrade-"));
+  testEnv(t, "CLAUDE_CONFIG_DIR", join(root, "claude"));
+  testEnv(t, "FCRPG_CONFIG", join(root, "current"));
+  mkdirSync(claudeDir());
+  await setPane(true);
+  const marker = join(paneDir(), "feed.json"), old = join(root, "previous", "pane");
+  mkdirSync(old, { recursive: true });
+  const other = join(old, "1-old.json");
+  writeFileSync(other, "untouched"); utimesSync(other, 1, 1);
+  writeFileSync(marker, JSON.stringify({ madeBy: "fantasy-code-rpg", feed: old }));
+  const lock = join(claudeDir(), ".fcrpg-guild.lock");
+  mkdirSync(lock);
+  const feed = startPaneFeed(guild(), () => null);
+  try {
+    assert.equal(JSON.parse(readFileSync(marker, "utf8")).feed, old);
+    rmdirSync(lock);
+    feed.tick();
+    assert.equal(JSON.parse(readFileSync(marker, "utf8")).feed, feedDir().replace(/\\/g, "/"));
+    assert.equal(feeds().length, 1);
+    assert.equal(readFileSync(other, "utf8"), "untouched");
+  } finally { feed.stop(); await setPane(false); }
+});
+
+test("the shared feed never writes or tidies through a directory link", async (t) => {
+  testEnv(t, "CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "pane-link-")));
+  testEnv(t, "FCRPG_CONFIG", mkdtempSync(join(tmpdir(), "pane-profiles-")));
+  await setPane(true);
+  const elsewhere = mkdtempSync(join(tmpdir(), "other-"));
+  const old = join(elsewhere, "1-old.json");
+  writeFileSync(old, "leave alone"); utimesSync(old, 1, 1);
+  symlinkSync(elsewhere, feedDir(), process.platform === "win32" ? "junction" : "dir");
+  const feed = startPaneFeed(guild(), () => null);
+  try {
+    assert.deepEqual(readdirSync(elsewhere), ["1-old.json"]);
+  } finally { feed.stop(); await setPane(false); }
+  assert.equal(readFileSync(old, "utf8"), "leave alone");
+});
+
+test("a newer game brings an installed pane up to date", async (t) => {
+  testEnv(t, "CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "ギルド 夢-")));
+  await setPane(true);
   writeFileSync(join(paneDir(), "hooks", "register.js"), "// an older pane");
   startPaneFeed(guild(), () => null).stop();
   assert.match(readFileSync(join(paneDir(), "hooks", "register.js"), "utf8"), /export function register/);
-  setPane(false);
+  await setPane(false);
+  assert.equal(existsSync(paneDir()), false);
 });
 
 test("the pane's heroes wear the same looks as in the browser", () => {
@@ -150,19 +477,24 @@ type Hook = (api: unknown, e: Record<string, unknown>, next: (e: unknown) => unk
 interface Node { type: string; props: Record<string, unknown>; children: unknown[] }
 
 /** `claude plugin validate` and a real session were tried by hand; this keeps the pane's own logic honest without Claude Code. */
-async function pane(files: Record<string, { text: string; age?: number }>, saved: Record<string, unknown> = {}) {
-  const where = "../claude-pane/hooks/register.js";
+async function pane(files: Record<string, { text: string; age?: number }> | null, saved: Record<string, unknown> = {}) {
+  // With no fixture files, run the installed hook against the game servers' actual feeds.
+  const where = files ? "../claude-pane/hooks/register.js" : pathToFileURL(join(paneDir(), "hooks", "register.js")).href;
   const mod = await import(`${where}?${Math.random()}`) as { register(on: unknown): void };
   const hooks = new Map<string, Hook>();
   const calls: string[] = [];
   let timer: (() => Promise<void>) | undefined;
   const call = <T>(name: string, fn: (...a: never[]) => T) => (...a: never[]): T => { calls.push(name); return fn(...a); };
   const api = {
-    plugin: { root: "/plugin" },
-    clock: { every: call("clock.every", (_ms: number, f: () => Promise<void>) => { timer = f; }), now: async () => 1_000_000 },
-    fs: {
+    plugin: { root: files ? "/plugin" : paneDir() },
+    clock: { every: call("clock.every", (_ms: number, f: () => Promise<void>) => { timer = f; }), now: async () => files ? 1_000_000 : Date.now() },
+    fs: files ? {
       read: async (p: string) => { if (p === "/plugin/feed.json") return JSON.stringify({ feed: "/feed" }); const f = files[p.replace("/feed/", "")]; if (!f) throw new Error("ENOENT"); return f.text; },
       list: async () => Object.entries(files).map(([name, f]) => ({ name, kind: "file", mtimeMs: 1_000_000 - (f.age ?? 0) })),
+    } : {
+      read: async (p: string) => readFileSync(p, "utf8"),
+      list: async (dir: string) => readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile())
+        .map(({ name }) => ({ name, kind: "file", mtimeMs: statSync(join(dir, name)).mtimeMs })),
     },
     store: { get: async (k: string) => saved[k], set: async (k: string, v: unknown) => { saved[k] = v; } },
     command: { register: async () => undefined },

@@ -628,6 +628,7 @@ window.I18N = {
 // is applied in the browser so the server can keep sending English strings.
 // Keys match the engine's exact wording (src/stages.ts, src/party.ts).
 window.ENGINE_JA = {
+  'The guild pane is busy. Try again in a moment.': 'ギルドの表示を変更中です。少し待ってからもう一度お試しください。',
   "These were made from the game's own parts instead.": '代わりに、ゲームの部品で作りました。',
   "Made from the game's own parts.": 'ゲームの部品で作りました。',
   ' picked the parts.': 'が部品を選びました。',
