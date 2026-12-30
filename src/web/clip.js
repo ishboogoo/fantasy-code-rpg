@@ -228,12 +228,12 @@
       o.connect(v); v.connect(out); o.start(at); o.stop(at + dur + .03);
     }
     for (var i = 0; i * long < s.won + .5; i++) {
-      note(th.leadType, th.lead[i % th.lead.length], from + i * long, long * .86, th.leadGain * .45);
-      note(th.bassType, th.bass[i % th.bass.length], from + i * long, long * .92, th.bassGain * .6);
+      note(th.leadType, th.lead[i % th.lead.length], from + i * long, long * .86, th.leadGain * .8);
+      note(th.bassType, th.bass[i % th.bass.length], from + i * long, long * .92, th.bassGain * 1.1);
     }
     var a = from + s.won + 1;
-    [[67, 0, .16], [72, .18, .16], [76, .36, .16], [79, .54, .4], [77, 1.0, .2], [81, 1.24, .5], [79, 1.9, .2], [83, 2.14, .3], [84, 2.5, 1.1]].forEach(function (n) { note('square', n[0], a + n[1], n[2], .08); });
-    [[48, 0, .5], [52, .54, .44], [53, 1.0, .8], [55, 1.9, .55], [48, 2.5, 1.2], [60, 2.5, 1.2]].forEach(function (n) { note('triangle', n[0], a + n[1], n[2], .13); });
+    [[67, 0, .16], [72, .18, .16], [76, .36, .16], [79, .54, .4], [77, 1.0, .2], [81, 1.24, .5], [79, 1.9, .2], [83, 2.14, .3], [84, 2.5, 1.1]].forEach(function (n) { note('square', n[0], a + n[1], n[2], .15); });
+    [[48, 0, .5], [52, .54, .44], [53, 1.0, .8], [55, 1.9, .55], [48, 2.5, 1.2], [60, 2.5, 1.2]].forEach(function (n) { note('triangle', n[0], a + n[1], n[2], .24); });
   }
   function soundOf(b) {
     return b.kind === 'move' ? (b.move === 'SCAN' || b.move === 'USE' || b.move === 'TRIAL' ? 'slash' : 'spell') : b.kind === 'block' ? 'cancel' : b.kind === 'hit' ? (b.by > 1 ? 'crit' : 'slash')
@@ -278,9 +278,11 @@
         if (opts.sound) {
           var Ctx = window.AudioContext || window.webkitAudioContext;
           if (Ctx) {
-            ctx = new Ctx(); out = ctx.createGain(); out.gain.value = .8;
-            var tape = ctx.createMediaStreamDestination(); out.connect(tape); stream.addTrack(tape.stream.getAudioTracks()[0]);
-            if (opts.aloud) { var room = ctx.createGain(); room.gain.value = .4; out.connect(room); room.connect(ctx.destination); }
+            ctx = new Ctx(); out = ctx.createGain(); out.gain.value = 1.8;
+            // As loud as other videos in a feed, and the limiter keeps a big hit from crackling.
+            var level = ctx.createDynamicsCompressor(); level.threshold.value = -12; level.ratio.value = 12; level.attack.value = .002; out.connect(level);
+            var tape = ctx.createMediaStreamDestination(); level.connect(tape); stream.addTrack(tape.stream.getAudioTracks()[0]);
+            if (opts.aloud) { var room = ctx.createGain(); room.gain.value = .3; level.connect(room); room.connect(ctx.destination); }
           }
         }
         // A browser that keeps sound locked never answers. The clip is then made without sound instead of waiting for ever.
