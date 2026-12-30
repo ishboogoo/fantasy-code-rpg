@@ -162,6 +162,8 @@ export interface Verdict {
 export interface InstanceInfo {
   branch: string;
   path: string;
+  /** Where the project sits in that copy, when it is one folder of a bigger git project ("apps/shop"). */
+  folder?: string;
   /** The commit the battle started from (the first save point). */
   base: string;
   /** Commits made after each hero's turn, oldest first. */

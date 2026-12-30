@@ -56,7 +56,7 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
     const mixed = old.code === 0 ? await git("--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--", ...tests) : old;
     if (mixed.code !== 0) return [];
     for (const k of checks) {
-      const r = await runShell(k.check!, { cwd: inst.path, timeoutMs: minutes * 60_000, env: { ...process.env, FCRPG_BASE: inst.base } });
+      const r = await runShell(k.check!, { cwd: inst.folder ? join(inst.path, inst.folder) : inst.path, timeoutMs: minutes * 60_000, env: { ...process.env, FCRPG_BASE: inst.base } });
       if (!r.timedOut) tries.push({ check: k.check!, tests, passesOnOldCode: r.code === 0 });
     }
   } finally {
