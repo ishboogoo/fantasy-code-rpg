@@ -70,6 +70,10 @@ for (const name of ["spawn", "spawnSync", "execFile", "execFileSync"]) {
     return real.call(this, file, args, pass(options) ?? {}, ...(done ? [done] : []));
   };
 }
+// Node 24 and later hand each test file an empty --allow-fs-read=, which the new Node then refuses to start with.
+// It allows nothing, so leaving it out changes no limit. The test runner keeps its own copy of spawn, so this sits underneath.
+const begin = cp.ChildProcess.prototype.spawn;
+cp.ChildProcess.prototype.spawn = function (o) { return begin.call(this, Array.isArray(o?.args) ? { ...o, args: o.args.filter((a) => a !== "--allow-fs-read=") } : o); };
 for (const name of ["exec", "execSync"]) {
   const real = cp[name];
   cp[name] = function (line, options, done) {

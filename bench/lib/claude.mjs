@@ -119,16 +119,18 @@ export async function planUse(model) {
   return meters((await claude(["-p", "Reply with the word OK.", ...small(model), "--tools", ""], { cwd: OWN, timeoutMs: 90_000 })).out);
 }
 
-/** Node 24 and later pass an empty --allow-fs-read to each test file, so npm test cannot run inside the fence. */
-export async function fenceRunsTests() {
+/** Whether npm test works inside the limits on this computer. A new Node can change that, so try it before anything is spent. Returns what went wrong, or nothing. */
+export async function testsBlocked() {
   const top = realpathSync.native(mkdtempSync(join(tmpdir(), "fcrpg-fence-")));
   const root = join(top, "run"), dir = join(root, "project");
   mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), `{ "scripts": { "test": "node --test" } }`);
   writeFileSync(join(dir, "a.test.mjs"), `import { test } from "node:test"; test("works", () => {});\n`);
   setUpGuard();
+  const at = { cwd: dir, env: cleanEnv(limits(root)), timeoutMs: 60_000 };
   try {
-    const r = await run(process.execPath, ["--test"], { cwd: dir, env: cleanEnv(limits(root)), timeoutMs: 30_000 });
-    return r.code === 0;
+    const r = await (win ? run("cmd", ["/d", "/s", "/c", "npm test"], at) : run("npm", ["test"], at));
+    return r.code === 0 ? "" : (r.out + r.err).split("\n").find((l) => /rror|argument|denied|restricted/.test(l))?.trim() || `npm test ended with ${r.code}`;
   } finally { wipe(top); }
 }
 
