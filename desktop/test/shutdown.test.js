@@ -89,6 +89,28 @@ test('failed cleanup never approves a close', async () => {
   assert.equal(shutdown.closing, false);
 });
 
+test('only an explicit idle reply from the guild skips the stop question', async (t) => {
+  const game = new Game({});
+  game.child = { pid: 42 };
+  game.link = { origin: 'http://127.0.0.1:47470', key: 'play-key' };
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ busy: false }));
+  assert.equal(await game.busy(), false);
+  const [url, options] = request.mock.calls[0].arguments;
+  assert.equal(url, game.link.origin + '/api/busy');
+  assert.equal(options.headers['x-fcrpg-token'], game.link.key);
+  assert.equal(options.redirect, 'error');
+  assert.ok(options.signal instanceof AbortSignal);
+  for (const reply of [
+    Response.json({ busy: true }), Response.json({ busy: false }, { status: 403 }),
+    Response.json({}), Response.json({ busy: 0 }), new Response('invalid'),
+  ]) {
+    request.mock.mockImplementationOnce(async () => reply);
+    assert.equal(await game.busy(), true);
+  }
+  request.mock.mockImplementation(async () => { throw new Error('unreachable'); });
+  assert.equal(await game.busy(), true);
+});
+
 test('a close during launch cancels preparation before it can spawn a late server', async () => {
   const game = new Game({});
   const starting = game.start({ dir: __dirname, practice: true });

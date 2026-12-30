@@ -227,13 +227,13 @@ function layout() {
 
 // ---------- opening a guild ----------
 
-async function start(dir, practice) {
+async function start(dir, practice, env) {
   if (opening || playing || shutdown.closing) return;
   opening = true;
   push();
   try {
     const language = lang();
-    const link = await game.start({ dir, practice, language });
+    const link = await game.start({ dir, practice, language }, env);
     if (!link) return; // closed while starting
     playing = { name: practice ? null : path.basename(dir), practice, language };
     if (!practice) settings.remember(dir);
@@ -282,7 +282,9 @@ async function openProject(dir) {
     }
     return projectError(error, dir);
   }
-  const { status, git } = await gitStatus(await gameEnv());
+  // Use the same sanitized PATH for the save-point checks and this one launch.
+  const env = await gameEnv();
+  const { status, git } = await gitStatus(env);
   if (status !== 'ready') {
     if ((await ask(t('needGitTitle'), t('needGitBody'), [t('gitGet'), t('cancel')])) === 0) getGit();
     return;
@@ -306,7 +308,7 @@ async function openProject(dir) {
       }
     }
   }
-  return start(dir, false);
+  return start(dir, false, env);
 }
 
 // ---------- local project shortcuts ----------

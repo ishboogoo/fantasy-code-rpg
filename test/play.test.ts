@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { paneState } from "../src/pane.ts";
 import { startPlay } from "../src/play.ts";
+import { claimProject } from "../src/project.ts";
 import { moveFor } from "../src/hooks.ts";
 import { baseXp } from "../src/rules.ts";
 
@@ -43,6 +44,26 @@ test("the browser server needs its one-time key, and never sends hero settings",
   } finally {
     server.close();
   }
+});
+
+test("the desktop stop check requires the play key and reports another session's battle without its details", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-busy-"));
+  const store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  t.after(() => server.close());
+  const url = new URL(server.url);
+  const endpoint = url.origin + "/api/busy";
+  const headers = { "x-fcrpg-token": url.searchParams.get("t")! };
+  const read = async () => (await fetch(endpoint, { headers })).json();
+  assert.equal((await fetch(endpoint)).status, 403);
+  assert.equal((await fetch(endpoint, { headers, method: "POST" })).status, 405);
+  assert.deepEqual(await read(), { busy: false });
+  const release = claimProject(store.root, "other-quest");
+  try {
+    assert.deepEqual(await read(), { busy: true });
+  } finally { release(); }
+  assert.deepEqual(await read(), { busy: false });
 });
 
 test("the desktop language is a fallback until a guild saves its own choice", async (t) => {
