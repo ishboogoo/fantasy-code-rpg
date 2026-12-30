@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeSpell } from "../src/spells.ts";
+import { refreshShelf, shelfOnline } from "../src/shelf.ts";
+import { findSpell, makeSpell, parseSpell, writeSpell } from "../src/spells.ts";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
+import { letterId } from "../src/thanks.ts";
 import { CheckpointBook } from "../src/commands.ts";
 import { chromeBin, waitFor, withGame } from "./support/browser.ts";
 
@@ -72,6 +74,41 @@ test("every screen keeps its windows, buttons and quest names in view, in both l
   } finally {
     server.close();
   }
+});
+
+test("the pages for shared spells and thank-you letters fit too, once sharing is open", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const { dir, store } = fullGuild("sp-screens-shared-"), config = process.env.FCRPG_CONFIG;
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-shared-config-"));
+  process.env.FCRPG_SHARING = "open";
+  const base = findSpell(store.root, "feather-step"), ref = "feather-step-kenji@1";
+  const spell = parseSpell(writeSpell({ id: "k", key: "feather-step-kenji", title: base.title, plain: "Small steps for pages.", changes: "For pages", author: "Kenji", licence: base.licence, parent: { key: base.key, version: base.version }, root: base.key, version: "1", body: "Change one line, then look." }));
+  const thanks = Array.from({ length: 12 }, (_, i) => ({ id: letterId(20 + i, ref), kind: "spell", from: { name: i % 3 ? `Player ${i}` : "", by: 20 + i }, to: { name: "Kenji", by: 7 }, for: { title: "Feather Step Alpha", ref }, words: "My hero stopped changing files I never mentioned. ".repeat(1 + i % 5).trim(), at: "2027-02-03" }));
+  shelfOnline(true);
+  await refreshShelf((async () => new Response(JSON.stringify({ fcrpg: "shelf/1", spells: [{ key: spell.key, family: base.key, letter: 1, text: writeSpell(spell), by: 7, hall: true, at: "2027-01-01" }], thanks }))) as unknown as typeof fetch);
+  const w = store.load();
+  w.battles.push({ id: "b", enemyId: "q1", at: "2027-01-02", review: "kept", party: [], xpAwarded: {}, promotions: [], curses: [], verdict: { outcome: "victory", notes: "", judgedBy: [] }, spells: { aria: [{ key: spell.key, version: spell.version, text: "x" }] } } as never);
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      for (const language of ["en", "ja"]) {
+        await evalPage(`G.cmd('settings', { language: '${language}' })`);
+        for (const [scene, params, wait] of [["library", {}, ".lib-spell"], ["library", { page: "shared" }, "#scene .menu"], ["library", { page: "thanks", spell: "shared-feather-step-kenji" }, ".lib-gist"], ["trophies", {}, ".trophy-card"], ["trophies", { page: "helpers" }, ".letter"]] as const) {
+          await evalPage(`G.go('${scene}', ${JSON.stringify(params)})`);
+          await waitFor(async () => Boolean(await evalPage(`document.querySelector('${wait}') && document.querySelector('${wait}').textContent`)), 5000, `${scene} ${wait}`);
+          const bad = await evalPage(`[...document.querySelectorAll('#scene .win')].flatMap((n) => {
+            const stage = document.getElementById('stage').getBoundingClientRect(), r = n.getBoundingClientRect(), out = [], name = n.innerText.slice(0, 24);
+            if (r.right > stage.right + 1 || r.bottom > stage.bottom + 1 || r.left < stage.left - 1) out.push('off the stage: ' + name);
+            if (n.scrollWidth > n.clientWidth + 6) out.push('too wide: ' + name);
+            if (!/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 6) out.push('cut off: ' + name);
+            return out;
+          })`);
+          assert.deepEqual(bad, [], `${scene} ${JSON.stringify(params)} (${language})`);
+        }
+      }
+      assert.equal(await evalPage("document.querySelectorAll('.letter').length"), 12);
+    });
+  } finally { server.close(); delete process.env.FCRPG_SHARING; process.env.FCRPG_CONFIG = config; }
 });
 
 test("two quick key presses open one screen, and a save point keeps the keyboard on any screen", { skip: !chromeBin || process.platform === "win32" }, async () => {

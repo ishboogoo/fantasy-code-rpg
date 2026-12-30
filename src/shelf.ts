@@ -9,7 +9,9 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname, join } from "node:path";
 import { cleanLine } from "./heroes.ts";
 import { builtInSpells, encodeSpell, familyOf, parseSpell, spellDistance, spellHash, spellNotes, writeSpell, type ShelfSpell, type Spell } from "./spells.ts";
+import { parseThanks, thanksMarks, type Thanks } from "./thanks.ts";
 import { configDir } from "./trust.ts";
+import type { World } from "./types.ts";
 
 /** Sharing opens last, once a few invited players have tried it. Until then no screen offers it and nothing is fetched. */
 export const SHARING_OPEN = false;
@@ -54,7 +56,7 @@ export interface SharedSpell {
   hall?: true;
   at: string;
 }
-export interface SharedShelf { fcrpg: "shelf/1"; spells: SharedSpell[] }
+export interface SharedShelf { fcrpg: "shelf/1"; spells: SharedSpell[]; /** Thank-you letters, oldest first. */ thanks?: Thanks[] }
 
 const KEY = /^[a-z0-9][a-z0-9-]{1,59}$/;
 export const emptyShelf = (): SharedShelf => ({ fcrpg: "shelf/1", spells: [] });
@@ -80,6 +82,8 @@ export function parseShelf(raw: string): SharedShelf {
     }
     seen.add(key); out.spells.push(s);
   }
+  const letters = new Map((Array.isArray((j as { thanks?: unknown }).thanks) ? (j as { thanks: unknown[] }).thanks : []).map(parseThanks).filter((x) => !!x).map((x) => [x.id, x]));
+  if (letters.size) out.thanks = [...letters.values()];
   return out;
 }
 
@@ -142,6 +146,23 @@ export function moderatedSharedKeys(): Set<string> {
   const c = shelfCopy();
   if (!c.online) return new Set();
   return new Set(c.shelf.spells.filter((s) => s.hidden || s.withdrawn).map((s) => s.key));
+}
+
+// ---------- Saying thanks ----------
+
+/** The letters the player may read, newest first. */
+export function helpersHall(): Thanks[] {
+  const c = sharingOpen() ? shelfCopy() : undefined;
+  return c?.online ? [...(c.shelf.thanks ?? [])].reverse() : [];
+}
+
+/** May this player thank somebody for this spell? Only after a kept victory with it ready, and only somebody who agreed to be named. */
+export function thanksFor(world: World, s: ShelfSpell): { to: string; ref: string; mark?: "offered" | "written" } | undefined {
+  if (!sharingOpen() || !s.shared || s.yours || !s.author) return undefined;
+  const c = shelfCopy(), entry = c.online && c.shelf.spells.find((x) => x.key === s.key), ref = `${s.key}@${s.version}`;
+  if (!entry || !entry.hall || !entry.by || entry.hidden) return undefined;
+  if (!world.battles.some((b) => b.review === "kept" && b.verdict.outcome === "victory" && Object.values(b.spells ?? {}).flat().some((u) => u.key === s.key && u.version === s.version))) return undefined;
+  return { to: s.author, ref, mark: thanksMarks()[ref] };
 }
 
 // ---------- Giving one ----------

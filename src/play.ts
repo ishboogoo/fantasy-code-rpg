@@ -18,10 +18,11 @@ import { attachAffinities, recentScan } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
 import {
-  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
+  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellName, spellNotes, spellRecord, spellShelf, teach,
   editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type Spell, type SpellDraft,
 } from "./spells.ts";
-import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, sharingOpen, shelfCopy, shelfOnline } from "./shelf.ts";
+import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, sharingOpen, shelfCopy, shelfOnline, helpersHall, thanksFor } from "./shelf.ts";
+import { draftLetter, letterProblems, markThanks, takeOutLink } from "./thanks.ts";
 import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
@@ -166,7 +167,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     wizardsVoice: wizardsVoice(w)?.name ?? null,
     sharing: { open: sharingOpen(), online: sharingOpen() && shelfCopy().online },
-    spells: spellShelf(store.root).map((s, _i, shelf) => ({ ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), trouble: troubleWith(w, s).map((x) => x.why).slice(-3) })),
+    spells: spellShelf(store.root).map((s, _i, shelf) => ({ ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), thanks: thanksFor(w, s) ?? null, trouble: troubleWith(w, s).map((x) => x.why).slice(-3) })),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
     checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
@@ -611,6 +612,15 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const problems = shareProblems(out, shelf, [basename(projectDir)]);
         return { spell: { ...spellCard(out), body: out.body }, problems, blocked: blocks(problems), ...shareLink(out, b.hall === true ? out.author ?? "" : ""), message: "" };
       }
+      // A thank-you letter, as everyone would read it. This sends nothing either.
+      case "thankYou": case "thanksOffered": case "thanksWritten": {
+        const s = findSpell(store.root, String(b.spell ?? "")), who = thanksFor(store.load(), s);
+        if (!who) throw new Error("There is nobody to thank for this spell yet.");
+        if (b.cmd !== "thankYou") { markThanks(who.ref, b.cmd === "thanksWritten" ? "written" : "offered"); return { message: "" }; }
+        const letter = draftLetter({ kind: "spell", ref: who.ref, title: spellName(s), to: who.to, name: String(b.name ?? ""), words: String(b.words ?? "") });
+        return { letter, problems: letterProblems(letter.words, letter.name, [basename(projectDir)]), message: "" };
+      }
+      case "helpers": return { letters: helpersHall().slice(0, 200).map((x) => ({ from: x.from.name, to: x.to.name, title: x.for.title, words: x.words, at: x.at, takeOut: takeOutLink(x) })), message: "" };
       case "reportSpell": {
         if (!sharingOpen()) throw new Error("Sharing isn't open yet.");
         return { url: reportLink(findSpell(store.root, String(b.spell ?? ""))), message: "" };

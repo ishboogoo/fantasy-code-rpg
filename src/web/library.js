@@ -119,7 +119,10 @@
     var c = hero(), all = G.state.spells || [];
     var spells = all.filter(function (s) { return !s.from || (!s.open && !s.shared) || (s.open && !rootOf(s).open); });
     var versions = function (s) { return all.filter(function (x) { return x !== s && (x.open || x.shared) && s.open && x.family === s.family && rootOf(x) === s; }); };
-    wizard(t(c ? 'lib.hello' : 'lib.helloNobody'), {});
+    // Somebody's spell helped, and they said they'd like to hear it. The wizard mentions each of them once.
+    var owed = all.filter(function (s) { return s.thanks && !s.thanks.mark; })[0];
+    wizard(owed ? t('lib.sayingOwed', { spell: titleOf(owed), who: owed.thanks.to }) : t(c ? 'lib.hello' : 'lib.helloNobody'), {});
+    if (owed) G.cmd('thanksOffered', { spell: owed.id }).catch(function () { /* he may say it again */ });
     // The shelf sits low, so the room shows above it.
     var right = G.win(340, 200, 800, 324, 'scroll');
     var rows = spells.map(function (s) {
@@ -249,6 +252,12 @@
           rep.addEventListener('click', function () { G.cmd('reportSpell', { spell: s.id }).then(function (r) { window.open(r.url, '_blank', 'noopener'); }); });
           rep.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
           how.appendChild(rep);
+        }
+        if (s.thanks) {
+          var thank = el('button', 'lib-link', t(s.thanks.mark === 'written' ? 'lib.thanked' : 'lib.thank', { who: s.thanks.to })); thank.type = 'button'; thank.style.marginLeft = '12px';
+          thank.addEventListener('click', function () { G.go('library', { page: 'thanks', spell: s.id }); });
+          thank.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+          how.appendChild(thank);
         }
       }
       right.appendChild(how);
@@ -493,6 +502,46 @@
     }, back);
   }
 
+  var letter = { spell: '', name: '', words: '' }; // the letter being written, for this visit
+  /** A thank-you letter. The player sees every public word, and presses Submit on GitHub. The game sends nothing. */
+  function thanks(params) {
+    var s = find(params.spell), back = function () { G.go('library', { spell: params.spell }); };
+    if (!s || !s.thanks) { G.go('library'); return; }
+    if (letter.spell !== s.id) letter = { spell: s.id, name: letter.name, words: '' };
+    wizard(t('lib.sayingThanks', { who: s.thanks.to }), params);
+    var right = G.win(340, 8, 800, 516, 'scroll');
+    right.appendChild(el('div', 'h1', t('lib.letter', { who: s.thanks.to })));
+    right.appendChild(el('div', 'label', t('lib.howHelped')));
+    var words = el('textarea', 'lib-field'); words.rows = 4; words.maxLength = 280; words.value = letter.words; words.placeholder = t('lib.howFor'); words.setAttribute('aria-label', t('lib.howHelped')); right.appendChild(words);
+    right.appendChild(el('div', 'label', t('lib.signed')));
+    var name = el('input', 'lib-field'); name.maxLength = 40; name.value = letter.name; name.placeholder = t('lib.nobody'); name.setAttribute('aria-label', t('lib.signed')); right.appendChild(name);
+    right.appendChild(el('div', 'label', t('lib.allPublic')));
+    var shown = el('div', 'lib-gist'), warn = el('div', 'warn lib-small'); right.appendChild(shown); right.appendChild(warn);
+    right.appendChild(el('div', 'quiet lib-small', t('lib.letterHelp')));
+    var ready = null, asked = 0, timer;
+    function show() {
+      var mine = ++asked; ready = null;
+      letter = { spell: s.id, name: name.value, words: words.value };
+      G.cmd('thankYou', { spell: s.id, name: name.value, words: words.value }).then(function (r) {
+        if (mine !== asked) return;
+        shown.textContent = G.letterLine({ from: r.letter.name, to: r.letter.to, title: r.letter.title }) + (r.letter.words ? '\n“' + r.letter.words + '”' : '');
+        warn.textContent = r.problems.map(function (p) { return '⚠ ' + t('lib.letterProblem.' + p); }).join('\n');
+        ready = r.problems.length ? null : r.letter.url;
+      }, back);
+    }
+    var soon = function () { ready = null; clearTimeout(timer); timer = setTimeout(show, 200); };
+    words.addEventListener('input', soon); name.addEventListener('input', soon); show();
+    G.menu(G.win(340, 536, 800, null), [
+      { label: t('lib.openForm'), action: function () {
+        if (!ready) { G.toast(t('lib.letterWait'), true); return; }
+        window.open(ready, '_blank', 'noopener');
+        G.cmd('thanksWritten', { spell: s.id }).then(back, back);
+      } },
+      { label: t('back'), action: back },
+    ], { row: true, small: true });
+    pageKeys(back, right);
+  }
+
   /** The guild's records: lessons, past battles and how the Council has done. */
   function records() {
     var a = G.win(12, 8, 560, 300, 'scroll'); a.appendChild(el('div', 'h1', t('lore')));
@@ -527,6 +576,7 @@
     if (params.page === 'bring') return bring(params);
     if (params.page === 'sky') return night(params);
     if (params.page === 'trouble') return trouble(params);
+    if (params.page === 'thanks') return thanks(params);
     if (params.page === 'shared') return shared();
     if (params.page === 'public') return forEveryone(params);
     if (params.page === 'make') return make(params);
