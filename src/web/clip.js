@@ -16,6 +16,8 @@
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return '';
     return TYPES.filter(function (x) { return MediaRecorder.isTypeSupported(x); })[0] || '';
   }
+  /** X takes MP4 with AAC sound and nothing else. Chrome and Edge write that on Windows and Mac, not on Linux. */
+  function postable() { return /mp4a/.test(videoType()); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -391,7 +393,7 @@
       taping = record(stage, sheet, { sound: sound, aloud: !G.sfx.muted(), shown: function (now) { done.style.width = (100 * now / stage.long) + '%'; } });
       taping.done.then(function (blob) {
         if (!blob.size) throw new Error('empty');
-        note.textContent = t('clip.saved', { file: save(blob) });
+        note.textContent = t('clip.saved', { file: save(blob) }) + (postable() ? '' : ' ' + t('clip.picky'));
         G.playSfx('trophy');
       }).catch(function (e) { if (!gone) note.textContent = t(e && e.message === 'stopped' ? 'clip.stopped' : 'clip.failed'); })
         .then(function () { taping = null; busy = false; if (gone) return; G.syncBgm('clip'); paint(); preview(); });
@@ -402,5 +404,5 @@
     G.onKey(function (e) { if (e.key === 'Escape') { if (busy) { if (taping) taping.stop(); } else back(); e.preventDefault(); return true; } return false; });
   };
   // For the tests: one picture, and what this browser can write.
-  G.clipParts = { stageFor: stageFor, draw: draw, videoType: videoType };
+  G.clipParts = { stageFor: stageFor, draw: draw, videoType: videoType, postable: postable };
 })();

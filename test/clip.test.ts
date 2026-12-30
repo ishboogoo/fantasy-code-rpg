@@ -129,6 +129,10 @@ test("one press saves a real video, and no hidden name is drawn or sent anywhere
       const file = await evalPage(`window.lastFile.arrayBuffer().then((b) => ({ name: window.files[0], type: window.lastFile.type, size: b.byteLength, head: String.fromCharCode(...new Uint8Array(b).slice(0, 12)) }))`) as { name: string; type: string; size: number; head: string };
       assert.match(file.name, /^fantasy-code-rpg-victory-\d{8}-\d{6}\.(mp4|webm)$/, "the file's name says nothing about the project");
       assert.ok(file.size > 100_000, `a video, not an empty file: ${file.size}`);
+      // X refuses other sound than AAC, so a browser that can't write it says so once the file is saved.
+      await waitFor(async () => /を保存しました/.test(String(await evalPage("document.getElementById('scene').innerText"))), 5000, "the word that it is saved");
+      assert.equal(/Xに投稿する動画は/.test(String(await evalPage("document.getElementById('scene').innerText"))), !(await evalPage("MediaRecorder.isTypeSupported('video/mp4;codecs=avc1.640028,mp4a.40.2')")), "the warning about X");
+      assert.equal(await evalPage("[...document.querySelectorAll('#scene .win')].every((w) => w.scrollHeight <= w.clientHeight + 6)"), true, "and the longer line fits");
       assert.match(file.head, file.type === "video/mp4" ? /ftyp/ : /^\x1aE/);
       const drawn = (await evalPage("[...window.drawn].join('\\n')")) as string;
       assert.match(drawn, /Aria/); assert.match(drawn, /勝利/);
