@@ -26,32 +26,38 @@ function parseProcesses(text) {
  * "child" that is older than its parent is somebody else's and is left alone.
  */
 function descendants(list, root) {
-  const byPid = new Map(list.map((p) => [p.pid, p]));
+  const byParent = Map.groupBy(list, (p) => p.ppid);
   const found = [];
   const seen = new Set([root]);
-  const queue = [root];
-  while (queue.length) {
-    const parent = queue.shift();
-    const born = byPid.get(parent)?.start ?? null;
-    for (const p of list) {
-      if (p.ppid !== parent || seen.has(p.pid)) continue;
-      if (born !== null && p.start !== null && p.start < born) continue;
+  const queue = [list.find((p) => p.pid === root) ?? { pid: root, start: null }];
+  for (const parent of queue) {
+    for (const p of byParent.get(parent.pid) ?? []) {
+      if (seen.has(p.pid)) continue;
+      if (parent.start !== null && p.start !== null && p.start < parent.start) continue;
       seen.add(p.pid);
       found.push(p.pid);
-      queue.push(p.pid);
+      queue.push(p);
     }
   }
   return found;
 }
 
+function checkedProcesses(result) {
+  const list = parseProcesses(result.out);
+  if (!result.ok || !list.some((p) => p.pid === process.pid)) {
+    throw new Error('Could not read the running programs.');
+  }
+  return list;
+}
+
 async function listProcesses() {
   if (process.platform === 'win32') {
     const r = await run(path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command',
-      'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })" }']);
-    return parseProcesses(r.out);
+      'Get-CimInstance Win32_Process -ErrorAction Stop | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })" }']);
+    return checkedProcesses(r);
   }
   const r = await run('ps', ['-A', '-o', 'pid=,ppid=']);
-  return parseProcesses(r.out);
+  return checkedProcesses(r);
 }
 
 function kill(pid, signal) {
@@ -71,4 +77,4 @@ async function stopTree(root, { includeRoot = true, graceMs = 1500 } = {}) {
   return pids;
 }
 
-module.exports = { descendants, listProcesses, parseProcesses, stopTree };
+module.exports = { checkedProcesses, descendants, listProcesses, parseProcesses, stopTree };

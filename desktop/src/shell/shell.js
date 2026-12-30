@@ -21,10 +21,37 @@
 
   function updateWords() {
     const u = s.update, v = { v: u.version, p: u.percent };
-    return { idle: t('updCheck'), off: t('updOff'), checking: t('updChecking'), current: t('updCurrent'), downloading: t('updDownloading', v), ready: t('updReady', v), available: t('updAvailable', v), error: t('updError') }[u.status];
+    switch (u.status) {
+      case 'idle': return t('updCheck');
+      case 'off': return t('updOff');
+      case 'checking': return t('updChecking');
+      case 'current': return t('updCurrent');
+      case 'downloading': return t('updDownloading', v);
+      case 'ready': return t('updReady', v);
+      case 'available': return t('updAvailable', v);
+      default: return t('updError');
+    }
+  }
+
+  // Background checks push fresh objects. Keep the focused button when the list is unchanged.
+  function drawRecent(previous) {
+    if (previous && previous.lang === s.lang && previous.opening === s.opening &&
+        previous.recent.length === s.recent.length &&
+        s.recent.every((r, i) => r.dir === previous.recent[i].dir && r.name === previous.recent[i].name)) return;
+    text($('recent-title'), s.recent.length ? t('recent') : '');
+    const forget = t('forget');
+    $('recent').replaceChildren(...s.recent.map((r, i) => {
+      const li = document.createElement('li'), go = document.createElement('button'), x = document.createElement('button');
+      go.type = x.type = 'button';
+      go.textContent = r.name; go.title = r.dir; go.disabled = s.opening; go.onclick = () => act('recent', i);
+      x.textContent = '×'; x.title = forget; x.setAttribute('aria-label', `${forget}: ${r.name}`); x.onclick = () => act('forget', i);
+      li.append(go, x);
+      return li;
+    }));
   }
 
   function draw(next) {
+    const previous = s;
     s = next;
     document.documentElement.lang = s.lang;
     if (!$('font')) {
@@ -40,7 +67,8 @@
     text($('leave'), t('leave'));
     text($('guild'), open ? (s.playing.practice ? t('practiceTag') : s.playing.name) : '');
     $('bar-update').hidden = s.update.status !== 'ready' && s.update.status !== 'available';
-    text($('bar-update'), updateWords());
+    const notice = updateWords();
+    text($('bar-update'), notice);
 
     text($('play-title'), s.opening ? t('starting') : t('play'));
     text($('practice').querySelector('b'), t('practice'));
@@ -48,15 +76,7 @@
     text($('open').querySelector('b'), t('open'));
     text($('open').querySelector('small'), t('openNote'));
     for (const id of ['practice', 'open']) $(id).disabled = s.opening;
-    text($('recent-title'), s.recent.length ? t('recent') : '');
-    $('recent').replaceChildren(...s.recent.map((r, i) => {
-      const li = document.createElement('li'), go = document.createElement('button'), x = document.createElement('button');
-      go.type = x.type = 'button';
-      go.textContent = r.name; go.title = r.dir; go.disabled = s.opening; go.onclick = () => act('recent', i);
-      x.textContent = '×'; x.title = t('forget'); x.setAttribute('aria-label', `${t('forget')}: ${r.name}`); x.onclick = () => act('forget', i);
-      li.append(go, x);
-      return li;
-    }));
+    drawRecent(previous);
 
     const { git, ais, busy } = s.checks;
     const gitName = s.windows ? t('gitName') : t('gitNameOther');
@@ -80,7 +100,7 @@
     $('again').disabled = busy;
 
     text($('version'), t('version', { v: s.version }));
-    text($('update'), updateWords());
+    text($('update'), notice);
     $('update').classList.toggle('ready', s.update.status === 'ready' || s.update.status === 'available');
     text($('lang'), s.lang === 'ja' ? 'English' : '日本語');
     $('lang').disabled = s.opening;

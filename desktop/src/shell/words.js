@@ -44,6 +44,8 @@
     updOff: ['This copy doesn’t update itself.', 'このコピーは自動更新されません。'],
     ok: ['OK', 'OK'],
     cancel: ['Cancel', 'キャンセル'],
+    stopFailTitle: ['Couldn’t stop the game', 'ゲームを停止できませんでした'],
+    stopFailBody: ['Some heroes may still be working. Wait a moment, then try closing the app again.', 'まだ作業中の仲間がいるかもしれません。少し待ってから、もう一度アプリを閉じてください。'],
     stopTitle: ['A battle is under way', 'バトル中です'],
     stopBody: ['Leaving now stops the heroes. This battle’s result won’t be saved, and the quest goes back on the board.', '今離れると仲間たちは止まります。このバトルの結果は保存されず、クエストは掲示板に戻ります。'],
     stopYes: ['Stop the battle', 'バトルを止める'],

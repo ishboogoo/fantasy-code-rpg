@@ -9,6 +9,17 @@ A writer can leave halfway through a change. A different person or agent should 
 - Claude, Codex, Grok and people can all plan, implement or review. Choose roles by capability. A chat-only participant can review a redacted diff or propose examples. A coding agent can work on a branch. A different reviewer checks the result. These roles say nothing about which providers run inside the game.
 - For parallel work, separate responsibilities by path and by interface. One writer owns the shared contract. Agree on an example input, output and failure before splitting. If two branches need the same function or translation keys, order them. If working offline, reconcile changes before starting a second writer on a claim.
 
+## Start or resume from GitHub
+
+Check [main](https://github.com/ishboogoo/fantasy-code-rpg/commits/main) and the [pull requests](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before picking up a task. The commands assume `origin` points to the shared repository. If it points to your fork, substitute the shared remote throughout.
+
+- **New work** starts from reviewed changes on `main`. Run `git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main` and compare `git rev-parse --verify origin/main` with the full base SHA on the task card.
+- **Work in progress** follows the assigned PR. Replace `NUMBER` with its number and run `git fetch --no-tags origin refs/pull/NUMBER/head`. Immediately compare `git rev-parse --verify FETCH_HEAD` with the full tip SHA on the latest task card.
+
+Stop on a failed fetch or a mismatch and agree on the revision before proceeding. Leave existing edits in place. Use the verified commit in a separate worktree and check `git rev-parse HEAD` there. Follow [the review rules](#trust-and-evidence) before running outside code.
+
+`main` already includes [Windows fixes and contributor handoffs (#154)](https://github.com/ishboogoo/fantasy-code-rpg/pull/154), [guild planning, quests, reviews, artwork and combat feedback (#158)](https://github.com/ishboogoo/fantasy-code-rpg/pull/158) and [desktop packaging updates (#159)](https://github.com/ishboogoo/fantasy-code-rpg/pull/159).
+
 ## Hand off
 
 1. **Pin the starting point.** Confirm the task ID, current card revision and writer with the coordinator. Read [AGENTS.md](../AGENTS.md) and this agreement at the assigned base. If either file is missing, obtain a separate verified guidance commit from the coordinator. Read the missing files with `git show GUIDE_SHA:AGENTS.md` or `git show GUIDE_SHA:docs/COOPERATION.md` and record that source on the card. Keep the assigned code base unchanged. Run `git status --short --branch`, `git worktree list`, `git rev-parse HEAD` and `git log -1 --oneline`. Record full object IDs.

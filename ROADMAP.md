@@ -4,7 +4,9 @@
 
 Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good first issues](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Progress on each Act is tracked in the [milestones](https://github.com/ishboogoo/fantasy-code-rpg/milestones).
 
-**Where we are (December 2026).** Version 0.4.0 is published. The browser game is playable from title screen to Treasure Vault, and `main` also has the Windows desktop app, spells in the Library, the Sparring Ground, Page Check and Picture Notes, a private GitHub home, and the guild pane. What the open milestones still need: real battles run with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), heroes sharing notes mid-battle through the Chronicle server, and the first community-made hero, monster or card art. ✅ means it is on `main`; the [changelog](CHANGELOG.md) says which release has it.
+**Where we are (December 2026).** The [0.5.0 release notes](CHANGELOG.md#050) cover the upgrade from 0.4.0. On `main`, start in the Tavern, assign work in the War Room, follow the Quest Queue and review each goal in the Treasure Vault. The portable Chronicle can bring selected context and findings between people and agents. The Windows app and browser game both support the [offline artwork pack](docs/OFFLINE_ART.md). Check [published releases](https://github.com/ishboogoo/fantasy-code-rpg/releases) for available versions.
+
+**Still open.** Verify live battles with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), explore live sharing through the Chronicle server, and welcome community character designs and original sound contributions. ✅ means a change is on `main`.
 
 ## Act I — "Leaving the Village" (v0.1 ✅ done, not published)
 
@@ -89,7 +91,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Mass-deletion alarm before Keep | 👺 | A second yes when a battle takes many files away |
 | Guild pane beside the Claude Code chat | 👺 | Guild Setup explains which names and activity other games can see and what happens if you remove the pane. Shows up to three guilds without answering heroes. Keeps live guilds visible through upgrades, follows each game's language and restores updates after sleep. Supports separate settings, interrupted recovery and Japanese Windows paths. |
 | ✅ Private GitHub home, and a failed GitHub check sent back to the hero | 🐗 | [docs/GITHUB_HOME.md](docs/GITHUB_HOME.md) |
-| ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
+| ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Background checks preserve keyboard focus on recent projects. Repeated close requests share one battle decision and wait for cleanup. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
 | ✅ Comparison test kit: the game against Claude Code alone | 🐗 | [bench/README.md](bench/README.md). No results yet |
 | Audit sampling at T4 | 👺 | 1-in-N victories go to a human judge |
 | Scroll injection defences | 👺 | Treat scroll text as data; T3+ to write lore |

@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { createShutdown } = require('./shutdown');
 const { Game } = require('./game');
 const { Settings } = require('./settings');
 const { AUTO_INSTALL, Updates } = require('./updates');
@@ -38,7 +39,6 @@ else {
 let win = null;
 let view = null;          // the game's page, while a guild is open
 let settings = null;
-let leaving = false;      // the player (or Windows) has decided to close
 let asking = null;        // the question on screen, if any
 let question = 0;
 let checks = { git: null, ais: null, busy: false };
@@ -47,6 +47,15 @@ let playing = null;       // { name, practice, language }
 let opening = false;
 
 const game = new Game(where, { onExit: (reason) => { closeView(); void tell('crashTitle', 'crashBody', reason); } });
+
+const shutdown = createShutdown({
+  active: () => opening || game.running,
+  mayStop,
+  stop: () => game.stop(),
+  home: () => { closeView(); void check(); },
+  quit: () => { closeView(false); app.quit(); },
+  failed: () => void tell('stopFailTitle', 'stopFailBody'),
+});
 
 const updates = new Updates({
   autoInstall: AUTO_INSTALL,
@@ -58,7 +67,7 @@ const updates = new Updates({
     return require('electron-updater').autoUpdater;
   },
   busy: () => game.busy(),
-  beforeInstall: async () => { leaving = true; await game.stop(); },
+  beforeInstall: async () => { await game.stop(); shutdown.endSession(); },
   changed: push,
 });
 
@@ -115,39 +124,28 @@ function open() {
   win.webContents.on('did-finish-load', push);
   for (const e of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) win.on(e, layout);
   win.on('close', (e) => {
-    if (!win.isMaximized() && !win.isFullScreen()) settings.set({ size: win.getSize() });
-    if (leaving) return;
-    e.preventDefault();
-    void leave();
+    if (!shutdown.request(e) || win.isMaximized() || win.isFullScreen()) return;
+    const size = win.getSize();
+    if (size.some((value, i) => value !== settings.data.size?.[i])) settings.set({ size });
   });
   // Coming back from an installer or a sign-in window: look again.
   win.on('focus', () => { if (!playing && Date.now() - checkedAt > 5000) void check(); });
-  // Windows is shutting down or signing out: no questions, just stop everything.
-  win.on('query-session-end', () => { leaving = true; });
-  win.on('session-end', () => { leaving = true; void game.stop(); });
+  // A sign-out query can be canceled. Only a confirmed session end bypasses questions.
+  win.on('session-end', () => {
+    shutdown.endSession();
+    void game.stop().catch(() => {}); // host.mjs also stops on loss of its parent pipe
+  });
 
   setTimeout(() => void updates.check(), 15_000);
   setInterval(() => void updates.check(), 6 * 60 * 60 * 1000);
 }
 
-app.on('before-quit', (e) => { if (!leaving && win) { e.preventDefault(); void leave(); } });
+app.on('before-quit', (e) => { if (win) shutdown.request(e); });
 app.on('window-all-closed', () => app.quit());
 
-/** Close the app: ask first if a battle is under way, then stop the game and all it started. */
-async function leave() {
-  if (!(await mayStop())) return;
-  leaving = true;
-  await game.stop();
-  app.quit();
-}
-let deciding = false;
 async function mayStop() {
-  if (deciding) return false;
-  deciding = true;
-  try {
-    if (!(await game.busy())) return true;
-    return (await ask(t('stopTitle'), t('stopBody'), [t('stopYes'), t('stopNo')])) === 0;
-  } finally { deciding = false; }
+  if (!(await game.busy())) return true;
+  return (await ask(t('stopTitle'), t('stopBody'), [t('stopYes'), t('stopNo')])) === 0;
 }
 
 // ---------- the game's page ----------
@@ -201,7 +199,7 @@ function showView(link) {
   return view.webContents.loadURL(link.url).then(() => { layout(); view?.webContents.focus(); });
 }
 
-function closeView() {
+function closeView(showHome = true) {
   playing = null;
   if (view) {
     view.webContents.session.webRequest.onCompleted(null);
@@ -209,7 +207,7 @@ function closeView() {
     view.webContents.close();
     view = null;
   }
-  push();
+  if (showHome) push();
 }
 
 function layout() {
@@ -223,20 +221,24 @@ function layout() {
 // ---------- opening a guild ----------
 
 async function start(dir, practice) {
-  if (opening || playing) return;
+  if (opening || playing || shutdown.closing) return;
   opening = true;
   push();
   try {
     const language = lang();
     const link = await game.start({ dir, practice, language });
+    if (!link) return; // closed while starting
     playing = { name: practice ? null : path.basename(dir), practice, language };
     if (!practice) settings.remember(dir);
     await showView(link);
   } catch (e) {
-    await game.stop();
+    try { await game.stop(); } catch {
+      if (!shutdown.closing) void tell('stopFailTitle', 'stopFailBody');
+      return;
+    }
     closeView();
     opening = false;
-    void tell('startFailTitle', 'crashBody', e.message);
+    if (!shutdown.closing) void tell('startFailTitle', 'crashBody', e.message);
   } finally { opening = false; push(); }
 }
 
@@ -250,7 +252,9 @@ function catchAlls() {
 async function openProject(dir) {
   if (opening || playing) return;
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { settings.forget(dir); return tell('goneTitle', 'goneBody', dir); }
-  if ([dir, fs.realpathSync(dir)].some((d) => tooBroad(d, { home: os.homedir(), known: catchAlls() }))) return tell('broadTitle', 'broadBody', dir);
+  const limits = { home: os.homedir(), known: catchAlls() };
+  const resolved = fs.realpathSync(dir);
+  if (tooBroad(dir, limits) || (resolved !== dir && tooBroad(resolved, limits))) return tell('broadTitle', 'broadBody', dir);
   const { status, git } = await gitStatus(await gameEnv());
   if (status !== 'ready') {
     if ((await ask(t('needGitTitle'), t('needGitBody'), [t('gitGet'), t('cancel')])) === 0) getGit();
@@ -281,7 +285,7 @@ async function check() {
   const env = await gameEnv();
   const [git, ais] = await Promise.all([
     gitStatus(env),
-    game.doctor(app.getPath('userData')).then(
+    game.doctor(app.getPath('userData'), env).then(
       (cards) => cards.map((c) => ({ id: c.id, label: c.label, status: c.status })),
       () => 'failed',
     ),
@@ -304,7 +308,6 @@ async function setUp(what) {
 // ---------- the page's buttons ----------
 
 const ACTIONS = {
-  state: () => {},
   answer: (i) => { if (asking && i !== null && i >= 0 && i < asking.buttons.length) asking.answer(i); },
   practice: () => start(app.getPath('userData'), true),
   open: async () => {
@@ -313,7 +316,7 @@ const ACTIONS = {
   },
   recent: (i) => { const dir = settings.data.recent[i]; if (dir) return openProject(dir); },
   forget: (i) => { const dir = settings.data.recent[i]; if (dir) settings.forget(dir); },
-  leave: async () => { if (playing && (await mayStop())) { await game.stop(); closeView(); void check(); } },
+  leave: () => { if (playing) return shutdown.leave(); },
   check: () => check(),
   git: () => getGit(),
   install: () => setUp('install'),
@@ -332,7 +335,8 @@ const ACTIONS = {
 ipcMain.handle('act', (event, name, index) => {
   // Only the app's own page may press these.
   if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return null;
-  if (!Object.hasOwn(ACTIONS, name)) return null;
+  if (name === 'state') return state();
+  if (!Object.hasOwn(ACTIONS, name) || (shutdown.closing && name !== 'answer')) return null;
   Promise.resolve(ACTIONS[name](index)).catch((e) => tell('startFailTitle', 'crashBody', e.message)).finally(push);
   return state();
 });

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { App, listProcesses, until, wait } from "./drive.mjs";
@@ -17,7 +17,7 @@ const shot = (page, name) => page.picture(join(pictures, `${name}.png`));
 const alive = async (pid) => (await listProcesses()).some((p) => p.pid === pid);
 const powershell = (c) => execFileSync("powershell.exe", ["-NoProfile", "-Command", c], { encoding: "utf8" }).trim();
 /** Programs running from the installed app's folder. */
-const ours = (dir) => powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
+const ours = (dir) => powershell(`Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
 // The start page runs the game's own tool check for a moment, so this waits for that to end too.
 const noNode = () => until("the game's server to be gone", () => !ours(dir).some((p) => p.startsWith("node.exe")), 30_000);
 const versionOf = (exe) => powershell(`(Get-Item '${exe}' -ErrorAction SilentlyContinue).VersionInfo.ProductVersion`).split(".").slice(0, 3).join("."); // Windows adds a fourth number
@@ -144,14 +144,19 @@ function battleNotice(lang, w, h) {
   `]);
 }
 
+async function checkForNotice(home) {
+  // Check and click in a single turn. Once ready, this button opens a browser.
+  await home.eval("(() => { const b = document.getElementById('update'); if (!b.classList.contains('ready')) b.click(); })()", true);
+  await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+}
+
 step("First screen");
 let app = new App(exe, [], { env });
 let home = await app.home();
 await until("the checks", () => home.eval("['need-git','need-claude'].every((n) => document.getElementById(n).dataset.is !== 'wait')"));
 await wait(1500);
 await shot(home, "1-start");
-if (!(await home.eval("document.getElementById('update').classList.contains('ready')"))) await home.click("#update");
-await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+await checkForNotice(home);
 await layoutShots(app, home, "start");
 await home.click("#lang");
 await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
@@ -230,7 +235,40 @@ assert.ok(await fighting(game));
 await battleShots(app, home, game, "en");
 
 step("Closing during a battle asks first; 'Keep playing' keeps playing");
-const press = () => spawnSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${app.child.pid}).CloseMainWindow()`]);
+function press() {
+  const result = powershell(`(Get-Process -Id ${app.child.pid} -ErrorAction Stop).CloseMainWindow()`);
+  assert.equal(result, "True", "Windows must accept the close request");
+}
+// Compare cumulative CPU times across all logical processors. These measurements
+// describe the runner, including the app and the close request. They never waive a failure.
+function cpuSample() {
+  const cores = cpus();
+  let idle = 0, total = 0;
+  for (const { times } of cores) {
+    idle += times.idle;
+    total += times.idle + times.user + times.nice + times.sys + times.irq;
+  }
+  return { idle, total, cores: cores.length, time: performance.now() };
+}
+function loadDuring(a, b) {
+  const elapsed = b.total - a.total, idle = b.idle - a.idle;
+  if (a.cores !== b.cores || elapsed <= 0 || idle < 0 || idle > elapsed) return "unavailable";
+  return `${Math.round(100 * (1 - idle / elapsed))}% over ${Math.round(b.time - a.time)} ms`;
+}
+async function closeAndCheck(label, before) {
+  const atRequest = cpuSample();
+  const start = performance.now();
+  press();
+  try {
+    await app.closed(30_000);
+  } finally {
+    console.log(`${label} CPU (${atRequest.cores} logical processors) before close ${loadDuring(before, atRequest)}, during close ${loadDuring(atRequest, cpuSample())}`);
+  }
+  assert.equal(app.child.exitCode, 0, `${label} must exit normally after one close request`);
+  console.log(`${label} exited in ${Math.round(performance.now() - start)} ms including the native request`);
+  await until("everything to stop", () => ours(dir).length === 0, 20_000);
+  console.log(`${label} process cleanup confirmed after ${Math.round(performance.now() - start)} ms`);
+}
 press();
 await asks(home);
 await shot(home, "5-battle-question");
@@ -278,19 +316,39 @@ step("Open again: the notice is still only a notice, and the project is still th
 app = new App(exe, [], { env });
 home = await app.home();
 await until("the checks", () => home.eval("document.getElementById('need-git').dataset.is !== 'wait'"));
-await home.click("#update");
-await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+// A background refresh must leave keyboard focus on the same recent project.
+await home.eval("document.querySelector('#recent li button').focus()");
+assert.equal(await home.eval("window.desk.act('check').then(state => state.checks.busy)"), true);
+await until("the tool recheck", () => home.eval("!document.getElementById('again').disabled"));
+assert.equal(await home.eval("document.activeElement === document.querySelector('#recent li button')"), true, "recent project retained focus");
+
+await checkForNotice(home);
 await shot(home, "6-update-button");
 assert.equal(versionOf(exe), first);
 assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\.")));
 assert.match(await home.text("#recent"), /my project/);
 await home.click("#practice");
 game = await app.game();
+const practiceSample = cpuSample();
 await wait(2000);
 await shot(game, "7-after-update");
-press();
-await app.closed(30_000);
-await until("everything to stop", () => ours(dir).length === 0, 20_000);
+await closeAndCheck("Practice guild", practiceSample);
+
+step("Close the idle launcher once after returning from a new practice guild");
+app = new App(exe, [], { env });
+home = await app.home();
+await until("the launcher", () => home.eval("!!document.getElementById('play-title').textContent"));
+await home.click("#practice");
+game = await app.game();
+await until("the practice title", () => game.eval("window.G && G.current() === 'title'"));
+game.close();
+await home.click("#leave");
+await atHome(home);
+const launcherSample = cpuSample();
+await until("the launcher checks to finish", () => home.eval("!document.getElementById('again').disabled"));
+await noNode();
+home.close();
+await closeAndCheck("Idle launcher", launcherSample);
 
 step("Size, speed and memory");
 Object.assign(numbers, await measure(exe, [], { env }));
