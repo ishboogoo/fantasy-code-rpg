@@ -19,7 +19,7 @@ const ja = page("ja"), en = page("en");
 const English = /[A-Za-z]{4,}/;
 
 test("every sentence we translate is one the game still says", () => {
-  const engine = readdirSync(SRC).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(SRC, f), "utf8")).join("\n").replace(/\\"/g, '"').replace(/\\`/g, "`");
+  const engine = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(SRC, f), "utf8")).join("\n").replace(/\\"/g, '"').replace(/\\`/g, "`");
   // The remark about new tests on the old code comes with the pull request that adds it.
   const coming = /^The checks also pass on the old code/;
   const gone: string[] = [];
@@ -44,6 +44,22 @@ test("a result, a setup card and a short message read as Japanese", () => {
   assert.equal(ja.tEngine("Counted as a lost battle for Trap Sense."), "「Trap Sense」の負けとして数えました。");
   assert.equal(ja.tEngine("Sharing isn't open yet."), "共有はまだ開いていません。");
   assert.equal(en.tEngine("Tests confirmed: c1."), "Tests confirmed: c1.");
+});
+
+test("what can go wrong with the GitHub home, its checks and the online painters is said in Japanese", () => {
+  // Every sentence written in these files, with 7 in place of what the game fills in.
+  const said = (file: string, how: RegExp) => [...readFileSync(join(SRC, file), "utf8").matchAll(how)].map((m) => m[2].replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, "7").replace(/\\"/g, '"').replace(/\\`/g, "`"));
+  const thrown = /(?:throw new Error\(|, at, |words\.push\(|warn\.push\(|failed = |new Error\()(["`])((?:\\.|(?!\1).)+)\1/g;
+  const home = [...said("github.ts", thrown), ...said("checks.ts", thrown)].filter((s) => /[a-z]/.test(s));
+  // A painter's reason follows its name.
+  const painters = said("forge/free.ts", thrown).filter((s) => !/^(7|cancelled|was stopped)/.test(s)).map((s) => `AI Horde ${s}.`);
+  assert.ok(home.length > 20 && painters.length > 10, `${home.length} and ${painters.length} sentences found`);
+  const spoken = [...home, ...painters, "Asking Cloudflare…", "AI Horde is run by volunteers. About 4 minutes left, by its own guess.", "AI Horde is nearly there.",
+    "You already have a project called shop on GitHub. Choose another name.", "GitHub has your latest save point. 2 changed files are not in a save point yet, so they stay here.",
+    "GitHub has your latest save point. 1 changed file is not in a save point yet, so it stays here.", "Your project has a private home. Only you can see it. These stay on this computer only: .env.",
+    "Describe it first.", "That request is gone. Forge it again.", "That picture is gone. Forge it again.", "Saved on this computer only. It is not shown again."];
+  const names = /GitHub|Git|AI Horde|Cloudflare|gh auth login|SEND LATEST|Workers AI|shop|\.env|\.fcrpg|fcrpg trust/g;
+  assert.deepEqual(spoken.filter((s) => { const t = ja.tEngine(s); return !/[ぁ-ん]/.test(t) || English.test(t.replace(names, "")); }), []);
 });
 
 test("every piece of gear and every trait has Japanese, in plain words and in working terms", () => {
