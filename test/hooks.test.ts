@@ -68,7 +68,8 @@ test("GitHub labels set the quest type only when they agree", () => {
   assert.equal(typeFromLabels(["p2"]), null);
 });
 
-test("open GitHub issues become quests, once each", async () => {
+// The stand-in for gh is a shell script, which Windows can't start.
+test("open GitHub issues become quests, once each", { skip: process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-gh-"));
   const bin = join(dir, "bin");
   mkdirSync(bin);

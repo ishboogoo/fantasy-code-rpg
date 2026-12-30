@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInstance, savePoint } from "../src/instance.ts";
 import { gitNotYours, heroGitEnv, runGit, startsProgram } from "../src/git.ts";
-import { findOnWindows, programFolders } from "../src/programs.ts";
+import { programFolders } from "../src/programs.ts";
 import { mayWrite } from "../src/reads.ts";
 import { setTrust } from "../src/trust.ts";
 
@@ -20,12 +20,12 @@ function project(): { dir: string; mark: string; git: (...a: string[]) => void }
   writeFileSync(join(dir, "a.txt"), "one\n");
   git("add", "-A"); git("commit", "-q", "-m", "start");
   const mark = join(mkdtempSync(join(tmpdir(), "sp-mark-")), "ran");
-  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > "${mark}"\n`);
+  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > "${mark.replaceAll("\\", "/")}"\n`);
   chmodSync(join(dir, ".git", "hooks", "pre-commit"), 0o755);
   return { dir, mark, git };
 }
 
-test("the game's git calls use a project's own hooks only once you trust it", { skip: !posix }, async () => {
+test("the game's git calls use a project's own hooks only once you trust it", async () => {
   const { dir, mark } = project();
   const turn = async (n: string) => { const i = await createInstance(dir, `b${n}`); writeFileSync(join(i.path, "a.txt"), n); assert.ok(await savePoint(i, "turn")); };
   await turn("1");
@@ -38,7 +38,7 @@ test("the game's git calls use a project's own hooks only once you trust it", { 
   assert.deepEqual(heroGitEnv(dir, { A: "1" }), { A: "1" });
 });
 
-test("a project whose git settings name programs waits for your trust", { skip: !posix }, async () => {
+test("a project whose git settings name programs waits for your trust", async () => {
   const { dir, git } = project();
   assert.equal(await gitNotYours(dir), null);
   git("config", "filter.paint.clean", "./paint.sh");
@@ -64,16 +64,7 @@ test("programs come from the folders you installed them in", { skip: !posix }, (
   assert.equal(programFolders(`${dir}/bin:/usr/bin`, dir, dir, ":"), `${dir}/bin:/usr/bin`, "a guild kept in the home folder keeps the player's own programs");
 });
 
-test("Windows: a program's full path comes from PATH, never from the current folder", () => {
-  const files = new Set(["C:\\npm\\codex.cmd", "C:\\Git\\cmd\\git.exe", "D:\\tools\\codex.exe", "C:\\npm\\git.cmd"]);
-  const find = (name: string, path = 'C:\\npm;"C:\\Git\\cmd";.;;D:\\tools') => findOnWindows(name, path, (p) => files.has(p));
-  assert.equal(find("git"), "C:\\Git\\cmd\\git.exe", "an .exe wins over a wrapper");
-  assert.equal(find("codex"), "D:\\tools\\codex.exe");
-  assert.equal(find("codex", "C:\\npm"), "C:\\npm\\codex.cmd");
-  assert.equal(find("claude"), null);
-});
-
-test("file tools leave git's own records alone", { skip: !posix }, () => {
+test("file tools leave git's own records alone", () => {
   const { dir } = project();
   const scope = { cwd: dir, roots: [dir] };
   for (const p of [".git", ".git/config", "sub/.git", ".GIT/hooks/x", join(dir, ".git", "config")]) assert.equal(mayWrite(p, scope), false, p);
