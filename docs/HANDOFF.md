@@ -2,12 +2,27 @@
 
 Public notes for people and coding agents. Start with [the working agreement](COOPERATION.md). Keep local project data and private coordination out of Git.
 
+## Start or resume on any device
+
+Use the shared GitHub repository as the source of truth. For new work, fetch `origin/main` and branch from it in a fresh worktree. For unfinished work, find its open PR first. Use the same branch and compare the full commit ID with the latest handoff. A published package can lag behind both.
+
+```sh
+git status --short --branch
+git worktree list
+git fetch --no-tags origin
+git rev-parse origin/main
+```
+
+For a PR from this repository, replace `BRANCH` with its actual head branch. Check `git rev-parse origin/BRANCH` against the recorded tip. If it moved, read the changes and agree on the new starting point before editing. If the tip matches, use a clean checkout of that branch and verify `git rev-parse HEAD`. For outside contributions, follow the [separate review process](COOPERATION.md) before running anything.
+
+Before switching devices or agents, leave an authorized, reviewed commit on the shared branch and update the PR with the goal, tip, tests, remaining decisions and next writer. One writer at a time per branch. If work must stay local, mark it as pending and use the private handoff in the [working agreement](COOPERATION.md). Uncommitted files, stashes, installed tools, credentials, saves and chat history do not travel with Git.
+
 ## Release preparation · 2026-12-30
 
-- Published version and source version remain `0.4.0`. Check [main](https://github.com/ishboogoo/fantasy-code-rpg/commits/main) and [open PRs](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before taking a task.
+- This branch prepares [0.5.0](../CHANGELOG.md#050) for guilds upgrading from 0.4.0. Check the [latest published release](https://github.com/ishboogoo/fantasy-code-rpg/releases/latest) separately. Check [main](https://github.com/ishboogoo/fantasy-code-rpg/commits/main) and [open PRs](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before taking a task.
 - [#154](https://github.com/ishboogoo/fantasy-code-rpg/pull/154) added Windows fixes and cross-agent contribution guidance. [#158](https://github.com/ishboogoo/fantasy-code-rpg/pull/158) integrated the guild pane, Tavern, War Room, queue, Vault, portable Chronicle, guided play, artwork and battle cues. The separate draft stages are already included.
 - [#159](https://github.com/ishboogoo/fantasy-code-rpg/pull/159) updates the desktop packaging tools. Use the exact Node version from `desktop/package.json` for desktop builds. See [desktop checks](../desktop/README.md#working-on-it).
-- A version change on `main` can publish immediately. Review the current [unreleased changes](../CHANGELOG.md#unreleased) and [offline artwork instructions](OFFLINE_ART.md) before preparing a release. Earlier release drafts predate the combined changes.
+- A version change on `main` can publish immediately. Review the current [release notes](../CHANGELOG.md#050) and [offline artwork instructions](OFFLINE_ART.md) before preparing a release. Earlier release drafts predate the combined changes.
 
 Start with [CONTRIBUTING.md](../CONTRIBUTING.md), [docs/MAINTAINING.md](MAINTAINING.md), [ROADMAP.md](../ROADMAP.md) and [docs/DECISIONS.md](DECISIONS.md). How releases work: [docs/RELEASING.md](RELEASING.md).
 
@@ -71,4 +86,4 @@ Check the tracker before starting work. The hidden flag and Windows browser fixe
 1. Reproduce any remaining rough spot on current main before proposing an issue. Look for an existing report first.
 2. With explicit approval for a live run, verify Codex ([#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3)) and Gemini ([#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4)); checklist in [docs/CLI_VERIFICATION.md](CLI_VERIFICATION.md).
 3. Validate Sparring with a connected assistant only after approval for the account and cost.
-4. A 0.5.0 release only when the maintainer asks.
+4. Verify the reviewed commit against the [release checklist](RELEASING.md#rehearse-a-release-locally). Only the maintainer can authorize publication.

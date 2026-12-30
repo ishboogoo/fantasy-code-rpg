@@ -4,7 +4,7 @@
 
 Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good first issues](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Progress on each Act is tracked in the [milestones](https://github.com/ishboogoo/fantasy-code-rpg/milestones).
 
-**Where we are (December 2026).** Version 0.4.0 is published. On `main`, start in the Tavern, assign work in the War Room, follow the Quest Queue and review each goal in the Treasure Vault. The portable Chronicle can bring selected context and findings between people and agents. The Windows app and browser game both support the [offline artwork pack](docs/OFFLINE_ART.md). See the [changelog](CHANGELOG.md) for what has shipped.
+**Where we are (December 2026).** The [0.5.0 release notes](CHANGELOG.md#050) cover the upgrade from 0.4.0. On `main`, start in the Tavern, assign work in the War Room, follow the Quest Queue and review each goal in the Treasure Vault. The portable Chronicle can bring selected context and findings between people and agents. The Windows app and browser game both support the [offline artwork pack](docs/OFFLINE_ART.md). Check [published releases](https://github.com/ishboogoo/fantasy-code-rpg/releases) for available versions.
 
 **Still open.** Verify live battles with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), explore live sharing through the Chronicle server, and welcome community character designs and original sound contributions. ✅ means a change is on `main`.
 

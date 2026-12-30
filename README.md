@@ -23,7 +23,7 @@ Walk the town, send a party out, and watch the camera pull back when the fight b
 
 ## What's built so far
 
-This guide describes the source on `main`. The [changelog](CHANGELOG.md) separates features under development from published versions. To try the newest features, [run the source](#local-development).
+This guide covers [0.5.0](CHANGELOG.md#050), an alpha. Check [published releases](https://github.com/ishboogoo/fantasy-code-rpg/releases) for available downloads. You can also [run the source](#local-development).
 
 - **From idea to quest.** Sketch an idea at the Tavern, choose specialists in the War Room and check the Quest Queue for the next task. The Treasure Vault shows what passed and what still needs your decision.
 - **16-bit SNES art and a mythical title vista.** Original pixel scenes, an illustrated logo, star sparkles, phoenix embers, and a start menu that opens the guild.
@@ -72,6 +72,8 @@ npx fantasy-code-rpg demo
 1. Finish any active battles, then close the game. Back up your project and the hidden `.fcrpg/` folder privately. A Git commit alone can miss local saves. Leave the folders holding unfinished drafts where they are.
 2. After upgrading, run `fcrpg play` in the same project. Open the Treasure Vault and answer each outstanding question, including those on older drafts.
 3. **Keep** a verified victory to unlock the quests that depend on it. If you choose **Save unfinished work**, the changes still enter your project, but those quests stay locked. Use `fcrpg queue` to see what's waiting.
+
+If Git settings can start programs, the game lists them. Review them before trusting the project. On Windows, use a path like `.\build.bat` for a check stored in the project. Use Claude Code 2.1.295 or newer for full hook failure handling. If Keep lists files for removal, review them before confirming the count.
 
 ### Play in your own project
 
@@ -192,7 +194,7 @@ See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided
 
 ## Status and safety
 
-**Alpha.** Practice uses simulated heroes. Connected assistants may spend money or use your subscription. Claude Code has been tested on a real installation. Codex and Gemini CLI still need [live battle checks](docs/CLI_VERIFICATION.md). Keep those heroes at low ranks and start in a project you can afford to break.
+**Alpha.** Practice uses simulated heroes. Connected assistants may spend money or use your subscription. Claude Code has been tested on a real installation. Codex and Gemini CLI still need [live battle checks](docs/CLI_VERIFICATION.md). Keep those heroes at low ranks and start in a project you can afford to break. Connected Sparring still needs a live test. Online painters, private GitHub project creation and feedback from GitHub checks were tested with stand-ins.
 
 Heroes work in private Git copies. Project-supplied AI settings stay off until you run `fcrpg trust` there. Keep `.fcrpg/` out of public commits and screenshots. It can contain private code, settings and conversation history. See [SECURITY.md](SECURITY.md).
 
