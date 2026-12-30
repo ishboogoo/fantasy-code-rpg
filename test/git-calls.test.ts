@@ -17,7 +17,6 @@ const OWN: Record<string, number> = {
   "git.ts": 4, // the helper itself
   "cli.ts": 1, // makes the practice guild's own small project
   "spar.ts": 1, // makes a match's own throwaway project
-  "old-code.ts": 1, // moves to runGit next; then this line goes
 };
 
 test("git in a player's project is started in one place", () => {
