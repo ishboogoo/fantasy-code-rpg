@@ -6,8 +6,8 @@ for(const [name,places] of Object.entries(all)){
   const bin=places.find(p=>fs.existsSync(p));if(!bin){console.log(name,'not here');continue;}
   port++;const c=spawn(bin,['--headless=new','--no-first-run','--no-default-browser-check','--autoplay-policy=no-user-gesture-required','--remote-debugging-port='+port,'--user-data-dir='+fs.mkdtempSync(path.join(os.tmpdir(),'p-')),'http://127.0.0.1:4801/'],{stdio:'ignore'});
   try{let t;for(let i=0;i<60&&!t;i++){await wait(500);t=await fetch(`http://127.0.0.1:${port}/json`).then(r=>r.json()).then(l=>l.find(x=>x.type==='page'&&x.url.includes('4801')),()=>null);}
-    const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);await wait(1000);
-    const a=new Promise(r=>ws.onmessage=m=>r(JSON.parse(m.data)));ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'probe()',awaitPromise:true,returnByValue:true,userGesture:true}}));
+    const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);await wait(3000);
+    const a=new Promise(r=>ws.onmessage=m=>r(JSON.parse(m.data)));ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'new Promise(r=>{var n=0,i=setInterval(()=>{if(window.probe||n++>100){clearInterval(i);r(window.probe?probe():location.href+" never loaded")}},100)})',awaitPromise:true,returnByValue:true,userGesture:true}}));
     const r=await Promise.race([a,wait(30000).then(()=>'timed out')]);console.log('RESULT',os.platform(),name,JSON.stringify(r.result?.result?.value??r));}catch(e){console.log('RESULT',name,'failed',String(e));}
   c.kill();
 }

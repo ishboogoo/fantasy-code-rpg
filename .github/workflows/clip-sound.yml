@@ -4,7 +4,7 @@ on: { push: { branches: [claude/clip-sound-check] } }
 permissions: { contents: read }
 jobs:
   probe:
-    strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022, macos-latest, ubuntu-latest] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-latest] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
