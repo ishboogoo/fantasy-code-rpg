@@ -82,7 +82,12 @@ export function recommendParty(world: World, e: Enemy, size = 3, council?: Counc
   const taken = new Set<string>();
   const members: Pick[] = [];
   let leadDecision: Decision<string> | undefined;
-  if (council) {
+  const owner = e.expedition && e.criteria.find(k => k.id === "deliver")?.owner;
+  const assigned = owner && pool.find(c => c.id === owner && canUse(c, need(e)));
+  if (assigned) {
+    taken.add(assigned.id);
+    members.push({ id: assigned.id, name: assigned.name, role: "lead", ...fit(assigned, e, "lead", world) });
+  } else if (council) {
     leadDecision = chooseLead(world, e, pool, council);
     const id = leadDecision.answer ?? leadDecision.suggestion;
     const c = id ? pool.find((x) => x.id === id) : undefined;

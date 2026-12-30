@@ -48,6 +48,17 @@
     return m ? m[1] : t('spar.newSpell');
   }
 
+  // The server still checks the AI run count. Ask again on every paid replay.
+  function play(body, next) {
+    function begin() {
+      G.cmd('spar', body).then(function () { G.go('spar', next); }, function () { /* the toast says why */ });
+    }
+    if (G.guided() && body.aiRuns) {
+      var cost = t(body.aiRuns > 1 ? 'spar.runsShort' : 'spar.runShort', { n: body.aiRuns });
+      G.askFirst(t('sideGuide.sparAsk'), cost + ' · ' + t('sideGuide.sparInfo'), t('sideGuide.sparYes'), begin);
+    } else begin();
+  }
+
   function choose(g, params) {
     var heroes = g.heroes, real = heroes.filter(function (h) { return !h.practice; });
     // A spell from the Library that isn't on the shelf yet, or a pair to compare, is fixed for this visit.
@@ -108,7 +119,7 @@
       if (p.no) { G.toast(p.no, true); return; }
       body.heroes = (pick.kind === 'heroes' ? p.who : p.who.slice(0, 1)).map(function (h) { return h.id; });
       if (pick.kind === 'spell') { body.spell = fixed ? params.spell : g.spells[pick.spell].id; if (fixed && params.against) body.against = params.against; }
-      G.cmd('spar', body).then(function () { G.go('spar', { page: 'match', again: body }); }, function () { /* the toast says why */ });
+      play(body, { page: 'match', again: body });
     }
 
     function draw() {
@@ -123,6 +134,9 @@
       });
       var q = g.quests[pick.quest], p = plan();
       dom[4].classList.toggle('off', !!p.no);
+      if (G.guided() && p.runs.length && !p.no) {
+        dom[4].firstChild.textContent += ' · ' + t(p.runs.length > 1 ? 'spar.runsShort' : 'spar.runShort', { n: p.runs.length });
+      }
       right.innerHTML = '';
       right.appendChild(el('div', '', loc(q.story)));
       var list = el('div', 'spar-needs'); q.criteria.forEach(function (k) { list.appendChild(el('div', 'quiet', '○ ' + loc(k))); }); right.appendChild(list);
@@ -242,7 +256,7 @@
       var first = m.corners[0].spell, known = first && !m.corners[1].spell ? s.spells.filter(function (x) { return x.title === first.title; })[0] : null;
       verdict(m, quest, known && known.tally).forEach(function (l) { below.appendChild(el('div', l[1], l[0])); });
       var again = params.again, items = [];
-      if (again) items.push({ label: t('spar.again') + (again.aiRuns ? ' (' + t(again.aiRuns > 1 ? 'spar.runsShort' : 'spar.runShort', { n: again.aiRuns }) + ')' : ''), action: function () { G.cmd('spar', again).then(function () { G.go('spar', params); }, function () { /* the toast says why */ }); } });
+      if (again) items.push({ label: t('spar.again') + (again.aiRuns ? ' (' + t(again.aiRuns > 1 ? 'spar.runsShort' : 'spar.runShort', { n: again.aiRuns }) + ')' : ''), action: function () { play(again, params); } });
       if (m.corners[0].practice && G.newGuild()) { var next = G.nextStep(); items.unshift({ label: t('spar.real'), action: function () { G.go(next.scene, next.params); } }); }
       // The cursor never starts on a button that spends AI runs.
       buttons(items, again && again.aiRuns ? items.length : 0);

@@ -399,6 +399,10 @@ export function deskTurns(quest: Pick<Enemy, "level">): number { return Math.min
 /** Read-only scouting, then a plan. Stops early when the Scout finds the quest unclear or really several quests. */
 export async function warRoom(world: World, store: Store, quest: Enemy, cwd: string, leadId?: string, council?: Council): Promise<WarRoomResult> {
   const shared = [projectRules(store), await prerequisiteContext(world, quest, cwd), excerpt(previousWork(lastHandoff(world, quest.id)), 1800)];
+  if (quest.expedition) {
+    quest.approved = false;
+    delete quest.riskApproved;
+  }
   const conditions = quest.criteria.map((k) => `- [${k.id}] ${k.description} (proof: ${k.proof ?? (k.check ? "command" : "judge")})`).join("\n");
   const scout = pickHelper(world, ["thief", "mage"], new Set(leadId ? [leadId] : []));
   const result: WarRoomResult = { verdict: "proceed", questions: [], splits: [] };
@@ -456,7 +460,7 @@ export async function warRoom(world: World, store: Store, quest: Enemy, cwd: str
 
 // ---------- Small utils ----------
 
-function nextId(world: World): string {
+export function nextId(world: World): string {
   let n = world.enemies.length + 1;
   while (world.enemies.some((e) => e.id === `q${n}`)) n++;
   return `q${n}`;

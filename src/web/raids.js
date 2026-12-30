@@ -186,13 +186,14 @@
         var kind = field(w, t('raidKind'), el('select'));
         KINDS.forEach(function (k) { var o = el('option', '', G.kind(k) || k); o.value = k; kind.appendChild(o); });
         kind.value = 'dragon';
+        if (G.guided()) w.appendChild(el('div', 'quiet', t('sideGuide.raidSave')));
         G.menu(w, [
-          { label: t('raidPost'), action: function () {
+          { label: t(G.guided() ? 'sideGuide.raidYes' : 'raidPost'), action: function () {
             raidsApi('/api/raids', { title: title.value, repo: repo.value, description: desc.value, hp: Number(hp.value), bounty: bounty.value, creator: creator.value, kind: kind.value, stage: 2 })
               .then(function (r) { G.toast(t('raidPosted')); close(); return reload(r.raid.id); });
           } },
-          { label: t('cancel'), action: close },
-        ], { small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: close },
+        ], { small: true, start: G.guided() ? 1 : 0 });
         title.focus();
       });
     }
@@ -200,12 +201,13 @@
     function openJoin() {
       modal(t('raidJoin'), function (w, close) {
         var code = field(w, t('raidCode'), el('textarea')); code.rows = 3; code.placeholder = 'FCRPG-RAID-...';
+        if (G.guided()) w.appendChild(el('div', 'quiet', t('sideGuide.raidImport')));
         G.menu(w, [
-          { label: t('raidJoin'), action: function () {
+          { label: t(G.guided() ? 'sideGuide.raidImportYes' : 'raidJoin'), action: function () {
             raidsApi('/api/raids/import', { code: code.value }).then(function (r) { G.toast(t('raidJoined')); close(); return reload(r.raid.id); });
           } },
-          { label: t('cancel'), action: close },
-        ], { small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: close },
+        ], { small: true, start: G.guided() ? 1 : 0 });
         code.focus();
       });
     }
@@ -223,13 +225,14 @@
         var note = field(w, t('raidNote'), el('textarea')); note.rows = 3;
         var pr = field(w, t('raidPr'), el('input')); pr.placeholder = 'https://github.com/.../pull/1';
         var dmg = field(w, t('raidDamage'), el('input')); dmg.type = 'number'; dmg.min = '1'; dmg.value = '1';
+        if (G.guided()) w.appendChild(el('div', 'quiet', t('sideGuide.raidCount')));
         G.menu(w, [
-          { label: t('raidPitch'), action: function () {
+          { label: t(G.guided() ? 'sideGuide.raidCountYes' : 'raidPitch'), action: function () {
             raidsApi('/api/raids/' + encodeURIComponent(raid.id) + '/pitch', { by: by.value, job: job.value, note: note.value, pr: pr.value, damage: Number(dmg.value) })
               .then(function (r) { G.toast(r.raid.status === 'defeated' ? t('raidVictory') : t('raidStruck')); close(); G.playSfx('confirm'); return reload(raid.id); });
           } },
-          { label: t('cancel'), action: close },
-        ], { small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: close },
+        ], { small: true, start: G.guided() ? 1 : 0 });
         note.focus();
       });
     }
@@ -237,7 +240,12 @@
     boardMenu = G.menu(foot, [
       { label: t('raidPost'), action: openPost },
       { label: t('raidJoin'), action: openJoin },
-      { label: t('raidCopy'), action: function () { var r = selected(); if (!r) return; copyText(r.invite); } },
+      { label: t('raidCopy'), action: function () {
+        var r = selected();
+        if (!r) { G.toast(t('raidPick'), true); return; }
+        if (G.guided()) G.askFirst(t('sideGuide.inviteAsk', { title: r.title }), t('sideGuide.inviteInfo'), t('sideGuide.inviteYes'), function () { copyText(r.invite); });
+        else copyText(r.invite);
+      } },
       { label: t('raidPitch'), action: openPitch },
       { label: t('toTown'), action: function () { G.go('town'); } },
     ], { small: true, row: true });

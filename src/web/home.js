@@ -21,7 +21,7 @@
 
   G.scenes.home = function (params) {
     if (G.paintBackdrop) G.paintBackdrop('hall');
-    var alive = true, busy = false;
+    var alive = true, busy = false, guided = G.guided();
     G.cleanup(function () { alive = false; G.cmd('homeSignInStop').catch(function () {}); });
     var w = G.win(216, 88, 720, 420, 'scroll');
     var head = el('div', 'h1', t('homeTitle')); w.appendChild(head);
@@ -38,6 +38,7 @@
     /** Nothing leaves while something looks wrong: show it, and let the player decide. */
     function look(r, again) {
       clear(); say(r.message);
+      if (guided) head.textContent = t('firstSteps.warning');
       menu([
         { label: t('homeStop'), action: function () { G.go('home', params); } },
         { label: t('homeAnyway'), action: again },
@@ -48,8 +49,14 @@
       var where = el('div'); where.style.margin = '10px 0'; where.appendChild(link(r.url)); body.appendChild(where);
       menu([{ label: params.from === 'settings' ? t('back') : t('enterTown'), action: leave }], {});
     }
-    function run(cmd, extra, then) {
-      if (busy) return;
+    function run(cmd, extra, then, agreed) {
+      if (busy || !alive) return;
+      if (guided && !agreed && !extra.looked && (cmd === 'homeMake' || cmd === 'homeSend')) {
+        var making = cmd === 'homeMake';
+        G.askFirst(making ? t('firstSteps.make', { name: extra.name }) : t('firstSteps.send'),
+          t('firstSteps.history'), t('firstSteps.upload'), function () { run(cmd, extra, then, true); });
+        return;
+      }
       busy = true; say(t('homeWorking'));
       G.cmd(cmd, extra).then(function (r) {
         busy = false; if (!alive) return;
@@ -107,6 +114,7 @@
       clear(); head.textContent = t('homeTitle');
       var mine = G.state.settings && G.state.settings.home;
       if (s.step === 'has-home') {
+        if (guided) head.textContent = t('homeButton');
         say(t('homeStep.' + s.step));
         if (s.url) { var where = el('div'); where.style.margin = '10px 0'; where.appendChild(link(s.url)); body.appendChild(where); }
         var items = [];
@@ -116,24 +124,30 @@
         }
         if (mine && mine.on === 'github') items.push({ label: t('homeChecks'), action: checks });
         items.push({ label: params.from === 'settings' ? t('back') : t('enterTown'), action: leave });
-        menu(items, {});
+        menu(items, guided ? { start: items.length - 1 } : {});
         if (params.checks) checks();
         return;
       }
-      body.insertBefore(el('div', '', t('homeWhy')), note);
+      if (guided && !params.explore && s.step !== 'wrong-folder') {
+        say(t('homeWhy'));
+        menu([stay, { label: t('firstSteps.show'), action: function () { params.explore = true; paint(s); } }]);
+        return;
+      }
+      if (!guided) body.insertBefore(el('div', '', t('homeWhy')), note);
+      else head.textContent = t('firstSteps.online');
       if (s.step === 'ready') {
         var l = el('label'); l.style.cssText = 'display:grid;grid-template-columns:160px 1fr;align-items:center;margin:14px 0;gap:8px';
         l.appendChild(el('span', 'label', t('homeName'))); var name = el('input'); name.value = s.name; name.maxLength = 80; l.appendChild(name); body.appendChild(l);
         body.appendChild(el('div', 'quiet', t('homeReady', { account: s.account })));
         menu([
           { label: t('homePrivate'), action: function () { run('homeMake', { name: name.value }, made); } }, stay,
-        ], {});
+        ], guided ? { start: 1 } : {});
         return;
       }
       say(t('homeStep.' + s.step));
       if (s.step === 'needs-sign-in') {
         body.appendChild(el('div', 'quiet', t('homeSignInHelp')));
-        menu([{ label: t('homeSignIn'), action: signIn }, stay], {});
+        menu([{ label: t('homeSignIn'), action: signIn }, stay], guided ? { start: 1 } : {});
         return;
       }
       if (COMMANDS[s.step]) {

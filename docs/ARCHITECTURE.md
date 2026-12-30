@@ -117,7 +117,47 @@ The Chronicle is just files in `.fcrpg/chronicle/`. That's deliberate:
 - The engine budgets 12,000 UTF-16 code units for a brief before adapter options. This leaves room for Windows command lines. Long optional sections carry an omission marker. Oversized required instructions are rejected. No model call is needed to summarize a turn.
 - Rewind removes later claims and rechecks the restored copy. Alternate selection switches to its own check results. A replacement draft gets a fresh debrief. Pending skills and lessons take effect on Keep of that draft, and are dropped on Undo or selection of the other approach. A battle with no pending review still debriefs immediately.
 
+### The Tavern Round Table
+
+The Tavern, Guild Counter and Quest Queue open the same optional planning scene. The Counter still takes a request directly. Five offline practice companions offer questions by role and topic, with editable suggestions and a local explanation level. No party, model, command, project scan or payment is needed. Players can select a brief for another specialist and paste outside advice back themselves.
+
+`src/notebook.ts` keeps versioned plans in the player's configuration directory. Personal ideas are available across guilds on that profile, including a temporary practice guild. The regular guild notebook uses the real project path and guild ID together. A discussion started from the queue copies just the quest ID and name on creation. It changes no dependencies, work or approvals. Added turns persist. Unsubmitted text is temporary. Keep the profile private. Notes are local plaintext.
+
+Only explicit player commands behind the game key access the notebook. The normal state, guild pane, hero brief and Chronicle never load it. A directory lock and atomic replacement serialize edits across windows and projects. Stale revisions are rejected. A revision keeps the old history and requires a fresh pin. Reload picks up another window's changes.
+
+Review handoff includes only pinned entries in conversation order. A proposed check is plain text. Shorten an oversized draft explicitly. The player can open it at the Counter and edit the exact request. Send checks the plan revision again under the project writer before the ordinary Clerk and Council flow. That flow can use configured AI. It creates a new quest and all normal costs and review rules apply. No automatic dispatch.
+
+#### Inviting a specialist
+
+In a regular guild, open a plan and choose **Invite a specialist**. Pick one available API hero, enter a question and check any current notes or previous replies to include. Even pinned notes start unchecked. Choose the explanation level at the table. Fill in your prices in Gold per million tokens, a total limit for the plan and a reply length. **Review invitation** shows the exact message, recipient, model and reservation. Only **Send once** contacts the service. The manual copy and paste path remains available, including in Practice.
+
+`src/consult.ts` allows text-only heroes with a recognized API connection and its matching configured key, or a keyless OpenAI-compatible server at `http://127.0.0.1:PORT/v1`. A local proxy could forward requests elsewhere. Trust the service before sending. The player supplies prices and can explicitly enter zero for a free local service. The role, language and detail instructions accompany the question and selected text. No automatic history, plan title, files, tools, lore, project path or other heroes travel with it. Nothing invites another hero automatically.
+
+The server keeps single-use previews for up to five minutes. On send it checks the current notebook revision, recipient, connection, account, price estimate and limits again under the project and notebook writers. It saves a private pending receipt and reserves Gold before requesting a single capped response. Redirects and automatic retries are disabled. Treat advice as untrusted plain text. The notebook stores the question, selected entry IDs, recipient, estimate or metered charge and any complete reply. Only a separate pin adds text to a handoff.
+
+The plan limit counts prior charges and outstanding reservations across the plan, even if a player switches guilds with a personal idea. The current guild also needs enough Gold. The reservation estimates one input token per UTF-8 byte plus 512 for framing and the full reply allowance. Reported token counts settle the amount at the entered rates, including an overage. If usage is unknown the reservation remains. A crash between the two file saves may leave an unsettled receipt. Check the provider's records before considering another invitation. The limit controls in-game dispatch and cannot guarantee a provider invoice.
+
+#### Visual planning
+
+Open **Diagram** or **Mockup** in a plan. Regular plans start blank. The workshop includes an editable example. Add, label, resize and position pieces using the grid, arrow keys or numeric controls. For diagrams, select a source and toggle a target to connect or disconnect the two. Removing a piece also removes its arrows. Undo and redo are temporary. Save writes to the private notebook. An edit preserves the earlier version and clears its pin.
+
+An invitation can request a diagram or mockup instead of written advice. The exact schema and any explicitly selected material appear in the message preview. The initial allowance for these replies is 512 tokens. The player can change it. An invalid, incomplete or wrong-format reply cannot become a drawing. Normal charges and reservations still apply.
+
+`src/sketch.ts` validates a 24 by 14 grid, up to 12 non-overlapping labeled pieces and up to 16 directed arrows. Numbering starts at one. Coordinates start at zero. The browser draws arrows locally and builds labels with text nodes. A picture is a placeholder. Buttons and fields are inert. Proposals are read-only until the player saves a private copy. Only saved player versions can be selected for another invitation or pinned for a Counter draft. The handoff is readable text with labels, coordinates, sizes and connections.
+
+#### Outside tasks
+
+Choose **Guide** in a plan to write up to eight steps, or request a guide from one specialist. Review the proposal, adjust it and save a copy before following or sharing it. Each step states what to do, what to expect and what to try if stuck. Only the player performs these actions. The game renders plain text without opening links, submitting forms or running commands.
+
+**Follow** resumes at the next unchecked step. Viewing a different step changes no progress. A player can check one step at a time or undo the most recent check. The notebook revision prevents stale clicks from advancing a second time. Editing saves a new version at the first step and clears the pin. Only the instructions travel with an explicit handoff or selected context. Progress stays private and has no effect on evidence, quest status, spending or XP.
+
 ### Quest Queue
+
+From the Round Table, preview pinned notes and select **Plan quests** for a local, editable proposal. The Counter still accepts a single draft. A decision, diagram, screen and guide can produce a route from discovery to implementation, two branches for the screen and instructions, and a final check. The player can add or remove steps, assign or defer specialists, choose earlier prerequisites and inspect the exact shared text for each quest. Removing a step connects its children to its prerequisites. Unsubmitted edits live only on that screen.
+
+`src/expedition.ts` derives the proposal from the current notebook revision and eligible heroes. A chain has two to eight quests, at least one link and at least one shared pin. Each quest has a goal for independent judgment and a checkpoint for the player. No command comes from the proposal. The review response binds a short-lived, one-use ticket to this server, roster, notebook, ordered board IDs and complete proposed rows. A confirmed addition holds the project and notebook writers, rechecks the snapshot, and saves every quest together. Returning with the same plan and pin IDs opens the existing queue. Editing the set of pins allows a new chain.
+
+Queuing spends nothing and starts no battle. A specialist owns the delivery condition and is suggested as lead when still eligible. The War Room supports reassignment. Approval remains per quest even in Story mode. Replanning or changing prerequisites or assignments requires another decision. Normal permission, budget, independent judgment, Vault and Git receipt rules apply. A completed walkthrough, closed quest or hero claim supplies no proof.
 
 Choose **Quest Queue** on the Quest Board or press **Q** there. Select a quest and **Edit prerequisites** to link it to earlier work. The list includes all quests and puts ready work first in board order. Refresh to pick up changes from another session. Review opens the selected draft in the Vault. The player decides when to depart. The queue never schedules background calls or accepts work.
 
@@ -158,6 +198,63 @@ The War Room and CLI use `planTeam` in `src/delegation.ts`. Assign an owner with
 - Relay accepts a line of the form `REQUEST: sora display Is the label visible?`. The owner receives the question and a unique `ACK: <id> <reply>` template on that revision. The engine also routes failed checks. A reply carries no authority. Unresolved requests go back to the player, and obsolete messages remain in history. The optional `--return-once` permits at most one extra turn in an isolated battle within the original allowance. A message earns no XP.
 - Siege runs ready jobs in waves with at most one job per hero at a time. Each wave starts from the current joined copy. Missing output, a failed assigned check, a conflict or a later edit to a producer's files can block a dependent job. File overlap is conservative and cannot infer semantic dependencies. Inspect changes already joined in the draft at the Vault. Keep and Undo remain player decisions.
 - Start `fcrpg chronicle q1` in the project for an optional local MCP connection over [stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports). The server uses the [initialization handshake](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) and offers a single [tool](https://modelcontextprotocol.io/specification/2025-06-18/server/tools), `party_status`, without arguments. It reports routing, revisions and checks from the active writer or the last saved report. It accepts no mutations or quest switches. Treat identifiers as data. No provider configuration is written. This does not open a port or grant access to a hero's private copy.
+
+### Portable Chronicle
+
+Open **Quest Queue → Chronicle** with a quest selected. A local preview starts with IDs, condition owners, types of proof, recorded results, open request routing, budget, prerequisite status and a suggested next action. The player can add titles and conditions, up to 16 nonblank lines from the selected request or the full bounded request and open questions, a recipient label, a personal handoff note and up to 24 quests including the focus and its ancestors. The recipient is a label only. The preview shows exactly what will be written, including clipped or masked text. Check it for sensitive content, especially if the destination syncs.
+
+The CLI offers the same path before any provider keys are loaded. Run these commands from your project. Replace the review token with the one printed for that preview.
+
+```sh
+fcrpg export-brief q4 --list-lines
+fcrpg export-brief q4 --details --inputs --lines 1,3 --recipient Codex
+fcrpg export-brief q4 --details --inputs --lines 1,3 --recipient Codex --save REVIEW_TOKEN
+fcrpg chronicle q4 --handoff REVIEW_TOKEN
+```
+
+Use `--request` in place of `--lines` to include the bounded request and its questions. Optional `--note` adds text to the brief. Shell history may store arguments. Prefer the in-game editor for notes. With `--json` the preview includes the proposed folder, files and token. The separate `handoff <question-id> <hero>` command still answers a live permission question. It never creates files for sharing.
+
+**Save new folder** writes under the current game profile's `handoffs` directory. It never points at an existing vault. The application displays the exact folder and an optional command. Open the folder itself as an [Obsidian vault](https://obsidian.md/help/data-storage). No plugin is needed.
+
+- `Handoff.md` is the single document to read or copy. `Handoff.json` is its structured equivalent with the `fcrpg-handoff-v1` schema. Quest IDs identify the work. The numbered filenames belong to this snapshot.
+- `Route.canvas` is a [JSON Canvas 1.0](https://jsoncanvas.org/spec/1.0/) graph. Each file node refers to a local quest note. Arrows point from a prerequisite to the quest that consumes it. A shared ancestor appears once. Selected request excerpts have separate linked notes.
+- A reader should verify the current working tree, resolve unanswered questions, and ask the player before resuming. A passing observation records a check at a saved revision. A pending, discarded or interrupted result cannot supply a kept input. The queue checks Git again before work proceeds.
+
+`src/portable.ts` selects fields explicitly. No diary, raw hero messages, notebook search, shell checks, project scan or provider request is used. `src/handoff.ts` checks guild ownership, idle state and player identity. Saving holds the project writer and rebuilds the preview. A digest binds the selected content, guild and destination. Redaction is best effort. Every copy is a historical record, with no import or automatic refresh.
+
+Only an explicitly attached saved handoff adds [MCP resources](https://modelcontextprotocol.io/specification/2025-06-18/server/resources). The optional local server exposes one Markdown resource at `fcrpg://chronicle/handoff` alongside the existing live status tool. On each read it checks the guild, rebuilds the reviewed data and compares every generated file. Missing or edited files, changed included state, pauses and active battles prevent serving that brief. Save a fresh copy after changes. Use the ordinary status-only server for a live battle. Removing the exported folder stops new brief reads. A copy already given to someone remains with them.
+
+### Returning to the guild
+
+The player can choose **Ask for a reply** after saving. Give the helper the reviewed brief and the request. The separate reply form also works with existing, unchanged portable handoffs. Keep the original folder in the game profile. Do not send the local MCP command or its token. The reply code identifies the saved copy but cannot read it over MCP.
+
+```sh
+fcrpg reply-form q4 --handoff REVIEW_TOKEN
+fcrpg return-brief q4 < reply.json
+fcrpg return-brief q4 --save REVIEW_KEY < reply.json
+```
+
+These examples use a shell with input redirection. In PowerShell, pipe `Get-Content -Raw -Encoding utf8 reply.json` into the command instead of using `< reply.json`. The preview prints the key. The player repeats the same input to save the reply for review. The browser accepts a pasted reply or a file the player selects. The game never scans a folder. The MCP server is still read-only.
+
+```json
+{
+  "schema": "fcrpg-return-v1",
+  "quest": "q4",
+  "ref": "keep the code from the generated form",
+  "author": "First reader",
+  "findings": [{"text": "Both visitors see a confirmation.", "evidence": "Two test windows showed the same seat number."}],
+  "questions": ["Who should get the seat?"],
+  "quests": ["Offer a second date when the room is full."]
+}
+```
+
+- Keep the generated schema, quest and ref. Fill in the helper name and use empty lists for unused sections. Use 1 to 12 items total, at most 8 per section, up to 64 characters for names, 600 for each suggestion or check note and 1,200 for evidence. The whole reply must fit in 24,000 UTF-8 bytes. Names and text have UTF-16 length limits. Commands, links, paths and markup are displayed as text. Extra fields are rejected. Review the preview for secrets even after automatic masking.
+- `src/returns.ts` keeps up to 32 reports per quest under the local profile, separated by project path, guild and quest. It uses the project writer, a temporary file and a rename. Replies stay out of world state, lore, hero prompts, ordinary exports and MCP. A player can delete a report and its private notes. That does not delete copies already shared or a quest already created.
+- Each read for use rebuilds the original handoff and checks its files. Missing, edited or outdated copies leave reports available for inspection and dismissal only. The game checks the facts in the handoff, not changes outside its scope or the current Git files. A report is never proof.
+- **Ask someone else** gives the player only one item and its evidence for a separate check. The player records who checked it, what they found and their independence, then decides whether to retain a note. The game rejects the same normalized name and current party names and IDs. This is an attestation. It cannot verify identities or prevent aliases. Disagreement can be recorded. No finding, question or reviewer comment changes a verdict.
+- A retained finding or question can fill the optional message on a new handoff. A retained quest idea opens a special Counter draft. The player edits the request, supplies an acceptance check and chooses whether the original quest must be kept first. The preview binds the proposed quest and report revision. Adding it rechecks the source under the writer. Only the edited goal and check travel with a generated reference, a local quest type, the usual budget, optional dependency, risk flags and independent judge and human conditions. The Clerk and Seer are never called. This route always starts unapproved. No changes to Gold, XP, trust, dispatch or the Vault are made by intake or review.
+
+Beginner and Apprentice use the same rules as other levels. `G.t` looks up simpler versions of interface strings when available. The guided Chronicle presents one choice at a time, with file and advanced views on request. The game keeps project text, exact checks, prices and helper statements intact. It asks helpers to use plain language but cannot guarantee their wording.
 
 ## How tiers are enforced
 

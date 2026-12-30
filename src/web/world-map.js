@@ -250,7 +250,14 @@
       }
       var items = [];
       if (node.unlocked) {
-        items.push({ label: t('mapVenture'), action: function () { venture(node); } });
+        var next = 'mapVenture';
+        if (G.guided()) {
+          var quest = node.questHook && G.quest(node.questHook);
+          next = !quest ? 'sideGuide.newQuest' : !G.isOpen(quest) ? 'sideGuide.showBoard'
+            : quest.questions && quest.questions.length ? 'sideGuide.answers' : 'sideGuide.seePlan';
+          detail.appendChild(el('div', 'quiet', t('sideGuide.mapHelp')));
+        }
+        items.push({ label: t(next), action: function () { venture(node); } });
         items.push({ label: t('mapSetMarker'), action: function () {
           G.api('/api/world-map/select', { id: node.id }).then(function (next) {
             map = next; G.toast(t('mapMarkerSet', { name: territoryName(node) })); fillDetail(node); draw();
