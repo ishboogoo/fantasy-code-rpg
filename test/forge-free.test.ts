@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,7 +8,7 @@ import {
 } from "../src/forge/free.ts";
 import {
   cacheKey, clampCloudflareCap, cloudflareUsedToday, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
-  readCache, savePrefs, takeCloudflareSlot, writeCache,
+  readCache, rememberAlways, savePrefs, takeCloudflareSlot, writeCache,
 } from "../src/forge/online-store.ts";
 import { previewPicture } from "../src/forge/index.ts";
 import { encodePng } from "../src/forge/png.ts";
@@ -22,7 +22,9 @@ const KEYS = { CLOUDFLARE_ART_KEY: `${ACCOUNT}:cf-secret-token` } as NodeJS.Proc
 const wait = async () => undefined;
 const once = async () => "once" as const;
 
+/** A new player each time: the switches, the answers and the day's count are the player's, not the guild's. */
 function guild(): string {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "fcrpg-free-config-"));
   const dir = mkdtempSync(join(tmpdir(), "fcrpg-free-"));
   const store = new Store(dir);
   store.init();
@@ -125,6 +127,32 @@ test("always is stored per service and skips the next ask", async () => {
   assert.equal(asks, 1, "always for Cloudflare does not ask again");
 });
 
+test("the switches and answers are the player's own, one set per project, and the day's count is one for all of them", async () => {
+  const root = guild();
+  const said = { online: true, cloudflare: true, horde: true, cloudflareCap: 89, always: { cloudflare: true, horde: true } };
+  for (const name of ["forge-online.json", "forge-consent.json"]) writeFileSync(join(root, name), JSON.stringify(said));
+  writeFileSync(join(root, "forge-cloudflare-day.json"), JSON.stringify({ day: new Date().toISOString().slice(0, 10), count: -500 }));
+  assert.deepEqual([loadPrefs(root).online, loadPrefs(root).cloudflare, loadPrefs(root).horde, loadConsent(root).always], [false, false, false, {}]);
+  assert.equal(cloudflareUsedToday(), 0);
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })], ["aihorde", () => json({}, 429)]]);
+  assert.match((await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait })).message, /off/);
+
+  // Switched on by the player, it still asks first.
+  savePrefs(root, { online: true, horde: true });
+  assert.equal((await paintFree("hero", "an elf", { root, env: {}, fetch: net.fetch, wait })).needConsent?.service, "horde");
+  assert.equal(net.calls.length, 0);
+
+  // Another project starts from nothing, but the day's count follows the player.
+  savePrefs(root, { cloudflare: true });
+  rememberAlways(root, "cloudflare");
+  assert.equal((await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait })).service, "cloudflare");
+  const other = new Store(mkdtempSync(join(tmpdir(), "fcrpg-free-other-")));
+  other.init();
+  assert.deepEqual([loadPrefs(other.root).online, loadConsent(other.root).always], [false, {}]);
+  assert.equal(takeCloudflareSlot(1), undefined, "one picture was already used in the first project");
+  assert.deepEqual(loadConsent(root).always, { cloudflare: true }, "saving a switch keeps the answers");
+});
+
 test("without consent the painter waits and does not fetch", async () => {
   const root = guild();
   savePrefs(root, { online: true, cloudflare: true });
@@ -171,14 +199,14 @@ test("Cloudflare is bring-your-own-account, and the daily cap cannot pass the fr
   const call = net.calls.find((c) => c.url.includes("cloudflare"))!;
   assert.equal(call.url, `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`);
   assert.equal(call.headers.authorization, "Bearer cf-secret-token");
-  assert.equal(cloudflareUsedToday(root), 1);
+  assert.equal(cloudflareUsedToday(), 1);
 
   await paintFree("enemy", "a different golem", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
-  assert.equal(cloudflareUsedToday(root), 2);
+  assert.equal(cloudflareUsedToday(), 2);
   const capped = await paintFree("enemy", "a third golem", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
   assert.equal(capped.picture, undefined);
   assert.match(capped.message, /today's cap of 2/);
-  assert.equal(takeCloudflareSlot(root, 2), undefined);
+  assert.equal(takeCloudflareSlot(2), undefined);
 });
 
 test("AI Horde stays off until the player turns it on", async () => {
