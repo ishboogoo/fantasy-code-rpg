@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { claudeBin, cleanEnv, fenceRunsTests, insideTheApp, limits, setUpGuard } from "../lib/claude.mjs";
+import { claudeBin, cleanEnv, insideTheApp, limits, setUpGuard, testsBlocked } from "../lib/claude.mjs";
 import { git, run, wipe } from "../lib/tools.mjs";
 import { whatItCost } from "../lib/cost.mjs";
 const { command, tool } = createRequire(import.meta.url)("../guard/rules.cjs");
@@ -39,8 +39,12 @@ test("npm test works inside the fence, temporary folders and git included", asyn
   assert.equal(r.code, 0, r.out + r.err);
   assert.match(r.out, /pass 1/);
 });
-test("the runner can tell whether this Node can run tests inside the fence", async () => {
-  assert.equal(await fenceRunsTests(), process.versions.node.startsWith("22."));
+test("the runner's own look before it starts finds nothing in the way", async () => assert.equal(await testsBlocked(), ""));
+test("each test file still runs inside the fence", async () => {
+  const f = JSON.stringify(join(outside, "from-a-test.txt")), one = join(root, "one");
+  mkdirSync(one); writeFileSync(join(one, "b.test.mjs"), `import { test } from "node:test"; import { writeFileSync } from "node:fs"; test("reaches out", () => writeFileSync(${f}, "x"));`);
+  const r = await run(process.execPath, ["--test"], { cwd: one, env });
+  assert.notEqual(r.code, 0); assert.match(r.out, /ERR_ACCESS_DENIED/); assert.ok(!existsSync(join(outside, "from-a-test.txt")));
 });
 test("a program can't write or read outside its folder", async () => {
   const f = JSON.stringify(join(outside, "new.txt")), s = JSON.stringify(join(outside, "secret.txt"));

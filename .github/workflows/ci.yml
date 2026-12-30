@@ -23,6 +23,20 @@ jobs:
           mkdir -p /tmp/pkgtest && cd /tmp/pkgtest && npm init -y >/dev/null
           npm install "$GITHUB_WORKSPACE"/fantasy-code-rpg-*.tgz
           npx fcrpg demo --battles 5
+  # The parts that differ on Windows, on a real Windows machine: which programs start, git, and the Gatekeeper.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ matrix.node }}" }
+      # No installs: the game has no packages of its own.
+      - run: node --import ./test/setup.ts --test test/windows.test.ts test/windows-programs.test.ts test/installed-programs.test.ts test/guard-fails-closed.test.ts test/trust.test.ts test/hooks.test.ts
   # Speed and size against the version this pull request starts from, on the same machine.
   speed:
     if: github.event_name == 'pull_request'
