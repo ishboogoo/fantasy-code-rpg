@@ -1,0 +1,130 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { battle } from "../src/battle.ts";
+import { changes, createInstance, rollback, savePoint } from "../src/instance.ts";
+import { bringPackages, missingNote } from "../src/packages.ts";
+import { Store } from "../src/store.ts";
+import { libraScout } from "../src/tactics.ts";
+import { setTrust } from "../src/trust.ts";
+import type { Enemy } from "../src/types.ts";
+
+const sh = { skip: process.platform === "win32" };
+function project(files: Record<string, string>, ignore = "node_modules\n.venv/\n.env\n") {
+  const dir = mkdtempSync(join(tmpdir(), "sp-pack-"));
+  process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-pack-i-"));
+  const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: dir, encoding: "utf8" }).trim();
+  const put = (f: string, text: string) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };
+  git("init", "-q", "-b", "main");
+  for (const [f, text] of Object.entries({ ".gitignore": ignore, "sum.cjs": "exports.add = (a, b) => a - b;\n", "check.cjs": "require('tool'); if (require('./sum.cjs').add(2, 2) !== 4) process.exit(1);\n", ...files })) put(f, text);
+  git("add", "-A"); git("commit", "-q", "-m", "x");
+  const fight = async (command: string) => {
+    const store = new Store(dir); store.init();
+    const w = store.load();
+    w.party.push({ id: "smith", name: "Smith", adapter: "shell", adapterConfig: { command }, job: "fighter", tier: 2, level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+    w.enemies.push({ id: "q1", name: "x", kind: "orc", level: 2, description: "", status: "lurking", approved: true, budget: { gold: 2 }, criteria: [{ id: "works", description: "works", met: false, check: `"${process.execPath}" check.cjs` }] });
+    store.save(w);
+    const lines: string[] = [];
+    const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, onEvent: (l) => lines.push(l) });
+    return { r, lines: lines.join("\n") };
+  };
+  return { dir, git, put, fight };
+}
+const FIX = "echo 'exports.add = (a, b) => a + b;' > sum.cjs";
+
+test("right work wins in a project with installed packages, and they are never part of it", sh, async () => {
+  const p = project({ "node_modules/tool/index.js": "1" });
+  // The hero breaks into the copy's packages, and even stops git ignoring them.
+  const { r, lines } = await p.fight(`${FIX}; echo 2 > node_modules/tool/index.js; echo > .gitignore`);
+  assert.equal(r.verdict.outcome, "victory", `${r.verdict.notes}\n${lines}`);
+  assert.match(lines, /📦 Bringing the installed packages along…/);
+  assert.deepEqual((await changes(r.instance!)).files.sort(), [".gitignore", "sum.cjs"]);
+  assert.equal(readFileSync(join(p.dir, "node_modules/tool/index.js"), "utf8"), "1", "your own packages stay as they were");
+});
+
+test("links stay links, and what leads back to the project leads to the copy", sh, async () => {
+  const p = project({ "lib/a.js": "1" });
+  p.put("node_modules/.pnpm/tool/index.js", "1"); p.put("node_modules/.cache/x", "1");
+  symlinkSync(".pnpm/tool", join(p.dir, "node_modules/tool")); symlinkSync("../lib", join(p.dir, "node_modules/near")); symlinkSync(join(p.dir, "lib"), join(p.dir, "node_modules/lib"));
+  p.put(".venv/bin/pytest", `#!${p.dir}/.venv/bin/python\n`); p.put(".venv/lib/site-packages/app.pth", `${p.dir}/lib\n`); p.put(".venv/lib/site-packages/words.py", `${p.dir}\n`);
+  const copy = (await createInstance(p.dir, "b1")).path;
+  assert.deepEqual(await bringPackages(p.dir, copy), { brought: [".venv", "node_modules"], left: [] });
+  assert.equal(readlinkSync(join(copy, "node_modules/tool")), ".pnpm/tool");
+  assert.equal(readlinkSync(join(copy, "node_modules/near")), "../lib");
+  assert.equal(readlinkSync(join(copy, "node_modules/lib")), join(copy, "lib"));
+  assert.equal(readFileSync(join(copy, ".venv/bin/pytest"), "utf8"), `#!${copy}/.venv/bin/python\n`);
+  assert.equal(readFileSync(join(copy, ".venv/lib/site-packages/app.pth"), "utf8"), `${copy}/lib\n`);
+  assert.equal(readFileSync(join(copy, ".venv/lib/site-packages/words.py"), "utf8"), `${p.dir}\n`, "only the files Python looks paths up in");
+  assert.equal(existsSync(join(copy, "node_modules/.cache")), false);
+});
+
+test("a folder of packages kept outside the project is copied, not linked to", sh, async () => {
+  const p = project({}), store = mkdtempSync(join(tmpdir(), "sp-pack-s-"));
+  mkdirSync(join(store, "tool")); writeFileSync(join(store, "tool", "index.js"), "1");
+  symlinkSync(store, join(p.dir, "node_modules"));
+  const { r } = await p.fight(`${FIX}; echo 2 > node_modules/tool/index.js`);
+  assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+  assert.equal(readFileSync(join(store, "tool", "index.js"), "utf8"), "1");
+});
+
+test("packages that are part of the project, and everything else git ignores, are left to git", async () => {
+  const p = project({ "vendor/kept.js": "1", ".env": "" }, "dist/\n.env\n");
+  p.put("dist/out.js", "1");
+  const copy = (await createInstance(p.dir, "b2")).path;
+  assert.deepEqual(await bringPackages(p.dir, copy), { brought: [], left: [] });
+  assert.equal(existsSync(join(copy, "dist")), false);
+  assert.equal(existsSync(join(copy, "vendor/kept.js")), true);
+});
+
+test("when it takes too long, or the player says so, half a folder is never left", async () => {
+  const p = project({});
+  for (let i = 0; i < 60; i++) p.put(`node_modules/tool/${i}.js`, "1");
+  const copy = (await createInstance(p.dir, "b3")).path;
+  for (const stop of [() => bringPackages(p.dir, copy, undefined, (n) => { if (n > 20) throw new Error("go on without them"); }), () => bringPackages(p.dir, copy, undefined, undefined, -1)]) {
+    assert.deepEqual(await stop(), { brought: [], left: ["node_modules"] });
+    assert.equal(existsSync(join(copy, "node_modules")), false);
+  }
+});
+
+test("a failed check says what the battle's copy was missing", sh, async () => {
+  const p = project({ "check.cjs": "require('fs').readFileSync('.env');" });
+  p.put(".env", "SECRET=1");
+  const { r } = await p.fight(FIX);
+  assert.notEqual(r.verdict.outcome, "victory");
+  assert.match(r.verdict.notes, /Heroes never get your \.env, because it can hold passwords\. A check that needs it fails\./);
+  assert.doesNotMatch(r.verdict.notes, /SECRET/);
+  assert.equal(missingNote(project({}).dir, p.dir), "");
+  const won = project({ "node_modules/tool/index.js": "1" }); won.put(".env", "A=1");
+  assert.doesNotMatch((await won.fight(FIX)).r.verdict.notes, /\.env/, "nothing is said when the check passes");
+});
+
+test("Foresight runs the project's own type check only in a project you trust", sh, async () => {
+  const p = project({ "tsconfig.json": "{}" });
+  p.put("node_modules/.bin/tsc", "#!/bin/sh\necho ran > tsc-ran\n"); execFileSync("chmod", ["+x", join(p.dir, "node_modules/.bin/tsc")]);
+  const copy = await createInstance(p.dir, "b5"); await bringPackages(p.dir, copy.path);
+  const look = () => libraScout({ criteria: [] } as unknown as Enemy, copy.path);
+  assert.equal((await look()).typecheck, "skip");
+  assert.equal(existsSync(join(copy.path, "tsc-ran")), false);
+  setTrust(p.dir, true);
+  try { assert.equal((await look()).typecheck, "ok"); } finally { setTrust(p.dir, false); }
+});
+
+test("a save point is the same with and without packages", async () => {
+  const p = project({ "node_modules/tool/index.js": "1" });
+  const inst = await createInstance(p.dir, "b4");
+  inst.packages = (await bringPackages(p.dir, inst.path)).brought;
+  assert.equal(await savePoint(inst, "nothing"), null);
+  writeFileSync(join(inst.path, "new.txt"), "1");
+  assert.ok(await savePoint(inst, "work"));
+  assert.deepEqual((await changes(inst)).files, ["new.txt"]);
+  // Going back to a save point where a hero had emptied .gitignore keeps them too.
+  writeFileSync(join(inst.path, ".gitignore"), "");
+  const at = (await savePoint(inst, "ignore nothing"))!;
+  writeFileSync(join(inst.path, "more.txt"), "1");
+  await rollback(inst, at);
+  assert.equal(existsSync(join(inst.path, "more.txt")), false);
+  assert.ok(readdirSync(join(inst.path, "node_modules")).includes("tool"));
+});

@@ -120,11 +120,15 @@ test("no remark when the answer couldn't be trusted", async () => {
   const stale = copy({ "sum.cjs": OLD, ".gitignore": IGNORE }, { "sum.cjs": NEW, "test/sum.t.cjs": "if (require('../dist/sum.cjs').add(2, 2) !== 4) process.exit(1);" });
   put(stale, "dist/sum.cjs", NEW);
   assert.deepEqual(await tryOnOldCode(quest(), stale.inst, met), []);
-  // A package that Python installed from the battle's own folder would run the new code.
-  const linked = withTool();
-  put(linked, "node_modules/tool/index.js", "1"); put(linked, ".venv/lib/site-packages/app.pth", linked.path);
-  assert.deepEqual(await tryOnOldCode(quest(), linked.inst, met), []);
-  for (const c of [stale, linked]) untouched(c, listed(c));
+  untouched(stale, listed(stale));
+});
+
+test("a package that leads back to the battle's folder leads to the throwaway copy instead", { skip: process.platform === "win32" }, async () => {
+  const c = copy({ "sum.cjs": OLD, ".gitignore": IGNORE }, { "sum.cjs": NEW, "test/sum.t.cjs": "if (require('app').add(2, 2) !== 4) process.exit(1);" });
+  mkdirSync(join(c.path, "node_modules")); symlinkSync(join(c.path, "sum.cjs"), join(c.path, "node_modules", "app.js"));
+  const before = listed(c);
+  assert.deepEqual((await tryOnOldCode(quest(), c.inst, met)).map((t) => t.passesOnOldCode), [false], "the old code was tried, not the new");
+  untouched(c, before);
 });
 
 test("a copy left by a game that was closed is replaced, and goes when the battle's copy goes", async () => {

@@ -30,6 +30,7 @@ test("every sentence we translate is one the game still says", () => {
 
 test("a result, a setup card and a short message read as Japanese", () => {
   assert.equal(ja.tEngine("Tests confirmed: c1, c2. Judge Mira couldn't finish: timed out. Waiting for you to confirm: c3."), "チェックで確認済み：c1, c2。審判のMiraは最後まで判定できませんでした：timed out。あなたの確認待ち：c3。");
+  assert.doesNotMatch(ja.tEngine("Tests confirmed: c1. These installed packages didn't come along: node_modules. A check that needs them fails. Heroes never get your .env, because it can hold passwords. A check that needs it fails. This project uses git submodules, and a battle's copy has none of their files. A check that needs them fails."), /[A-Z][a-z]+ [a-z]+/);
   assert.equal(ja.tEngine("Claude Code is installed but not signed in."), "Claude Codeは入っていますが、サインインしていません。");
   assert.equal(ja.tEngine("Claude Code is installed and signed in. Version check passed; no model tokens were used."), "Claude Codeは入っていて、サインイン済みです。動作を確かめました。AIの利用量は使っていません。");
   assert.equal(ja.tEngine("Install it: npm install -g @openai/codex. Then run `codex login`, or set CODEX_API_KEY."), "入れ方：npm install -g @openai/codex. そのあと `codex login` を実行するか、CODEX_API_KEY を設定します。");

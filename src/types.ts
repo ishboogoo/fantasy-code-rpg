@@ -164,6 +164,8 @@ export interface InstanceInfo {
   path: string;
   /** The commit the battle started from (the first save point). */
   base: string;
+  /** Installed packages that came along from the project. They are never part of the work. */
+  packages?: string[];
   /** Commits made after each hero's turn, oldest first. */
   savePoints: string[];
 }
