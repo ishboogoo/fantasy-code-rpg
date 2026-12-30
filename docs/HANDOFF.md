@@ -44,6 +44,7 @@ A desktop update signing key still needs to be set up by the maintainer.
 - Keep `package.json` at the current `main` version on feature PRs.
 - UI changes need before/after screenshots in English and Japanese at 1152x648, 1280x800 and 1920x1080, plus green CI (including the Windows app) before merge.
 - Keep Japanese text complete.
+- Never post an `approve-…`, `restore-…` or `withdraw-…` word on GitHub. Only the maintainer types those, by hand (see [MAINTAINING.md](MAINTAINING.md), Shared spells).
 
 ## Known rough spots
 

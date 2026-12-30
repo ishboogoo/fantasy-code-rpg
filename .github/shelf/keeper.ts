@@ -61,7 +61,25 @@ const SEAL = /\n\n<sub>Checked text: sha256 ([0-9a-f]{64}) for ([a-z0-9 -]+)<\/s
 /** Shown whole, inside a fence that nothing in the text can close, so no word of it is a link, a mention or a heading. */
 function fenced(text: string): string {
   const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-  return `${fence}text\n${text}\n${fence}`;
+  return `${fence}text\n${wrapped(text)}\n${fence}`;
+}
+/** Characters that take no space, turn the reading direction or look like nothing. A reader couldn't know they are there. */
+const UNSEEN = /[\p{Cf}\p{Co}\p{Zl}\p{Zp}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0]/u;
+const WIDTH = 88;
+const wide = (s: string): number => [...s].reduce((n, c) => n + (c === "\t" ? 8 : /[\u1100-\uffdc]|[\u{1f000}-\u{3ffff}]/u.test(c) ? 2 : 1), 0);
+/** GitHub doesn't wrap a code block, so a long line would run out of sight. Only line breaks are added, and a long gap is shortened. */
+export function wrapped(text: string): string {
+  return text.split("\n").flatMap((line) => {
+    const out: string[] = [];
+    let now = "";
+    for (const part of line.match(/\s+|\S+/g) ?? []) {
+      for (const bit of wide(part) < WIDTH - 2 ? [part] : /^\s/.test(part) ? ["    "] : [...part]) {
+        if (wide(now) + wide(bit) > WIDTH) { out.push(now); now = "↪ "; }
+        now += bit;
+      }
+    }
+    return [...out, now];
+  }).join("\n");
 }
 const oneTime = (): string => randomBytes(4).toString("hex");
 
@@ -70,6 +88,7 @@ interface HandedIn { spell: Spell; text: string; hall: boolean; hash: string; pr
 function handedIn(issue: Issue, shelf: SharedShelf): HandedIn {
   // Where it came from and which numeral it had are the player's own business, and nobody picks their own letter.
   const { source: _s, mark: _m, ...spell } = readSpellShare(field(issue.body, "Spell code")), text = writeSpell(spell);
+  if (UNSEEN.test(text)) throw new Error("It has characters in it that nobody can see.");
   const hall = Boolean(field(issue.body, "Name for the Hall of Helpers"));
   const problems = shareProblems(spell, shelf);
   // A small fix keeps its letter, but only its own author may make one.
@@ -115,7 +134,7 @@ export async function look(hub: Hub, n: number): Promise<void> {
   const word = `approve-${oneTime()}`;
   // From here on only people of this project can comment, so nobody can put a different text next to the word.
   await hub.lock(n);
-  await say(`Thank you! The automatic check found ${it.problems.length ? `something to look at twice:\n\n${list}` : "nothing wrong"}${it.problems.length ? "" : "."}\n\nA person reads every word before it goes on the shelf. This is all of it:\n\n${fenced(it.text)}\n\n**For the owner:** to put exactly this text on the shelf, comment \`${word}\`. To say no, close the issue. If the text above changes, this word stops working.${seal(it.hash, word)}`);
+  await say(`Thank you! The automatic check found ${it.problems.length ? `something to look at twice:\n\n${list}` : "nothing wrong"}${it.problems.length ? "" : "."}\n\nA person reads every word before it goes on the shelf. This is all of it. A line that starts with ↪ goes on from the line above.\n\n${fenced(it.text)}\n\n**For the owner:** to put exactly this text on the shelf, comment \`${word}\`. To say no, close the issue. If the text above changes, this word stops working.${seal(it.hash, word)}`);
 }
 
 export async function report(hub: Hub, n: number): Promise<void> {

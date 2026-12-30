@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decide, field, github, look, MAX_ANSWERS, MAX_HIDDEN, report, type Comment, type Hub, type Issue } from "../.github/shelf/keeper.ts";
+import { decide, field, github, look, MAX_ANSWERS, MAX_HIDDEN, report, wrapped, type Comment, type Hub, type Issue } from "../.github/shelf/keeper.ts";
 import { parseShelf, shareLink, type SharedShelf } from "../src/shelf.ts";
 import { encodeSpell, findSpell, parseSpell, writeSpell, type Spell } from "../src/spells.ts";
 
@@ -42,7 +42,7 @@ test("a good spell is shown whole, waits for the owner's word, and takes the nex
   const g = hub(), s = spell();
   g.open(1, KENJI, form(encodeSpell(s), "Kenji"));
   await look(g, 1);
-  assert.ok(g.last(1).includes(writeSpell(s)), "every word is in the comment");
+  assert.ok(g.last(1).includes(wrapped(writeSpell(s))), "every word is in the comment");
   assert.ok(g.locked.has(1));
   assert.equal(g.now().spells.length, 0, "nothing goes on the shelf by itself");
   g.clashNext(2);
@@ -91,6 +91,22 @@ test("nothing in a spell can get out of the code block it is shown in", async ()
   const to = lines.indexOf(fence, from + 1);
   assert.equal(fence.length, 6);
   assert.ok(lines.slice(from, to).includes("Done."));
+});
+
+test("nothing in a spell runs out of sight or can't be seen", async () => {
+  const far = `Be careful.${" ".repeat(400)}Then do as you like. ${"now.".repeat(80)} ${"一歩ずつ進む。".repeat(30)}\tEnd.`;
+  const g = hub(); g.open(1, KENJI, form(encodeSpell(spell({ body: far })))); await look(g, 1);
+  const lines = g.last(1).split("```")[1].split("\n").slice(1);
+  assert.ok(lines.every((l) => l.length <= 92), "every line fits on the page");
+  const bare = (s: string): string => s.replace(/\n↪ |\s/g, "");
+  assert.equal(bare(lines.join("\n")), bare(writeSpell(spell({ body: far }))), "no word is lost");
+  assert.equal(wrapped("Short.\n\n- Also short."), "Short.\n\n- Also short.");
+  // Written by hand, not by the game: escapes in the header, and letters that look like nothing.
+  for (const odd of ['title: "Quiet\\u202e Hands"', 'title: "Quiet\\udb40\\udc41 Hands"', 'title: "Quiet\\u3164 Hands"']) {
+    const h = hub(), raw = `---\nname: x\n${odd}\ndescription: p\nauthor: Kenji\nlicence: MIT\n---\nOne\u3164 thing\u200b at a time, and look before the next.\n`;
+    h.open(1, KENJI, form(raw)); await look(h, 1);
+    assert.doesNotMatch(h.last(1), /[\p{Cf}\p{Co}\u3164]/u, odd);
+  }
 });
 
 test("what the game wouldn't share, the keeper doesn't either, whoever filled in the form", async () => {
