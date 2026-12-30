@@ -558,3 +558,12 @@ test("a sealed version can leave its page, and an opened version stays reachable
     again.close();
   }
 });
+
+test("a page that never answers fails its test instead of holding up the rest", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-stuck-"));
+  new Store(dir).init();
+  const server = await startPlay(dir, 0);
+  try {
+    await assert.rejects(withGame(server.url, async (evalPage) => { await evalPage("new Promise(() => {})"); }, 3000), /the page didn't answer in 3 seconds/);
+  } finally { server.close(); }
+});

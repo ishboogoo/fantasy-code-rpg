@@ -17,7 +17,7 @@ export async function waitFor(fn: () => Promise<boolean>, ms: number, label: str
 }
 
 /** A tiny Chrome DevTools client: open the game, run page script, read the screen. */
-export async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>): Promise<void> {
+export async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>, answerMs = 60_000): Promise<void> {
   const port = 9300 + Math.floor(Math.random() * 500);
   const profile = mkdtempSync(join(tmpdir(), "fcrpg-chrome-"));
   const chrome: ChildProcess = spawn(chromeBin!, [
@@ -39,8 +39,10 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
     });
     const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
       const id = ++nextId;
+      // Without a limit, a page that never answers holds the whole test run until GitHub gives up on it.
+      const late = setTimeout(() => { pending.delete(id); reject(new Error(`${method}: the page didn't answer in ${answerMs / 1000} seconds. ${String(params.expression ?? "").slice(0, 120)}`)); }, answerMs);
       pending.set(id, (msg) => {
-        pending.delete(id);
+        clearTimeout(late); pending.delete(id);
         if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
         else resolve(msg.result ?? {});
       });
