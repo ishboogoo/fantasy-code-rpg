@@ -144,8 +144,11 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
       const navigation = await send("Page.navigate", { url }, sessionId);
       if (navigation.errorText) throw new Error("Chrome could not open the game page");
+      // A reused or newly opened tab can be in the background. In that state
+      // activeElement can change without the focus events used by the menus.
+      await send("Page.bringToFront", {}, sessionId);
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => Boolean(await evalPage("/CONTINUE|NEW GAME|つづきから|はじめから/.test(document.body?.innerText || '')")), 10000, "the title screen");
+      await waitFor(async () => Boolean(await evalPage("document.hasFocus() && /CONTINUE|NEW GAME|つづきから|はじめから/.test(document.body?.innerText || '')")), 10000, "the focused title screen");
       await run(evalPage);
     } catch (error) {
       failures.push(error);

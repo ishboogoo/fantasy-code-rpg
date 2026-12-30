@@ -44,7 +44,7 @@ jobs:
           }
           node --input-type=module -e "import { chromeBin } from './test/support/browser.ts'; if (!chromeBin) throw Error('Chrome required on this runner')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node --import ./test/setup.ts --test --test-concurrency=1 test/browser-cleanup.test.ts test/screens.test.ts test/spar.test.ts
+          node --import ./test/setup.ts --test --test-concurrency=1 test/browser-cleanup.test.ts test/beginner.test.ts test/first-adventure.test.ts test/screens.test.ts test/spar.test.ts
   # Speed and size against the version this pull request starts from, on the same machine.
   speed:
     if: github.event_name == 'pull_request'
