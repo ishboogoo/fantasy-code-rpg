@@ -54,6 +54,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ **Trophy Hall** and achievements | 🐗 | For show only: no Gold, XP or permissions |
 | Equipment: system prompts, MCP servers, skills as tier-gated gear | 🐗 | ✅ Weapon, armour and accessory slots with starter guardrails and relics. ✅ Spells are working habits taught in the Library, not gear. Still open: MCP servers as gear |
 | ✅ **Spells** in the Library: the master wizard, making a spell, and a constellation of versions | 🐲 | Shared Shelf is built and switched off (`SHARING_OPEN = false`) |
+| ✅ **The guild's notebook**: lessons, quests, heroes and spells as linked Markdown notes | 🐗 | From the guild records in the Library. Opens in Obsidian or any notes app; nothing to install |
 | ✅ **Sparring Ground**: try a hero or a spell where nothing counts | 🐗 | No XP, trust or trophies |
 | ✅ **Page Check** and **Picture Notes** at the Treasure Vault | 🐗 | Heroes see the pages they make; you can write on the picture |
 | ✅ Heroes can run a quest's own checks while working | 👺 | `fcrpg check 2`; the final check still decides |

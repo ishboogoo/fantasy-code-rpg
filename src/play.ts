@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { Store } from "./store.ts";
 import { Council } from "./council.ts";
+import { notebookDir, writeNotebook } from "./notebook.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
@@ -614,6 +615,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "reportSpell": {
         if (!sharingOpen()) throw new Error("Sharing isn't open yet.");
         return { url: reportLink(findSpell(store.root, String(b.spell ?? ""))), message: "" };
+      }
+      // The records as linked notes. `refresh` only brings an existing notebook up to date.
+      case "writeNotebook": {
+        if (b.refresh === true && !existsSync(notebookDir(store))) return { dir: null, message: "" };
+        const w = store.load();
+        return { ...writeNotebook(store, settings(w).language === "ja" ? "ja" : "en"), message: "" };
       }
       case "shareSpell": {
         const s = findSpell(store.root, String(b.spell ?? ""));

@@ -513,17 +513,45 @@
       d.children[1].textContent = t('decided', { n: r.decided }) + (r.judged ? ' · ' + t('right') + ' ' + r.right + '/' + r.judged + ' (' + Math.round(100 * r.right / r.judged) + '%)' : '');
       c.appendChild(d);
     });
+    // A notebook that was made once is kept up to date from here.
+    G.cmd('writeNotebook', { refresh: true }).catch(function () { /* its own page says what is wrong */ });
     G.menu(G.win(584, 536, 556, null), [
+      { label: t('lib.notebook'), action: function () { G.go('library', { page: 'notebook' }); } },
       { label: t('lib.toWizard'), action: function () { G.go('library'); } },
       { label: t('toTown'), action: function () { G.go('town'); } },
     ], { row: true, small: true });
     pageKeys(function () { G.go('library'); });
   }
 
+  var notes = null; // where the notebook is, once it was written on this visit
+  /** The same records as a folder of linked notes, for any notes app. The game works the same without one. */
+  function notebook() {
+    var back = function () { G.go('library', { page: 'records' }); };
+    wizard(t(notes ? 'lib.sayingNotes' : 'lib.sayingNotebook'), { page: 'notebook' });
+    var right = G.win(340, 8, 800, 516, 'scroll');
+    right.appendChild(el('div', 'h1', t('lib.notebookTitle')));
+    ['lib.notebookWhat', 'lib.notebookOwn', 'lib.notebookApps'].forEach(function (k) { var d = el('div', '', '• ' + t(k)); d.style.margin = '8px 0'; right.appendChild(d); });
+    var box;
+    if (notes) {
+      right.appendChild(el('div', 'label', t('lib.notebookWhere', { n: notes.notes })));
+      box = el('input', 'lib-field'); box.readOnly = true; box.value = notes.dir; box.setAttribute('aria-label', t('lib.notebookTitle')); right.appendChild(box);
+      right.appendChild(el('div', 'quiet lib-small', t('lib.notebookOpen')));
+    }
+    G.menu(G.win(340, 536, 800, null), [
+      { label: t(notes ? 'lib.notebookAgain' : 'lib.notebookWrite'), action: function () { G.cmd('writeNotebook').then(function (r) { notes = r; G.toast(t('lib.notebookDone', { n: r.notes })); G.go('library', { page: 'notebook' }); }, function () { /* the toast says why */ }); } },
+    ].concat(notes ? [{ label: t('lib.copyPath'), action: function () {
+      box.select();
+      var done = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(box.value) : Promise.reject(new Error('no clipboard'));
+      done.then(function () { G.toast(t('lib.copied')); }, function () { G.toast(t('lib.copyYourself'), true); });
+    } }] : []).concat([{ label: t('back'), action: back }]), { row: true, small: true });
+    pageKeys(back);
+  }
+
   G.scenes.library = function (params) {
     params = params || {}; here = params.page || '';
     backdrop();
     if (params.page === 'records') return records();
+    if (params.page === 'notebook') return notebook();
     if (params.page === 'bring') return bring(params);
     if (params.page === 'sky') return night(params);
     if (params.page === 'trouble') return trouble(params);
