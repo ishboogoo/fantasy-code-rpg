@@ -241,14 +241,14 @@ export function chooseJudges(world: World, fighters: Character[], spec: JudgeSpe
   return picked;
 }
 
-async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Character[], cwd: string, inst?: InstanceInfo, pages: PageLook[] = []): Promise<Verdict & { costGold: number; awaitingYou: string[] }> {
+async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Character[], cwd: string, inst?: InstanceInfo, pages: PageLook[] = [], say: (line: string) => void = () => {}): Promise<Verdict & { costGold: number; awaitingYou: string[] }> {
   const { world, store, judge, council } = opts;
   // 1. Run it: checks decide whatever they can, before any judge is asked.
   const met = await runChecks(enemy, cwd, inst?.base);
   const awaitingYou = enemy.criteria.filter((k) => !k.met && proofOf(k) === "human").map((k) => k.id);
   const forJudges = enemy.criteria.filter((k) => !k.met && !k.check && proofOf(k) === "judge");
   // Tests written in this battle are tried on the code from before it: a test that can't fail proves nothing.
-  const tries = await tryOnOldCode(enemy, inst, met);
+  const tries = await tryOnOldCode(enemy, inst, met, () => say("  🧪 Trying the new tests on the old code…"));
   let notes = met.size ? `Tests confirmed: ${[...met].join(", ")}.${oldCodeNote(tries)}` : "";
   const judgedBy: string[] = enemy.criteria.some((k) => k.check) ? ["tests"] : [];
   let costGold = 0;
@@ -938,7 +938,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   // Web pages are opened in the player's own browser: a picture for the Treasure Vault, and plain facts for the judges.
   const pages = inst?.savePoints.length ? await lookAtPages({ dir: fightDir, files: (await changes(inst)).files, into: join(store.root, "pages"), name: battleId, online: party.every((c) => permissionsFor(c.tier).network) }) : [];
   for (const l of pages) say(`  🖼 ${l.skipped === "no-browser" ? `No picture of ${l.page}: this computer has no Chrome, Edge, Chromium or Brave.` : l.skipped === "needs-build" ? `No picture of ${l.page}: it only works after its own build step.` : l.skipped ? `No picture of ${l.page}: it couldn't be opened.` : describeLook(l)}`);
-  const verdict = await judgeBattle(opts, enemy, party, fightDir, inst, pages);
+  const verdict = await judgeBattle(opts, enemy, party, fightDir, inst, pages, say);
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 
   if (!critical && enemy.guard) {

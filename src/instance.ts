@@ -5,6 +5,7 @@
 
 import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
 import { runGit } from "./git.ts";
+import { removeOldCode } from "./old-code.ts";
 import { basename, join } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
@@ -133,6 +134,7 @@ export async function keep(projectDir: string, inst: InstanceInfo): Promise<stri
 /** Undo: throw the battle's copy away. Your project never saw the changes. */
 export async function discard(projectDir: string, inst: InstanceInfo, deleteBranch = true): Promise<void> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
+  if (existsSync(inst.path)) await removeOldCode(inst);
   await git(root, "worktree", "remove", "--force", inst.path);
   await git(root, "worktree", "prune");
   await git(root, "branch", deleteBranch ? "-D" : "-d", inst.branch);
