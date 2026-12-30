@@ -4,11 +4,12 @@ Copy this into a separate, reviewed handoff or a draft issue. Use a short role l
 
 ## Assignment
 
-- Task ID and goal in one sentence
-- Current state and when it was checked
-- Previous card or issue and which version this replaces
+- Task ID, current card revision and goal in one sentence
+- Current state, who confirmed the assignment and when (UTC)
+- Previous card revision this replaces or related issue
 - Writer, independent reviewer and person coordinating related work
 - Agreed base SHA, branch or local reference, exact tip SHA and tree
+- Verified guidance commit if the base lacks AGENTS.md or docs/COOPERATION.md
 - Paths owned and shared interfaces to coordinate
 - Dependencies, overlapping work and approval still needed
 - Allowed actions and spending limit, defaulting to local practice and no spend
@@ -32,4 +33,4 @@ Copy this into a separate, reviewed handoff or a draft issue. Use a short role l
 
 ### Example
 
-> H01 · A writer proposes a mock permission prompt with No selected by default. A reviewer on another device should first verify the expected commit, then check that proposal in both languages with a harmless mock. Record the current behavior separately. A new edit after review needs another check. The current draft has no approval to run real commands, post or merge.
+> H01 · Revision 2 replaces revision 1 · A writer proposes a mock permission prompt with No selected by default. A reviewer on another device should first verify the expected commit, then check that proposal in both languages with a harmless mock. Record the current behavior separately. A new edit after review needs another check. The current draft has no approval to run real commands, post or merge.
