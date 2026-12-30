@@ -6,15 +6,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { battle } from "../src/battle.ts";
 import { changes, createInstance, discard, rollback, savePoint } from "../src/instance.ts";
-import { bringPackages, missingNote } from "../src/packages.ts";
+import { bringPackages, missingNote, movePaths } from "../src/packages.ts";
 import { Store } from "../src/store.ts";
 import { libraScout } from "../src/tactics.ts";
 import { setTrust } from "../src/trust.ts";
 import type { Enemy } from "../src/types.ts";
 
 const sh = { skip: process.platform === "win32" };
-function project(files: Record<string, string>, ignore = "node_modules\n.venv/\n.env\n") {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "sp-pack-")));
+function project(files: Record<string, string>, ignore = "node_modules\n.venv/\n.env\n", at = mkdtempSync(join(tmpdir(), "sp-pack-"))) {
+  mkdirSync(at, { recursive: true });
+  const dir = realpathSync.native(at);
   process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-pack-i-"));
   const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: dir, encoding: "utf8" }).trim();
   const put = (f: string, text: string) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };
@@ -95,10 +96,41 @@ test("a project reached through a link is still the same project", sh, async () 
 test("a folder of packages kept outside the project is copied, not linked to", sh, async () => {
   const p = project({}), store = mkdtempSync(join(tmpdir(), "sp-pack-s-"));
   mkdirSync(join(store, "tool")); writeFileSync(join(store, "tool", "index.js"), "1");
+  symlinkSync("tool", join(store, "near")); symlinkSync(join(store, "tool"), join(store, "full"));
   symlinkSync(store, join(p.dir, "node_modules"));
   const { r } = await p.fight(`${FIX}; echo 2 > node_modules/tool/index.js`);
   assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
   assert.equal(readFileSync(join(store, "tool", "index.js"), "utf8"), "1");
+  assert.equal(readlinkSync(join(r.instance!.path, "node_modules/near")), "tool");
+  assert.equal(readlinkSync(join(r.instance!.path, "node_modules/full")), join(r.instance!.path, "node_modules/tool"));
+});
+
+test("a package beside the project is still found, also when its folder's name starts like the project's", sh, async () => {
+  const top = mkdtempSync(join(tmpdir(), "sp-pack-t-")), p = project({ "check.cjs": "if (require('rel') + require('full') !== 2 || require('./sum.cjs').add(2, 2) !== 4) process.exit(1);\n" }, undefined, join(top, "shop"));
+  const lib = `${p.dir}-lib`;
+  mkdirSync(lib); writeFileSync(join(lib, "index.js"), "module.exports = 1;");
+  p.put("node_modules/x", "1"); p.put(".venv/lib/site-packages/lib.pth", `${lib}\n${p.dir}\n`); p.put(".venv/bin/tool", `#!${lib}/python\nroot="${p.dir}"\n`);
+  p.put(".venv/lib/site-packages/__editable___lib.py", `MAPPING = {'lib': '${lib}', 'shop': '${p.dir}/src'}\n`);
+  symlinkSync("../../shop-lib", join(p.dir, "node_modules/rel")); symlinkSync(lib, join(p.dir, "node_modules/full")); symlinkSync("./x", join(p.dir, "node_modules/near"));
+  const { r } = await p.fight(FIX), copy = r.instance!.path;
+  assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+  assert.equal(readlinkSync(join(copy, "node_modules/rel")), lib);
+  assert.equal(readlinkSync(join(copy, "node_modules/full")), lib);
+  assert.equal(readlinkSync(join(copy, "node_modules/near")), "./x");
+  assert.equal(readFileSync(join(copy, ".venv/lib/site-packages/lib.pth"), "utf8"), `${lib}\n${copy}\n`);
+  assert.equal(readFileSync(join(copy, ".venv/bin/tool"), "utf8"), `#!${lib}/python\nroot="${copy}"\n`);
+  assert.equal(readFileSync(join(copy, ".venv/lib/site-packages/__editable___lib.py"), "utf8"), `MAPPING = {'lib': '${lib}', 'shop': '${copy}/src'}\n`);
+});
+
+test("only a project's whole folder name is replaced, in every way Windows writes it", () => {
+  const win = (text: string) => movePaths(text, ["C:\\x\\shop"], "D:\\copy\\b1", true);
+  assert.equal(win("C:\\x\\shop\\src\r\nC:\\x\\shop"), "D:\\copy\\b1\\src\r\nD:\\copy\\b1");
+  assert.equal(win("'c:\\\\x\\\\shop\\\\src'"), "'D:\\\\copy\\\\b1\\\\src'");
+  assert.equal(win("file:///C:/x/shop/src"), "file:///D:/copy/b1/src");
+  for (const other of ["C:\\x\\shop-lib", "C:\\\\x\\\\shop-lib", "C:/x/shop.old/a", "C:\\x\\shop lib"]) assert.equal(win(other), other);
+  const posix = (text: string) => movePaths(text, ["/x/shop"], "/b/$&1", false);
+  assert.equal(posix("#!/x/shop/bin/python\nA=/x/shop:/usr"), "#!/b/$&1/bin/python\nA=/b/$&1:/usr");
+  for (const other of ["/x/shop-lib", "/x/shops", "/x/shop2/a", "/mnt/x/shop/a", "/x/shop lib"]) assert.equal(posix(other), other);
 });
 
 test("packages that are part of the project, and everything else git ignores, are left to git", async () => {

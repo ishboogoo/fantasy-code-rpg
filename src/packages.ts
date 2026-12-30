@@ -21,30 +21,49 @@ export async function ignoredIn(dir: string, wanted: RegExp): Promise<string[]> 
 }
 
 /**
+ * The same text with a project's folder, however it is spelled, replaced by its copy. Only whole names count: "/x/shop"
+ * is not the beginning of "/x/shop-lib". Windows paths also come with "/" and with each backslash written twice.
+ */
+export function movePaths(text: string, spelled: string[], to: string, windows = process.platform === "win32"): string {
+  const ways: ((p: string) => string)[] = windows ? [(p) => p.replaceAll("\\", "\\\\"), (p) => p, (p) => p.replaceAll("\\", "/")] : [(p) => p];
+  for (const way of ways) {
+    const paths = spelled.map((from) => way(from).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${paths})(?=$|[/\\\\"'\`:;<>\\r\\n\\t])`, windows ? "giu" : "gu"), () => way(to));
+  }
+  return text;
+}
+
+/**
  * Copy one file or folder from one copy of a project to another, links as links. Whatever names the first copy by its
- * full path names the second one afterwards, so a linked package runs the code beside it. `check` may throw to stop.
+ * full path names the second one afterwards, so a linked package runs the code beside it. A link to something outside
+ * the project still leads to the original. `check` may throw to stop.
  */
 export async function copyTree(name: string, from: string, to: string, check: (files: number) => void = () => {}, alias = from): Promise<void> {
   // One folder can be spelled two ways (/var and /private/var on a Mac), and a link or a file may hold either.
   const spelled = [...new Set([from, alias, real(from)])].sort((a, b) => b.length - a.length);
-  const moved = (path: string): string => {
-    for (const [root, p] of [...spelled.map((s) => [s, path]), [real(from), real(path)]]) { const rel = relative(root, p); if (!/^\.\.([\\/]|$)/.test(rel) && !isAbsolute(rel)) return join(to, rel); }
-    return path;
+  const under = (path: string, root: string): string | null => { const rel = relative(root, path); return /^\.\.([\\/]|$)/.test(rel) || isAbsolute(rel) ? null : rel; };
+  const src = join(from, name), dest = join(to, name);
+  let top = src; // where this folder really is: a whole folder of packages can be kept somewhere else
+  /** Where a path leads in the copy, or null when it leads outside the project. */
+  const moved = (path: string): string | null => {
+    const kept = under(path, top);
+    if (kept !== null) return join(dest, kept);
+    for (const [root, p] of [...spelled.map((s) => [s, path]), [real(from), real(path)]]) { const rel = under(p!, root!); if (rel !== null) return join(to, rel); }
+    return null;
   };
   const file = async (src: string, dest: string, folder: string): Promise<void> => {
     if (PATHS_INSIDE.test(basename(src)) || (TOOLS.test(folder) && (await stat(src)).size < 65_536)) {
       const text = await readFile(src);
-      if (spelled.some((s) => text.includes(s)) && !text.includes(0)) {
-        await writeFile(dest, text.toString("utf8").replace(new RegExp(spelled.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g"), () => to), { mode: (await stat(src)).mode });
-        return;
-      }
+      const now = text.includes(0) ? "" : movePaths(text.toString("utf8"), spelled, to);
+      if (now && now !== text.toString("utf8")) { await writeFile(dest, now, { mode: (await stat(src)).mode }); return; }
     }
     await copyFile(src, dest, constants.COPYFILE_FICLONE);
   };
   const link = async (src: string, dest: string): Promise<void> => {
-    const at = await readlink(src), target = isAbsolute(at) ? moved(resolve(at)) : at;
+    const at = await readlink(src), lands = resolve(dirname(src), at), there = moved(lands) ?? lands;
     const folder = process.platform === "win32" && (await stat(src).catch(() => null))?.isDirectory();
-    await symlink(folder ? resolve(dirname(dest), target) : target, dest, folder ? "junction" : undefined);
+    // A relative link stays as it is where that leads to the right place.
+    await symlink(folder || isAbsolute(at) || resolve(dirname(dest), at) !== there ? there : at, dest, folder ? "junction" : undefined);
   };
   const tree = async (src: string, dest: string): Promise<void> => {
     await mkdir(dest, { recursive: true });
@@ -62,14 +81,13 @@ export async function copyTree(name: string, from: string, to: string, check: (f
       if (bad) throw bad.reason;
     }
   };
-  const src = join(from, name), dest = join(to, name);
   const only = (await readdir(dirname(src), { withFileTypes: true })).find((e) => e.name === basename(name));
   if (!only) return;
   await mkdir(dirname(dest), { recursive: true });
   // A whole folder of packages kept outside the project is copied too: through a link, a hero could change the original.
   const kept = only.isSymbolicLink() ? resolve(dirname(src), await readlink(src)) : src;
-  const outside = kept !== src && moved(kept) === kept && (await stat(src).catch(() => null))?.isDirectory();
-  if (only.isDirectory() || outside) await tree(outside ? kept : src, dest);
+  if (kept !== src && moved(kept) === null && (await stat(src).catch(() => null))?.isDirectory()) top = kept;
+  if (only.isDirectory() || top !== src) await tree(top, dest);
   else if (only.isSymbolicLink()) await link(src, dest);
   else if (only.isFile()) await file(src, dest, "");
 }
