@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { ADAPTERS } from "../src/adapters/index.ts";
 import { battle } from "../src/battle.ts";
 import { isTestFile } from "../src/check-ground.ts";
-import { discard } from "../src/instance.ts";
+import { discard, instancesHome } from "../src/instance.ts";
 import { oldCodeEvidence, oldCodeFolder, oldCodeNote, tryOnOldCode } from "../src/old-code.ts";
 import { Store } from "../src/store.ts";
 import type { Enemy, InstanceInfo } from "../src/types.ts";
@@ -132,15 +132,16 @@ test("a package that leads back to the battle's folder leads to the throwaway co
 });
 
 test("a copy left by a game that was closed is replaced, and goes when the battle's copy goes", async () => {
+  process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-old-i-"));
   const c = copy({ "sum.cjs": OLD }, { "sum.cjs": NEW, "test/sum.t.cjs": GOOD });
-  const battle = { ...c.inst, branch: "fcrpg/x", path: join(dirname(c.path), "battle") };
+  const battle = { ...c.inst, branch: "fcrpg/x", path: join(instancesHome(c.git("rev-parse", "--show-toplevel")), "battle") };
   c.git("worktree", "add", "-q", "-b", battle.branch, battle.path, c.head);
   c.git("worktree", "add", "-q", "--detach", oldCodeFolder(battle), c.inst.base);
   assert.equal((await tryOnOldCode(quest(), battle, met))[0]!.passesOnOldCode, false);
   assert.equal(existsSync(oldCodeFolder(battle)), false);
   c.git("worktree", "add", "-q", "--detach", oldCodeFolder(battle), c.inst.base);
   await discard(c.path, battle);
-  assert.deepEqual(readdirSync(dirname(c.path)), ["copy"]);
+  assert.deepEqual(readdirSync(dirname(battle.path)), []);
   assert.equal(c.git("worktree", "list").split("\n").length, 1);
 });
 
