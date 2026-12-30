@@ -835,6 +835,11 @@ async function guildCommand(): Promise<void> {
           const plan = await previewAssessment(world, store, id, cwd, other, row);
           save();
           if (values.json) { console.log(JSON.stringify(plan)); return; }
+          if (plan.interrupted) {
+            console.log("The last review stopped. Asking everyone again may charge you twice.");
+            for (const r of plan.interrupted) console.log(JSON.stringify(r.name) + " · " + r.status +
+              (r.status === "waiting" ? "" : " · " + r.gold + " Gold · " + r.mp + " MP"));
+          }
           for (const r of plan.readers) console.log(JSON.stringify(r.name) + " · " + r.destination + " · " +
             (r.model ?? "default") + " · " + r.gold + " Gold · " + r.mp + " MP");
           if (plan.simulation) console.log("Practice only. No external calls.");
@@ -858,6 +863,8 @@ async function guildCommand(): Promise<void> {
       if (values.json) { console.log(JSON.stringify(view)); return; }
       const flag = other ? " --other" : "";
       console.log(box("TREASURE VAULT", [
+        ...(view.interrupted ? ["Review stopped. Reserved requests may have been charged.",
+          ...(view.readers ?? []).map(r => JSON.stringify(r.name) + " · " + r.status)] : []),
         ...view.goals.flatMap((g, i) => [
           (i + 1) + ". " + g.text + " — " + (g.ask ? g.answer ?? "waiting for you" : g.met ? "passed" : "not verified"),
           ...(g.check ? ["   " + g.check] : []),

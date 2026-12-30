@@ -85,6 +85,12 @@
         var cost = reader.gold + copy(' Gold', ' ゴールド') + (reader.mp ? ' + ' + reader.mp + ' MP' : '');
         return reader.name + ' · ' + where + ' · ' + cost;
       });
+      if (quote.interrupted) {
+        words.unshift(copy('The last review stopped. This asks everyone again. You may be charged twice.',
+          '前回の確認が中断されました。全員にもう一度頼むため、料金が二度かかることがあります。'));
+        words.push('', copy('Last review', '前回の確認'));
+        quote.interrupted.forEach(function (r) { words.push(readerStatus(r)); });
+      }
       words.push('', copy('Ask them to check', '確認を頼む目標'));
       view.goals.filter(function (g) { return g.independent; }).forEach(function (g) { words.push('• ' + g.text); });
       words.push('', quote.simulation ? copy('This is practice. No one outside the game is contacted.', '練習です。ゲームの外には送信しません。')
@@ -101,12 +107,20 @@
       detail.appendChild(packet);
       detail.tabIndex = 0;
     }
+    function readerStatus(r) {
+      var status = r.status === 'waiting' ? copy('not sent', '未送信')
+        : r.status === 'reserved' ? copy('may have been charged', '料金がかかった可能性があります')
+        : r.status === 'answered' ? copy('answered', '回答済み') : copy('no clear answer', '回答を確認できません');
+      return r.name + ' · ' + status + (r.status === 'waiting' ? '' : ' · ' + r.gold + copy(' Gold', ' ゴールド') + ' · ' + r.mp + ' MP');
+    }
     function panel() {
       if (view.readers) {
         var names = view.readers.map(function (r) {
+          if (view.interrupted) return readerStatus(r);
           return r.name + (r.status === 'answered' ? '' : copy(' (no clear answer)', '（回答を確認できません）'));
         });
-        host.appendChild(el('div', 'quiet', copy('Reviewed by · ', '確認を頼んだ仲間 · ') + names.join(' + ')));
+        var label = view.interrupted ? copy('Review stopped · ', '確認が中断されました · ') : copy('Reviewed by · ', '確認を頼んだ仲間 · ');
+        host.appendChild(el('div', 'quiet', label + names.join(' + ')));
       }
       if (!view.canAssess) return;
       var strip = el('div', 'vault-invite');

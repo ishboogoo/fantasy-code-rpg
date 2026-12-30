@@ -84,13 +84,16 @@ async function prepare(w: World, store: Store, id: string, cwd: string, other: b
   const judges = chooseJudges({ ...w, party: roster }, authors, { kind: "auto" }, 3, b.tactic ?? b.synergy);
   const seats = judges.map(j => terms(j, prompt)!);
   const expected = Math.max(1, ...(b.vault?.votes ?? []).map(v => v.expected));
-  const previous = b.vault?.assessment?.readers;
+  const interrupted = b.vault?.pendingAssessment;
+  if (interrupted?.votes.some(v => v.received > v.yes)) throw new Error(blocked);
+  const previous = interrupted?.readers ?? b.vault?.assessment?.readers;
   if (judges.length < expected || (previous && stamp(previous.map(r => r.id)) !== stamp(judges.map(c => c.id)))) throw new Error(unavailable);
   const amount = +seats.reduce((n, r) => n + r.gold, 0).toFixed(6);
   if (!Number.isFinite(w.treasury.gold - w.treasury.spent) ||
       judges.some((c, i) => (c.mp && !Number.isFinite(c.mp.current)) || canAfford(w, c, amount, seats[i].mp))) throw new Error(budget);
   const readers = seats.map(({ account, ...offer }) => offer);
-  const quote = { readers, prompt, simulation, amount, tokens, revision: view.revision! };
+  const quote = { readers, prompt, simulation, amount, tokens, revision: view.revision!,
+    interrupted: interrupted?.readers };
   return { b, view, inst, goals, judges, quote,
     stamp: stamp([w.id, id, key, quote, seats, authors, judges, w.practice]) };
 }
@@ -146,6 +149,10 @@ export async function reassess(w: World, store: Store, id: string, cwd: string, 
     b.costGold = +(b.costGold + seat.gold).toFixed(6);
     b.costMp += seat.mp;
     seat.status = "reserved";
+    // Commit the reservation with its charge, before asking the provider.
+    // Each subsequent save includes the earlier replies. They cannot certify
+    // this draft if the process stops before the final guard below.
+    v.pendingAssessment = panel;
     store.save(w);
     let result: AdapterResult | undefined;
     try {
@@ -170,6 +177,8 @@ export async function reassess(w: World, store: Store, id: string, cwd: string, 
   }
   await guard(w, store, id, cwd, other, key);
   v.assessment = panel;
+  delete v.pendingAssessment;
   v.revision = randomUUID();
+  store.save(w);
   return vaultView(w, id, cwd, other);
 }

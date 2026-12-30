@@ -170,6 +170,37 @@ for (const [kind, response, received] of [["split", '{"verdicts":{"fit":false}}'
   });
 }
 
+test("a restart during a review shows the outstanding request without repeating it or accepting partial votes", async t => {
+  const { checked, preview, send, replies, store, b, cwd, calls } = await combinedDraft(t);
+  const ticket = (await preview(checked.key)).ticket;
+  const snapshots: ReturnType<typeof store.load>[] = [];
+  replies.onRead = () => { snapshots.push(store.load()); };
+  await send(checked.key, ticket);
+  assert.equal(snapshots.length, 2);
+  const [first, second] = snapshots;
+  const panel = (w: typeof first) => w.battles.find(v => v.id === b.id)!.vault!;
+  assert.deepEqual(panel(first).pendingAssessment?.readers.map(r => r.status), ["reserved", "waiting"]);
+  assert.deepEqual(panel(second).pendingAssessment?.readers.map(r => r.status), ["answered", "reserved"]);
+  assert.equal(panel(second).pendingAssessment?.votes[0].received, 1);
+  assert.equal(panel(second).assessment, undefined);
+  assert.equal(panel(store.load()).pendingAssessment, undefined);
+  assert.equal(panel(store.load()).assessment?.votes[0].received, 2);
+
+  // Reopen the last durable save just before the second provider responded.
+  store.save(second);
+  const reopened = store.load();
+  const view = await vaultView(reopened, b.id, cwd);
+  assert.ok(view.interrupted && !view.complete);
+  assert.equal(view.goals.find(g => g.id === "fit")?.met, false);
+  assert.equal(view.readers?.[1].status, "reserved");
+  await assert.rejects(reassess(reopened, store, b.id, cwd, false, view.key, ticket), /expired/);
+  const next = await previewAssessment(reopened, store, b.id, cwd, false, view.key);
+  assert.deepEqual(next.interrupted, view.readers);
+  assert.notEqual(next.ticket, ticket);
+  assert.equal(calls.length, 2);
+  assert.equal(JSON.stringify(panel(reopened)).includes(next.prompt), false);
+});
+
 test("a project change during the first reply invalidates the assessment", async t => {
   const { checked, preview, send, move, replies, view, dependent, calls, b } = await combinedDraft(t);
   const plan = await preview(checked.key);
@@ -210,9 +241,12 @@ test("connected reviewers require an affordable, unchanged route. No files or ch
   for (const c of [first, second]) Object.assign(c, { adapter: "openai-compatible", model: "fixture", adapterConfig: { ...cfg } });
   const calls: AdapterRequest[] = [];
   const before = w.treasury.spent;
+  const reservations: number[] = [];
   t.mock.method(ADAPTERS["openai-compatible"], "run", async (req: AdapterRequest) => {
     calls.push(req);
-    assert.ok(store.load().treasury.spent > before);
+    const saved = store.load();
+    const active = saved.battles.at(-1)?.vault?.pendingAssessment?.readers.find(r => r.status === "reserved");
+    if (active?.id === req.character.id && saved.treasury.spent > before) reservations.push(active.gold);
     return { output: '{"verdicts":{"fit":true}}', tokens: { input: 50, output: 25 },
       turns: 1, costGold: 0.0001, costMp: 0 };
   });
@@ -233,6 +267,7 @@ test("connected reviewers require an affordable, unchanged route. No files or ch
   assert.match(fresh.prompt, /updated/);
   const result = await send(checked.key, fresh.ticket);
   assert.equal(calls.length, 2);
+  assert.deepEqual(reservations, fresh.readers.map(r => r.gold));
   assert.ok(calls.every(c => c.tavernTokens === fresh.tokens && c.prompt === fresh.prompt && c.desk));
   assert.equal(w.treasury.spent, +(before + 0.0002).toFixed(6));
   assert.equal(result.goals.find(g => g.id === "fit")?.met, true);

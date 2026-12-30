@@ -23,6 +23,9 @@ export interface Assessment {
 
 export interface VaultRecord {
   invitation?: { ticket: string; stamp: string; until: number };
+  // Billing evidence survives a stopped process. Only a fully guarded
+  // assessment may contribute votes to rows() or authorize a Keep.
+  pendingAssessment?: Assessment;
   assessment?: Assessment;
   goals: string;
   revision?: string;
@@ -116,7 +119,8 @@ export async function vaultView(w: World, id: string, cwd: string, other = false
     !questions.some(g => g.vote && g.vote.received > g.vote.yes) &&
     goals.every(g => !g.unavailable && g.passed !== false);
   return { key, other, needsCheck, combined: !!combined, goals, guard: q.guard, canAssess,
-    readers: combined && !needsCheck ? b.vault?.assessment?.readers : undefined,
+    interrupted: !!(combined && b.vault?.pendingAssessment),
+    readers: combined ? (b.vault?.pendingAssessment ?? b.vault?.assessment)?.readers : undefined,
     revision: chosen?.savePoints.at(-1) ?? chosen?.base, head,
     complete: !needsCheck && eligible && goals.length > 0 && goals.every(g => g.met) };
 }
