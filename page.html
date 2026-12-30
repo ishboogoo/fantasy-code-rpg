@@ -1,0 +1,20 @@
+<!doctype html><script>
+var TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1.640028,opus',
+  'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+async function probe() {
+  var type = TYPES.filter(function (x) { return MediaRecorder.isTypeSupported(x); })[0], out = { ua: navigator.userAgent.match(/(Edg|Electron|Chrome)\/[\d.]+/g).join(' '), picks: type, supported: TYPES.filter(function (x) { return MediaRecorder.isTypeSupported(x); }) };
+  try {
+    var cv = document.createElement('canvas'); cv.width = 1280; cv.height = 720; var g = cv.getContext('2d'), ctx = new AudioContext(), o = ctx.createOscillator(), tape = ctx.createMediaStreamDestination();
+    o.connect(tape); o.start(); await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 800))]); out.audio = ctx.state;
+    var s = cv.captureStream(30); s.addTrack(tape.stream.getAudioTracks()[0]);
+    var i = setInterval(function () { g.fillStyle = 'hsl(' + Date.now() / 10 % 360 + ',80%,50%)'; g.fillRect(0, 0, 1280, 720); }, 33);
+    var rec = new MediaRecorder(s, { mimeType: type, videoBitsPerSecond: 8000000, audioBitsPerSecond: 160000 }), parts = [];
+    rec.ondataavailable = function (e) { parts.push(e.data); };
+    var done = new Promise(function (r, no) { rec.onstop = r; rec.onerror = function (e) { no(e.error || new Error('recorder error')); }; });
+    rec.start(500); setTimeout(function () { if (rec.state !== 'inactive') rec.stop(); }, 3000); await done; clearInterval(i);
+    var b = new Uint8Array(await new Blob(parts).arrayBuffer()), t = new TextDecoder('latin1').decode(b.slice(0, 20000)); out.size = b.length;
+    out.video = /avc1/.test(t) ? 'avc1' : /V_VP9/.test(t) ? 'vp9' : /V_VP8/.test(t) ? 'vp8' : '?'; out.sound = /mp4a/.test(t) ? 'AAC' : /Opus|A_OPUS/.test(t) ? 'Opus' : 'none';
+  } catch (e) { out.error = String(e); }
+  return out;
+}
+</script>
