@@ -192,6 +192,50 @@ test("Siege runs independent jobs together and a dependent hero receives the pro
   await undoBattle(world, store, r.id, cwd);
 });
 
+test("Siege retires clean inherited copies without claiming work or removing later edits", async (t) => {
+  const { opts, store, world, cwd, parts } = project(t);
+  parts("Contract [api] @maker", "Read [display] @reader after p1", "Review @other after p1", "Inspect @scout after p1");
+  const git = (dir: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+    "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", windowsHide: true }).trim();
+  const base = git(cwd, "rev-parse", "HEAD");
+  const copies = new Map<string, string>();
+  t.mock.method(ADAPTERS.mock, "run", async (req: AdapterRequest) => {
+    assert.equal(req.base, base, "checks still use the starting commit of the whole battle");
+    copies.set(req.character.id, req.cwd);
+    const contract = join(req.cwd, "contract.txt");
+    if (req.character.id === "maker") writeFileSync(contract, "new");
+    else assert.equal(readFileSync(contract, "utf8"), "new");
+    return reply("Ready");
+  });
+  // At turn_end the worker has already finished and its save point has been
+  // checked. Simulate the player continuing in two of those private copies.
+  const emit = store.event.bind(store);
+  t.mock.method(store, "event", (e: Record<string, unknown>) => {
+    emit(e);
+    if (e.type !== "turn_end" || (e.hero !== "other" && e.hero !== "scout")) return;
+    const dir = copies.get(e.hero)!;
+    writeFileSync(join(dir, "contract.txt"), "private edit");
+    if (e.hero === "scout") git(dir, "commit", "-qam", "private commit");
+  });
+  const report = await battle({ ...opts, partyIds: ["maker", "reader", "other", "scout"], formation: "siege" });
+  const [maker, ...readers] = report.handoff!.team!.assignments;
+  assert.deepEqual(report.contributors, ["maker"]);
+  assert.deepEqual(report.instance!.savePoints, [maker.revision]);
+  assert.notEqual(maker.revision, base);
+  for (const job of readers) {
+    assert.equal(job.input, maker.revision);
+    assert.deepEqual(job.files, []);
+  }
+  const saves = readFileSync(store.eventsFile, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(e => e.type === "save_point");
+  assert.ok(saves.length && saves.every(e => e.hero === "maker"));
+  assert.equal(existsSync(copies.get("reader")!), false);
+  assert.equal(git(cwd, "branch", "--list", "fcrpg/" + report.id + "-p2"), "");
+  for (const id of ["other", "scout"]) assert.equal(readFileSync(join(copies.get(id)!, "contract.txt"), "utf8"), "private edit");
+  assert.notEqual(git(copies.get("scout")!, "rev-parse", "HEAD"), maker.revision);
+  assert.equal(readFileSync(join(report.instance!.path, "contract.txt"), "utf8"), "new");
+  await undoBattle(world, store, report.id, cwd);
+});
+
 test("a failed prerequisite blocks only its descendants, with no reward or call for waiting heroes", async (t) => {
   const { opts, store, world, cwd, parts } = project(t);
   parts("Contract [api] @maker", "Show [display] @reader after p1", "Verify @scout after p2", "Docs @other");

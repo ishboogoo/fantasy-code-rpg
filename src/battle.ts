@@ -833,11 +833,13 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       });
       const copies: InstanceInfo[] = [];
       const input = inst.savePoints.at(-1) ?? inst.base;
+      // Each worker starts at this exact revision. A read-only turn leaves
+      // the copy at its own base, with no save point to credit to the hero.
+      const start = { ...inst, branch: input, base: input, savePoints: [] };
       let waveFinished = false;
       try {
         for (const { part, job } of wave) {
-          const copy = await createInstance(cwd, `${battleId}-p${parts.indexOf(part) + 1}`, inst);
-          copy.savePoints = []; // inherited commits are prerequisites, not this worker's edits
+          const copy = await createInstance(cwd, `${battleId}-p${parts.indexOf(part) + 1}`, start);
           copies.push(copy);
           job.input = input;
           job.state = "running";
@@ -856,7 +858,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
           const brief = [siegeBrief(enemy, part, assign.filter((a) => a.part !== part)), ...inputs, "Work from " + input].join("\n");
           const r = await onWatch(hero, () => ADAPTERS[hero.adapter].run({ character: hero,
             tactic, prompt: buildPrompt(hero, enemy, store, brief, part.criteria, context(), tactic, memory),
-            cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base: where.base }));
+            cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base }));
           fights.push(fightStats(hero, r, turnStarted));
           spend(world, hero, r.costGold, r.costMp);
           costGold += r.costGold; costMp += r.costMp; turns += r.turns;
