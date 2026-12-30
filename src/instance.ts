@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
 import { runGit } from "./git.ts";
 import { removeOldCode } from "./old-code.ts";
-import { basename, join } from "node:path";
+import { rm } from "node:fs/promises";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { InstanceInfo } from "./types.ts";
@@ -51,6 +52,18 @@ export function instancesHome(repoRoot: string): string {
   return join(base, `${basename(repoRoot)}-${tag}`);
 }
 
+/** Where heroes and checks work: the project's own folder in the battle's copy. */
+export const workFolder = (inst: Pick<InstanceInfo, "path" | "folder">): string => (inst.folder ? join(inst.path, inst.folder) : inst.path);
+
+/** Git names files from the top of the git project. The same files as seen from a project folder inside it; anything beside that folder starts with "../". */
+export const namesFrom = (folder: string | undefined, files: string[]): string[] => (folder ? files.map((f) => posix.relative(folder, f)) : files);
+
+/** Which folder of its git project this is; "" at the top. */
+export async function folderIn(cwd: string): Promise<string> {
+  const r = await runGit(["rev-parse", "--show-prefix"], { cwd, timeoutMs: 30_000 });
+  return r.code === 0 ? r.stdout.replace(/\r?\n$/, "").replace(/\/$/, "") : "";
+}
+
 /** With `from`, the copy carries on from another battle's work and still counts its changes from where that one began. */
 export async function createInstance(projectDir: string, battleId: string, from?: InstanceInfo): Promise<InstanceInfo> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
@@ -62,14 +75,19 @@ export async function createInstance(projectDir: string, battleId: string, from?
   const path = join(home, battleId);
   mkdirSync(home, { recursive: true });
   await must(root, "worktree", "add", "-b", branch, path, from ? await must(root, "rev-parse", from.branch) : base);
-  return { branch, path, base, savePoints: [...(from?.savePoints ?? [])] };
+  const folder = await folderIn(projectDir);
+  if (folder) mkdirSync(join(path, folder), { recursive: true }); // nothing in it is committed yet
+  return { branch, path, ...(folder ? { folder } : {}), base, savePoints: [...(from?.savePoints ?? [])] };
 }
 
 /** Commit whatever changed since the last save point. Returns the new commit, or null if nothing changed. */
 export async function savePoint(inst: InstanceInfo, label: string): Promise<string | null> {
-  const status = await must(inst.path, "status", "--porcelain");
+  // Packages the game brought along stay out, even when a hero's change makes git stop ignoring them.
+  const work = ["."];
+  for (const p of inst.packages ?? []) if ((await git(inst.path, "check-ignore", "-q", "--", p)).code !== 0) work.push(`:(exclude,top,literal)${p}`);
+  const status = await must(inst.path, "status", "--porcelain", "--", ...work);
   if (!status) return null;
-  await must(inst.path, "add", "-A");
+  await must(inst.path, "add", "-A", "--", ...work);
   await must(inst.path, ...GIT_ID, "commit", "-q", "-m", `fcrpg: ${label}`);
   const sha = await must(inst.path, "rev-parse", "HEAD");
   inst.savePoints.push(sha);
@@ -91,7 +109,8 @@ export async function mergeInto(inst: InstanceInfo, part: InstanceInfo, label: s
 /** Roll the instance back to an earlier save point (or the start). Later work is discarded. */
 export async function rollback(inst: InstanceInfo, to: string = inst.base): Promise<void> {
   await must(inst.path, "reset", "-q", "--hard", to);
-  await must(inst.path, "clean", "-qfd");
+  await must(inst.path, "clean", "-qfd", ...(inst.packages ?? []).flatMap((p) => ["-e", `/${p}`]));
+  mkdirSync(workFolder(inst), { recursive: true });
   const i = inst.savePoints.indexOf(to);
   inst.savePoints = i >= 0 ? inst.savePoints.slice(0, i + 1) : [];
 }
@@ -106,9 +125,15 @@ export async function changes(inst: InstanceInfo): Promise<{ files: string[]; st
   // `-z` keeps names such as src/日本語.ts intact. Default Git quoting would wrap them in octal escapes.
   const named = await runGit(["diff", "--name-only", "-z", `${inst.base}..HEAD`], { cwd: inst.path, timeoutMs: 120_000 });
   if (named.code !== 0) throw new Error(`git diff --name-only failed: ${named.stderr.trim() || named.stdout.trim()}`);
-  const files = splitGitZ(named.stdout);
+  const files = namesFrom(inst.folder, splitGitZ(named.stdout));
   const stat = await must(inst.path, "diff", "--shortstat", `${inst.base}..HEAD`);
   return { files, stat };
+}
+
+/** The battle's changes as text, for judges. Named from the project's folder, unless something beside that folder changed too. */
+export async function changesText(inst: InstanceInfo): Promise<string> {
+  const beside = inst.folder ? (await changes(inst)).files.some((f) => f.startsWith("../")) : true;
+  return (await runGit(["diff", ...(beside ? [] : ["--relative"]), `${inst.base}..HEAD`], { cwd: workFolder(inst), timeoutMs: 60_000 })).stdout;
 }
 
 /**
@@ -134,8 +159,11 @@ export async function keep(projectDir: string, inst: InstanceInfo): Promise<stri
 /** Undo: throw the battle's copy away. Your project never saw the changes. */
 export async function discard(projectDir: string, inst: InstanceInfo, deleteBranch = true): Promise<void> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  if (existsSync(inst.path)) await removeOldCode(inst);
+  const ours = resolve(dirname(inst.path)) === resolve(instancesHome(root)); // only a folder the game made itself is ever deleted by hand
+  if (ours && existsSync(inst.path)) await removeOldCode(inst);
   await git(root, "worktree", "remove", "--force", inst.path);
+  // On Windows git stops at the first linked package and leaves the folder. Links are removed here, never followed.
+  if (ours) await rm(inst.path, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   await git(root, "worktree", "prune");
   await git(root, "branch", deleteBranch ? "-D" : "-d", inst.branch);
 }

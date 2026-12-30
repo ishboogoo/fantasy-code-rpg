@@ -5,7 +5,7 @@
 // one-time key.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
+import { existsSync, readFileSync, statSync, openSync, readSync, closeSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
@@ -317,6 +317,11 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const decision = String(b.decision ?? "continue") as BattleCommand;
         book.decide(id, decision, { to: b.to ? String(b.to) : undefined, files: Array.isArray(b.files) ? b.files.map(String) : undefined });
         return { message: `Save-point command: ${decision}.` };
+      }
+      case "leavePackages": {
+        mkdirSync(join(store.root, "hooks"), { recursive: true });
+        writeFileSync(join(store.root, "hooks", "leave-packages"), "");
+        return { message: "The battle goes on without them." };
       }
       case "decide": {
         const book = new AskBook(store.chronicleDir);
