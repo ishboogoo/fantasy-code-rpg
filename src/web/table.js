@@ -39,6 +39,7 @@
     var book, plan, pending = false, alive = true, pins = false, seat = 0, offset = 0;
     var level = G.state.knowledge || 'adventurer', kind = 'note', editing = null;
     var drafts = {}, input, requested = params.request || '', naming = '', invitation;
+    var editor;
     G.cleanup(function () { alive = false; });
     function back() {
       if (source) { G.go('queue', { id: source.id }); return; }
@@ -84,6 +85,9 @@
         button(head, 'close', shelf);
         head.appendChild(el('div', 'rt-title', plan.title));
         head.appendChild(el('span', 'quiet', t('revision', { n: plan.revision })));
+        ['diagram', 'mockup', 'guide'].forEach(function (k) {
+          button(head, k, function () { draw(k); }, '', '+ ' + G.t('sketch.' + k));
+        });
       } else head.appendChild(el('div', 'rt-title', t('free')));
       button(head, 'refresh', function () { load(plan && plan.id); });
       button(head, 'stay', back, '', G.t(source ? 'queue.title' : params.from === 'counter' ? 'counter' : 'tavern'));
@@ -230,7 +234,33 @@
         });
         var actions = row(right);
         button(actions, 'stay', notes);
+        button(actions, 'chain', function () {
+          saveInput();
+          var panels = [head, left, right];
+          panels.forEach(function (p) { p.style.display = 'none'; });
+          editor = G.questChain(ref(), function () {
+            editor = null;
+            if (!alive) return;
+            panels.forEach(function (p) { p.style.display = ''; });
+            right.querySelector('[data-act=chain]').focus();
+          });
+        }, '', G.t('chain.propose'));
         button(actions, 'counter', function () { G.go('counter', { draft: r.draft, plan: ref() }); }, 'rt-main');
+      });
+    }
+    function draw(type, entry, copy) {
+      if (pending || editing) { G.toast(t('over'), true); return; }
+      saveInput();
+      var panels = [head, left, right], trigger = document.activeElement;
+      panels.forEach(function (p) { p.style.display = 'none'; });
+      var openEditor = type === 'guide' ? G.guideEditor : G.sketchEditor;
+      editor = openEditor(type, entry, copy, plan.workshop, ref(), function (result) {
+        editor = null;
+        if (!alive) return;
+        panels.forEach(function (p) { p.style.display = ''; });
+        if (!result) { if (trigger) trigger.focus(); return; }
+        book = result.book; plan = book.plans[0]; pins = false; render();
+        right.querySelector(type === 'guide' ? '[data-act=openGuide]' : '[data-act=openSketch]').focus();
       });
     }
     function notes() {
@@ -250,8 +280,20 @@
         var box = row(list, 'rt-entry' + (l.pinned ? ' pinned' : '') + (old ? ' earlier' : ''));
         var meta = row(box);
         var who = l.author ? 'AI · ' + l.author : t('seats')[jobs.indexOf(l.job)];
-        var label = l.receipt ? G.t('advisor.question') : t(l.kind) + ' · ' + who;
+        var type = l.guide ? 'guide' : l.sketch && l.sketch.kind;
+        var label = type ? G.t('sketch.' + type) + (l.author ? ' · ' + who : '') :
+          l.receipt ? G.t('advisor.question') : t(l.kind) + ' · ' + who;
         meta.appendChild(el('span', 'gold', (old ? t('old') + ' · ' : '') + label));
+        if (type) {
+          var copy = old || l.kind === 'advice';
+          button(meta, l.guide ? 'openGuide' : 'openSketch', function () { draw(type, l, copy); }, 'rt-main',
+            G.t(copy ? 'sketch.inspect' : l.guide ? 'guide.open' : 'sketch.edit'));
+          if (!copy) button(meta, l.pinned ? 'unpin' : 'pin', function () { update('pin', { line: l.id, pinned: !l.pinned }); });
+          box.appendChild(el('div', 'rt-message', (l.guide || l.sketch).title));
+          box.appendChild(el('div', 'quiet', l.guide ? G.t('guide.progress', { n: l.completed || 0, m: l.guide.steps.length })
+            : G.t('sketch.count', { n: l.sketch.items.length, m: l.sketch.arrows.length })));
+          return;
+        }
         if (!old) {
           button(meta, 'edit', function () {
             if (input.value.trim() || editing) { G.toast(t('over'), true); return; }
@@ -288,6 +330,7 @@
       if (count) button(bottom, 'preview', preview, 'rt-main');
     }
     G.onKey(function (e) {
+      if (editor) return editor(e);
       if (e.key !== 'Escape') return false;
       if (invitation) { invitation(); return true; }
       if (pending) return true;

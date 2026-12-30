@@ -62,7 +62,7 @@ export function planTeam(world: World, enemy: Enemy, changes: { condition: strin
   if (parts?.length) assignments({ ...enemy, criteria, parts }, world.party, true);
   enemy.criteria = criteria;
   if (parts?.length) enemy.parts = parts; else delete enemy.parts;
-  if (world.settings?.playStyle && world.settings.playStyle !== "story") enemy.approved = false;
+  if (enemy.expedition || (world.settings?.playStyle && world.settings.playStyle !== "story")) enemy.approved = false;
 }
 
 /** Resolve ownership before launching any hero, including the named judge. */

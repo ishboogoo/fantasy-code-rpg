@@ -227,6 +227,138 @@ test("two play windows with the same invitation can spend only once and cannot s
   assert.equal(store.load().treasury.spent, 0.00036);
 });
 
+test("a proposed diagram requires a private copy before sharing it or pinning it", async t => {
+  const { w, dir, plan, store, table, review, run, ref } = setup(t);
+  const drawing = { kind: "diagram", title: "Seat flow", items: [
+    ["step", "Ask", 1, 1, 6, 3], ["choice", "Space?", 12, 1, 7, 3]], arrows: [[1, 2]] };
+  const mock = t.mock.method(ADAPTERS["openai-compatible"], "run", async () => ({ ...result, output: JSON.stringify(drawing) }));
+  const q = await review({ format: "diagram", tokens: 512, shared: [] });
+  assert.match(q.prompt, /"kind":"diagram"/);
+  assert.doesNotMatch(q.prompt, /PRIVATE|One seat/);
+  assert.equal(mock.mock.callCount(), 0);
+  assert.equal((await table.send(w, q.ticket)).answered, true);
+  const original = plan().lines.at(-1)!;
+  assert.deepEqual(original.sketch, drawing);
+  assert.equal(original.pinned, false);
+  assert.equal(original.author, "Cass");
+  assert.throws(() => run("pin", { ...ref(), line: original.id, pinned: true }), /copy/);
+  assert.throws(() => run("draw", { ...ref(), line: original.id, sketch: drawing }), /changed/);
+  await assert.rejects(review({ shared: [original.id] }), /selected notes/);
+  run("draw", { ...ref(), sketch: { ...drawing, title: "Player copy" } });
+  const copy = plan().lines.at(-1)!;
+  assert.equal(copy.author, undefined);
+  assert.doesNotMatch(run("draft", ref()).draft!, /Player copy/);
+  const next = await review({ hero: "mira", shared: [copy.id], format: "mockup", tokens: 512 });
+  assert.match(next.prompt, /Player copy/);
+  assert.match(next.prompt, /1 → 2/);
+  assert.doesNotMatch(next.prompt, /Seat flow|PRIVATE/);
+  run("pin", { ...ref(), line: copy.id, pinned: true });
+  const draft = notebook(dir, w, { ...ref(), action: "draft" }, "ja").draft!;
+  assert.match(draft, /構成図 · Player copy/);
+  assert.match(draft, /分岐 · Space/);
+  await assert.rejects(table.send(w, next.ticket), /changed/);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.doesNotMatch(JSON.stringify(store.load()), /Seat flow|Player copy/);
+  assert.deepEqual(w.enemies, []);
+});
+
+test("a malformed or wrong-format proposal cannot change the plan and still costs the reported usage", async t => {
+  const { w, plan, table, review } = setup(t);
+  const bad = ["not JSON", '{"cmd":"approve"}', '{"kind":"diagram","title":"Other","items":[["step","A",1,1,4,2]],"arrows":[]}'];
+  const mock = t.mock.method(ADAPTERS["openai-compatible"], "run", async () => ({ ...result, output: bad.shift()! }));
+  await assert.rejects(review({ format: "html" }));
+  for (let i = 1; i <= 3; i++) {
+    const q = await review({ format: "mockup" });
+    const r = await table.send(w, q.ticket);
+    assert.equal(r.answered, false);
+    assert.equal(r.receipt.status, "invalidSketch");
+    assert.equal(r.receipt.gold, 0.00036);
+    assert.equal(plan().lines.length, 2 + i); // question and receipt only
+  }
+  assert.equal(mock.mock.callCount(), 3);
+  assert.equal(w.treasury.spent, 0.00108);
+  assert.doesNotMatch(JSON.stringify(plan()), /approve|Other|not JSON/);
+});
+
+test("specialists can propose instructions but cannot assert manual progress, publish or run them", async t => {
+  const { run, review, table, ref, plan, w, store } = setup(t);
+  const guide = { title: "Check the form", steps: [{ action: "Open preview", expect: "Form", stuck: "Wait" }] };
+  const output = [{ ...guide, completed: 1 }, guide];
+  const mock = t.mock.method(ADAPTERS["openai-compatible"], "run", async () => ({ ...result, output: JSON.stringify(output.shift()) }));
+  const first = await review({ format: "guide", tokens: 512 });
+  assert.match(first.prompt, /safe fallback/);
+  assert.doesNotMatch(first.prompt, /PRIVATE/);
+  assert.equal(mock.mock.callCount(), 0);
+  const failed = await table.send(w, first.ticket);
+  assert.equal(failed.receipt.status, "invalidGuide");
+  assert.equal(failed.receipt.gold, 0.00036);
+  assert.equal(plan().lines.at(-1)?.guide, undefined);
+  const next = await review({ format: "guide", tokens: 512 });
+  await table.send(w, next.ticket);
+  const advice = plan().lines.at(-1)!;
+  assert.deepEqual(advice.guide, guide);
+  assert.throws(() => run("pin", { ...ref(), line: advice.id, pinned: true }));
+  assert.throws(() => run("walk", { ...ref(), line: advice.id, step: "next" }));
+  await assert.rejects(review({ shared: [advice.id] }));
+  run("guide", { ...ref(), guide, completed: 1 });
+  const line = plan().lines.at(-1)!;
+  assert.equal(line.completed, undefined);
+  run("walk", { ...ref(), line: line.id, step: "next" });
+  const question = await review({ shared: [line.id] });
+  assert.match(question.prompt, /If stuck · Wait/);
+  assert.doesNotMatch(question.prompt, /completed|PRIVATE/);
+  assert.equal(mock.mock.callCount(), 2);
+  assert.doesNotMatch(JSON.stringify(store.load()), /Check the form|Open preview/);
+  assert.equal(store.load().enemies.length, 0);
+});
+
+test("a Japanese specialist mockup stays inert until the player edits and saves a separate copy", { skip: skipBrowser }, async t => {
+  const { dir, store, w, plan } = setup(t);
+  w.settings = { playStyle: "story", language: "ja" };
+  store.save(w);
+  const mockup = { kind: "mockup", title: "受付", items: [
+    ["heading", "予約", 1, 1, 10, 2], ["button", "<b>決定</b>", 1, 5, 9, 2]], arrows: [] };
+  const mock = t.mock.method(ADAPTERS["openai-compatible"], "run", async () => ({ ...result, output: JSON.stringify(mockup) }));
+  const server = await startPlay(dir);
+  t.after(() => server.close());
+  await withGame(server.url, async page => {
+    async function click(selector: string) {
+      const query = "document.querySelector(" + JSON.stringify(selector) + ")";
+      await waitFor(async () => !!await page("!!" + query), 10000, selector);
+      await page(query + ".click()");
+    }
+    await page("G.go('table').then(()=>true)");
+    await click("[data-act=resume]");
+    await click("[data-act=invite]");
+    await click(".advisor-hero");
+    await page("document.querySelector('.advisor textarea').value='画面を提案して'");
+    await page("document.querySelectorAll('.advisor-rates input').forEach(e=>e.value=1)");
+    await page("(()=>{let f=document.querySelector('.sk-format');f.value='mockup';f.dispatchEvent(new Event('change'))})()");
+    await click("[data-act=review]");
+    await waitFor(async () => !!await page("!!document.querySelector('[data-act=send]')"), 10000, "review");
+    const prompt = String(await page("document.querySelector('.advisor .rt-message').textContent"));
+    assert.match(prompt, /画面案/);
+    assert.match(prompt, /"kind":"mockup"/);
+    assert.doesNotMatch(prompt, /PRIVATE|One seat/);
+    assert.equal(mock.mock.callCount(), 0);
+    await click("[data-act=send]");
+    await click("[data-act=openSketch]");
+    assert.equal(mock.mock.callCount(), 1);
+    assert.equal(await page("document.querySelectorAll('.sk-button b').length"), 0);
+    assert.equal(await page("document.querySelector('.sk-button').textContent"), "<b>決定</b>");
+    await click(".sk-button");
+    await page("(()=>{let l=document.querySelector('.sk-label');l.value='確認';l.dispatchEvent(new Event('input'))})()");
+    await click(".sk-head [data-act=copy]");
+    await waitFor(async () => !await page("!!document.querySelector('.sk-grid')"), 10000, "copy");
+    assert.deepEqual(plan().lines.at(-2)?.sketch, mockup);
+    const saved = plan().lines.at(-1)!;
+    assert.equal(saved.sketch?.items[1][1], "確認");
+    assert.equal(saved.pinned, false);
+    assert.equal(saved.author, undefined);
+    assert.equal(store.load().enemies.length, 0);
+  });
+});
+
 test("the player reviews each specialist invitation and the browser treats replies as private text", { skip: skipBrowser }, async t => {
   const { dir, plan } = setup(t);
   const mock = t.mock.method(ADAPTERS["openai-compatible"], "run", async () => result);

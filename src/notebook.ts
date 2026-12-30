@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join } from "node:path";
 import { renameWithRetry, tryDirectoryLock } from "./directory-lock.ts";
 import { configDir } from "./trust.ts";
+import { sketch, sketchText, type Sketch } from "./sketch.ts";
+import { guideText, walkthrough, type Walkthrough } from "./walkthrough.ts";
 import type { World } from "./types.ts";
 
 const jobs = ["bard", "mage", "thief", "cleric", "fighter"] as const;
@@ -22,13 +24,16 @@ export interface Line {
   pinned: boolean;
   replaces?: string;
   author?: string;
+  sketch?: Sketch;
+  guide?: Walkthrough;
+  completed?: number;
   receipt?: {
     recipient: string;
     model: string;
     shared: string[];
     gold: number;
     limit: number;
-    status: "reserved" | "unknown" | "answered" | "failed";
+    status: "reserved" | "unknown" | "answered" | "failed" | "invalidSketch" | "invalidGuide";
     tokens?: { input: number; output: number };
   };
 }
@@ -86,10 +91,42 @@ function topic(plan: Plan, text: string, job: Seat): Topic {
   return (["people", "choice", "failure", "scope", "next"] as const)[turns % 5];
 }
 
-function change(plan: Plan, b: Input) {
+export function proposal(line: Line) {
+  return !!(line.sketch || line.guide) && line.kind === "advice";
+}
+
+export function shareText(line: Line, lang: "en" | "ja") {
+  if (line.guide) return guideText(line.guide, lang);
+  return line.sketch ? sketchText(line.sketch, lang) : line.text;
+}
+
+function change(plan: Plan, b: Input, lang: "en" | "ja") {
   const prev = plan.lines.find(l => l.id === b.line);
+  if (b.action === "walk") {
+    if (!prev?.guide || proposal(prev) || plan.lines.some(l => l.replaces === prev.id)) throw new Error(stale);
+    const done = (prev.completed ?? 0) + (b.step === "next" ? 1 : b.step === "back" ? -1 : NaN);
+    if (!Number.isInteger(done) || done < 0 || done > prev.guide.steps.length) throw new Error(stale);
+    prev.completed = done;
+    return;
+  }
+  if (b.action === "draw" || b.action === "guide") {
+    if (b.line !== undefined && (!prev || proposal(prev) || !(b.action === "draw" ? prev.sketch : prev.guide) ||
+        plan.lines.some(l => l.replaces === prev.id)))
+      throw new Error(stale);
+    const line: Line = { id: randomUUID(), kind: "note", job: "cleric", topic: "next", pinned: false, text: "" };
+    if (b.action === "draw") {
+      line.sketch = sketch(b.sketch);
+      line.job = line.sketch.kind === "diagram" ? "mage" : "bard";
+    } else line.guide = walkthrough(b.guide);
+    line.text = shareText(line, lang);
+    if (prev) { line.replaces = prev.id; prev.pinned = false; }
+    plan.lines.push(line);
+    return;
+  }
   if (b.action === "pin" || b.action === "replace") {
     if (!prev || plan.lines.some(l => l.replaces === prev.id)) throw new Error(stale);
+    if ((prev.sketch || prev.guide) && (proposal(prev) || b.action === "replace"))
+      throw new Error("Save an editable copy first.");
     if (b.action === "pin") {
       if (typeof b.pinned !== "boolean") throw new Error(invalid);
       prev.pinned = b.pinned;
@@ -113,7 +150,8 @@ function change(plan: Plan, b: Input) {
 export function pinnedDraft(plan: Plan, lang: "en" | "ja"): string {
   const labels = lang === "ja" ? ["メモ", "決定", "選択肢", "未解決の質問", "確認案", "助言"]
     : ["Note", "Decision", "Option", "Open question", "Proposed check", "Advice"];
-  const text = plan.lines.filter(l => l.pinned).map(l => labels[kinds.indexOf(l.kind)] + " — " + l.text).join("\n");
+  const text = plan.lines.filter(l => l.pinned && !proposal(l)).map(l =>
+    l.sketch || l.guide ? shareText(l, lang) : labels[kinds.indexOf(l.kind)] + " — " + l.text).join("\n");
   if (!text) throw new Error("Pin a note before preparing a draft.");
   if (text.length > 4000) throw new Error(overflow);
   return text;
@@ -169,12 +207,12 @@ export function notebook(dir: string, world: World, b: Input, lang: "en" | "ja")
         const q = world.enemies.find(e => e.id === b.quest);
         if (!q || b.scope !== "guild" || plan.workshop) throw new Error(stale);
         plan.quest = q.id;
-        change(plan, { action: "add", text: q.id + " · " + q.name, job: "thief", kind: "note" });
+        change(plan, { action: "add", text: q.id + " · " + q.name, job: "thief", kind: "note" }, lang);
       }
     } else {
       plan = current(book, b);
       if (b.action === "rename") plan.title = words(b.title, 100);
-      else if (b.action !== "forget") change(plan, b);
+      else if (b.action !== "forget") change(plan, b, lang);
       plan.revision++;
       book.plans.splice(book.plans.indexOf(plan), 1);
     }

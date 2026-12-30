@@ -31,6 +31,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | Shared memory and quest handoffs | 🐗 | Local review in progress. Inspect handoffs in the Vault or with `fcrpg brief`. Keep the diary, carry current evidence through revisions and teach lessons after Keep. |
 | Delegation and dependencies | 🐗 | Local review in progress. Set owners and prerequisites in the War Room. Relay directs requests to the owner. Siege waits for the declared inputs and shows blocked work at review. |
 | Quest Queue | 🐗 | Local review in progress. Link quests on the Quest Board, see which work is ready, and carry kept inputs to the next team. The player chooses each launch. |
+| Tavern quest chains | 🐗 | In local review. Propose a route from pins, edit the dependencies, assign available specialists and set review checkpoints. Confirm the proposal once to queue it. Approve and launch each quest separately. |
 | Provider compatibility in the Tavern | 🐗 | Local review in progress. See a hero's current abilities and choose an exact connection. Local substitutes cover Relay across all seven adapters. Live provider trials are still pending. |
 | Interrupted battles in the Treasure Vault | 🐗 | Local review in progress. Inspect a saved Relay turn or joined Siege parts and their costs. Choose a Relay hero or continue the original Siege assignments after fresh checks. Other formations, revisions and work in place can be set aside. |
 | ✅ **Quest types** and proof per victory condition | 👺 | `src/quests.ts` |
@@ -50,7 +51,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 
 | Quest | Size | Notes |
 |---|---|---|
-| **Tavern Round Table** | 🐗 | In local review. Offline planning, private notebooks, optional text-only specialist invitations, per-question sharing and Gold controls, and an editable handoff to the Counter. Local stand-ins cover the invitation flow. Live provider trials, diagrams and guides for outside tasks are pending. |
+| **Tavern Round Table** | 🐗 | In local review. Offline planning, private notebooks, editable diagrams, mockups and manual walkthroughs, optional specialist proposals, per-question sharing and Gold controls, and an editable handoff to the Counter. Local stand-ins cover the invitation flow. Live provider trials remain pending. |
 | ✅ **Walk around Guild Town** (headline of 0.3): your party leader is a sprite you walk through town Chrono Trigger-style, the party follows, doors open as you walk in; arrows, WASD, mouse-click to walk there. The building cursor stays as the accessible shortcut | 🐲 | Asked for by the maintainer after the first real playthrough |
 | **Chronicle MCP server** | 🐗 | Read-only `party_status` for one quest is in local review. Provider setup, lore and scroll tools remain future work. |
 | ✅ Codex and Gemini gatekeepers via their hook systems | 🐗 | `src/hooks.ts`. Verify on real installs (see VERIFY notes) |

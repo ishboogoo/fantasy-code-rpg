@@ -28,6 +28,7 @@ import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems
 import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { notebook } from "./notebook.ts";
 import { consultations } from "./consult.ts";
+import { expeditions } from "./expedition.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
 import { overdriveOf } from "./overdrive.ts";
@@ -155,6 +156,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       might: scaled.might ?? null, atk: scaled.atk ?? e.atk ?? null, def: e.def ?? 1, rage: !!e.rage,
       fleet: (scaled.fleet ?? []).map((m) => m.role === "boss" ? { ...m, stage: Math.max(m.stage, enemyStage(w, e.id), e.stage ?? 0) as 0 | 1 | 2 } : m),
       hp: enemyHp(e), maxHp: enemyMaxHp(e), approved: e.approved !== false,
+      expedition: e.expedition ? { step: e.expedition.step, count: e.expedition.count } : undefined,
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description, outside: e.outside ?? null, sentBackTo: e.sentBackTo ?? null,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,
       affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
@@ -247,6 +249,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
   const store = new Store(projectDir);
   const tavern = consultations(projectDir, store);
+  const chains = expeditions(projectDir, store);
   /** Signing in to GitHub, one at a time. The page asks how it goes. */
   let signing: ReturnType<typeof signIn> | undefined;
   /** What GitHub's checks said last. Followed for a while after an upload, because they take minutes. */
@@ -430,6 +433,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       });
       case "answer": return change(async (w) => { answer(quest(w), String(b.text ?? "").slice(0, 2000)); return { message: "Noted." }; });
       case "advisors": return tavern.roster(store.load(), b);
+      case "proposeQuests": return chains.propose(store.load(), b);
+      case "reviewQuests": return chains.review(store.load(), b);
+      case "approveChain": return serial(async () => {
+        if (fighting || sparring) throw new Error("Finish the current battle or match first.");
+        return editProject(store.root, () => chains.approve(store.load(), b));
+      });
       case "consultPreview": return tavern.review(store.load(), b);
       case "consultSend": return change(async w => {
         if (sparring) throw new Error("A match is already on.");

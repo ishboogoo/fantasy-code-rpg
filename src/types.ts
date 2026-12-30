@@ -107,6 +107,8 @@ export interface Enemy {
   closed?: "done" | "dropped";
   /** Quest IDs whose kept victories must be available before dispatch. */
   requires?: string[];
+  /** A reviewed Tavern chain. Only an opaque deduplication key and position survive. */
+  expedition?: { key: string; step: number; count: number };
   /** The request in your own words, as given at the Guild Counter. */
   request?: string;
   /** Where the quest came from, such as a GitHub issue URL. */

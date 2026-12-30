@@ -137,7 +137,27 @@ The server keeps single-use previews for up to five minutes. On send it checks t
 
 The plan limit counts prior charges and outstanding reservations across the plan, even if a player switches guilds with a personal idea. The current guild also needs enough Gold. The reservation estimates one input token per UTF-8 byte plus 512 for framing and the full reply allowance. Reported token counts settle the amount at the entered rates, including an overage. If usage is unknown the reservation remains. A crash between the two file saves may leave an unsettled receipt. Check the provider's records before considering another invitation. The limit controls in-game dispatch and cannot guarantee a provider invoice.
 
+#### Visual planning
+
+Open **Diagram** or **Mockup** in a plan. Regular plans start blank. The workshop includes an editable example. Add, label, resize and position pieces using the grid, arrow keys or numeric controls. For diagrams, select a source and toggle a target to connect or disconnect the two. Removing a piece also removes its arrows. Undo and redo are temporary. Save writes to the private notebook. An edit preserves the earlier version and clears its pin.
+
+An invitation can request a diagram or mockup instead of written advice. The exact schema and any explicitly selected material appear in the message preview. The initial allowance for these replies is 512 tokens. The player can change it. An invalid, incomplete or wrong-format reply cannot become a drawing. Normal charges and reservations still apply.
+
+`src/sketch.ts` validates a 24 by 14 grid, up to 12 non-overlapping labeled pieces and up to 16 directed arrows. Numbering starts at one. Coordinates start at zero. The browser draws arrows locally and builds labels with text nodes. A picture is a placeholder. Buttons and fields are inert. Proposals are read-only until the player saves a private copy. Only saved player versions can be selected for another invitation or pinned for a Counter draft. The handoff is readable text with labels, coordinates, sizes and connections.
+
+#### Outside tasks
+
+Choose **Guide** in a plan to write up to eight steps, or request a guide from one specialist. Review the proposal, adjust it and save a copy before following or sharing it. Each step states what to do, what to expect and what to try if stuck. Only the player performs these actions. The game renders plain text without opening links, submitting forms or running commands.
+
+**Follow** resumes at the next unchecked step. Viewing a different step changes no progress. A player can check one step at a time or undo the most recent check. The notebook revision prevents stale clicks from advancing a second time. Editing saves a new version at the first step and clears the pin. Only the instructions travel with an explicit handoff or selected context. Progress stays private and has no effect on evidence, quest status, spending or XP.
+
 ### Quest Queue
+
+From the Round Table, preview pinned notes and select **Plan quests** for a local, editable proposal. The Counter still accepts a single draft. A decision, diagram, screen and guide can produce a route from discovery to implementation, two branches for the screen and instructions, and a final check. The player can add or remove steps, assign or defer specialists, choose earlier prerequisites and inspect the exact shared text for each quest. Removing a step connects its children to its prerequisites. Unsubmitted edits live only on that screen.
+
+`src/expedition.ts` derives the proposal from the current notebook revision and eligible heroes. A chain has two to eight quests, at least one link and at least one shared pin. Each quest has a goal for independent judgment and a checkpoint for the player. No command comes from the proposal. The review response binds a short-lived, one-use ticket to this server, roster, notebook, ordered board IDs and complete proposed rows. A confirmed addition holds the project and notebook writers, rechecks the snapshot, and saves every quest together. Returning with the same plan and pin IDs opens the existing queue. Editing the set of pins allows a new chain.
+
+Queuing spends nothing and starts no battle. A specialist owns the delivery condition and is suggested as lead when still eligible. The War Room supports reassignment. Approval remains per quest even in Story mode. Replanning or changing prerequisites or assignments requires another decision. Normal permission, budget, independent judgment, Vault and Git receipt rules apply. A completed walkthrough, closed quest or hero claim supplies no proof.
 
 Choose **Quest Queue** on the Quest Board or press **Q** there. Select a quest and **Edit prerequisites** to link it to earlier work. The list includes all quests and puts ready work first in board order. Refresh to pick up changes from another session. Review opens the selected draft in the Vault. The player decides when to depart. The queue never schedules background calls or accepts work.
 

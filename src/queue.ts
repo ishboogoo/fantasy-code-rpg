@@ -58,7 +58,7 @@ export function setPrerequisites(w: World, q: Enemy, ids: string[], expected: st
   delete q.scouting;
   delete q.plan;
   delete q.riskApproved;
-  if (q.risk?.risky || (w.settings?.playStyle ?? "story") !== "story") q.approved = false;
+  if (q.expedition || q.risk?.risky || (w.settings?.playStyle ?? "story") !== "story") q.approved = false;
 }
 
 function victory(w: World, q: Enemy) {

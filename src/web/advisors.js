@@ -21,7 +21,7 @@
     var head = G.win(12, 8, 1128, 68, 'rt rt-head');
     var left = G.win(12, 92, 540, 492, 'rt advisor');
     var right = G.win(568, 92, 572, 492, 'rt advisor');
-    var closed = false, busy = false, hero, list, prompt, context, rates, priceIn, priceOut, limit, tokens;
+    var closed = false, busy = false, hero, list, prompt, context, rates, priceIn, priceOut, limit, tokens, format;
     add(head, 'div', 'h1', t('invite'));
     var status = add(head, 'span', 'rt-title', t('loading'));
     status.setAttribute('aria-live', 'polite');
@@ -67,7 +67,14 @@
         add(body, 'div', '', h.name + ' · ' + G.t('jobs.' + h.job) + ' · ' + t(h.job));
         add(body, 'div', 'quiet', h.destination + ' · ' + h.model);
       });
-      add(left, 'div', 'gold', t('question'));
+      var request = add(left, 'div', 'rt-row');
+      add(request, 'div', 'gold', t('question'));
+      format = add(request, 'select', 'sk-format');
+      format.setAttribute('aria-label', G.t('sketch.format'));
+      ['advice', 'diagram', 'mockup', 'guide'].forEach(function (k) {
+        add(format, 'option', '', G.t('sketch.' + k)).value = k;
+      });
+      format.onchange = function () { tokens.value = format.value === 'advice' ? '256' : '512'; };
       prompt = add(left, 'textarea');
       prompt.maxLength = 1000; prompt.placeholder = t('example'); prompt.setAttribute('aria-label', t('question'));
       add(left, 'div', 'quiet', t('privacy'));
@@ -77,7 +84,7 @@
       context = add(right, 'div', 'rt-lines scroll');
       var revised = new Set(plan.lines.map(function (l) { return l.replaces; }));
       plan.lines.slice().reverse().forEach(function (l) {
-        if (revised.has(l.id)) return;
+        if (revised.has(l.id) || ((l.sketch || l.guide) && l.kind === 'advice')) return;
         var label = add(context, 'label', 'advisor-note');
         var check = add(label, 'input'); check.type = 'checkbox'; check.value = l.id;
         check.onchange = function () { count.textContent = t('shared', { n: context.querySelectorAll(':checked').length }); };
@@ -107,7 +114,7 @@
       var shared = Array.from(context.querySelectorAll(':checked'), function (e) { return e.value; });
       lock(true);
       G.cmd('consultPreview', Object.assign({}, ref, { hero: hero.id, question: prompt.value,
-        level: level, shared: shared, priceIn: +priceIn.value, priceOut: +priceOut.value,
+        level: level, format: format.value, shared: shared, priceIn: +priceIn.value, priceOut: +priceOut.value,
         limit: +limit.value, tokens: +tokens.value })).then(function (q) {
         lock(false); if (closed) return;
         var composeLeft = Array.from(left.children), composeRight = Array.from(right.children);
@@ -125,6 +132,7 @@
         add(right, 'div', 'h1', q.recipient.name + ' · ' + G.t('jobs.' + q.recipient.job));
         add(right, 'div', 'gold', q.recipient.destination + ' · ' + q.recipient.model);
         var details = add(right, 'div', 'rt-lines scroll');
+        if (q.format !== 'advice') add(details, 'div', 'gold', G.t('sketch.' + q.format) + ' · ' + G.t('sketch.proposal'));
         add(details, 'div', '', t('terms', q));
         add(details, 'div', 'advisor-reserve', t('reserve', q));
         add(details, 'div', '', t('bill'));

@@ -626,6 +626,13 @@
       panel.appendChild(el('div', 'gold', row.id + ' · ' + t('queue.' + row.state)));
       panel.appendChild(el('div', 'h1', row.name));
       panel.appendChild(el('div', 'quiet', G.type(q.type) + ' · Lv ' + q.level + ' · ' + q.budget + ' G'));
+      if (q.expedition) {
+        var delivery = q.conditions.find(function (k) { return k.id === 'deliver'; });
+        var owner = delivery && G.hero(delivery.owner);
+        panel.appendChild(el('div', 'gold chain-owner', t('chain.stage', q.expedition) + ' · ' + (owner ? owner.name : t('chain.later'))));
+        var review = q.conditions.find(function (k) { return k.id === 'review'; });
+        if (review) panel.appendChild(el('div', 'chain-review', t('chain.check') + ' · ' + review.text));
+      }
       var actions = el('div', 'queue-actions');
       panel.appendChild(actions);
       function action(label, fn, extra) {
@@ -891,7 +898,10 @@
       }).catch(function () {});
     }
     G.cmd('suggest', { id: q.id }).then(function (r) {
-      r.members.forEach(function (m) { if (m.role === 'lead' && !picks.lead) picks.lead = m.id; else if (m.id !== picks.lead && !picks.support) picks.support = m.id; });
+      r.members.forEach(function (m) {
+        if (m.role === 'lead' && !picks.lead) picks.lead = m.id;
+        else if (!q.expedition && m.id !== picks.lead && !picks.support) picks.support = m.id;
+      });
       drawSlot('lead'); drawSlot('support'); drawExtras(); paintF();
       if (!r.councilSure) note.textContent = t('councilUnsure') + ' ' + t('clickToSwap');
       check(); paintCombos();
