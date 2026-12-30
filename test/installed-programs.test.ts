@@ -20,12 +20,12 @@ function project(): { dir: string; mark: string; git: (...a: string[]) => void }
   writeFileSync(join(dir, "a.txt"), "one\n");
   git("add", "-A"); git("commit", "-q", "-m", "start");
   const mark = join(mkdtempSync(join(tmpdir(), "sp-mark-")), "ran");
-  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > "${mark}"\n`);
+  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > "${mark.replaceAll("\\", "/")}"\n`);
   chmodSync(join(dir, ".git", "hooks", "pre-commit"), 0o755);
   return { dir, mark, git };
 }
 
-test("the game's git calls use a project's own hooks only once you trust it", { skip: !posix }, async () => {
+test("the game's git calls use a project's own hooks only once you trust it", async () => {
   const { dir, mark } = project();
   const turn = async (n: string) => { const i = await createInstance(dir, `b${n}`); writeFileSync(join(i.path, "a.txt"), n); assert.ok(await savePoint(i, "turn")); };
   await turn("1");
@@ -38,7 +38,7 @@ test("the game's git calls use a project's own hooks only once you trust it", { 
   assert.deepEqual(heroGitEnv(dir, { A: "1" }), { A: "1" });
 });
 
-test("a project whose git settings name programs waits for your trust", { skip: !posix }, async () => {
+test("a project whose git settings name programs waits for your trust", async () => {
   const { dir, git } = project();
   assert.equal(await gitNotYours(dir), null);
   git("config", "filter.paint.clean", "./paint.sh");
@@ -73,7 +73,7 @@ test("Windows: a program's full path comes from PATH, never from the current fol
   assert.equal(find("claude"), null);
 });
 
-test("file tools leave git's own records alone", { skip: !posix }, () => {
+test("file tools leave git's own records alone", () => {
   const { dir } = project();
   const scope = { cwd: dir, roots: [dir] };
   for (const p of [".git", ".git/config", "sub/.git", ".GIT/hooks/x", join(dir, ".git", "config")]) assert.equal(mayWrite(p, scope), false, p);
