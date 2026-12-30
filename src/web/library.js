@@ -502,7 +502,13 @@
     if (!G.state.battles.length) b.appendChild(el('div', 'quiet', t('lib.noBattles')));
     G.state.battles.slice().reverse().slice(0, 12).forEach(function (x) {
       var q = G.quest(x.quest), rev = x.review === 'kept' || x.review === 'undone' ? t(x.review) : x.review === 'pending' ? t('review') : x.review;
-      b.appendChild(el('div', x.outcome === 'victory' ? 'gold' : '', t('outcomes.' + x.outcome) + ' · ' + (q ? q.name : x.quest) + (rev ? ' · ' + rev : '')));
+      var row = el('div', x.outcome === 'victory' ? 'gold' : '', t('outcomes.' + x.outcome) + ' · ' + (q ? q.name : x.quest) + (rev ? ' · ' + rev : '') + ' ');
+      if (x.outcome === 'victory' && x.review !== 'undone') {
+        var film = el('button', 'note-btn', t('clip.make')); film.type = 'button';
+        film.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+        film.addEventListener('click', function () { G.go('clip', { id: x.id, from: 'library', fromParams: { page: 'records' } }); }); row.appendChild(film);
+      }
+      b.appendChild(row);
     });
     var c = G.win(584, 8, 556, 516, 'scroll'); c.appendChild(el('div', 'h1', t('council')));
     if (!G.state.council.length) c.appendChild(el('div', 'quiet', t('noCouncil')));

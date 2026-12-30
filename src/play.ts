@@ -52,6 +52,7 @@ import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
 import { isPractice, practiceOnly } from "./practice.ts";
+import { victoryClip } from "./clip.ts";
 import { MassLoss } from "./losses.ts";
 import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
 import { readNotes } from "./pages.ts";
@@ -369,6 +370,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "keep": {
         try { return { message: await change((w) => keepBattle(w, store, id, projectDir, !!b.other, typeof b.agreed === "number" ? b.agreed : undefined)) }; }
         catch (e) { if (e instanceof MassLoss) return { message: e.message, losses: e.losses }; throw e; }
+      }
+      case "clip": {
+        const show = (b.show ?? {}) as Record<string, unknown>;
+        return { clip: victoryClip(store.load(), store, id, { project: show.project === true, quest: show.quest === true, request: show.request === true, files: show.files === true }) };
       }
       case "undo": return { message: await change((w) => undoBattle(w, store, id, projectDir, council, b.why ? String(b.why).slice(0, 300) : undefined)) };
       case "approve": return change(async (w) => {

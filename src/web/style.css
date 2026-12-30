@@ -416,3 +416,8 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .note-row textarea { flex: 1; min-width: 0; }
 .note-where { width: 100%; padding-left: 32px; }
 .page-look:has(img.big) { flex-wrap: wrap; }
+
+/* The victory clip: the preview is the video itself, a little smaller. */
+.clip-screen canvas { display: block; width: 100%; height: auto; }
+.clip-bar { width: 100%; margin: 8px 0 6px; }
+.clip-side .menu { margin-top: 8px; }

@@ -865,7 +865,12 @@
     var pending = G.state.battles.filter(function (b) { return b.review === 'pending'; });
     var w = G.win(176, 60, 800, null, 'scroll'); w.style.maxHeight = '528px';
     w.appendChild(el('div', 'h2', t('vaultTitle')));
-    if (!pending.length) { w.appendChild(el('div', 'quiet', t('nothingWaiting'))); G.backButton(w); return; }
+    if (!pending.length) {
+      var won = G.clipBattles()[0];
+      w.appendChild(el('div', 'quiet', t('nothingWaiting')));
+      G.menu(w, [{ label: t('toTown'), action: function () { G.go('town'); } }].concat(won ? [{ label: t('clip.last'), action: function () { G.go('clip', { id: won.id, from: 'vault' }); } }] : []), { small: true });
+      return;
+    }
     var b = pending[pending.length - 1], q = G.quest(b.quest);
     w.appendChild(el('div', 'h1', q ? q.name : b.quest));
     w.appendChild(el('div', 'quiet', t('judgedBy', { who: b.judgedBy, outcome: b.outcome.toUpperCase() })));
@@ -885,7 +890,7 @@
     G.menu(w, [
       { label: t('keep'), action: function () { keepWork(b.id, false); } },
       { label: t('undo'), action: function () { G.cmd('undo', { id: b.id, why: why.value }).then(function (r) { G.toast(r.message); G.go('vault'); }); } },
-    ].concat(b.hasAlternate ? [{ label: t('keepOther'), action: function () { keepWork(b.id, true); } }] : []).concat([
+    ].concat(b.hasAlternate ? [{ label: t('keepOther'), action: function () { keepWork(b.id, true); } }] : []).concat(b.outcome === 'victory' ? [{ label: t('clip.make'), action: function () { G.go('clip', { id: b.id, from: 'vault' }); } }] : []).concat([
       { label: t('later'), action: function () { G.go('town'); } },
     ]), { row: true });
     if (b.hasAlternate) w.insertBefore(el('div', 'gold', t('twoApproaches')), why);

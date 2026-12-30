@@ -64,6 +64,7 @@
     ['Bards write docs.', 'バードは文書を書きます。'],
     ['{a} uses subscription quota (MP), not Gold.', '{a}はゴールドではなく、契約の枠（MP）を使います。'],
     ['{a} is pay-as-you-go and spends Gold.', '{a}は使った分だけの支払いで、ゴールドを使います。'],
+    ["Only a victory you haven't undone makes a clip.", '動画にできるのは、取り消していない勝利だけです。'],
     // Choosing a party
     ['Reliable: wins most quests ({a}% trust)', '頼れる：たいてい勝つ（信頼{a}%）'],
     ['Not yet trusted to run commands', 'まだコマンドの実行を任されていない'],
