@@ -113,3 +113,13 @@ test("two quick key presses open one screen, and a save point keeps the keyboard
     server.close();
   }
 });
+
+test("a question the browser never answers fails the test instead of holding up the run", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const { dir } = fullGuild("sp-screens-late-");
+  const server = await startPlay(dir, 0);
+  try {
+    await assert.rejects(withGame(server.url, async (evalPage) => { await evalPage("new Promise(() => {})"); }, 5000), /no answer from Chrome in 5 s/);
+  } finally {
+    server.close();
+  }
+});
