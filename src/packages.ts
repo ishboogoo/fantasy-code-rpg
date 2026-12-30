@@ -2,7 +2,7 @@
 // none, and a check that needs them fails however good the work is. The game copies them over itself: a link
 // to your own folder would let a hero change the packages your project runs on.
 
-import { constants, existsSync, readdirSync } from "node:fs";
+import { constants, existsSync, readdirSync, realpathSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { runGit } from "./git.ts";
@@ -10,6 +10,8 @@ import { runGit } from "./git.ts";
 const PACKAGES = /^(node_modules|\.venv|venv|vendor|\.yarn|\.pnp\..+)$/;
 /** Python writes a project's full path in these: where a package was installed from, and which Python starts a tool. */
 const PATHS_INSIDE = /\.(pth|egg-link)$|^__editable__.*\.py$/, TOOLS = /^(bin|Scripts)$/;
+
+function real(p: string): string { try { return realpathSync.native(p); } catch { return resolve(p); } }
 
 /** Files and folders git ignores here, folders named once and not file by file. */
 export async function ignoredIn(dir: string, wanted: RegExp): Promise<string[]> {
@@ -22,12 +24,20 @@ export async function ignoredIn(dir: string, wanted: RegExp): Promise<string[]> 
  * Copy one file or folder from one copy of a project to another, links as links. Whatever names the first copy by its
  * full path names the second one afterwards, so a linked package runs the code beside it. `check` may throw to stop.
  */
-export async function copyTree(name: string, from: string, to: string, check: (files: number) => void = () => {}): Promise<void> {
-  const moved = (path: string): string => { const rel = relative(from, path); return rel.startsWith("..") || isAbsolute(rel) ? path : join(to, rel); };
+export async function copyTree(name: string, from: string, to: string, check: (files: number) => void = () => {}, alias = from): Promise<void> {
+  // One folder can be spelled two ways (/var and /private/var on a Mac), and a link or a file may hold either.
+  const spelled = [...new Set([from, alias, real(from)])].sort((a, b) => b.length - a.length);
+  const moved = (path: string): string => {
+    for (const [root, p] of [...spelled.map((s) => [s, path]), [real(from), real(path)]]) { const rel = relative(root, p); if (!/^\.\.([\\/]|$)/.test(rel) && !isAbsolute(rel)) return join(to, rel); }
+    return path;
+  };
   const file = async (src: string, dest: string, folder: string): Promise<void> => {
     if (PATHS_INSIDE.test(basename(src)) || (TOOLS.test(folder) && (await stat(src)).size < 65_536)) {
       const text = await readFile(src);
-      if (text.includes(from) && !text.includes(0)) { await writeFile(dest, text.toString("utf8").replaceAll(from, to), { mode: (await stat(src)).mode }); return; }
+      if (spelled.some((s) => text.includes(s)) && !text.includes(0)) {
+        await writeFile(dest, text.toString("utf8").replace(new RegExp(spelled.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g"), () => to), { mode: (await stat(src)).mode });
+        return;
+      }
     }
     await copyFile(src, dest, constants.COPYFILE_FICLONE);
   };
@@ -73,14 +83,17 @@ export interface Packages { brought: string[]; left: string[] }
 export async function bringPackages(projectDir: string, copy: string, onStart: () => void = () => {}, tick: (files: number) => void = () => {}, minutes = 3): Promise<Packages> {
   const brought: string[] = [], left: string[] = [];
   const until = Date.now() + minutes * 60_000;
-  let names: string[] = [], root = "", files = 0;
+  let names: string[] = [], root = "", alias = "", files = 0;
   try {
     root = resolve((await runGit(["rev-parse", "--show-toplevel"], { cwd: projectDir, timeoutMs: 30_000 })).stdout.trim());
+    // The project's folder the way the player spells it; git answers with the real one.
+    const here = resolve(projectDir), down = relative(real(root), real(here));
+    alias = !down ? here : here.endsWith(down) ? resolve(here.slice(0, -down.length)) : root;
     names = await ignoredIn(root, PACKAGES);
   } catch { return { brought, left }; }
   if (names.length) onStart();
   for (const name of names) try {
-    await copyTree(name, root, copy, (n) => { tick(files += n); if (Date.now() > until) throw new Error("out of time"); });
+    await copyTree(name, root, copy, (n) => { tick(files += n); if (Date.now() > until) throw new Error("out of time"); }, alias);
     brought.push(name);
   } catch {
     // Half a folder of packages fails in stranger ways than none.
