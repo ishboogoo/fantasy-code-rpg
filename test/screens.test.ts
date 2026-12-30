@@ -74,7 +74,7 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
       assert.notEqual(prints[1], prints[2]);
       assert.notEqual(prints[0], prints[2]);
 
-      await evalPage("G.cmd('battle', { id: 's2', party: ['aria'] })");
+      await evalPage("G.cmd('battle', { id: 's2', expectedPlan: G.quest('s2').planKey, party: ['aria'] })");
       await evalPage("G.go('battle')");
       await waitFor(async () => /stage 2/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 10000, "the stage 2 battle");
       const battleStage = await evalPage(`(() => {
@@ -307,7 +307,7 @@ test("four-hero battle HUD, Japanese settings, and battle facing stay inside the
       assert.equal(wraps, true, "Japanese settings labels sit on one line");
 
       await evalPage("G.cmd('settings', { playStyle: 'story', checkpoints: false })");
-      await evalPage("G.cmd('battle', { id: 'q-long', party: ['aria', 'rook', 'mira', 'cass'] })");
+      await evalPage("G.refresh().then(() => G.cmd('battle', { id: 'q-long', expectedPlan: G.quest('q-long').planKey, party: ['aria', 'rook', 'mira', 'cass'] }))");
       await evalPage("G.go('battle')");
       await waitFor(async () => documentHasParty(await evalPage("((document.body && document.body.innerText) || '')")) && Number(await evalPage("document.querySelectorAll('.battle-party .hero-row').length")) === 4, 12000, "the four-hero battle party");
       const idleFit = await evalPage(`(() => {
@@ -356,7 +356,7 @@ test("battle enemies keep headroom under the Quest box and above the party panel
   try {
     await withGame(server.url, async (evalPage) => {
       await evalPage("G.cmd('settings', { playStyle: 'story', checkpoints: false })");
-      await evalPage("G.cmd('battle', { id: 'q-gob', party: ['aria', 'rook', 'mira', 'cass'] })");
+      await evalPage("G.refresh().then(() => G.cmd('battle', { id: 'q-gob', expectedPlan: G.quest('q-gob').planKey, party: ['aria', 'rook', 'mira', 'cass'] }))");
       await evalPage("G.go('battle')");
       await waitFor(async () => Boolean(await evalPage("document.querySelector('.foe canvas')")) && Number(await evalPage("document.querySelectorAll('.hero').length")) === 4, 12000, "the four-hero goblin battle");
       const gaps = await evalPage(`(() => {
@@ -447,7 +447,7 @@ test("Japanese battle HUD and Settings BGM controls stay translated and inside t
       assert.match(enSettings, /Music volume/);
 
       await evalPage("G.cmd('settings', { language: 'ja', playStyle: 'story', checkpoints: false })");
-      await evalPage("G.cmd('battle', { id: 'q-ja', party: ['aria', 'rook', 'mira', 'cass'] })");
+      await evalPage("G.refresh().then(() => G.cmd('battle', { id: 'q-ja', expectedPlan: G.quest('q-ja').planKey, party: ['aria', 'rook', 'mira', 'cass'] }))");
       await evalPage("G.go('battle')");
       await waitFor(async () => /予兆/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && Boolean(await evalPage("document.querySelector('.foe canvas')")), 12000, "the Japanese battle HUD");
       await waitFor(async () => /ファイル|ファンイン|影響は限定的|呼び出しが多い|テストが不安定|影響範囲が広い/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 12000, "translated telegraph details");

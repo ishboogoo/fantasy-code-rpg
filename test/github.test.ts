@@ -274,12 +274,15 @@ test("a battle started during the upload still records the GitHub home", async (
     store.save(w);
     hub.set({ signedIn: true, visibility: "PRIVATE", holdMs: 800 });
     const game = await startPlay(dir), at = new URL(game.url);
-    const state = async () => await (await fetch(new URL(`/api/state${at.search}`, at))).json() as { fighting: unknown; settings: { home?: unknown } };
+    const state = async () => await (await fetch(new URL(`/api/state${at.search}`, at))).json() as {
+      fighting: unknown; settings: { home?: unknown }; quests: Array<{ id: string; planKey: string }>;
+    };
     const cmd = async (body: Record<string, unknown>) => await (await fetch(new URL(`/api/cmd${at.search}`, at), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Record<string, unknown>;
     try {
       const making = cmd({ cmd: "homeMake", name: "during-battle" });
       await new Promise((r) => setTimeout(r, 150));
-      const started = await cmd({ cmd: "battle", id: "q1", party: ["aria"], interactive: false });
+      const expectedPlan = (await state()).quests.find(q => q.id === "q1")!.planKey;
+      const started = await cmd({ cmd: "battle", id: "q1", expectedPlan, party: ["aria"], interactive: false });
       assert.match(String(started.message ?? started.error ?? ""), /sets out|battle|under way|No such|Approve|party/i);
       const made = await making;
       assert.equal(made.state, "made", String(made.message ?? made.error ?? ""));

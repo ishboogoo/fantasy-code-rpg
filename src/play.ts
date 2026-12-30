@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import { basename, dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { artwork, packBytes, packDigest } from "./art-pack.ts";
 import { configDir } from "./trust.ts";
 import { Store } from "./store.ts";
@@ -73,12 +73,13 @@ import { isPractice, practiceOnly, translatePracticePoster } from "./practice.ts
 import { MassLoss } from "./losses.ts";
 import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
 import { readNotes } from "./pages.ts";
-import type { Formation, JobLine, Tier, World } from "./types.ts";
+import type { Enemy, Formation, JobLine, Tier, World } from "./types.ts";
 import { cantSpar, pastMatches, payFor, planMatch, readyMatch, runMatch, spellTally, sparQuests, PELL, type MatchPick, type MatchState } from "./spar.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "web");
+const FONTS = join(ROOT, "src", "web", "fonts");
 const CARDS = join(ROOT, "assets", "cards");
 const ASSETS: Record<string, string> = {
   "/gen/hero.js": join(ROOT, "assets", "generators", "hero.cjs"),
@@ -119,6 +120,20 @@ function draftOf(v: unknown): SpellDraft {
 
 /** A spell in a request: its id, its text, or the spell itself. */
 function spellIn(v: unknown): string | Spell | undefined { return !v ? undefined : typeof v === "object" ? v as Spell : String(v); }
+
+// Bind each decision to the quest the player saw. Affinities are display hints
+// calculated on read. Changes to a different quest should leave this one usable.
+function planKey(w: World, q: Enemy): string {
+  const { affinities, ...plan } = q;
+  const last = w.battles.findLast(b => b.enemyId === q.id);
+  return createHash("sha256").update(JSON.stringify([
+    w.id, plan, w.settings?.playStyle ?? "story", !!w.settings?.checkpoints, last?.id, last?.review,
+  ])).digest("base64url");
+}
+
+function requirePlan(w: World, q: Enemy, expected: unknown): void {
+  if (expected !== planKey(w, q)) throw new Error("The plan changed. Reopen the War Room.");
+}
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
 export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = [], w = store.load()) {
@@ -165,7 +180,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       level: scaled.level, status: e.status, stage: Math.max(enemyStage(w, e.id), e.stage ?? 0, (scaled.might ?? 0) >= 12 ? 2 : (scaled.might ?? 0) >= 7 ? 1 : 0), budget: e.budget.gold ?? QUEST_TYPES[questTypeOf(e)].gold,
       might: scaled.might ?? null, atk: scaled.atk ?? e.atk ?? null, def: e.def ?? 1, rage: !!e.rage,
       fleet: (scaled.fleet ?? []).map((m) => m.role === "boss" ? { ...m, stage: Math.max(m.stage, enemyStage(w, e.id), e.stage ?? 0) as 0 | 1 | 2 } : m),
-      hp: enemyHp(e), maxHp: enemyMaxHp(e), approved: e.approved !== false,
+      hp: enemyHp(e), maxHp: enemyMaxHp(e), approved: e.approved !== false, planKey: planKey(w, e),
       expedition: e.expedition ? { step: e.expedition.step, count: e.expedition.count } : undefined,
       hasInputs: !!e.requires?.length,
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description, outside: e.outside ?? null, sentBackTo: e.sentBackTo ?? null,
@@ -440,6 +455,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "undo": return { message: await change((w) => undoBattle(w, store, id, projectDir, council, b.why ? String(b.why).slice(0, 300) : undefined)) };
       case "approve": return change(async (w) => {
         const q = quest(w);
+        requirePlan(w, q, b.expectedPlan);
         if (q.questions?.length) throw new Error("Answer its questions first.");
         q.approved = true; if (q.risk?.risky) q.riskApproved = true;
         return { message: `Approved ${q.name}.` };
@@ -502,6 +518,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       });
       case "teamPlan": return change(async (w) => {
         const q = quest(w);
+        requirePlan(w, q, b.expectedPlan);
         const choices = Array.isArray(b.owners) ? b.owners : [];
         const links = Array.isArray(b.after) ? b.after : [];
         if (choices.length !== q.criteria.length || links.length !== (q.parts?.length ?? 0) ||
@@ -512,7 +529,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { ok: true };
       });
       case "plan": return change(async (w) => {
-        const r = await warRoom(w, store, quest(w), projectDir, undefined, council);
+        const q = quest(w);
+        requirePlan(w, q, b.expectedPlan);
+        const r = await warRoom(w, store, q, projectDir, undefined, council);
         return { message: r.verdict, ...r };
       });
       case "suggest": return serial(async () => {
@@ -556,6 +575,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
         if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
+        if (b.cmd === "battle" && !recovery) requirePlan(w, q, b.expectedPlan);
         // Notes on a page's picture send the waiting result back to the heroes who made it.
         const sent = b.cmd === "pageNotes" ? w.battles.find((x) => x.id === b.battle && x.enemyId === q.id && x.review === "pending") : undefined;
         if (b.cmd === "pageNotes" && !sent) throw new Error("That result no longer waits at the Treasure Vault.");
@@ -1003,8 +1023,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           if (req.headers["if-none-match"] === tag) return send(304, "image/webp", "", "no-cache");
           return send(200, "image/webp", image, "no-cache");
         }
-        const file = normalize(join(WEB, url.pathname.slice(5)));
-        if (file.startsWith(WEB + sep) && !file.endsWith(".gz")) {
+        const fonts = url.pathname.startsWith("/web/fonts/");
+        const folder = fonts ? FONTS : WEB;
+        const file = normalize(join(folder, url.pathname.slice(fonts ? "/web/fonts/".length : "/web/".length)));
+        if (file.startsWith(folder + sep) && !file.endsWith(".gz")) {
           if (existsSync(file) && statSync(file).isFile()) return sendFile(file);
           if (/\.(js|css)$/.test(file) && existsSync(file + ".gz")) return sendFile(file, true);
         }

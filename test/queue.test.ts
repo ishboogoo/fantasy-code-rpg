@@ -223,8 +223,9 @@ test("two windows cannot overwrite dependencies or send a blocked quest through 
   const a = await session(), b = await session();
   const snapshot = await a();
   assert.equal(snapshot.queue.next, "order");
-  assert.equal((await b({ cmd: "plan", id: "camp" })).ok, false);
-  assert.equal((await a({ cmd: "battle", id: "camp", party: ["maker"] })).ok, false);
+  const expectedPlan = snapshot.quests.find((q: { id: string }) => q.id === "camp").planKey;
+  assert.equal((await b({ cmd: "plan", id: "camp", expectedPlan })).ok, false);
+  assert.equal((await a({ cmd: "battle", id: "camp", expectedPlan, party: ["maker"] })).ok, false);
   assert.equal(run.mock.callCount(), 0);
   assert.equal((await a({ cmd: "questLinks", id: "map", requires: ["order"], expected: [] })).ok, true);
   assert.equal((await b({ cmd: "questLinks", id: "map", requires: ["camp"], expected: [] })).ok, false);
@@ -233,14 +234,14 @@ test("two windows cannot overwrite dependencies or send a blocked quest through 
   Object.assign(w, store.load());
   const report = await fight("order");
   assert.equal((await b({ cmd: "questLinks", id: "order", requires: [], expected: [] })).ok, false);
-  assert.equal((await b({ cmd: "battle", id: "camp", party: ["reader"] })).ok, false);
+  assert.equal((await b({ cmd: "battle", id: "camp", expectedPlan, party: ["reader"] })).ok, false);
   const id = report.id;
   assert.equal((await a({ cmd: "keep", id })).ok, false);
   const { view: draft } = await a({ cmd: "vault", id });
   const { view } = await a({ cmd: "reviewGoal", id, key: draft.key, goal: "style", answer: "yes" });
   assert.equal(store.load().enemies[0].criteria.find(c => c.id === "style")!.met, false);
   assert.equal((await b({ cmd: "keep", id, key: draft.key })).ok, false);
-  assert.equal((await b({ cmd: "battle", id: "camp", party: ["reader"] })).ok, false);
+  assert.equal((await b({ cmd: "battle", id: "camp", expectedPlan, party: ["reader"] })).ok, false);
   assert.equal((await a({ cmd: "keep", id, key: view.key })).ok, true);
   assert.equal((await b()).queue.next, "camp");
   assert.equal(run.mock.callCount(), 1);

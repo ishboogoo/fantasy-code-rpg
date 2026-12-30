@@ -46,10 +46,15 @@ async function session(t: TestContext, dir: string) {
   // Synchronous CLI checks can block this test's server past its idle timeout.
   // A fresh socket keeps the next observation about the writer, not the pool.
   const url = new URL(server.url), headers = { "x-fcrpg-token": url.searchParams.get("t")!, connection: "close" };
-  const state = async () => await (await fetch(url.origin + "/api/state", { headers })).json() as { fighting: string | null };
-  const cmd = async (cmd: string, id: string, party = ["maker"]) => await (await fetch(url.origin + "/api/cmd",
-    { headers, method: "POST", body: JSON.stringify({ cmd, id, party }) })).json() as { ok: boolean; message: string };
-  return { state, cmd };
+  const state = async () => await (await fetch(url.origin + "/api/state", { headers })).json() as {
+    fighting: string | null; quests: Array<{ id: string; planKey: string; approved: boolean }>;
+  };
+  const plan = async (id: string) => (await state()).quests.find(q => q.id === id)!.planKey;
+  const post = async (body: object) => await (await fetch(url.origin + "/api/cmd",
+    { headers, method: "POST", body: JSON.stringify(body) })).json() as { ok: boolean; message: string };
+  const cmd = async (cmd: string, id: string, party = ["maker"]) => post({ cmd, id, party,
+    expectedPlan: cmd === "approve" || cmd === "battle" ? await plan(id) : undefined });
+  return { state, cmd, post, plan };
 }
 
 async function until(done: () => Promise<boolean>) {
@@ -59,6 +64,73 @@ async function until(done: () => Promise<boolean>) {
     await delay(40);
   }
 }
+
+test("a second War Room cannot overwrite, approve, replan or launch a different team's plan", async t => {
+  const { dir, store, w } = project(t);
+  const q = w.enemies[0];
+  q.approved = false;
+  q.parts = [{ id: "first", name: "Draft", criteria: ["ok"] }, { id: "second", name: "Check", criteria: [] }];
+  store.save(w);
+  const a = await session(t, dir), b = await session(t, dir);
+  const run = t.mock.method(ADAPTERS.mock, "run", async () => reply("Note ready."));
+  const id = q.id, original = await a.plan(id);
+  const save = (expectedPlan: string, owner: string, after: string[]) => ({
+    cmd: "teamPlan", id, expectedPlan, owners: [{ condition: "ok", owner }],
+    after: [{ id: "first", after: [] }, { id: "second", after }],
+  });
+  const depart = (expectedPlan?: string) => ({ cmd: "battle", id, expectedPlan, party: ["maker", "helper"], formation: "relay" });
+  const stale = async (body: object) => {
+    const result = await a.post(body);
+    assert.equal(result.ok, false);
+    assert.match(result.message, /plan changed/i);
+  };
+  assert.equal(original, await b.plan(id));
+  await stale({ cmd: "approve", id });
+  await stale({ cmd: "approve", id, expectedPlan: await a.plan("two") });
+  assert.equal((await b.post(save(original, "helper", ["first"]))).ok, true);
+  const saved = store.load();
+  assert.equal(saved.enemies[0].criteria[0].owner, "helper");
+  assert.deepEqual(saved.enemies[0].parts![1].after, ["first"]);
+  await stale(save(original, "maker", []));
+  await stale({ cmd: "approve", id, expectedPlan: original });
+  await stale({ cmd: "plan", id, expectedPlan: original });
+  assert.deepEqual(store.load(), saved);
+  const updated = await a.plan(id);
+  assert.equal((await b.cmd("approve", id)).ok, true);
+  const firstApproval = await a.plan(id);
+  // The assignment and IDs stay the same. Only the order of the two parts changes.
+  assert.equal((await b.post(save(firstApproval, "helper", []))).ok, true);
+  assert.equal((await b.cmd("approve", id)).ok, true);
+  const current = await a.plan(id);
+  await stale(depart(firstApproval));
+  await stale(depart(updated));
+  await stale(depart());
+  assert.equal(run.mock.callCount(), 0);
+  assert.equal(store.load().battles.length, 0);
+  assert.equal((await b.cmd("approve", "two")).ok, true, "an unrelated quest stays independent");
+  assert.equal((await a.post(depart(current))).ok, true);
+  await until(async () => !(await a.state()).fighting);
+  assert.ok(run.mock.callCount() > 0);
+  assert.equal(store.load().battles[0].review, "pending");
+});
+
+test("planning on another device invalidates an old approval even when the goal IDs are unchanged", async t => {
+  const { dir, store, w } = project(t);
+  w.enemies[0].approved = false;
+  w.enemies[0].plan = "First proposal";
+  store.save(w);
+  const a = await session(t, dir), b = await session(t, dir);
+  t.mock.method(ADAPTERS.mock, "run", async () => reply("Second proposal"));
+  const id = "one", expectedPlan = await a.plan(id);
+  const plan = await b.post({ cmd: "plan", id, expectedPlan });
+  assert.equal(plan.ok, true, plan.message);
+  assert.equal(store.load().enemies[0].plan, "Second proposal");
+  const old = await a.post({ cmd: "approve", id, expectedPlan });
+  assert.equal(old.ok, false);
+  assert.equal(store.load().enemies[0].approved, false);
+  assert.equal((await a.cmd("approve", id)).ok, true);
+  assert.equal(store.load().enemies[0].approved, true);
+});
 
 test("two game servers and the CLI share one project writer through the last save", async (t) => {
   const { dir, store } = project(t);

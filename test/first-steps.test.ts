@@ -42,7 +42,7 @@ test("a new player is led from an empty guild to a kept result, one step at a ti
       await evalPage(`G.cmd('answer', { id: '${asked}', text: 'The login page must accept an empty name without crashing' })`);
       await town(/3 of 4[\s\S]*approve it/);
       await next("warroom");
-      await evalPage(`G.cmd('approve', { id: '${asked}' })`);
+      await evalPage(`G.cmd('approve', { id: '${asked}', expectedPlan: G.quest('${asked}').planKey })`);
       await town(/3 of 4[\s\S]*depart/);
 
       // A finished fight leaves a result at the Vault, and the bar says so on any screen.

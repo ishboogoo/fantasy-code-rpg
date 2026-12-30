@@ -1,6 +1,6 @@
 # Moonwatch offline art pack / オフライン用の絵パック
 
-**Local review build.** The packaged browser game and Windows app work offline with classic artwork. This optional file adds detailed rooms, heroes and monsters. Running `node src/cli.ts play --demo` from the source checkout already uses those pictures.
+**Source and packaged builds.** The packaged browser game and Windows app work offline with classic artwork. This optional file adds detailed rooms, heroes and monsters. Running `node src/cli.ts play --demo` from the source checkout already uses those pictures.
 
 ## Choose the artwork
 
@@ -13,7 +13,7 @@ The game never downloads a pack. Projects using the same game configuration fold
 
 ## 絵を切り替える
 
-今回のテスト版では、パッケージ版と Windows アプリは標準の絵のままでもオフラインで遊べます。絵パックを追加すると、部屋や仲間、敵の絵がより細かくなります。ソースから起動する場合は、最初から追加の絵が入っています。
+パッケージ版と Windows アプリは標準の絵のままでもオフラインで遊べます。絵パックを追加すると、部屋や仲間、敵の絵がより細かくなります。ソースから起動する場合は、最初から追加の絵が入っています。
 
 1. 「設定 → 絵パック → ファイルを選ぶ」で、このバージョン用の `.fcrpg-art` ファイルを開きます。アート工房で使う `.fcrpg-art.json` とは別のファイルです。
 2. 「はい、追加する」を選ぶと、端末にコピーを保存します（8.36 MB）。ファイルを選んだ後でも取り消せます。

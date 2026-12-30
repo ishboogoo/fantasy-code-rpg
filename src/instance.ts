@@ -121,23 +121,30 @@ async function requireClean(dir: string, message: string) {
   if (status.code || status.out) throw new Error(message);
 }
 
-async function verifiedDraft(projectDir: string, inst: InstanceInfo) {
-  const root = await must(projectDir, "rev-parse", "--show-toplevel");
+function recordedTip(inst: InstanceInfo) {
   if (!Array.isArray(inst.savePoints) || !inst.savePoints.every(s => sha.test(s)) ||
       !sha.test(inst.base) || !/^fcrpg\/[a-zA-Z0-9_-]+$/.test(inst.branch)) throw new Error(changedDraft);
-  const tip = inst.savePoints.at(-1) ?? inst.base;
+  return inst.savePoints.at(-1) ?? inst.base;
+}
+
+async function registered(root: string, inst: InstanceInfo, tip: string) {
+  if (resolve(inst.path) === resolve(root) || !existsSync(join(inst.path, ".git"))) return false;
+  const list = await git(root, "worktree", "list", "--porcelain", "-z");
+  return !list.code && list.out.split("\0\0").some(entry => {
+    const lines = entry.split("\0");
+    return lines[0].startsWith("worktree ") && resolve(lines[0].slice(9)) === resolve(inst.path) &&
+      lines.includes("branch refs/heads/" + inst.branch) && lines.includes("HEAD " + tip);
+  });
+}
+
+async function verifiedDraft(projectDir: string, inst: InstanceInfo) {
+  const root = await must(projectDir, "rev-parse", "--show-toplevel");
+  const tip = recordedTip(inst);
   if ((await git(root, "merge-base", "--is-ancestor", inst.base, tip)).code) throw new Error(changedDraft);
   // A review with no save points can outlive its already discarded worktree.
   const present = existsSync(inst.path);
   if (inst.savePoints.length || present) {
-    const list = await git(root, "worktree", "list", "--porcelain", "-z");
-    const registered = list.out.split("\0\0").some(entry => {
-      const lines = entry.split("\0");
-      return lines[0].startsWith("worktree ") && resolve(lines[0].slice(9)) === resolve(inst.path) &&
-        lines.includes("branch refs/heads/" + inst.branch) && lines.includes("HEAD " + tip);
-    });
-    if (!present || list.code || !registered || resolve(inst.path) === resolve(root) ||
-        !existsSync(join(inst.path, ".git"))) throw new Error(changedDraft);
+    if (!present || !await registered(root, inst, tip)) throw new Error(changedDraft);
     await requireClean(inst.path, changedDraft);
   }
   await requireClean(root, dirtyProject);
@@ -155,13 +162,16 @@ export async function integrationState(projectDir: string, inst: InstanceInfo): 
 export async function combineInstance(projectDir: string, inst: InstanceInfo): Promise<InstanceInfo> {
   const { root, head, tip } = await verifiedDraft(projectDir, inst);
   const id = "review-" + randomUUID();
+  const copy = await createInstance(root, id);
   try {
-    const copy = await createInstance(root, id);
     if (head !== copy.base) throw new Error(changedProject);
     if (inst.savePoints.length) {
       const merged = await git(copy.path, ...GIT_ID, "merge", "--no-ff", "--no-autostash", "--no-squash",
         "-q", "-m", "fcrpg: combine the reviewed changes", tip);
-      if (merged.code) throw new Error("These changes conflict with your project. Your original draft is still in the Vault.");
+      if (merged.code) {
+        await git(copy.path, "merge", "--abort");
+        throw new Error("These changes conflict with your project. Your original draft is still in the Vault.");
+      }
       const revision = await must(copy.path, "rev-parse", "HEAD");
       if ((await git(root, "merge-base", "--is-ancestor", tip, revision)).code) throw new Error(changedDraft);
       if (revision !== copy.base) copy.savePoints.push(revision);
@@ -169,10 +179,7 @@ export async function combineInstance(projectDir: string, inst: InstanceInfo): P
     if (await integrationState(root, copy) !== "current") throw new Error(changedProject);
     return copy;
   } catch (err) {
-    // A failed checkout can leave its new branch behind. Clean only our unique
-    // review ID, never the selected draft or another worktree.
-    await git(root, "worktree", "remove", "--force", join(instancesHome(root), id));
-    await git(root, "branch", "-D", "fcrpg/" + id);
+    await discard(root, copy);
     throw err;
   }
 }
@@ -187,19 +194,26 @@ export async function keepVerified(projectDir: string, inst: InstanceInfo): Prom
     if (ff.code) throw new Error("Git could not keep this draft. Check for files in the way and try again.");
     if (await must(root, "rev-parse", "HEAD") !== tip) throw new Error(changedProject);
   }
-  // Avoid forced cleanup if the player has extra files in the private copy.
-  if (present && !(await git(root, "worktree", "remove", inst.path)).code)
-    await git(root, "branch", "-d", inst.branch);
+  if (present) await discard(root, inst, false);
   return inst.savePoints.length ? `Kept: ${inst.savePoints.length} save point(s) merged from ${inst.branch}.` : "Confirmed.";
 }
 
 // Existing callers also need a verified fast-forward. Never merge a moving branch here.
 export { keepVerified as keep };
 
-/** Undo: throw the battle's copy away. Your project never saw the changes. */
+/** Retire only the recorded, unchanged copy. The player may have continued
+ * editing an earlier draft while reviewing its replacement. Even ignored
+ * notes must survive: Git's ordinary worktree removal can delete them. */
 export async function discard(projectDir: string, inst: InstanceInfo, deleteBranch = true): Promise<void> {
-  const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  await git(root, "worktree", "remove", "--force", inst.path);
-  await git(root, "worktree", "prune");
-  await git(root, "branch", deleteBranch ? "-D" : "-d", inst.branch);
+  try {
+    const root = await must(projectDir, "rev-parse", "--show-toplevel");
+    const tip = recordedTip(inst);
+    if (!await registered(root, inst, tip)) return;
+    const status = await git(inst.path, "status", "--porcelain", "--untracked-files=normal", "--ignored", "--ignore-submodules=none");
+    if (status.code || status.out) return;
+    if ((await git(root, "worktree", "remove", inst.path)).code) return;
+    if (!deleteBranch && (await git(root, "merge-base", "--is-ancestor", tip, "HEAD")).code) return;
+    // Compare-and-delete: a new commit since the check keeps its branch.
+    await git(root, "update-ref", "--no-deref", "-d", "refs/heads/" + inst.branch, tip);
+  } catch { /* Cleanup cannot invalidate a successful Keep. Leave uncertain copies alone. */ }
 }

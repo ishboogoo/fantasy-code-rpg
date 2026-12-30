@@ -270,9 +270,11 @@ test("Guild Setup follows another game's pane changes without replacing the form
       })()`);
       const label = (text: string) => waitFor(async () => await page("document.querySelector('.panerow button')?.textContent") === text, 10000, text);
       await label("ADD THE PANE");
+      assert.match(await page("document.querySelector('.panerow .quiet').textContent") as string, /project names, hero names and activity from all games/);
       await page("document.querySelector('.pcard input').value = 'unsaved'");
       await other.change(true);
       await label("REMOVE THE PANE");
+      assert.match(await page("document.querySelector('.panerow .quiet').textContent") as string, /Removing it affects every game/);
       await other.change(false);
       await label("ADD THE PANE");
       assert.equal(await page("document.querySelector('.pcard input').value"), "unsaved");

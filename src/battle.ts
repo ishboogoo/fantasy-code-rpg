@@ -11,7 +11,7 @@ import { runShell, type AdapterResult } from "./adapters/adapter.ts";
 import { gitNotYours, runGit } from "./git.ts";
 import { canAfford, refillMp, spend } from "./economy.ts";
 import {
-  JOB_ROLE, canPromote, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, title, trialFor, xpAward,
+  JOB_ROLE, canPromote, gainXp, grindFactor, grindXp, performance, permissionsFor, recordFor, reliability, settleTier, shouldCurse, title, trialFor, xpAward, xpToNext,
 } from "./rules.ts";
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, PageLook, PageNote, SiegePart, Specialty, Synergy, Verdict, World } from "./types.ts";
@@ -404,6 +404,35 @@ export function siegeBrief(enemy: Enemy, part: SiegePart, others: Array<{ part: 
     `Your part: ${part.name}`, ...(part.criteria.length ? ["Conditions for your part:", ...cond(part.criteria)] : []),
     `Other parts: ${others.map((o) => `${o.part.name} (${o.hero.name})`).join("; ") || "none"}.`,
     "Change only what your part needs and don't do the other parts: your work is merged with theirs afterwards, and overlapping edits clash."].join("\n");
+}
+
+function countedTrial(b: BattleReport, id: string) {
+  // Older reports predate per-hero trials. In a modern report, a missing
+  // entry means that hero earned no trust (e.g. the other Pincer approach).
+  if (b.counted) return b.counted[id];
+  if (b.party.some(m => m.characterId === id)) return trialFor(b.verdict.outcome, b.verdict.correctness);
+}
+
+/** XP is visible immediately. Before expanding permissions, back out the
+ * unaccepted XP and the provisional trials still in the other Vault drafts. */
+function earnedPromotion(world: World, hero: Character, replaced?: BattleReport): boolean {
+  if (!canPromote(hero)) return false;
+  const record = { ...recordFor(hero) };
+  let { level, xp } = hero;
+  for (const b of world.battles) {
+    if (b === replaced || (b.review !== "pending" && b.review !== "undone")) continue;
+    xp -= b.xpAwarded[hero.id] ?? 0;
+    if (b.review !== "pending") continue; // Undo already reversed the trial.
+    const trial = countedTrial(b, hero.id);
+    const job = b.vault?.trials?.find(t => t.id === hero.id)?.job;
+    if (!trial || (job && job !== hero.job)) continue;
+    record.successes -= trial.s;
+    record.failures -= trial.f;
+    record.battles--;
+  }
+  // Use the hero's actual starting level, including imports and veterans.
+  while (xp < 0 && level > 1) xp += xpToNext(--level);
+  return canPromote({ ...hero, level, records: { [hero.job]: record } });
 }
 
 export async function battle(opts: BattleOptions): Promise<BattleReport> {
@@ -1274,8 +1303,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const replaces = earlier && verdict.outcome !== "critical" ? earlier : undefined;
   if (replaces) {
     for (const c of party) {
-      // Older waiting results never stored `counted`. Their trial is still the verdict they recorded.
-      const old = replaces.counted ? replaces.counted[c.id] : trialFor(replaces.verdict.outcome, replaces.verdict.correctness);
+      const old = countedTrial(replaces, c.id);
       const rec = recordFor(c);
       if (old) { rec.successes = Math.max(0, rec.successes - old.s); rec.failures = Math.max(0, rec.failures - old.f); rec.battles = Math.max(0, rec.battles - 1); }
     }
@@ -1317,11 +1345,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     counted[c.id] = t;
     if (levels) say(`  ✨ ${c.name} reached Lv ${c.level}!`);
     // A pending result can never grant broader tool permissions on its own.
-    if (waiting) {
-      const promotion = canPromote(c);
-      trials.push({ id: c.id, job: c.job, tier: c.tier, promotion });
-      if (promotion) continue;
-    }
+    if (waiting) trials.push({ id: c.id, job: c.job, tier: c.tier, promotion: canPromote(c) });
+    if (!shouldCurse(c) && (waiting || !earnedPromotion(world, c, replaces))) continue;
     const change = settleTier(c);
     if (change === "promoted") { promotions.push(c.id); say(`  🎺 ${c.name} was promoted to ${title(c)} (Tier ${c.tier})!`); }
     if (change === "cursed") { curses.push(c.id); say(`  🩸 ${c.name} is cursed and falls to ${title(c)} (Tier ${c.tier}).`); }
@@ -1499,8 +1524,9 @@ export async function keepBattle(world: World, store: Store, battleId: string, c
   }
   if (view.complete) for (const trial of b.vault?.trials ?? []) {
     const hero = world.party.find(c => c.id === trial.id);
-    if (trial.promotion && hero && hero.job === trial.job && hero.tier === trial.tier &&
-        canPromote(hero) && settleTier(hero) === "promoted") b.promotions.push(trial.id);
+    // The first fight can be the last one kept. Re-evaluate at settlement.
+    if (hero && hero.job === trial.job && hero.tier === trial.tier &&
+        earnedPromotion(world, hero) && settleTier(hero) === "promoted") b.promotions.push(trial.id);
   }
   syncEnemy(world, enemy);
   store.log({ type: "review", battle: battleId, decision: "kept" });
@@ -1537,14 +1563,14 @@ export async function undoBattle(world: World, store: Store, battleId: string, c
     }
     syncEnemy(world, enemy);
   }
-  const t = trialFor(b.verdict.outcome, b.verdict.correctness);
   for (const m of b.party) {
     const c = world.party.find((x) => x.id === m.characterId);
-    if (!c) continue;
-    const rec = recordFor(c);
-    rec.successes -= t.s;
+    const t = countedTrial(b, m.characterId);
+    if (!c || !t) continue;
+    const rec = recordFor(c, b.vault?.trials?.find(v => v.id === c.id)?.job);
+    rec.successes = Math.max(0, rec.successes - t.s);
     rec.failures += t.s;
-    settleTier(c);
+    if (shouldCurse(c)) settleTier(c);
   }
   if (council) {
     const d = council.decisions().filter((x) => x.kind === "party-lead" && x.questId === b.enemyId).at(-1);

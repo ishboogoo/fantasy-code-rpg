@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -23,12 +23,14 @@ async function pending(t: TestContext, kind: "mixed" | "automatic" | "no-file" |
     "-c", "commit.gpgsign=false", ...args], { cwd, windowsHide: true, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
   writeFileSync(join(cwd, ".gitignore"), "observation.json\n");
-  // A real command records only what was visible from inside its own copy.
+  // Record the observation in the test's scratch folder, outside the draft.
+  // An ignored file in the draft would count as a note to preserve.
+  const observation = join(root, "observation.json");
   writeFileSync(join(cwd, "verify.cjs"), `
     const fs = require('node:fs');
     const state = fs.readFileSync('state.txt', 'utf8');
     const widget = fs.existsSync('widget.txt');
-    fs.writeFileSync('observation.json', JSON.stringify({ state, widget, base: process.env.FCRPG_BASE }));
+    fs.writeFileSync(${JSON.stringify(observation)}, JSON.stringify({ state, widget, base: process.env.FCRPG_BASE, copy: fs.realpathSync('.') }));
     if (state === 'closed' || (!widget && process.argv[2] !== 'guard')) process.exitCode = 1;
   `);
   git("add", ".gitignore", "verify.cjs");
@@ -81,11 +83,11 @@ async function pending(t: TestContext, kind: "mixed" | "automatic" | "no-file" |
   const recheck = (key: string) => recheckBattle(w, store, b.id, cwd, false, key);
   const keep = (key: string, partial = false) => keepBattle(w, store, b.id, cwd, false, undefined, { key, partial });
   const dependent = async () => (await questQueue(w, store)).rows.find(r => r.id === next.id)?.state;
-  return { w, store, cwd, git, q, next, b, worker, move, view, answer, recheck, keep, dependent };
+  return { w, store, cwd, git, q, next, b, worker, move, view, answer, recheck, keep, dependent, observation };
 }
 
 test("combined checks run in a new copy only after approval. A second project change invalidates that review", async t => {
-  const { w, store, cwd, git, q, next, b, worker, move, view, answer, recheck, keep, dependent } = await pending(t, "mixed");
+  const { w, store, cwd, git, q, next, b, worker, move, view, answer, recheck, keep, dependent, observation } = await pending(t, "mixed");
   const original = b.instance!;
   const confirmed = await answer((await view()).key);
   assert.ok(confirmed.complete);
@@ -101,8 +103,8 @@ test("combined checks run in a new copy only after approval. A second project ch
   assert.equal(git("worktree", "list", "--porcelain"), before);
   const combined = await recheck(moved.key);
   const first = b.vault!.combined!.instance;
-  assert.deepEqual(JSON.parse(readFileSync(join(first.path, "observation.json"), "utf8")),
-    { state: "new setting", widget: true, base: head });
+  assert.deepEqual(JSON.parse(readFileSync(observation, "utf8")),
+    { state: "new setting", widget: true, base: head, copy: realpathSync(first.path) });
   assert.ok(combined.combined && !combined.needsCheck && !combined.complete);
   assert.equal(combined.goals.find(g => g.id === "looks")?.answer, undefined);
   assert.equal(git("rev-parse", "HEAD"), head);
@@ -114,6 +116,7 @@ test("combined checks run in a new copy only after approval. A second project ch
   await assert.rejects(recheck(accepted.key), /review changed/);
   assert.equal(await dependent(), "blocked");
   const current = await recheck((await view()).key);
+  const last = b.vault!.combined!.instance;
   assert.ok(!current.complete && !existsSync(first.path) && existsSync(original.path));
   await assert.rejects(keep(accepted.key), /review changed/);
   const final = await answer(current.key);
@@ -121,11 +124,55 @@ test("combined checks run in a new copy only after approval. A second project ch
   const saved = store.load();
   await keepBattle(saved, store, b.id, cwd, false, undefined, { key: final.key });
   assert.equal(git("rev-parse", "HEAD"), final.revision);
+  assert.ok(!existsSync(original.path) && !existsSync(last.path));
+  assert.equal(git("branch", "--list", original.branch, first.branch, last.branch), "");
   assert.equal(saved.battles[0].handoff?.base, latest);
   assert.equal(saved.battles[0].handoff?.revision, final.revision);
   assert.equal((await questQueue(saved, store)).next, next.id);
   assert.ok((await prerequisiteContext(saved, saved.enemies[1], cwd)).includes(final.revision!));
   assert.equal(worker.mock.callCount(), 1);
+});
+
+test("replacing a combined draft and keeping the next one preserve private notes and later commits", async t => {
+  const { cwd, git, b, move, view, recheck, keep } = await pending(t, "automatic");
+  const original = b.instance!;
+  move("first change");
+  await recheck((await view()).key);
+  const first = b.vault!.combined!.instance;
+  const note = join(first.path, "notes.txt");
+  writeFileSync(note, "mine");
+  move("next change");
+  const final = await recheck((await view()).key);
+  assert.equal(readFileSync(note, "utf8"), "mine");
+  const last = b.vault!.combined!.instance;
+  const ignored = join(last.path, "observation.json");
+  writeFileSync(ignored, "private");
+  writeFileSync(join(original.path, "widget.txt"), "unreviewed");
+  git("-C", original.path, "commit", "-am", "continue editing");
+  const newer = git("-C", original.path, "rev-parse", "HEAD");
+  await keep(final.key);
+  assert.equal(git("rev-parse", "HEAD"), final.revision);
+  assert.equal(readFileSync(join(cwd, "widget.txt"), "utf8"), "draft");
+  assert.equal(git("rev-parse", original.branch), newer);
+  assert.equal(readFileSync(join(original.path, "widget.txt"), "utf8"), "unreviewed");
+  assert.equal(readFileSync(ignored, "utf8"), "private");
+  assert.equal(readFileSync(note, "utf8"), "mine");
+  assert.ok(!existsSync(join(cwd, "notes.txt")) && !existsSync(join(cwd, "observation.json")));
+});
+
+test("Keep leaves both staged and unstaged changes in the superseded original", async t => {
+  const { cwd, git, b, move, view, recheck, keep } = await pending(t, "automatic");
+  const original = b.instance!;
+  move("changed");
+  const combined = await recheck((await view()).key);
+  const widget = join(original.path, "widget.txt");
+  writeFileSync(widget, "staged");
+  git("-C", original.path, "add", "widget.txt");
+  writeFileSync(widget, "later edit");
+  await keep(combined.key);
+  assert.equal(readFileSync(join(cwd, "widget.txt"), "utf8"), "draft");
+  assert.equal(git("-C", original.path, "show", ":widget.txt"), "staged");
+  assert.equal(readFileSync(widget, "utf8"), "later edit");
 });
 
 test("a failed combined check replaces old evidence and only an explicit partial Keep can land it", async t => {

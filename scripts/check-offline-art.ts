@@ -12,7 +12,12 @@ const root = resolve(process.argv[2], "node_modules", "fantasy-code-rpg");
 const dist = join(root, "dist");
 const pack = readFileSync(process.argv[3]);
 assert.ok(isArtwork(pack));
-assert.ok(!existsSync(join(root, "src", "web")) && !existsSync(join(dist, "web", "art")));
+assert.deepEqual(readdirSync(join(root, "src", "web")), ["fonts"]);
+assert.ok(!existsSync(join(dist, "web", "art")));
+for (const font of readdirSync(join("src", "web", "fonts"))) {
+  const path = join("src", "web", "fonts", font);
+  assert.ok(readFileSync(join(root, path)).equals(readFileSync(path)), "desktop font " + font);
+}
 const dir = mkdtempSync(join(tmpdir(), "check-offline-art-"));
 const profile = join(dir, "profile"), saved = join(profile, packName);
 process.env.FCRPG_CONFIG = profile;

@@ -450,7 +450,7 @@
       }
       var items = [];
       if (guided && !q.approved) right.appendChild(el('div', 'gold', t('basics.reviewAnswer')));
-      if (!q.approved) items.push({ label: t(guided ? 'basics.answerYes' : 'approve'), action: function () { G.cmd('approve', { id: q.id }).then(function () { return G.refresh(); }).then(function () { showQuest(G.quest(q.id)); }); } });
+      if (!q.approved) items.push({ label: t(guided ? 'basics.answerYes' : 'approve'), action: function () { G.cmd('approve', { id: q.id, expectedPlan: q.planKey }).then(function () { return G.refresh(); }).then(function () { showQuest(G.quest(q.id)); }).catch(function () {}); } });
       if (guided && !q.approved) items.unshift({ label: t('basics.answerNo'), action: function () { G.go('board'); } });
       items.push({ label: t('toWarRoom'), action: function () { G.go('warroom', { id: q.id }); } });
       items.push({ label: t('toTown'), action: function () { G.go('town'); } });
@@ -809,7 +809,7 @@
       var save = el('button', 'tinybtn', t('team.save'));
       save.addEventListener('click', function () {
         function value(f) { return f(); }
-        G.cmd('teamPlan', { id: qq.id, owners: owners.map(value), after: links.map(value) })
+        G.cmd('teamPlan', { id: qq.id, expectedPlan: qq.planKey, owners: owners.map(value), after: links.map(value) })
           .then(redraw).catch(function () {});
       });
       box.appendChild(save);
@@ -999,19 +999,16 @@
     function plan() {
       mid.innerHTML = ''; mid.appendChild(el('div', 'typing', t('planning')));
       if (!s.fighting) mid.appendChild(tactics);
-      G.cmd('plan', { id: q.id }).then(function (r) {
-        return G.refresh().then(function () {
-          var qq = G.quest(q.id); showPlan(qq);
-          if ((r.verdict === 'split' && qq.parts.length) || (qq.risk && qq.risk.risky)) { redraw(true); return; } // reopen with the Siege or Pincer ready
-          if (!qq.approved) G.toast(t('needsApproval'));
-        });
+      G.cmd('plan', { id: q.id, expectedPlan: q.planKey }).then(function (r) {
+        // Rebuild the approval and departure controls for the new plan too.
+        if (mid.isConnected) redraw(r.verdict === 'split' || !!(r.risk && r.risk.risky));
       }).catch(function () { showPlan(q); });
     }
     items.push({ label: t('scoutPlan'), action: function () {
       if (!guided) { plan(); return; }
       G.askFirst(t('battleGuide.plan'), t('battleGuide.planCost'), t('battleGuide.yesPlan'), plan);
     } });
-    if (!q.approved) items.push({ label: t('approve'), action: function () { G.cmd('approve', { id: q.id }).then(redraw); } });
+    if (!q.approved) items.push({ label: t('approve'), action: function () { G.cmd('approve', { id: q.id, expectedPlan: q.planKey }).then(redraw).catch(function () {}); } });
     items.push({ label: t('depart'), disabled: !q.approved || q.questions.length > 0 || !!s.fighting, action: function () {
       var party = fighterIds();
       if (dirtyTeam) { G.toast(t('team.dirty'), true); return; }
@@ -1021,13 +1018,13 @@
         if (problem) { tactic.pair.focus(); G.toast(problem, true); return; }
       }
       if (formation === 'pincer' && party.length < 2) { G.toast(t('pincerNeedsTwo'), true); return; }
-      var request = { id: q.id, party: party, formation: formation, returnOnce: formation === 'relay' && retry.checked,
+      var request = { id: q.id, expectedPlan: q.planKey, party: party, formation: formation, returnOnce: formation === 'relay' && retry.checked,
         interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')),
         overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) };
       // Rally could replace Relay and change who performs each step.
       if (synergy) { request.synergy = synergy; request.overdrive = false; }
       else if (tactic && tactic.select.value) request.tactic = tactic.select.value;
-      function start() { G.cmd('battle', request).then(function () { G.go('battle'); }); }
+      function start() { G.cmd('battle', request).then(function () { G.go('battle'); }).catch(function () {}); }
       if (!guided) { start(); return; }
       var team = party.map(function (id) { return G.hero(id).name; }).join(', ') || t('recommended');
       var detail = t('battleGuide.price', { team: team, gold: q.budget, mode: t(formation) });

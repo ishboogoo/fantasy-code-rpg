@@ -39,6 +39,7 @@
   },
   "files": [
     "dist",
+    "src/web/fonts",
     "claude-pane",
     "assets/generators",
     "assets/look",

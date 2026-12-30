@@ -33,7 +33,7 @@ npm only lets you set up automatic publishing for a package that already exists,
 git clone https://github.com/ishboogoo/fantasy-code-rpg.git && cd fantasy-code-rpg
 npm install
 npm test
-npm pack --dry-run          # check the file list: dist/ including dist/web/, assets/, README, LICENSE, CHANGELOG
+npm pack --dry-run          # check the file list: dist/ including dist/web/, src/web/fonts/, assets/, README, LICENSE, CHANGELOG
 npm publish --access public # asks for your 2FA code
 git tag v0.2.0 && git push origin v0.2.0
 ```
