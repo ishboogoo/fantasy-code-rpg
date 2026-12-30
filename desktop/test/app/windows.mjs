@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { App, listProcesses, until, wait } from "./drive.mjs";
@@ -239,10 +239,31 @@ function press() {
   const result = powershell(`(Get-Process -Id ${app.child.pid} -ErrorAction Stop).CloseMainWindow()`);
   assert.equal(result, "True", "Windows must accept the close request");
 }
-async function closeAndCheck(label) {
+// Compare cumulative CPU times across all logical processors. These measurements
+// describe the runner, including the app and the close request. They never waive a failure.
+function cpuSample() {
+  const cores = cpus();
+  let idle = 0, total = 0;
+  for (const { times } of cores) {
+    idle += times.idle;
+    total += times.idle + times.user + times.nice + times.sys + times.irq;
+  }
+  return { idle, total, cores: cores.length, time: performance.now() };
+}
+function loadDuring(a, b) {
+  const elapsed = b.total - a.total, idle = b.idle - a.idle;
+  if (a.cores !== b.cores || elapsed <= 0 || idle < 0 || idle > elapsed) return "unavailable";
+  return `${Math.round(100 * (1 - idle / elapsed))}% over ${Math.round(b.time - a.time)} ms`;
+}
+async function closeAndCheck(label, before) {
+  const atRequest = cpuSample();
   const start = performance.now();
   press();
-  await app.closed(30_000);
+  try {
+    await app.closed(30_000);
+  } finally {
+    console.log(`${label} CPU (${atRequest.cores} logical processors) before close ${loadDuring(before, atRequest)}, during close ${loadDuring(atRequest, cpuSample())}`);
+  }
   assert.equal(app.child.exitCode, 0, `${label} must exit normally after one close request`);
   console.log(`${label} exited in ${Math.round(performance.now() - start)} ms including the native request`);
   await until("everything to stop", () => ours(dir).length === 0, 20_000);
@@ -308,9 +329,10 @@ assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\."
 assert.match(await home.text("#recent"), /my project/);
 await home.click("#practice");
 game = await app.game();
+const practiceSample = cpuSample();
 await wait(2000);
 await shot(game, "7-after-update");
-await closeAndCheck("Practice guild");
+await closeAndCheck("Practice guild", practiceSample);
 
 step("Close the idle launcher once after returning from a new practice guild");
 app = new App(exe, [], { env });
@@ -322,10 +344,11 @@ await until("the practice title", () => game.eval("window.G && G.current() === '
 game.close();
 await home.click("#leave");
 await atHome(home);
+const launcherSample = cpuSample();
 await until("the launcher checks to finish", () => home.eval("!document.getElementById('again').disabled"));
 await noNode();
 home.close();
-await closeAndCheck("Idle launcher");
+await closeAndCheck("Idle launcher", launcherSample);
 
 step("Size, speed and memory");
 Object.assign(numbers, await measure(exe, [], { env }));
