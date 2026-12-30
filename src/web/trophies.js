@@ -253,7 +253,41 @@
     (list || []).forEach(function (tr) { G.showAchievementToast(tr); });
   }
 
-  G.scenes.trophies = function () {
+  /** One line for a thank-you letter, the same where it is written and where it hangs. */
+  G.letterLine = function (x) { return t('helpers.line', { from: x.from === 'A grateful player' ? t('lib.nobody') : x.from, to: x.to, what: x.title }); };
+
+  /** The Hall of Helpers: letters from players who were helped, newest first. No places, no totals. */
+  function helpers() {
+    var back = function () { G.go('trophies'); }, online = (G.state.sharing || {}).online;
+    var head = G.win(12, 8, 1128, 88); head.classList.add('trophy-head');
+    head.appendChild(el('div', 'h2', t('helpers.hall')));
+    head.appendChild(el('div', 'quiet trophy-help', t('helpers.help')));
+    var wall = G.win(12, 102, 1128, 428, 'scroll');
+    var say = function (key) { wall.appendChild(el('div', 'quiet', t(key))); };
+    if (!online) say('helpers.offline');
+    else G.cmd('helpers').then(function (r) {
+      if (G.current() !== 'trophies') return;
+      if (!r.letters.length) say('helpers.none');
+      r.letters.forEach(function (x) {
+        var card = el('div', 'letter');
+        card.appendChild(el('div', 'gold', G.letterLine(x)));
+        if (x.words) card.appendChild(el('div', '', '“' + x.words + '”'));
+        var foot = el('div', 'quiet lib-small', x.at + '  '), out = el('button', 'lib-link', t('helpers.takeOut')); out.type = 'button';
+        out.addEventListener('click', function () { window.open(x.takeOut, '_blank', 'noopener'); });
+        out.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+        foot.appendChild(out); card.appendChild(foot); wall.appendChild(card);
+      });
+    }, function () { say('helpers.closed'); });
+    G.menu(G.win(12, 538, 700), (online ? [] : [{ label: t('helpers.toShelf'), action: function () { G.go('library', { page: 'shared' }); } }]).concat([{ label: t('back'), action: back }]), { row: true, small: true });
+    G.onKey(function (e) {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { wall.scrollTop += e.key === 'ArrowDown' ? 72 : -72; e.preventDefault(); return true; }
+      if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') { G.playSfx('cancel'); back(); e.preventDefault(); return true; }
+      return false;
+    });
+  }
+
+  G.scenes.trophies = function (params) {
+    if (params && params.page === 'helpers' && (G.state.sharing || {}).open) { helpers(); return; }
     var head = G.win(12, 8, 1128, 88);
     head.classList.add('trophy-head');
     var title = el('div', 'h2', t('trophyHall'));
@@ -276,8 +310,9 @@
     var grid = el('div', 'trophy-grid');
     board.appendChild(grid);
 
-    var back = G.win(12, 538, 240);
-    G.menu(back, [{ label: t('toTown'), action: function () { G.go('town'); } }], { small: true });
+    var home = { label: t('toTown'), action: function () { G.go('town'); } };
+    if ((G.state.sharing || {}).open) G.menu(G.win(12, 538, 700), [{ label: t('helpers.hall'), action: function () { G.go('trophies', { page: 'helpers' }); } }, home], { row: true, small: true });
+    else G.menu(G.win(12, 538, 240), [home], { small: true });
 
     var current = 'all';
     var data = null;
