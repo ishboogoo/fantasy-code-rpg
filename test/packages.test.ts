@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { battle } from "../src/battle.ts";
@@ -14,7 +14,7 @@ import type { Enemy } from "../src/types.ts";
 
 const sh = { skip: process.platform === "win32" };
 function project(files: Record<string, string>, ignore = "node_modules\n.venv/\n.env\n") {
-  const dir = mkdtempSync(join(tmpdir(), "sp-pack-"));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "sp-pack-")));
   process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-pack-i-"));
   const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: dir, encoding: "utf8" }).trim();
   const put = (f: string, text: string) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };
