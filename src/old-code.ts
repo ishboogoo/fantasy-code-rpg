@@ -11,6 +11,7 @@ import { basename, isAbsolute, join, relative } from "node:path";
 import { runShell } from "./adapters/adapter.ts";
 import { isTestFile } from "./check-ground.ts";
 import { runGit } from "./git.ts";
+import { namesFrom, workFolder } from "./instance.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
 
 export interface OldCodeTry { check: string; tests: string[]; passesOnOldCode: boolean }
@@ -66,7 +67,7 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
     for (const f of ignored) if (NEEDED.test(basename(f))) await cp(join(inst.path, f), join(at, f), { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE, filter });
 
     const run = async (check: string) => {
-      const r = await runShell(check, { cwd: at, timeoutMs: left(), env: { ...process.env, FCRPG_BASE: inst.base } });
+      const r = await runShell(check, { cwd: workFolder({ path: at, folder: inst.folder }), timeoutMs: left(), env: { ...process.env, FCRPG_BASE: inst.base } });
       if (r.timedOut) throw new Error("out of time");
       return r.code === 0;
     };
@@ -77,7 +78,7 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
     await git(at, "restore", `--source=${inst.base}`, "--staged", "--worktree", "--", ".");
     await git(at, "--literal-pathspecs", "restore", `--source=${head}`, "--staged", "--worktree", "--", ...tests);
     const tries: OldCodeTry[] = [];
-    for (const check of checks) tries.push({ check, tests, passesOnOldCode: await run(check) });
+    for (const check of checks) tries.push({ check, tests: namesFrom(inst.folder, tests), passesOnOldCode: await run(check) });
     return tries;
   } catch {
     return [];
