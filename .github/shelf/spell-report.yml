@@ -1,0 +1,19 @@
+name: "🚩 Report a shared spell / 共有の魔法を報告する"
+description: The game fills this in for you. In the Library, open the shared spell and pick "Report".
+title: "[Report] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. The spell is usually hidden for everyone at once, until the owner has looked.
+        このフォームは公開されます。確認が終わるまで、その魔法はふつうすぐに全員から見えなくなります。
+  - type: input
+    id: key
+    attributes: { label: "Spell key", description: "Filled in by the game. / ゲームが入力します。" }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: What is wrong with it?
+      description: Leave out anything private. / 個人的なことは書かないでください。
+    validations: { required: true }
