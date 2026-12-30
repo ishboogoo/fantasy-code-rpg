@@ -141,8 +141,8 @@ test("one press saves a real video, and no hidden name is drawn or sent anywhere
       await waitFor(async () => (await evalPage(`[...window.drawn].join().includes(${JSON.stringify(SECRETS.quest)})`)) === true, 15000, "the quest's name");
       assert.deepEqual(leaks((await evalPage("[...window.drawn].join('\\n')")) as string), ["quest"]);
       await key("Escape");
-      await waitFor(async () => (await evalPage("G.current()")) === "vault", 5000, "back to the Vault");
-      assert.match(String(await evalPage("document.getElementById('scene').innerText")), /最後の勝利を動画にする/);
+      // The scene's name changes before its windows are drawn, so wait for the words.
+      await waitFor(async () => /最後の勝利を動画にする/.test(String(await evalPage("document.getElementById('scene').innerText"))), 10000, "the Vault, which offers the last victory");
     });
   } finally {
     server.close();
