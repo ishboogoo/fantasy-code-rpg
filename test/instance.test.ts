@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { containsCheck, fileCheck, passCheck } from "./support/checks.ts";
 import { Store } from "../src/store.ts";
 import { battle, keepBattle, undoBattle } from "../src/battle.ts";
 import { Council } from "../src/council.ts";
@@ -31,7 +32,7 @@ function setup(command: string) {
     records: {}, status: [], recruitedAt: "", adapterConfig: { command } };
   world.party.push(smith);
   const quest: Enemy = { id: "q1", name: "Missing file", kind: "slime", questType: "fix", level: 1, description: "", status: "lurking",
-    criteria: [{ id: "file", description: "out.txt exists", check: "test -f out.txt", met: false }], budget: { gold: 1 } };
+    criteria: [{ id: "file", description: "out.txt exists", check: fileCheck("out.txt"), met: false }], budget: { gold: 1 } };
   world.enemies.push(quest);
   return { dir, store, world, council: new Council(store.chronicleDir) };
 }
@@ -64,7 +65,7 @@ test("undo throws the work away, reopens the quest and counts as a loss", async 
 });
 
 test("a battle that changes nothing leaves nothing to review", async () => {
-  const { dir, store, world } = setup("true");
+  const { dir, store, world } = setup(passCheck);
   const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir });
   assert.equal(r.review, "nothing");
   assert.equal(r.verdict.outcome, "defeat");
@@ -110,7 +111,7 @@ test("a battlefield still matches a non-ASCII path when Git quotes filenames", a
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "add", "-A"], { cwd: dir });
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "jp"], { cwd: dir });
     world.enemies[0].battlefield = ["src/**"];
-    world.enemies[0].criteria = [{ id: "file", description: "updated", check: "grep -q done src/日本語.ts", met: false }];
+    world.enemies[0].criteria = [{ id: "file", description: "updated", check: containsCheck("src/日本語.ts", "done"), met: false }];
     writeFileSync(join(dir, "src", "日本語.ts"), "b\n");
     const shown = execFileSync("git", ["diff", "--name-only", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
     assert.match(shown, /^"/, "this test only proves the fix if Git is quoting the name");
@@ -145,7 +146,7 @@ test("an in-place battle ignores uncommitted work that was already in the folder
 test("an in-place battle still fails when the hero edits a file outside the battlefield", async () => {
   const { dir, store, world, council } = setup("echo nope > README.md");
   world.enemies[0].battlefield = ["out.txt"];
-  world.enemies[0].criteria = [{ id: "file", description: "readme", check: "grep -q nope README.md", met: false }];
+  world.enemies[0].criteria = [{ id: "file", description: "readme", check: containsCheck("README.md", "nope"), met: false }];
   const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, council, isolate: false });
   assert.equal(r.verdict.outcome, "critical");
   assert.match(r.verdict.notes, /left the battlefield: README.md/);

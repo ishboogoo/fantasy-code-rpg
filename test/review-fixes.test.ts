@@ -10,7 +10,7 @@ import { startPlay } from "../src/play.ts";
 import { Store } from "../src/store.ts";
 import type { BattleReport, Enemy, World } from "../src/types.ts";
 import { clearedLands, syncWorldMap } from "../src/world-map.ts";
-import { chromeBin, waitFor, withGame } from "./support/browser.ts";
+import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
 
@@ -57,7 +57,7 @@ test("a land cleared in the terminal is remembered, and its trophy is announced 
   assert.deepEqual(loadSave(store.root).clearedLands, ["goblin-hollow"]);
 });
 
-test("a save-point answer that doesn't arrive keeps the window open for another try", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("a save-point answer that doesn't arrive keeps the window open for another try", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-retry-"));
   const store = new Store(dir);
   store.init();

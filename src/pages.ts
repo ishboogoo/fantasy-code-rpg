@@ -10,6 +10,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { lookup } from "node:dns/promises";
 import { createServer } from "node:http";
 import { BlockList, connect, isIP, type Socket } from "node:net";
@@ -342,8 +343,8 @@ export async function lookAtPages(opts: { dir: string; files: string[]; into: st
       server?.close();
       wayOut?.close();
       await stop(child);
-      // The browser's helpers may still be writing for a moment after it has gone.
-      try { rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch { /* the system clears its own temp folder */ }
+      // On Windows a helper can briefly lock a file after Chrome exits. Async rm retries those locks.
+      try { await rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch { /* the system clears its own temp folder */ }
     }
   }
   return [...looks.values()];

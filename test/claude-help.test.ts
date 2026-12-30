@@ -19,12 +19,32 @@ test("the Claude Code adapter still passes every flag the contract test checks",
   }
 });
 
-test("claude --help still lists every flag the adapter passes", { skip }, async () => {
+function missingFlags(help: string) {
+  // Check option names, not references in other options' descriptions.
+  const listed = new Set(help.split(/\r?\n/).flatMap((line) =>
+    line.trimStart().match(/^--?[\w-]+(?:,\s*--?[\w-]+)*/)?.[0].split(/,\s*/) ?? []));
+  return CLAUDE_CODE_FLAGS.filter((flag) => {
+    // Claude Code 2.1.358 accepts --max-turns but hides it from --help. The source check above still requires it.
+    if (flag === "--max-turns") return false;
+    return !listed.has(flag) && !(flag === "-p" && listed.has("--print"));
+  });
+}
+
+test("only --max-turns may be hidden from Claude Code help", () => {
+  const flags = CLAUDE_CODE_FLAGS.filter((flag) => flag !== "--max-turns");
+  const help = flags.map((flag) => flag === "-p" ? "  --print" : "  " + flag);
+  assert.deepEqual(missingFlags(help.join("\n")), []);
+  assert.deepEqual(missingFlags([...help, "  --max-turns <n>"].join("\n")), []);
+  for (const [i, flag] of flags.entries()) {
+    const other = help.filter((_, j) => j !== i);
+    assert.deepEqual(missingFlags([...other, "  --other  See " + flag].join("\n")), [flag]);
+  }
+});
+
+test("claude --help lists the adapter's public flags", { skip }, async () => {
   const r = await runProcess("claude", ["--help"], { cwd: process.cwd(), timeoutMs: 20_000 });
   assert.equal(r.code, 0, `claude --help exited ${r.code}: ${(r.stderr || r.stdout).slice(0, 400)}`);
   const help = `${r.stdout}\n${r.stderr}`;
-  for (const flag of CLAUDE_CODE_FLAGS) {
-    const found = flag === "-p" ? /(^|\s)-p([\s,]|$)|--print\b/.test(help) : help.includes(flag);
-    assert.ok(found, `claude --help no longer lists ${flag}. Update src/adapters/cli.ts to the current Claude Code flags.`);
-  }
+  const missing = missingFlags(help);
+  assert.deepEqual(missing, [], `claude --help no longer lists ${missing.join(", ")}. Check src/adapters/cli.ts.`);
 });

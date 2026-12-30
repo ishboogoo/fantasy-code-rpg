@@ -4,6 +4,8 @@ Welcome, adventurer. Fantasy Code RPG is built in the open, and every kind of co
 
 ## Four ways to help
 
+Explore the [open campaign ideas](docs/GUILD_BOARD.md) or suggest a new one. To share a task with another person or coding agent, use the [working agreement](docs/COOPERATION.md) and [task card](docs/TASK_CARD.md).
+
 | You are | Start here |
 |---|---|
 | Curious, no code needed | Run `npx fantasy-code-rpg play --demo` and tell us what confused you, in an [issue](https://github.com/ishboogoo/fantasy-code-rpg/issues/new/choose) or a [Discussion](https://github.com/ishboogoo/fantasy-code-rpg/discussions) |
@@ -31,6 +33,8 @@ node src/cli.ts play --demo   # the browser game
 ```
 
 Node ≥ 22.18 runs TypeScript directly, so during development there's no build step. Some tests skip themselves when Chrome, Claude Code, Codex or Gemini CLI isn't installed, which is fine. Keep TypeScript **erasable** (no enums, no parameter properties, no namespaces), so `node src/cli.ts` keeps working. The published package is compiled to plain JavaScript (`npm run build` → `dist/`), because Node won't run TypeScript from inside `node_modules`. The Windows desktop app lives in `desktop/` and has its own tests.
+
+Screen tests look for Chrome on Windows, macOS and Linux, or Chromium on Linux. Set `CHROME_BIN` to the browser executable to use a different location. The screen tests skip when the selected browser is unavailable. Each run uses a temporary browser profile.
 
 ## House rules for code
 

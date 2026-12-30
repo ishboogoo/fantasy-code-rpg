@@ -3,14 +3,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, sep } from "node:path";
 import { createInstance, savePoint } from "../src/instance.ts";
 import { gitNotYours, heroGitEnv, runGit, startsProgram } from "../src/git.ts";
 import { findOnWindows, programFolders } from "../src/programs.ts";
 import { mayWrite } from "../src/reads.ts";
 import { setTrust } from "../src/trust.ts";
-
-const posix = process.platform !== "win32";
 
 function project(): { dir: string; mark: string; git: (...a: string[]) => void } {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "sp-git-")));
@@ -20,12 +18,14 @@ function project(): { dir: string; mark: string; git: (...a: string[]) => void }
   writeFileSync(join(dir, "a.txt"), "one\n");
   git("add", "-A"); git("commit", "-q", "-m", "start");
   const mark = join(mkdtempSync(join(tmpdir(), "sp-mark-")), "ran");
-  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > "${mark}"\n`);
+  // Git for Windows also runs this hook with sh.
+  const target = mark.split(sep).join("/").replaceAll("'", "'\\''");
+  writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > '${target}'\n`);
   chmodSync(join(dir, ".git", "hooks", "pre-commit"), 0o755);
   return { dir, mark, git };
 }
 
-test("the game's git calls use a project's own hooks only once you trust it", { skip: !posix }, async () => {
+test("the game's git calls use a project's own hooks only once you trust it", async () => {
   const { dir, mark } = project();
   const turn = async (n: string) => { const i = await createInstance(dir, `b${n}`); writeFileSync(join(i.path, "a.txt"), n); assert.ok(await savePoint(i, "turn")); };
   await turn("1");
@@ -38,7 +38,7 @@ test("the game's git calls use a project's own hooks only once you trust it", { 
   assert.deepEqual(heroGitEnv(dir, { A: "1" }), { A: "1" });
 });
 
-test("a project whose git settings name programs waits for your trust", { skip: !posix }, async () => {
+test("a project whose git settings name programs waits for your trust", async () => {
   const { dir, git } = project();
   assert.equal(await gitNotYours(dir), null);
   git("config", "filter.paint.clean", "./paint.sh");
@@ -57,11 +57,15 @@ test("everyday git settings raise no question", () => {
     ["alias.st", "!x"], ["diff.word.textconv", "x"], ["include.path", "../x"], ["gpg.program", "x"], ["hook.a.command", "x"], ["merge.a.b.driver", "x %A"]]) assert.equal(startsProgram(k, v), true, `${k}=${v}`);
 });
 
-test("programs come from the folders you installed them in", { skip: !posix }, () => {
-  const { dir } = project();
-  mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
-  assert.equal(programFolders(`${dir}/node_modules/.bin:/usr/bin:.::/bin`, dir, "/home/me", ":"), "/usr/bin:/bin");
-  assert.equal(programFolders(`${dir}/bin:/usr/bin`, dir, dir, ":"), `${dir}/bin:/usr/bin`, "a guild kept in the home folder keeps the player's own programs");
+test("programs come from the folders you installed them in", () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "sp-home-")));
+  const dir = join(home, "project"), local = join(dir, "node_modules", ".bin");
+  const bin = join(home, "bin"), tools = join(home, "tools");
+  mkdirSync(local, { recursive: true });
+  const path = [local, bin, ".", "", tools].join(delimiter);
+  assert.equal(programFolders(path, dir, home), [bin, tools].join(delimiter));
+  const own = [join(dir, "bin"), bin].join(delimiter);
+  assert.equal(programFolders(own, dir, dir), own, "a guild kept in the home folder keeps the player's own programs");
 });
 
 test("Windows: a program's full path comes from PATH, never from the current folder", () => {
@@ -73,7 +77,7 @@ test("Windows: a program's full path comes from PATH, never from the current fol
   assert.equal(find("claude"), null);
 });
 
-test("file tools leave git's own records alone", { skip: !posix }, () => {
+test("file tools leave git's own records alone", () => {
   const { dir } = project();
   const scope = { cwd: dir, roots: [dir] };
   for (const p of [".git", ".git/config", "sub/.git", ".GIT/hooks/x", join(dir, ".git", "config")]) assert.equal(mayWrite(p, scope), false, p);

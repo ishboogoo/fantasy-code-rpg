@@ -102,14 +102,21 @@ function draftOf(v: unknown): SpellDraft {
 /** A spell in a request: its id, its text, or the spell itself. */
 function spellIn(v: unknown): string | Spell | undefined { return !v ? undefined : typeof v === "object" ? v as Spell : String(v); }
 
+/** Use the desktop language until the player chooses one for this guild. Opening it never saves a default. */
+function playLanguage(w: World): "en" | "ja" {
+  const saved = w.settings?.language;
+  if (saved === "en" || saved === "ja") return saved;
+  return process.env.FCRPG_DESKTOP === "1" && process.env.FCRPG_DESKTOP_LANG === "ja" ? "ja" : "en";
+}
+
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
-export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []): Record<string, unknown> {
+export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []) {
   const w = store.load();
   for (const c of w.party) refillMp(c);
   return {
     ...extra,
     version: VERSION,
-    settings: settings(w),
+    settings: { ...settings(w), language: playLanguage(w) },
     trust: { on: isTrusted(dirname(store.root)), setup: [...projectSetup(dirname(store.root)), ...gitSettings.map((k) => `git: ${k}`)] },
     pane: paneInstalled(),
     askHome: !isPractice(w) && shouldAskHome(dirname(store.root), settings(w).home, w.battles.length),
@@ -582,7 +589,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "askWizard": return change(async (w) => {
         const a = (b.ask ?? {}) as Record<string, unknown>;
         const talk = (Array.isArray(a.talk) ? a.talk : []).slice(0, 3).map((x: { q?: unknown; a?: unknown }) => ({ q: String(x?.q ?? ""), a: String(x?.a ?? "") }));
-        const what: WizardAsk = { wish: String(a.wish ?? ""), talk, from: a.from ? String(a.from) : undefined, fresh: a.fresh === true, language: settings(w).language === "ja" ? "ja" : "en",
+        const what: WizardAsk = { wish: String(a.wish ?? ""), talk, from: a.from ? String(a.from) : undefined, fresh: a.fresh === true, language: playLanguage(w),
           ...(a.draft ? { draft: draftOf(a.draft), change: String(a.change ?? "") } : {}) };
         return { reply: await askWizard(w, store, projectDir, what), message: "The wizard has answered." };
       });
@@ -707,7 +714,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "forgeShelf": {
         const w = store.load();
-        const out = shelf(b.kind === "enemy" ? "enemy" : "hero", Number(b.page ?? 0), settings(w).language === "ja" ? "ja" : "en");
+        const out = shelf(b.kind === "enemy" ? "enemy" : "hero", Number(b.page ?? 0), playLanguage(w));
         for (const art of out.arts) keepArt(art);
         return { ...out };
       }
@@ -859,7 +866,11 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (!/^[\w-]+\.jpg$/.test(name) || !existsSync(file)) return send(404, "text/plain", "Not found");
         return send(200, TYPES[".jpg"], readFileSync(file));
       }
-      if (url.pathname === "/api/state") return send(200, "application/json", JSON.stringify(snapshot(store, council, { fighting, sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []))));
+      if (url.pathname === "/api/state") {
+        const state = snapshot(store, council, { fighting, sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []));
+        res.setHeader("content-language", state.settings.language);
+        return send(200, "application/json", JSON.stringify(state));
+      }
       if (url.pathname === "/api/world-map") {
         const w = store.load();
         return send(200, "application/json", JSON.stringify(worldMapView(syncWorldMap(store.root, w))));

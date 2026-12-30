@@ -40,6 +40,41 @@ test("the browser server needs its one-time key, and never sends hero settings",
   }
 });
 
+test("the desktop language is a fallback until a guild saves its own choice", async (t) => {
+  for (const key of ["FCRPG_DESKTOP", "FCRPG_DESKTOP_LANG"]) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  delete process.env.FCRPG_DESKTOP;
+  process.env.FCRPG_DESKTOP_LANG = "ja";
+  const dir = mkdtempSync(join(tmpdir(), "sp-play-language-"));
+  const store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  t.after(() => server.close());
+  const base = new URL(server.url);
+  const headers = { "x-fcrpg-token": base.searchParams.get("t")!, "content-type": "application/json" };
+  const state = new URL("/api/state", base);
+  async function check(language: string) {
+    const res = await fetch(state, { headers });
+    assert.equal(res.headers.get("content-language"), language);
+    assert.equal((await res.json()).settings.language, language);
+  }
+  await check("en"); // A standalone browser ignores the desktop preference.
+  process.env.FCRPG_DESKTOP = "1";
+  await check("ja");
+  assert.equal(store.load().settings?.language, undefined);
+  const res = await fetch(new URL("/api/cmd", base), {
+    method: "POST", headers, body: JSON.stringify({ cmd: "settings", language: "en" }),
+  });
+  assert.equal((await res.json()).ok, true);
+  assert.equal(store.load().settings?.language, "en");
+  await check("en");
+});
+
 test("the play state reports enemy evolution stages from settled failures", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-play-stage-"));
   const store = new Store(dir);

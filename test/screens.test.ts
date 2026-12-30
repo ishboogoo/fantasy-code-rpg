@@ -6,9 +6,35 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
-import { chromeBin, waitFor, withGame } from "./support/browser.ts";
+import { findChrome, skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
-test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("screen tests find system and per-user Chrome installs without requiring a browser on this machine", () => {
+  const has = (file: string) => (candidate: string) => candidate === file;
+  const win = { PROGRAMFILES: "C:\\Program Files", "PROGRAMFILES(X86)": "C:\\Program Files (x86)", LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" };
+  for (const root of Object.values(win)) {
+    const chrome = root + "\\Google\\Chrome\\Application\\chrome.exe";
+    assert.equal(findChrome(win, "win32", has(chrome)), chrome);
+  }
+  for (const root of ["/Applications", "/Users/a/Applications"]) {
+    const chrome = root + "/Google Chrome.app/Contents/MacOS/Google Chrome";
+    assert.equal(findChrome({ HOME: "/Users/a" }, "darwin", has(chrome)), chrome);
+  }
+  for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
+    const chrome = "/usr/bin/" + name;
+    assert.equal(findChrome({}, "linux", has(chrome)), chrome);
+  }
+  assert.equal(findChrome(win, "win32", () => false), undefined);
+});
+
+test("CHROME_BIN takes precedence and a missing executable skips the browser tests", () => {
+  const custom = "D:\\Portable Apps\\chrome.exe";
+  const env = { PROGRAMFILES: "C:\\Program Files", CHROME_BIN: custom };
+  assert.equal(findChrome(env, "win32", () => true), custom);
+  assert.equal(findChrome(env, "win32", (file) => file !== custom), undefined);
+  assert.equal(findChrome({ CHROME_BIN: tmpdir() }, process.platform), undefined, "a directory is not a browser");
+});
+
+test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-stage-"));
   const store = new Store(dir);
   store.init();
@@ -67,7 +93,7 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
   }
 });
 
-test("the Art Forge shows three versions, keeps the one you pick, and opens the ready-made shelf", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("the Art Forge shows three versions, keeps the one you pick, and opens the ready-made shelf", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-forge-"));
   const store = new Store(dir);
   store.init();
@@ -106,7 +132,7 @@ test("the Art Forge shows three versions, keeps the one you pick, and opens the 
   }
 });
 
-test("a saved Cloudflare account can be replaced or removed, and consent gives the keyboard back", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("a saved Cloudflare account can be replaced or removed, and consent gives the keyboard back", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-forge-key-"));
   const store = new Store(dir);
   store.init();
@@ -156,7 +182,7 @@ test("a saved Cloudflare account can be replaced or removed, and consent gives t
   }
 });
 
-test("the browser screens draw the title, town, party and battle", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("the browser screens draw the title, town, party and battle", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-"));
   const store = new Store(dir);
   store.init();
@@ -200,7 +226,7 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
   }
 });
 
-test("settings show Sound Effects controls and battle/settings HUDs clear the knowledge bar", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("settings show Sound Effects controls and battle/settings HUDs clear the knowledge bar", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-sfx-"));
   const store = new Store(dir);
   store.init();
@@ -247,7 +273,7 @@ test("settings show Sound Effects controls and battle/settings HUDs clear the kn
   }
 });
 
-test("four-hero battle HUD, Japanese settings, and battle facing stay inside their frames", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("four-hero battle HUD, Japanese settings, and battle facing stay inside their frames", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-hud-"));
   const store = new Store(dir);
   store.init();
@@ -310,7 +336,7 @@ function documentHasParty(text: unknown): boolean {
   return /Aria/.test(String(text)) && /Cass/.test(String(text));
 }
 
-test("battle enemies keep headroom under the Quest box and above the party panel", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("battle enemies keep headroom under the Quest box and above the party panel", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-headroom-"));
   const store = new Store(dir);
   store.init();
@@ -364,7 +390,7 @@ test("battle enemies keep headroom under the Quest box and above the party panel
   }
 });
 
-test("Japanese battle HUD and Settings BGM controls stay translated and inside their frames", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("Japanese battle HUD and Settings BGM controls stay translated and inside their frames", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-ja-bgm-"));
   const store = new Store(dir);
   store.init();
@@ -444,7 +470,7 @@ test("Japanese battle HUD and Settings BGM controls stay translated and inside t
 });
 
 
-test("a retreat and a critical failure get their own heading, and trophy banners wait their turn", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("a retreat and a critical failure get their own heading, and trophy banners wait their turn", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-result-"));
   const store = new Store(dir);
   store.init();
@@ -477,7 +503,7 @@ test("a retreat and a critical failure get their own heading, and trophy banners
   }
 });
 
-test("a new project is asked where it should live, and staying here goes to town", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("a new project is asked where it should live, and staying here goes to town", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-home-"));
   new Store(dir).init();
   const game = await startPlay(dir);
@@ -497,7 +523,7 @@ test("a new project is asked where it should live, and staying here goes to town
   } finally { game.close(); }
 });
 
-test("coming back to the same spell keeps the half-written draft", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("coming back to the same spell keeps the half-written draft", { skip: skipBrowser }, async () => {
   process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-draft-cfg-"));
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-draft-"));
   const store = new Store(dir);
@@ -526,7 +552,7 @@ test("coming back to the same spell keeps the half-written draft", { skip: !chro
   }
 });
 
-test("a sealed version can leave its page, and an opened version stays reachable while its parent is sealed", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("a sealed version can leave its page, and an opened version stays reachable while its parent is sealed", { skip: skipBrowser }, async () => {
   process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-sealed-cfg-"));
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-sealed-"));
   const store = new Store(dir);

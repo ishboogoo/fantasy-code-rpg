@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileCheck } from "./support/checks.ts";
 import { Store } from "../src/store.ts";
 import { Council } from "../src/council.ts";
 import { battle, keepBattle } from "../src/battle.ts";
@@ -21,7 +22,7 @@ function setup(cmdA: string, cmdB: string) {
     level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "", adapterConfig: { command: cmd, skill: "1", seed: "t" } });
   w.party.push(smith("anna", cmdA), smith("bo", cmdB), { ...smith("cass", "", "mock"), job: "cleric" });
   w.enemies.push({ id: "q1", name: "Add a greeting", kind: "golem", questType: "build", level: 2, description: "", status: "lurking", budget: { gold: 2 },
-    criteria: [{ id: "file", description: "hello.txt exists", check: "test -f hello.txt", met: false }, { id: "nice", description: "the greeting is good", proof: "judge", met: false }] });
+    criteria: [{ id: "file", description: "hello.txt exists", check: fileCheck("hello.txt"), met: false }, { id: "nice", description: "the greeting is good", proof: "judge", met: false }] });
   return { dir, store, w, council: new Council(store.chronicleDir) };
 }
 

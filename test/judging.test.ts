@@ -37,7 +37,7 @@ test("reasons for a no are kept to one line each, and anything odd is ignored", 
   assert.equal(reasonsFor(undefined, ["a"]), "");
 });
 
-test("the judge is told the changes were cut, and its reason for a no reaches the verdict", { skip: process.platform === "win32" }, async () => {
+test("the judge is told the changes were cut, and its reason for a no reaches the verdict", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-judging-"));
   process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-judging-i-"));
   const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: dir });
@@ -45,7 +45,8 @@ test("the judge is told the changes were cut, and its reason for a no reaches th
   const store = new Store(dir); store.init();
   const w = store.load();
   const hero = { job: "fighter" as const, tier: 2 as const, level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" };
-  w.party.push({ ...hero, id: "smith", name: "Smith", adapter: "shell", adapterConfig: { command: "seq 1 9000 > big.txt" } }, { ...hero, id: "jude", name: "Jude", adapter: "mock", job: "cleric" });
+  const command = `"${process.execPath}" -e "for (let i = 1; i <= 9000; i++) console.log(i)" > big.txt`;
+  w.party.push({ ...hero, id: "smith", name: "Smith", adapter: "shell", adapterConfig: { command } }, { ...hero, id: "jude", name: "Jude", adapter: "mock", job: "cleric" });
   w.enemies.push({ id: "q1", name: "x", kind: "orc", level: 2, description: "", status: "lurking", approved: true, budget: { gold: 2 }, criteria: [{ id: "neat", description: "it is neat", met: false }] });
   store.save(w);
   const mock = ADAPTERS.mock, real = mock.run;

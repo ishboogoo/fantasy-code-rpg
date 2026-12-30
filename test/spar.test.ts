@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { runShell } from "../src/adapters/adapter.ts";
 import { startPlay } from "../src/play.ts";
 import { PELL, cantSpar, compare, pastMatches, planMatch, readyMatch, runMatch, sparQuests, type MatchPick, type PastCorner } from "../src/spar.ts";
-import { chromeBin, waitFor, withGame } from "./support/browser.ts";
-import { GROUND, guild, hero, posix, starts } from "./support/spar.ts";
+import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
+import { browserPath, GROUND, guild, hero, starts } from "./support/spar.ts";
 
 test("every sparring quest starts unsolved, the half-right change fails, and the prepared fight ends in a win", async () => {
   for (const q of sparQuests()) {
@@ -93,7 +93,7 @@ test("who did better goes by conditions met, and a damaged or foreign list of ma
   assert.equal(m.corners[0].name.length, 24); assert.equal(m.corners[0].passed, 3); assert.equal(m.corners[1].passed, 0);
 });
 
-test("in the browser game a match starts only for the number of AI runs shown, and never beside a battle", { skip: !posix }, async () => {
+test("in the browser game a match starts only for the number of AI runs shown, and never beside a battle", async () => {
   const { dir, store } = guild(hero("ann"), hero("sim", { adapter: "mock", adapterConfig: { pace: "400" } }));
   const w = store.load();
   w.enemies.push({ id: "q1", name: "Fix it", kind: "goblin", level: 1, description: "", status: "lurking", approved: true, budget: { gold: 1, maxTurns: 4 }, criteria: [{ id: "a", description: "a", met: false }] });
@@ -114,16 +114,24 @@ test("in the browser game a match starts only for the number of AI runs shown, a
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).message, /already on/);
     await waitFor(async () => !(await ground()).busy, 15000, "the match");
     assert.equal((await ground()).past.length, 1);
+    // Ann needs a CLI for the run-count check above. The sparring stand-in
+    // can't judge or debrief a regular battle, so use a separate mock judge.
+    const roster = store.load();
+    roster.party.find((c) => c.id === "ann")!.adapter = "mock";
+    store.save(roster);
     assert.equal((await cmd({ cmd: "battle", id: "q1", party: ["sim"] })).ok, true, "and then a battle can start");
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).message, /battle is under way/);
     await waitFor(async () => !(await (await fetch(`${url.origin}/api/state`, { headers: { "x-fcrpg-token": token } })).json() as { fighting: string | null }).fighting, 15000, "the battle");
+    assert.equal(store.load().battles.find((b) => b.enemyId === "q1")?.verdict.judgedBy, "ann");
+    assert.equal(starts().length, from, "neither the match nor the battle launches the CLI");
   } finally { server.close(); }
 });
 
-test("a new player walks up to the training dummy and wins a first fight with the keyboard alone", { skip: !chromeBin || !posix }, async () => {
+test("a new player walks up to the training dummy and wins a first fight with the keyboard alone", { skip: skipBrowser }, async () => {
   const { dir } = guild(), server = await startPlay(dir, 0);
   const press = (key: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }))`;
   try {
+    const isolatedPath = process.env.PATH;
     await withGame(server.url, async (page) => {
       await page("G.pref('town.x', '876'), G.pref('town.y', '322'), G.go('town')");
       await page(press("e")); await page(press("Enter"));
@@ -135,6 +143,7 @@ test("a new player walks up to the training dummy and wins a first fight with th
       assert.match(String(await page("document.querySelector('#scene').innerText")), /5 turns · 1 file changed · /);
       await page(press("Enter"));
       await waitFor(async () => (await page("G.current()")) === "setup", 5000, "the way on: a party of your own");
-    });
+    }, browserPath);
+    assert.equal(process.env.PATH, isolatedPath, "only Chrome gets the system path");
   } finally { server.close(); }
 });

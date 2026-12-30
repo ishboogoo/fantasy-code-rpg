@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
-import { chromeBin, waitFor, withGame } from "./support/browser.ts";
+import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
-test("a new player is led from an empty guild to a kept result, one step at a time", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("a new player is led from an empty guild to a kept result, one step at a time", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-first-steps-"));
   const store = new Store(dir);
   store.init();

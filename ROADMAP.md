@@ -1,5 +1,7 @@
 # Roadmap — the World Map
 
+[Open campaign ideas](docs/GUILD_BOARD.md) collects future experiments, ways to test them and a short proposal template. Shipped milestones are listed below.
+
 Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good first issues](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Progress on each Act is tracked in the [milestones](https://github.com/ishboogoo/fantasy-code-rpg/milestones).
 
 **Where we are (December 2026).** Version 0.4.0 is published. The browser game is playable from title screen to Treasure Vault, and `main` also has the Windows desktop app, spells in the Library, the Sparring Ground, Page Check and Picture Notes, a private GitHub home, and the guild pane. What the open milestones still need: real battles run with [Codex](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [Gemini CLI](https://github.com/ishboogoo/fantasy-code-rpg/issues/4), heroes sharing notes mid-battle through the Chronicle server, and the first community-made hero, monster or card art. ✅ means it is on `main`; the [changelog](CHANGELOG.md) says which release has it.
@@ -20,7 +22,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 
 | Quest | Size | Notes |
 |---|---|---|
-| ✅ Verify Claude Code flags + a `--help` contract test | 🟢 | `test/claude-help.test.ts`; skipped where Claude Code isn't installed. Known: Claude Code 2.1.358 no longer lists `--max-turns` in its help, so the test fails there |
+| ✅ Verify Claude Code flags + a `--help` contract test | 🟢 | `test/claude-help.test.ts` checks every adapter flag in source. The installed CLI check skips when Claude Code is absent and allows only `--max-turns` to be hidden from help ([#82](https://github.com/ishboogoo/fantasy-code-rpg/issues/82)). |
 | **Real battles on real installs: Codex and Gemini CLI** | 🐗 | [#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4); follow [docs/CLI_VERIFICATION.md](docs/CLI_VERIFICATION.md) |
 | ✅ Verify Codex sandbox flags | 🟢 | Checked against Codex CLI 0.179.0 `codex exec --help` |
 | ✅ Verify Gemini CLI approval-mode flags | 🟢 | Checked against Gemini CLI 0.74.1 `gemini --help` |
@@ -60,7 +62,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Mass-deletion alarm before Keep | 👺 | A second yes when a battle takes many files away |
 | ✅ Guild pane beside the Claude Code chat | 👺 | Shows the guild; it does not answer heroes |
 | ✅ Private GitHub home, and a failed GitHub check sent back to the hero | 🐗 | [docs/GITHUB_HOME.md](docs/GITHUB_HOME.md) |
-| ✅ Windows desktop app | 🐗 | Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
+| ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
 | ✅ Comparison test kit: the game against Claude Code alone | 🐗 | [bench/README.md](bench/README.md). No results yet |
 | Audit sampling at T4 | 👺 | 1-in-N victories go to a human judge |
 | Scroll injection defences | 👺 | Treat scroll text as data; T3+ to write lore |

@@ -6,7 +6,7 @@ const { gameEnv } = require('./env');
 const { stopTree } = require('./tree');
 
 const LINK = /http:\/\/127\.0\.0\.1:(\d+)\/\?t=([0-9a-f]{32})/;
-// A steady port keeps the browser storage (sound, volume, language) from one launch to the next.
+// A steady port keeps browser preferences like sound and volume from one launch to the next.
 const PORTS = Array.from({ length: 20 }, (_, i) => 47470 + i);
 
 function portFree(port) {
@@ -43,9 +43,9 @@ class Game {
     });
   }
 
-  async start({ dir, practice = false }) {
+  async start({ dir, practice = false, language = 'en' }) {
     if (this.child) throw new Error('The game is already running.');
-    const env = { ...(await gameEnv()), FCRPG_DESKTOP: '1' };
+    const env = { ...(await gameEnv()), FCRPG_DESKTOP: '1', FCRPG_DESKTOP_LANG: language };
     const args = [this.where.host, this.where.entry, 'play', '--port', String(await pickPort()), ...(practice ? ['--demo'] : [])];
     const child = spawn(this.where.node, args, { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     this.child = child;

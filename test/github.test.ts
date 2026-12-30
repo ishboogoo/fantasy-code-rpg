@@ -1,17 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { findOnPath } from "../src/adapters/adapter.ts";
 import { cleanLog, lookAtChecks, readFailure, sendBack, whoseWork } from "../src/checks.ts";
 import { buildPrompt } from "../src/battle.ts";
 import { githubUrl, heldBack, homeStatus, makeHome, repoName, sendHome, shouldAskHome, signIn } from "../src/github.ts";
 import { startPlay } from "../src/play.ts";
 import { newCharacter } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
+import { forwardGit, writeCli } from "./support/fake-cli.ts";
 
-const windows = process.platform === "win32";
+// Windows caches the resolved script path. Only the state and repository directory change per test.
+const tools = realpathSync(mkdtempSync(join(tmpdir(), "fcrpg-tools-")));
+const gitExe = forwardGit(tools);
+assert.ok(gitExe, "Git is required for the local GitHub tests");
 // Put together here so that this file doesn't look like it holds a key itself.
 const FAKE_KEY = `sk-${"proj-"}${"a1B2".repeat(10)}`;
 const project = (files: Record<string, string> = {}): string => {
@@ -19,7 +25,7 @@ const project = (files: Record<string, string> = {}): string => {
   for (const [name, text] of Object.entries(files)) { mkdirSync(join(dir, name, ".."), { recursive: true }); writeFileSync(join(dir, name), text); }
   return dir;
 };
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (cwd: string, ...args: string[]) => execFileSync(gitExe, ["-c", "user.name=T", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 /**
  * A stand-in for `gh` that keeps "GitHub" in a folder, with a real `git` beside it. Git is told to use that folder
@@ -29,8 +35,9 @@ async function withGithub(opts: { signedIn?: boolean; visibility?: string }, bod
   const bin = realpathSync(mkdtempSync(join(tmpdir(), "fcrpg-gh-")));
   const set = (o: Record<string, unknown>) => writeFileSync(join(bin, "state.json"), JSON.stringify(o));
   set({ signedIn: true, visibility: "PRIVATE", ...opts });
-  writeFileSync(join(bin, "gh"), `#!${process.execPath}
+  const gh = writeCli(tools, "gh", `
 const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
+const git = ${JSON.stringify(gitExe)};
 const bin = ${JSON.stringify(bin)}, a = process.argv.slice(2), s = JSON.parse(fs.readFileSync(path.join(bin, "state.json"), "utf8"));
 fs.appendFileSync(path.join(bin, "log"), a.join(" ") + "\\n");
 if (a[0] === "--version") console.log("gh version 2.89.0");
@@ -42,18 +49,23 @@ else if (a[0] === "repo" && a[1] === "create") {
   if (s.holdMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.holdMs);
   const repo = path.join(bin, "hub", "mira-dev", a[2] + ".git");
   if (fs.existsSync(repo)) { console.error("GraphQL: Name already exists on this account (createRepository)"); process.exit(1); }
-  execFileSync("git", ["init", "-q", "--bare", repo]);
-  execFileSync("git", ["remote", "add", "origin", "https://github.com/mira-dev/" + a[2] + ".git"]);
+  execFileSync(git, ["init", "-q", "--bare", repo]);
+  execFileSync(git, ["remote", "add", "origin", "https://github.com/mira-dev/" + a[2] + ".git"]);
 }
 else if (a[0] === "repo" && a[1] === "view") console.log(s.visibility);
 else process.exit(1);
 `);
-  chmodSync(join(bin, "gh"), 0o755);
-  writeFileSync(join(bin, "gitconfig"), `[url "file://${bin}/hub/"]\n\tinsteadOf = https://github.com/\n`);
-  const before = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL };
-  process.env.PATH = `${bin}${delimiter}${before.PATH}`;
-  process.env.GIT_CONFIG_GLOBAL = join(bin, "gitconfig");
+  // Git for Windows misreads file URLs with an apostrophe in the drive path.
+  const root = join(bin, "hub");
+  const hub = (process.platform === "win32" ? root.replaceAll("\\", "/") : pathToFileURL(root).href) + "/";
+  const config = join(bin, "gitconfig");
+  writeFileSync(config, `[url "${hub}"]\n\tinsteadOf = https://github.com/\n`);
+  const before = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
+    GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM, GIT_ALLOW_PROTOCOL: process.env.GIT_ALLOW_PROTOCOL };
   try {
+    // Even a broken URL rewrite must never open a network transport.
+    Object.assign(process.env, { PATH: tools, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file" });
+    assert.deepEqual(findOnPath("gh"), [gh]);
     await body({
       set, log: () => existsSync(join(bin, "log")) ? readFileSync(join(bin, "log"), "utf8").trim().split("\n") : [],
       has: (repo) => { try { return git(join(bin, "hub", "mira-dev", `${repo}.git`), "ls-tree", "-r", "--name-only", "main").split("\n").sort(); } catch { return []; } },
@@ -90,7 +102,7 @@ test("files that look like keys are noticed, examples aren't", () => {
   assert.deepEqual(heldBack(dir, Object.keys(files)).keys.sort(), [".env", "app/.env.local", "id_ed25519", "server.pem", "src/a.ts"]);
 });
 
-test("one press makes a private home, without the keys or the guild's own files", { skip: windows }, async () => {
+test("one press makes a private home, without the keys or the guild's own files", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "index.html": "<h1>hi</h1>", "src/app.js": "1", "src/with space.js": "2", ".env": "SECRET=1", "config[1].js": FAKE_KEY, ".fcrpg/world.json": "{}" });
     const s = await homeStatus(dir);
@@ -100,6 +112,7 @@ test("one press makes a private home, without the keys or the guild's own files"
     const r = await makeHome(dir, "my-shop");
     assert.equal(r.state, "made", r.message);
     assert.equal(r.url, "https://github.com/mira-dev/my-shop");
+    assert.match(git(dir, "remote", "get-url", "origin"), process.platform === "win32" ? /^[A-Z]:\//i : /^file:\/\//);
     assert.deepEqual(hub.has("my-shop"), ["index.html", "src/app.js", "src/with space.js"]);
     assert.deepEqual([...r.files!].sort(), [".env", "config[1].js"]);
     assert.match(r.message, /stay on this computer only: .*\.env/);
@@ -131,7 +144,7 @@ test("one press makes a private home, without the keys or the guild's own files"
   });
 });
 
-test("a project with a history: keys already in it are shown before anything leaves", { skip: windows }, async () => {
+test("a project with a history: keys already in it are shown before anything leaves", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1", "old.pem": "x" });
     git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "one");
@@ -145,7 +158,7 @@ test("a project with a history: keys already in it are shown before anything lea
   });
 });
 
-test("keys and guild files in older save points are found, and only new save points are searched later", { skip: windows }, async () => {
+test("keys and guild files in older save points are found, and only new save points are searched later", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1", "夢 notes.js": FAKE_KEY, ".env": "A=1" });
     git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-qm", "one");
@@ -180,7 +193,7 @@ test("keys and guild files in older save points are found, and only new save poi
   });
 });
 
-test("nothing is uploaded when GitHub doesn't say private, when the name is taken, or from a folder inside a project", { skip: windows }, async () => {
+test("nothing is uploaded when GitHub doesn't say private, when the name is taken, or from a folder inside a project", async () => {
   await withGithub({ visibility: "PUBLIC" }, async (hub) => {
     const dir = project({ "a.js": "1" });
     await assert.rejects(makeHome(dir, "shop"), /doesn't show mira-dev\/shop as private, so none of your files were sent/);
@@ -196,20 +209,25 @@ test("nothing is uploaded when GitHub doesn't say private, when the name is take
   });
 });
 
-test("signing in passes on GitHub's code and nothing else", { skip: windows }, async () => {
+test("signing in passes on GitHub's code and nothing else", async () => {
   await withGithub({ signedIn: false }, async (hub) => {
-    const s = signIn(tmpdir());
+    // signIn uses spawn directly. Node cannot spawn an npm .cmd wrapper on Windows.
+    const start = ((name: string, args: string[], options: SpawnOptions) => {
+      assert.equal(name, "gh");
+      return spawn(process.execPath, [join(tools, "gh.cjs"), ...args], options);
+    }) as typeof spawn;
+    const s = signIn(tmpdir(), start);
     for (let i = 0; i < 100 && !s.state.done; i++) await new Promise((r) => setTimeout(r, 30));
     assert.deepEqual(s.state, { code: "12AB-34CD", done: true });
     assert.ok(hub.log().includes("auth login --hostname github.com --git-protocol https --web"));
     hub.set({ fails: true });
-    const bad = signIn(tmpdir());
+    const bad = signIn(tmpdir(), start);
     for (let i = 0; i < 100 && !bad.state.done; i++) await new Promise((r) => setTimeout(r, 30));
     assert.match(bad.state.failed!, /didn't finish/);
   });
 });
 
-test("the game asks a new project, remembers the answer, and makes the home", { skip: windows }, async () => {
+test("the game asks a new project, remembers the answer, and makes the home", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1" });
     new Store(dir).init();
@@ -230,7 +248,7 @@ test("the game asks a new project, remembers the answer, and makes the home", { 
   });
 });
 
-test("a staged key file that was edited afterwards still stays off GitHub", { skip: windows }, async () => {
+test("a staged key file that was edited afterwards still stays off GitHub", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1", ".env": "SECRET=1" });
     git(dir, "init", "-q", "-b", "main");
@@ -244,7 +262,7 @@ test("a staged key file that was edited afterwards still stays off GitHub", { sk
   });
 });
 
-test("a battle started during the upload still records the GitHub home", { skip: windows }, async () => {
+test("a battle started during the upload still records the GitHub home", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1" });
     const store = new Store(dir);
@@ -271,7 +289,7 @@ test("a battle started during the upload still records the GitHub home", { skip:
   });
 });
 
-test("a practice guild is never offered a home on GitHub", { skip: windows }, async () => {
+test("a practice guild is never offered a home on GitHub", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1" });
     const store = new Store(dir);
@@ -300,7 +318,7 @@ test("a log keeps the part that broke, and loses clock times, colours and keys",
   assert.ok(cleanLog("x".repeat(300) + "\n" + "line\n".repeat(50_000)).length <= 6000, "a huge log is cut");
 });
 
-test("a failed check goes back to the hero whose work it was, only when asked, and its log stays a quote", { skip: windows }, async () => {
+test("a failed check goes back to the hero whose work it was, only when asked, and its log stays a quote", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.js": "1\n" }), store = new Store(dir);
     store.init();

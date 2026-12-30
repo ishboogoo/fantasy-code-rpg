@@ -8,8 +8,9 @@ import type { Character } from "../../src/types.ts";
 import { standInClaude } from "./stand-in-claude.ts";
 
 export const GROUND = join(import.meta.dirname, "..", "..", "assets", "sparring");
-export const posix = process.platform !== "win32";
-const log = posix ? standInClaude(GROUND).log : "";
+// The Chrome launcher needs system tools even while the heroes see only stand-ins.
+export const browserPath = process.env.PATH;
+const { log } = standInClaude(GROUND);
 
 export const hero = (id: string, extra: Partial<Character> = {}): Character => ({ id, name: id[0].toUpperCase() + id.slice(1), adapter: "claude-code", job: "fighter", tier: 0, level: 3, xp: 5, totalXp: 5, records: {}, status: [], recruitedAt: "",
   mp: { max: 100, current: 100, refillHours: 5, lastRefill: new Date().toISOString() }, ...extra });

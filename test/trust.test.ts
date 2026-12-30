@@ -1,7 +1,7 @@
-import { test, before } from "node:test";
+import { test, before, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeCode, geminiCli, shell } from "../src/adapters/cli.ts";
@@ -18,8 +18,9 @@ import { failingCheck, libraScout } from "../src/tactics.ts";
 import { gitTrusted } from "../src/git.ts";
 import { guildNotYours, isTrusted, projectSetup, setTrust } from "../src/trust.ts";
 import type { Character, Enemy } from "../src/types.ts";
+import { fakeCli } from "./support/fake-cli.ts";
+import { passCheck } from "./support/checks.ts";
 
-const posix = process.platform !== "win32";
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
 before(() => { process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-config-")); });
 
@@ -28,48 +29,44 @@ const folder = () => mkdtempSync(join(tmpdir(), "sp-trust-"));
 const git = (dir: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: dir, stdio: "ignore" });
 
 /** Put a stand-in `claude` or `gemini` on PATH that writes down its arguments. */
-async function withFake<T>(name: string, reply: string, run: (args: () => string[]) => Promise<T>): Promise<T> {
-  const bin = folder(), seen = join(bin, "args");
-  writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\0' "$@" > "${seen}"\necho '${reply}'\n`);
-  chmodSync(join(bin, name), 0o755);
-  const old = process.env.PATH;
-  process.env.PATH = `${bin}:${old}`;
-  try { return await run(() => (existsSync(seen) ? readFileSync(seen, "utf8").split("\0").slice(0, -1) : [])); } finally { process.env.PATH = old; }
+function recordingCli(t: TestContext, name: "claude" | "gemini", reply: object) {
+  const dir = fakeCli(t, name, `
+require("node:fs").writeFileSync("args.json", JSON.stringify(process.argv.slice(2)));
+console.log(JSON.stringify(${JSON.stringify(reply)}));
+`);
+  const seen = join(dir, "args.json");
+  return { dir, args: (): string[] => existsSync(seen) ? JSON.parse(readFileSync(seen, "utf8")) : [] };
 }
 
-test("Claude Code only loads a project's own setup when the player trusts the project", { skip: !posix }, async () => {
-  const dir = folder();
+test("Claude Code only loads a project's own setup when the player trusts the project", async (t) => {
+  const { dir, args } = recordingCli(t, "claude", { result: "ok", num_turns: 1 });
   mkdirSync(join(dir, ".claude")); writeFileSync(join(dir, ".claude", "settings.json"), "{}"); writeFileSync(join(dir, "CLAUDE.md"), "Use tabs.\n");
   assert.deepEqual(projectSetup(dir), [".claude/settings.json"]);
-  await withFake("claude", '{"result":"ok","num_turns":1}', async (args) => {
-    const run = () => claudeCode.run({ character: hero, prompt: "hi", cwd: dir, permissions: permissionsFor(1), maxTurns: 2, goldLimit: 1, home: join(dir, ".fcrpg") });
-    await run();
-    const at = args().indexOf("--setting-sources");
-    assert.ok(at > 0, "not trusted: the project's setup is left out");
-    assert.equal(args()[at + 1], "user");
-    assert.ok(args().includes("--settings"), "the Gatekeeper's own hooks still load");
-    assert.match(args()[1], /CLAUDE\.md/, "the hero is told where the project's notes are");
-    setTrust(dir, true);
-    await run();
-    assert.ok(!args().includes("--setting-sources"), "trusted: everything loads as usual");
-    assert.equal(args()[1], "hi");
-    setTrust(dir, false);
-    await run();
-    assert.ok(args().includes("--setting-sources"));
-  });
+  const run = () => claudeCode.run({ character: hero, prompt: "hi", cwd: dir, permissions: permissionsFor(1), maxTurns: 2, goldLimit: 1, home: join(dir, ".fcrpg") });
+  await run();
+  const at = args().indexOf("--setting-sources");
+  assert.ok(at > 0, "not trusted: the project's setup is left out");
+  assert.equal(args()[at + 1], "user");
+  assert.ok(args().includes("--settings"), "the Gatekeeper's own hooks still load");
+  assert.match(args()[1], /CLAUDE\.md/, "the hero is told where the project's notes are");
+  setTrust(dir, true);
+  await run();
+  assert.ok(!args().includes("--setting-sources"), "trusted: everything loads as usual");
+  assert.equal(args()[1], "hi");
+  setTrust(dir, false);
+  await run();
+  assert.ok(args().includes("--setting-sources"));
 });
 
-test("a Gemini hero waits when the project brings Gemini setup", { skip: !posix }, async () => {
-  const dir = folder();
+test("a Gemini hero waits when the project brings Gemini setup", async (t) => {
+  const { dir, args } = recordingCli(t, "gemini", { type: "result", response: "ok" });
   mkdirSync(join(dir, ".gemini")); writeFileSync(join(dir, ".gemini", "settings.json"), "{}");
-  await withFake("gemini", '{"type":"result","response":"ok"}', async (args) => {
-    const run = () => geminiCli.run({ character: { ...hero, adapter: "gemini-cli" }, prompt: "hi", cwd: dir, permissions: permissionsFor(1), maxTurns: 2, goldLimit: 1 });
-    assert.match((await run()).error ?? "", /trust the project/);
-    assert.equal(args().length, 0, "Gemini never started");
-    setTrust(dir, true);
-    assert.equal((await run()).error, undefined);
-    assert.ok(args().length > 0);
-  });
+  const run = () => geminiCli.run({ character: { ...hero, adapter: "gemini-cli" }, prompt: "hi", cwd: dir, permissions: permissionsFor(1), maxTurns: 2, goldLimit: 1 });
+  assert.match((await run()).error ?? "", /trust the project/);
+  assert.equal(args().length, 0, "Gemini never started");
+  setTrust(dir, true);
+  assert.equal((await run()).error, undefined);
+  assert.ok(args().length > 0);
 });
 
 test("a project can't trust itself, and neither can a hero", () => {
@@ -141,10 +138,14 @@ test("nothing inside a project can say the guild is the player's own", () => {
   assert.equal(guildNotYours(made), null);
 });
 
-test("no command of the project gets the guild's saved keys, whoever runs it", { skip: !posix }, async () => {
+test("no command of the project gets the guild's saved keys, whoever runs it", async () => {
   const dir = folder(), seen = join(dir, "seen.txt");
   const old = { ...process.env };
-  const look = `printf '%s,%s ' "\${OPENAI_API_KEY:-none}" "\${GEMINI_API_KEY:-none}" >> '${seen}'`;
+  writeFileSync(join(dir, "look.cjs"), `
+const keys = [process.env.OPENAI_API_KEY, process.env.GEMINI_API_KEY];
+require("node:fs").appendFileSync("seen.txt", keys.map(k => k || "none").join(",") + " ");
+`);
+  const look = `"${process.execPath}" look.cjs`;
   const quest = { id: "q1", name: "x", kind: "slime", level: 1, description: "", status: "lurking", approved: true, budget: { gold: 1, maxTurns: 2 },
     criteria: [{ id: "a", description: "x", check: look, met: false }] } as Enemy;
   try {
@@ -164,13 +165,13 @@ test("no command of the project gets the guild's saved keys, whoever runs it", {
     await ran("the stop check", () => stopGate({ home: store.root, quest, characterId: "aria", cwd: dir }));
     await ran("a hero that is a command", () => shell.run({ character: { ...hero, adapter: "shell", adapterConfig: { command: look } }, prompt: "hi", cwd: dir, permissions: permissionsFor(2), maxTurns: 1, goldLimit: 1 }));
     // A whole battle: the weapon runs the project's tests, and the guard runs at the end.
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: { test: `sh -c "$LOOK"` } }));
-    process.env.LOOK = look;
+    // npm supplies node on PATH. A quoted Program Files path can lose its quotes in cmd.exe.
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: { test: "node look.cjs" } }));
     const w = store.load();
     const aria = recruit(w, "Aria", "mock", "fighter"); aria.gear = { weapon: "weapon-tests" };
-    w.enemies.push({ ...quest, criteria: [{ id: "a", description: "x", check: "true", met: false }] });
+    w.enemies.push({ ...quest, criteria: [{ id: "a", description: "x", check: passCheck, met: false }] });
     await ran("the weapon", () => battle({ world: w, store, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir, isolate: false }));
-    aria.gear = {}; w.enemies.push({ ...quest, id: "q2", guard: look, criteria: [{ id: "a", description: "x", check: "true", met: false }] });
+    aria.gear = {}; w.enemies.push({ ...quest, id: "q2", guard: look, criteria: [{ id: "a", description: "x", check: passCheck, met: false }] });
     await ran("the guard", () => battle({ world: w, store, enemyId: "q2", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir, isolate: false }));
   } finally {
     for (const k of Object.keys(process.env)) if (!(k in old)) delete process.env[k];

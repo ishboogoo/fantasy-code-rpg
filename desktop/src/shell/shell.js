@@ -83,6 +83,7 @@
     text($('update'), updateWords());
     $('update').classList.toggle('ready', s.update.status === 'ready' || s.update.status === 'available');
     text($('lang'), s.lang === 'ja' ? 'English' : '日本語');
+    $('lang').disabled = s.opening;
 
     $('veil').hidden = !s.ask;
     if ((s.ask && s.ask.id) !== shown) {
