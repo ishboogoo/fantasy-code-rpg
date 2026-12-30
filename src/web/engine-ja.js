@@ -100,6 +100,7 @@
     ['Two approaches wait. Keep one of them first, or undo both.', '二つのやり方が待っています。先にどちらかを受け取るか、両方取り消してください。'],
     ['A battle for this quest still waits at the Treasure Vault. Keep or undo it first.', 'このクエストの成果がまだ宝物庫にあります。先に、受け取るか取り消してください。'],
     ['{a} is waiting at the Treasure Vault. Keep or undo battle {b} first.', '「{a}」の成果が宝物庫で待っています。先に、受け取るか取り消してください。'],
+    ['Trying the new tests on the old code…', '新しいテストを、変更前のコードで試しています…'],
     ['No picture of {a}: this computer has no Chrome, Edge, Chromium or Brave.', '{a}の画像なし：このパソコンにChrome、Edge、Chromium、Braveがありません。'],
     ['No picture of {a}: it only works after its own build step.', '{a}の画像なし：このページは、組み立ての手順を終えてから動きます。'],
     ['No picture of {a}: it couldn\'t be opened.', '{a}の画像なし：ページを開けませんでした。'],
