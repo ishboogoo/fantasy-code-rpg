@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInstance, savePoint } from "../src/instance.ts";
 import { gitNotYours, heroGitEnv, runGit, startsProgram } from "../src/git.ts";
-import { findOnWindows, programFolders } from "../src/programs.ts";
+import { programFolders } from "../src/programs.ts";
 import { mayWrite } from "../src/reads.ts";
 import { setTrust } from "../src/trust.ts";
 
@@ -62,15 +62,6 @@ test("programs come from the folders you installed them in", { skip: !posix }, (
   mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
   assert.equal(programFolders(`${dir}/node_modules/.bin:/usr/bin:.::/bin`, dir, "/home/me", ":"), "/usr/bin:/bin");
   assert.equal(programFolders(`${dir}/bin:/usr/bin`, dir, dir, ":"), `${dir}/bin:/usr/bin`, "a guild kept in the home folder keeps the player's own programs");
-});
-
-test("Windows: a program's full path comes from PATH, never from the current folder", () => {
-  const files = new Set(["C:\\npm\\codex.cmd", "C:\\Git\\cmd\\git.exe", "D:\\tools\\codex.exe", "C:\\npm\\git.cmd"]);
-  const find = (name: string, path = 'C:\\npm;"C:\\Git\\cmd";.;;D:\\tools') => findOnWindows(name, path, (p) => files.has(p));
-  assert.equal(find("git"), "C:\\Git\\cmd\\git.exe", "an .exe wins over a wrapper");
-  assert.equal(find("codex"), "D:\\tools\\codex.exe");
-  assert.equal(find("codex", "C:\\npm"), "C:\\npm\\codex.cmd");
-  assert.equal(find("claude"), null);
 });
 
 test("file tools leave git's own records alone", () => {

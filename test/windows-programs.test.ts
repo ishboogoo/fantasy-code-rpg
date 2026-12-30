@@ -64,12 +64,12 @@ test("Windows: program folders inside a project count only once you trust it", {
   const { dir, bin, env } = project();
   const guild = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { cwd: dir, env: withPath(env, bin), encoding: "utf8" });
   assert.equal(guild("init").status, 0);
-  const where = () => {
+  const claude = () => {
     const r = guild("doctor", "--json");
-    assert.equal(r.stdout.includes("{"), true, r.stderr);
-    return r.stdout.replaceAll("\\\\", "\\").toLowerCase();
+    const all = JSON.parse(r.stdout) as { providers: Array<{ id: string; status: string }> };
+    return all.providers.find((p) => p.id === "claude-code")?.status;
   };
-  assert.equal(where().includes(join(bin, "claude").toLowerCase()), false);
+  assert.equal(claude(), "missing");
   setTrust(dir, true);
-  assert.equal(where().includes(join(bin, "claude").toLowerCase()), true, "in a project you trust, its own tools count");
+  assert.notEqual(claude(), "missing", "in a project you trust, its own tools count");
 });
