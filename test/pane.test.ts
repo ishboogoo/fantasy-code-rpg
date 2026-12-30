@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
@@ -81,15 +81,19 @@ test("adding the pane touches only its own folder, and never one the game didn't
   rmSync(paneDir(), { recursive: true });
 });
 
-test("a link in place of the pane's folder is left alone", { skip: process.platform === "win32" }, () => {
+test("a link in place of the pane's folder is left alone", () => {
   mkdirSync(join(claudeDir(), "skills"), { recursive: true });
   const elsewhere = mkdtempSync(join(tmpdir(), "sp-elsewhere-"));
   writeFileSync(join(elsewhere, "feed.json"), JSON.stringify({ madeBy: "fantasy-code-rpg" }));
-  symlinkSync(elsewhere, paneDir());
+  // A directory junction needs no special symlink privileges on Windows.
+  const windows = process.platform === "win32";
+  symlinkSync(elsewhere, paneDir(), windows ? "junction" : "dir");
   assert.throws(() => setPane(true), /didn't make/);
   setPane(false);
   assert.deepEqual(readdirSync(elsewhere), ["feed.json"]);
-  rmSync(paneDir());
+  assert.ok(existsSync(paneDir()), "the link is still there");
+  if (windows) rmdirSync(paneDir());
+  else rmSync(paneDir());
 });
 
 test("the game writes for the pane only when it's installed, never its key, and tidies up", async () => {

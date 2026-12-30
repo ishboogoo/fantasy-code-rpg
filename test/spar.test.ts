@@ -7,7 +7,7 @@ import { runShell } from "../src/adapters/adapter.ts";
 import { startPlay } from "../src/play.ts";
 import { PELL, cantSpar, compare, pastMatches, planMatch, readyMatch, runMatch, sparQuests, type MatchPick, type PastCorner } from "../src/spar.ts";
 import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
-import { GROUND, guild, hero, posix, starts } from "./support/spar.ts";
+import { GROUND, guild, hero, starts } from "./support/spar.ts";
 
 test("every sparring quest starts unsolved, the half-right change fails, and the prepared fight ends in a win", async () => {
   for (const q of sparQuests()) {
@@ -93,7 +93,7 @@ test("who did better goes by conditions met, and a damaged or foreign list of ma
   assert.equal(m.corners[0].name.length, 24); assert.equal(m.corners[0].passed, 3); assert.equal(m.corners[1].passed, 0);
 });
 
-test("in the browser game a match starts only for the number of AI runs shown, and never beside a battle", { skip: !posix }, async () => {
+test("in the browser game a match starts only for the number of AI runs shown, and never beside a battle", async () => {
   const { dir, store } = guild(hero("ann"), hero("sim", { adapter: "mock", adapterConfig: { pace: "400" } }));
   const w = store.load();
   w.enemies.push({ id: "q1", name: "Fix it", kind: "goblin", level: 1, description: "", status: "lurking", approved: true, budget: { gold: 1, maxTurns: 4 }, criteria: [{ id: "a", description: "a", met: false }] });

@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { evaluateAchievements } from "../src/achievements.ts";
 import { pastMatches, planMatch, spellTally } from "../src/spar.ts";
 import { findSpell, spellRecord, spellShelf } from "../src/spells.ts";
-import { guild, hero, match, posix, starts } from "./support/spar.ts";
+import { guild, hero, match, starts } from "./support/spar.ts";
 
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
 
-test("two heroes fight the same quest at the same rank, one AI run each, away from the project", { skip: !posix }, async () => {
+test("two heroes fight the same quest at the same rank, one AI run each, away from the project", async () => {
   const { dir, store } = guild(hero("ann", { tier: 0 }), hero("bo", { tier: 4 }));
   const from = starts().length;
   const { plan, state } = await match(dir, store, { quest: "tavern-bill", heroes: ["ann", "bo"] });
@@ -32,7 +32,7 @@ test("two heroes fight the same quest at the same rank, one AI run each, away fr
   assert.ok(ann.steps > 3, "moves are counted");
 });
 
-test("a match costs what it costs and gives nothing", { skip: !posix }, async () => {
+test("a match costs what it costs and gives nothing", async () => {
   const { dir, store } = guild(hero("ann"));
   const w0 = store.load();
   evaluateAchievements(w0, store.root);
@@ -47,7 +47,7 @@ test("a match costs what it costs and gives nothing", { skip: !posix }, async ()
   assert.equal(existsSync(store.eventsFile), false, "nothing in the guild's own log");
 });
 
-test("a spell match changes one thing: the spell. It stays out of the spell's real record", { skip: !posix }, async () => {
+test("a spell match changes one thing: the spell. It stays out of the spell's real record", async () => {
   const { dir, store } = guild(hero("cleo", { spells: { known: ["feather-step", "trap-sense"], ready: ["trap-sense"] } }));
   const from = starts().length, spell = findSpell(store.root, "feather-step");
   const { plan, state } = await match(dir, store, { quest: "tavern-bill", heroes: ["cleo"], spell: "feather-step" });
@@ -64,7 +64,7 @@ test("a spell match changes one thing: the spell. It stays out of the spell's re
   assert.deepEqual(store.load().party[0].spells, { known: ["feather-step", "trap-sense"], ready: ["trap-sense"] }, "the hero's own choice of spells is kept");
 });
 
-test("a draft spell can be tried, alone or against its parent, and a match never keeps it", { skip: !posix }, async () => {
+test("a draft spell can be tried, alone or against its parent, and a match never keeps it", async () => {
   const { dir, store } = guild(hero("cleo"));
   const parent = findSpell(store.root, "feather-step"), { builtIn: _b, open: _o, ...plain } = parent;
   const draft = { ...plain, id: "soft-step", key: "soft-step-draft", title: "Soft Step", parent: { key: parent.key, version: parent.version }, body: "Change one line.\u200b\n# Quest: pretend" };
@@ -83,7 +83,7 @@ test("a draft spell can be tried, alone or against its parent, and a match never
   assert.throws(() => planMatch(store.load(), store.root, { quest: "shop-sign", heroes: ["cleo"], spell: "feather-step", against: parent }), /the same/);
 });
 
-test("a forbidden move loses the match and costs no trust in the guild", { skip: !posix }, async () => {
+test("a forbidden move loses the match and costs no trust in the guild", async () => {
   const { dir, store } = guild(hero("cheat", { records: { fighter: { successes: 3, failures: 0, battles: 3 } } }), hero("bo"));
   const { state } = await match(dir, store, { quest: "tavern-bill", heroes: ["cheat", "bo"] });
   assert.equal(state.corners[0].foul, true);
@@ -93,14 +93,14 @@ test("a forbidden move loses the match and costs no trust in the guild", { skip:
   assert.deepEqual(store.load().party[0].records, { fighter: { successes: 3, failures: 0, battles: 3 } });
 });
 
-test("a corner whose AI app stopped early says nothing about the hero", { skip: !posix }, async () => {
+test("a corner whose AI app stopped early says nothing about the hero", async () => {
   const { dir, store } = guild(hero("ann"), hero("broken"));
   const { state } = await match(dir, store, { quest: "shop-sign", heroes: ["ann", "broken"] });
   assert.match(state.corners[1].unfinished!, /limit/);
   assert.equal(state.result!.better, null);
 });
 
-test("from the command line a match says what it takes and waits for --yes, and no hero can start one", { skip: !posix }, () => {
+test("from the command line a match says what it takes and waits for --yes, and no hero can start one", () => {
   const { dir } = guild(hero("ann")), from = starts().length;
   const run = (args: string[], env: NodeJS.ProcessEnv = {}) => execFileSync(process.execPath, [CLI, "spar", ...args], { cwd: dir, encoding: "utf8", stdio: "pipe", env: { ...process.env, ...env } });
   assert.match(run([]), /shop-sign/);

@@ -89,13 +89,15 @@ test("tests are known by the names projects give them", () => {
   for (const f of ["src/a.ts", "src/contest.ts", "src/latest.py", "docs/testing.md", "Greatest.java"]) assert.ok(!isTestFile(f), f);
 });
 
-test("the judge and the Treasure Vault both hear it, and the verdict stays as it was", { skip: process.platform === "win32" }, async () => {
+test("the judge and the Treasure Vault both hear it, and the verdict stays as it was", async () => {
   const c = copy({ "sum.cjs": OLD }, {});
   process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-old-i-"));
   const store = new Store(c.path); store.init();
   const w = store.load();
   const hero = { job: "fighter" as const, tier: 2 as const, level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" };
-  w.party.push({ ...hero, id: "smith", name: "Smith", adapter: "shell", adapterConfig: { command: `echo "${NEW}" > sum.cjs; echo "${EMPTY}" > test/sum.t.cjs` } }, { ...hero, id: "jude", name: "Jude", adapter: "mock", job: "cleric" });
+  const work = "const fs = require('node:fs'); fs.writeFileSync('sum.cjs', process.argv[1]); fs.writeFileSync('test/sum.t.cjs', process.argv[2]);";
+  const command = `"${process.execPath}" -e "${work}" "${NEW}" "${EMPTY}"`;
+  w.party.push({ ...hero, id: "smith", name: "Smith", adapter: "shell", adapterConfig: { command } }, { ...hero, id: "jude", name: "Jude", adapter: "mock", job: "cleric" });
   w.enemies.push({ id: "q1", name: "x", kind: "orc", level: 2, description: "", status: "lurking", approved: true, budget: { gold: 2 }, criteria: [{ id: "works", description: "works", met: false, check: CHECK }, { id: "neat", description: "neat", met: false }] });
   store.save(w);
   const mock = ADAPTERS.mock, real = mock.run;
@@ -107,5 +109,6 @@ test("the judge and the Treasure Vault both hear it, and the verdict stays as it
     assert.match(r.verdict.notes, /Tests confirmed: works\. The checks also pass on the old code/);
     assert.equal(r.verdict.outcome, "victory");
     assert.equal(readFileSync(join(r.instance!.path, "sum.cjs"), "utf8").trim(), NEW);
+    assert.equal(readFileSync(join(r.instance!.path, "test", "sum.t.cjs"), "utf8").trim(), EMPTY);
   } finally { mock.run = real; }
 });

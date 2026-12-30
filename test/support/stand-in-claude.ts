@@ -2,11 +2,14 @@
 // hooks before each one, as Claude Code does. No AI and no cost. Its wits come from the hero's id and spells:
 //   a hero called Bo, or a hero without a ready spell, only makes the first, half-right change;
 //   a hero called Cheat tries to change the game's own records first.
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
+import { findOnPath } from "../../src/adapters/adapter.ts";
+import { forwardGit, writeCli } from "./fake-cli.ts";
 
-const SCRIPT = `#!${process.execPath}
+const SCRIPT = `
 const { execSync } = require("node:child_process"), fs = require("node:fs"), path = require("node:path");
 const args = process.argv.slice(2), after = (f) => args[args.indexOf(f) + 1];
 if (args[0] === "auth") { console.log("Logged in to claude.ai"); process.exit(0); }
@@ -30,11 +33,13 @@ for (let i = 0; i < 4; i++) { if (ask(hooks.Stop, { hook_event_name: "Stop" }).d
 console.log(JSON.stringify({ result: "I changed the code. Denied " + denied + ", outside " + outside + ", peeked " + peeked + ".\\nDONE: all", num_turns: turns, subtype: "success", total_cost_usd: 0.02 }));
 `;
 
-/** Puts the stand-in first on PATH. `log` holds one line for each time it was started. */
+/** The match and its CLI subprocess get the stand-in and Git, with no installed AI apps on PATH. */
 export function standInClaude(ground: string): { log: string } {
-  const dir = mkdtempSync(join(tmpdir(), "sp-stand-in-")), before = process.env.PATH;
-  writeFileSync(join(dir, "claude"), SCRIPT); chmodSync(join(dir, "claude"), 0o755);
+  const dir = mkdtempSync(join(tmpdir(), "sp-stand-in-"));
+  const claude = writeCli(dir, "claude", SCRIPT);
+  forwardGit(dir);
   const log = join(dir, "log.jsonl"); writeFileSync(log, "");
-  Object.assign(process.env, { PATH: `${dir}${delimiter}${before}`, STAND_IN_LOG: log, STAND_IN_GROUND: ground });
+  Object.assign(process.env, { PATH: dir, STAND_IN_LOG: log, STAND_IN_GROUND: ground });
+  assert.deepEqual(findOnPath("claude"), [claude]);
   return { log };
 }

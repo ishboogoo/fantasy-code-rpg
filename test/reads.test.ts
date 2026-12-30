@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { classify } from "../src/gate.ts";
 import { decideTool } from "../src/hooks.ts";
 import { isReadOnlyCommand, readRoots, type ReadScope } from "../src/reads.ts";
@@ -11,7 +11,12 @@ import { permissionsFor } from "../src/rules.ts";
 import { Store } from "../src/store.ts";
 
 const T = (n: 0 | 1 | 2 | 3 | 4) => permissionsFor(n);
-const linux = process.platform !== "win32";
+// Git Bash accepts forward slashes. Keep the filesystem paths in the scope native.
+function bashPath(path: string, quote = false): string {
+  const word = path.split(sep).join("/");
+  if (word.includes("'")) return JSON.stringify(word);
+  return quote || /\s/.test(word) ? `'${word}'` : word;
+}
 
 /** A home folder with a private file, and a project beside it. */
 function world(): { home: string; dir: string; scope: ReadScope } {
@@ -47,10 +52,11 @@ test("the file tools read inside the project and nowhere else, at every rank", (
   }
 });
 
-test("a link inside the project doesn't lead out of it", { skip: !linux }, () => {
+test("a link inside the project doesn't lead out of it", () => {
   const { home, dir, scope } = world();
-  symlinkSync(join(home, "private"), join(dir, "docs"));
-  symlinkSync(join(dir, "src"), join(dir, "code"));
+  const type = process.platform === "win32" ? "junction" : "dir";
+  symlinkSync(join(home, "private"), join(dir, "docs"), type);
+  symlinkSync(join(dir, "src"), join(dir, "code"), type);
   const read = (p: string) => classify("Read", { file_path: p }, T(0), undefined, scope).allow;
   assert.equal(read("code/a.ts"), true, "a link that stays inside is fine");
   assert.equal(read("docs/diary.txt"), false);
@@ -76,13 +82,14 @@ test("the guild's saved keys stay closed inside the project too", () => {
   assert.equal(ok("Bash", { command: "rg -uu KEY" }), false);
 });
 
-test("commands that only look stay inside the project, however the path is written", { skip: !linux }, () => {
-  const { home, dir, scope } = world();
+test("commands that only look stay inside the project, however the path is written", () => {
+  const { home: root, dir: project, scope } = world();
+  const home = bashPath(root), dir = bashPath(project);
   const run = (command: string, t: 0 | 2 | 4 = 0) => classify("Bash", { command }, T(t), undefined, scope);
   for (const c of ["ls", "ls -la src", "cat README.md src/a.ts", `cat ${dir}/README.md`, "git log --oneline -5", "git diff $FCRPG_BASE",
     'grep -rn "/api/users" src', 'grep "a|b" README.md', "grep -n '$scope' src/a.ts", 'grep "^end$" README.md', "find . -name '*.ts' | head -3", "cat src/*.ts", "cat src/{a,b}.ts",
     "sed -n '1,20p' README.md", "cat README.md 2>/dev/null", "ls /dev/null", "echo ~"]) assert.equal(run(c).allow, true, c);
-  for (const c of ["cat ../notes.txt", "cat ~/notes.txt", "cat $HOME/notes.txt", 'cat "$HOME/notes.txt"', `cat '${home}/notes.txt'`, `head -1 ${home}/notes.txt`, "cat < ../notes.txt",
+  for (const c of ["cat ../notes.txt", "cat ~/notes.txt", "cat $HOME/notes.txt", 'cat "$HOME/notes.txt"', `cat ${bashPath(join(root, "notes.txt"), true)}`, `head -1 ${home}/notes.txt`, "cat < ../notes.txt",
     "cat ../note?.txt", "cat ../{notes,x}.txt", "ls ..", "find .. -name '*.txt'", "find / -name notes.txt", "cd .. && cat notes.txt", "cat README.md; cat ../notes.txt", "cat README.md\ncat ../notes.txt",
     "grep -f ../notes.txt README.md", "grep --file=../notes.txt README.md", `cat ${home}/priv\\ate/diary.txt`, "git diff --no-index README.md ../notes.txt"]) {
     for (const t of [0, 2, 4] as const) assert.equal(run(c, t).allow, false, `${c} at Tier ${t}`);
@@ -154,10 +161,10 @@ test("the live Gatekeeper turns a hero back without a mark, and knows the battle
   assert.equal(store.violationCount("aria"), 0);
 });
 
-test("search text may look like a path, but only when the command leaves no doubt", { skip: !linux }, () => {
-  const { home, dir, scope } = world();
+test("search text may look like a path, but only when the command leaves no doubt", () => {
+  const { home: root, dir, scope } = world();
   writeFileSync(join(dir, "-emine"), "");
-  const out = join(home, "notes.txt");
+  const home = bashPath(root), out = bashPath(join(root, "notes.txt"));
   const run = (command: string, t: 0 | 2 = 0) => classify("Bash", { command }, T(t), undefined, scope).allow;
   for (const c of ["grep -n '/tmp' README.md", `grep -rn --exclude-dir=.fcrpg ${home} src`, "rg '/' src", `rg -n ${home}`, `cat README.md | grep ${home}`, `grep -c ${home} README.md 2>/dev/null`])
     assert.equal(run(c), true, c);

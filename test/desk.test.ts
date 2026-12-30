@@ -1,8 +1,6 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { fakeCli } from "./support/fake-cli.ts";
 import { claudeCode, claudeError } from "../src/adapters/cli.ts";
 import { permissionsFor } from "../src/rules.ts";
 import { deskTurns, warRoom } from "../src/stages.ts";
@@ -23,12 +21,8 @@ test("scouts and planners get more turns for bigger quests", () => {
 });
 
 /** A fake `claude` that prints one JSON result, the way Claude Code's --output-format json does. */
-function fakeClaude(payload: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "fake-claude-desk-"));
-  const bin = join(dir, "claude");
-  writeFileSync(bin, `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(payload)}\nEOF\n`);
-  chmodSync(bin, 0o755);
-  return dir;
+function fakeClaude(t: TestContext, payload: Record<string, unknown>): string {
+  return fakeCli(t, "claude", `console.log(JSON.stringify(${JSON.stringify(payload)}));`);
 }
 
 const scout = (): Character => ({
@@ -36,28 +30,22 @@ const scout = (): Character => ({
   records: {}, status: [], recruitedAt: "",
 });
 
-test("a cut-off Claude Code reply is an error even when is_error is missing", { skip: process.platform === "win32" }, async () => {
-  const dir = fakeClaude({
+test("a cut-off Claude Code reply is an error even when is_error is missing", async (t) => {
+  const dir = fakeClaude(t, {
     subtype: "error_max_turns",
     result: "I looked at login.ts and the empty-email path.\nVERDICT: proceed",
     num_turns: 9,
   });
-  const env = process.env.PATH;
-  process.env.PATH = `${dir}:${process.env.PATH}`;
-  try {
-    const r = await claudeCode.run({
-      character: scout(), prompt: "scout", cwd: dir, permissions: permissionsFor(0),
-      maxTurns: 9, goldLimit: 0.25, desk: true,
-    });
-    assert.match(r.error ?? "", /ran out of turns \(9\)/);
-    assert.match(r.output, /VERDICT: proceed/, "the adapter still keeps the partial text for the battle scroll");
-  } finally {
-    process.env.PATH = env;
-  }
+  const r = await claudeCode.run({
+    character: scout(), prompt: "scout", cwd: dir, permissions: permissionsFor(0),
+    maxTurns: 9, goldLimit: 0.25, desk: true,
+  });
+  assert.match(r.error ?? "", /ran out of turns \(9\)/);
+  assert.match(r.output, /VERDICT: proceed/, "the adapter still keeps the partial text for the battle scroll");
 });
 
-test("a finished Claude Code reply still becomes the scouting report", { skip: process.platform === "win32" }, async () => {
-  const dir = fakeClaude({
+test("a finished Claude Code reply still becomes the scouting report", async (t) => {
+  const dir = fakeClaude(t, {
     subtype: "success",
     is_error: false,
     result: "The empty-email path is in src/login.ts.\nVERDICT: proceed",
@@ -74,20 +62,14 @@ test("a finished Claude Code reply still becomes the scouting report", { skip: p
     budget: {}, status: "lurking",
   };
   w.enemies.push(quest);
-  const env = process.env.PATH;
-  process.env.PATH = `${dir}:${process.env.PATH}`;
-  try {
-    const r = await warRoom(w, store, quest, dir);
-    assert.equal(r.verdict, "proceed");
-    assert.match(quest.scouting ?? "", /VERDICT: proceed/);
-    assert.ok(quest.plan, "a finished scout is followed by a plan");
-  } finally {
-    process.env.PATH = env;
-  }
+  const r = await warRoom(w, store, quest, dir);
+  assert.equal(r.verdict, "proceed");
+  assert.match(quest.scouting ?? "", /VERDICT: proceed/);
+  assert.ok(quest.plan, "a finished scout is followed by a plan");
 });
 
-test("the War Room does not keep a cut-off reply as the scouting report", { skip: process.platform === "win32" }, async () => {
-  const dir = fakeClaude({
+test("the War Room does not keep a cut-off reply as the scouting report", async (t) => {
+  const dir = fakeClaude(t, {
     subtype: "error_max_turns",
     result: "I looked at login.ts and the empty-email path.\nVERDICT: proceed",
     num_turns: 9,
@@ -103,14 +85,8 @@ test("the War Room does not keep a cut-off reply as the scouting report", { skip
     budget: {}, status: "lurking",
   };
   w.enemies.push(quest);
-  const env = process.env.PATH;
-  process.env.PATH = `${dir}:${process.env.PATH}`;
-  try {
-    await assert.rejects(() => warRoom(w, store, quest, dir), /Rook couldn't answer:.*ran out of turns \(9\)/);
-    assert.equal(quest.scouting, undefined, "partial text must not become the scouting report");
-    assert.equal(quest.plan, undefined, "planning must not start from a cut-off scout");
-    assert.doesNotMatch(store.scroll("q1"), /VERDICT: proceed/);
-  } finally {
-    process.env.PATH = env;
-  }
+  await assert.rejects(() => warRoom(w, store, quest, dir), /Rook couldn't answer:.*ran out of turns \(9\)/);
+  assert.equal(quest.scouting, undefined, "partial text must not become the scouting report");
+  assert.equal(quest.plan, undefined, "planning must not start from a cut-off scout");
+  assert.doesNotMatch(store.scroll("q1"), /VERDICT: proceed/);
 });
