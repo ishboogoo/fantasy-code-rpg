@@ -13,6 +13,9 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - `fcrpg keep` stops when the work takes many files away, lists them, and tells you the `--loses <number>` to add if that is what you want. A script that keeps results by itself needs to handle that.
 - New commands: `fcrpg spells` and `fcrpg spar`. Existing commands keep working. New files appear in `.fcrpg/` as you play, such as `sparring.json` and the spells you keep.
 
+### Not tried with real accounts yet
+- The online painters, the private home on GitHub and the checks it reads back pass their tests against stand-ins only. Nobody has used them with a real Cloudflare, AI Horde or GitHub account yet. All three are optional: the game plays the same without them. If one misbehaves, please [open an issue](https://github.com/ishboogoo/fantasy-code-rpg/issues).
+
 ### Added
 - **A Windows app.** One file to download and double-click. The game opens in its own window, shows what is missing for real battles and helps you get it. It isn't code-signed yet, so Windows may warn you, and a new release is only a notice with a link: the app never installs an update itself.
 - **Spells.** A master wizard in the Library teaches your heroes ways of working, written as text they read before they act. Six lessons to start with, credited to their authors. A hero keeps up to three ready. Trade a spell with a friend by code or file. A spell that arrives with a project stays sealed until you have read it.

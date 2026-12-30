@@ -151,7 +151,7 @@ See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided
 
 ## Status and safety
 
-**v0.5.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, raids, spells, the Sparring Ground, and page pictures are playable, in the browser or in the Windows app. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
+**v0.5.0, alpha.** The browser guild, town, battles, Art Forge, world map, trophies, raids, spells, the Sparring Ground, and page pictures are playable, in the browser or in the Windows app. Claude Code support has been tested on a real install. Codex and Gemini CLI support follows their documented hook systems and still needs community testing on real installs; keep those heroes at low ranks until then. The online painters and the private GitHub home are tested only against stand-ins, not real accounts yet. Heroes work in private git copies of your project. Setup for AI apps that comes with a project stays off until you run `fcrpg trust` there. Start in a project you can afford to break. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 
