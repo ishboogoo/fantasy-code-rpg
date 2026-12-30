@@ -17,27 +17,27 @@ The game is *Fantasy Code RPG*. Its command is `fcrpg`.
 
 | Guild Town | 4v1 battle | 6v5 fleet battle |
 |---|---|---|
-| ![Walking the explorable 16-bit Guild Town, with the crystal fountain, NPCs, airship, and minimap](docs/screenshots/guild-town.png) | ![A 4v1 diagonal battle against a mimic, with royal-indigo windows and stacked HP and MP bars](docs/screenshots/battle-4v1.png) | ![A zoomed-out 6v5 fleet battle: heroes on the right, goblins and the lich facing them from the left](docs/screenshots/battle-6v5.png) |
+| ![The party by the crystal fountain in the explorable 16-bit Guild Town, with NPCs, a first-steps guide, and a minimap](docs/screenshots/guild-town.png) | ![A 4v1 diagonal battle against a mimic, with royal-indigo windows and a bar each for HP and turns left](docs/screenshots/battle-4v1.png) | ![A zoomed-out 6v5 fleet battle: heroes on the right, goblins and the lich facing them from the left](docs/screenshots/battle-6v5.png) |
 
-Walk the town, send a party out, and watch the camera pull back when the fight becomes a fleet.
+Walk the town, send a party out, and watch the camera pull back when the fight becomes a fleet. The pictures were taken on `main` just before 0.5.0, so some screens look different in 0.4.0.
 
 ## What's built so far
 
-This is the playable guild on `main`, version **0.4.0**.
+This is the playable guild on `main`, version **0.4.0**. Where it says "from 0.5.0", that part is on `main` and arrives on npm with 0.5.0.
 
 - **16-bit SNES art and a mythical title vista.** Original pixel scenes, an illustrated logo, star sparkles, phoenix embers, and a start menu that opens the guild.
 - **Explorable Guild Town.** A 960×540 town scrolled by a 480×270 camera. Walk the plaza, talk to NPCs, visit landmarks, fast-travel, and keep an eye on the minimap. The tavern, Art Forge, quest board, Trophy Hall, and airship are real places you can enter.
-- **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Engineer, Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
+- **Tactical RPG battles, told at five knowledge levels.** Beginner, Apprentice, Engineer (called Adventurer before 0.5.0), Veteran, and Hardcore show the same fight in different words, from plain analogies to dense engineering detail. Jobs, combos, status effects, and the Council still decide the fight.
 - **Diagonal formations and automatic camera zoom.** Heroes stand on the right in a diagonal echelon. Enemy fleets stand on the left and face the party. When the field grows past a classic 4v1, the camera zooms out so every rank stays on screen.
 - **Mid-battle boss phases.** A boss can evolve into a truer form, heal, enrage, or call reinforcements. In a real guild that happens when the work grows, a check fails twice, or a turn errors. The practice guild also has a button for each.
-- **Art Forge.** A recipe of the game's own parts comes first, with a ready-made shelf. Offline is the default. Optional online painters: Cloudflare with your own key, and AI Horde behind its warning. Share a hero or an enemy by code. See [docs/ART_FORGE.md](docs/ART_FORGE.md).
+- **Art Forge.** Offline is the default. From 0.5.0, a recipe of the game's own parts comes first, with a ready-made shelf, and there are two more optional online painters: Cloudflare with your own key, and AI Horde behind its warning. Share a hero or an enemy by code. See [docs/ART_FORGE.md](docs/ART_FORGE.md).
 - **Ever-growing World Map.** Board the airship, pan and zoom a territory map that expands as the guild ventures out, and pick where the next quest lands.
 - **Achievement Board and Trophy Hall.** Bronze through mythic trophies track party feats, knowledge-level wins, forged art, and hardcore tactics.
 - **Raid Board.** Post a boss, send a friend an invite code, and trade codes as you both chip away at it. It isn't live multiplayer yet.
 - **WebAudio 16-bit sound.** Battle effects and background music are generated in the browser. No audio files to download.
 - **Guild Setup, on the CLI and in the browser.** Scan Claude Code, Codex, Gemini CLI, and API keys, wire a starter party, and open the practice guild with `fcrpg play --demo`.
-- **Spells, the Sparring Ground, and Page Check.** The Library teaches working habits. The Sparring Ground tries a hero or a spell where nothing counts. At the Treasure Vault, heroes can show a picture of a page they made, and you can write on it.
-- **Windows desktop app.** Double-click to play. Until the app is code-signed, a new release is only a notice with a link. See [desktop/README.md](desktop/README.md).
+- **Spells, the Sparring Ground, and Page Check (from 0.5.0).** The Library teaches working habits. The Sparring Ground tries a hero or a spell where nothing counts. At the Treasure Vault, heroes can show a picture of a page they made, and you can write on it.
+- **Windows desktop app (from 0.5.0).** Double-click to play. Until the app is code-signed, a new release is only a notice with a link. See [desktop/README.md](desktop/README.md).
 
 Under the paint, Fantasy Code RPG is still a progressive-trust harness. Agents start as Novices. Reliable wins earn more autonomy. Sloppy work curses a rank back down. Permissions are enforced by adapters, and a character never grades its own battle.
 
