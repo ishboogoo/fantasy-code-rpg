@@ -1,7 +1,8 @@
 name: Comparison test kit
 # Rehearses the kit in bench/ on Windows, Mac and Linux. No AI runs here: a stand-in pastes in known answers.
+# It also runs when the game changes how it finds and starts programs, because that has broken the kit before.
 on:
-  push: { paths: ["bench/**", ".github/workflows/comparison-test.yml"] }
+  push: { paths: ["bench/**", "src/adapters/**", "src/programs.ts", "src/git.ts", "src/cli.ts", ".github/workflows/comparison-test.yml"] }
 permissions:
   contents: read
 concurrency: { group: "comparison-test-${{ github.ref }}", cancel-in-progress: true }
@@ -12,6 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [22, 24]
         tasks: ["01,02,07", "03,08", "04,09", "05,06,10"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -19,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.node }}" }
       - run: git config --global core.autocrlf false
       - run: node --test bench/test/guard.test.mjs bench/test/verdict.test.mjs
       - if: "!cancelled()"
@@ -29,6 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        node: [22, 24]
         file: ["Try-Windows.cmd", "Start-Windows.cmd --only 01,07 --no-lessons", "Start-Windows.cmd --only 06,09 --no-lessons"]
     runs-on: windows-latest
     timeout-minutes: 15
@@ -38,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.node }}" }
       - run: git config --global core.autocrlf false
       - shell: powershell
         run: bench/test/pretend-windows.ps1
@@ -57,7 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - shell: bash
         run: |
           npm install --prefix /tmp/cc @anthropic-ai/claude-code >/dev/null
