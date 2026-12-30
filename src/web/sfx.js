@@ -63,6 +63,50 @@
   }
 
   var PATCH = {
+    // Short, non-looping Foley. Keep work sounds lighter than a measured hit.
+    search: function (c, out) {
+      var t = c.currentTime;
+      noiseBurst(c, out, t, .12, .065);
+      noiseBurst(c, out, t + .065, .15, .045);
+      tone(c, out, 'triangle', 740, t + .04, .19, .055, 1090);
+    },
+    forge: function (c, out) {
+      var t = c.currentTime;
+      noiseBurst(c, out, t, .04, .13);
+      tone(c, out, 'triangle', 264, t, .11, .15, 118);
+      tone(c, out, 'triangle', 1460, t, .35, .08, 1380);
+      tone(c, out, 'triangle', 2183, t, .2, .042);
+    },
+    trial: function (c, out) {
+      tone(c, out, 'triangle', 160, c.currentTime, .34, .14, 620);
+      noiseBurst(c, out, c.currentTime + .045, .17, .045);
+    },
+    portal: function (c, out) {
+      tone(c, out, 'triangle', 225, c.currentTime, .39, .12, 860);
+      tone(c, out, 'triangle', 890, c.currentTime, .36, .065, 225);
+    },
+    relay: function (c, out) {
+      tone(c, out, 'triangle', 490, c.currentTime, .2, .12, 810);
+      tone(c, out, 'triangle', 810, c.currentTime + .12, .23, .1, 650);
+    },
+    ward: function (c, out) {
+      tone(c, out, 'triangle', 235, c.currentTime, .19, .17, 107);
+      noiseBurst(c, out, c.currentTime, .055, .07);
+    },
+    save: function (c, out) {
+      noiseBurst(c, out, c.currentTime, .16, .07);
+      tone(c, out, 'triangle', 350, c.currentTime + .07, .09, .13, 130);
+    },
+    prompt: function (c, out) {
+      var t = c.currentTime;
+      tone(c, out, 'triangle', 420, t, .22, .22, 285);
+      tone(c, out, 'triangle', 925, t, .105, .095, 740);
+      noiseBurst(c, out, t, .055, .085);
+    },
+    pending: function (c, out) {
+      noiseBurst(c, out, c.currentTime, .16, .08);
+      PATCH.prompt(c, out);
+    },
     step: function (ctx, dest) {
       tone(ctx, dest, 'triangle', 140, ctx.currentTime, 0.05, 0.12, 90);
     },

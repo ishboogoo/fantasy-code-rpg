@@ -57,13 +57,13 @@
 
   function paintBoss(box, raid) {
     box.innerHTML = '';
-    if (!raid) { box.appendChild(el('div', 'quiet', t('raidPick'))); return; }
-    var foe = G.foeCanvas({ id: raid.id, kind: raid.kind === 'hydra' ? 'dragon' : raid.kind, stage: raid.stage }, 3);
+    if (!raid) { box.append(G.roomPainting('raid', [], 360), el('div', 'quiet', t('raidPick'))); return; }
+    var foe = G.foeCanvas({ id: raid.id, name: raid.title, kind: raid.kind === 'hydra' ? 'dragon' : raid.kind, stage: raid.stage }, 3);
     foe.style.cssText = 'display:block;margin:0 auto 6px;max-width:180px;max-height:140px';
     box.appendChild(foe);
     var name = el('div', 'h1 gold', raid.title); name.style.cssText = 'overflow-wrap:anywhere;text-align:center';
     box.appendChild(name);
-    box.appendChild(el('div', 'quiet', G.kind(raid.kind) + ' · ' + t('stage') + ' ' + raid.stage + ' · ' + t('raidHp') + ' ' + raid.hp + '/' + raid.maxHp));
+    box.appendChild(el('div', 'quiet', G.speciesName(raid) + ' · ' + t('stage') + ' ' + raid.stage + ' · ' + t('raidHp') + ' ' + raid.hp + '/' + raid.maxHp));
     box.appendChild(hpBar(raid));
     if (raid.status === 'defeated') box.appendChild(el('div', 'gold', t('raidVictory')));
     var bounty = el('div', 'badge', t('raidBounty') + ': ' + raid.bounty); bounty.style.whiteSpace = 'normal';
@@ -147,7 +147,7 @@
       raids.forEach(function (r, i) {
         var row = el('div', 'slot' + (i === cur ? ' sel' : ''));
         row.setAttribute('role', 'button'); row.tabIndex = 0;
-        var mini = G.foeCanvas({ id: r.id, kind: r.kind === 'hydra' ? 'dragon' : r.kind, stage: r.stage }, 1);
+        var mini = G.foeCanvas({ id: r.id, name: r.title, kind: r.kind === 'hydra' ? 'dragon' : r.kind, stage: r.stage }, 1);
         mini.style.cssText = 'width:36px;height:36px';
         row.appendChild(mini);
         var d = el('div'); d.style.minWidth = '0';
@@ -186,13 +186,14 @@
         var kind = field(w, t('raidKind'), el('select'));
         KINDS.forEach(function (k) { var o = el('option', '', G.kind(k) || k); o.value = k; kind.appendChild(o); });
         kind.value = 'dragon';
+        if (G.guided()) w.appendChild(el('div', 'quiet', t('sideGuide.raidSave')));
         G.menu(w, [
-          { label: t('raidPost'), action: function () {
+          { label: t(G.guided() ? 'sideGuide.raidYes' : 'raidPost'), action: function () {
             raidsApi('/api/raids', { title: title.value, repo: repo.value, description: desc.value, hp: Number(hp.value), bounty: bounty.value, creator: creator.value, kind: kind.value, stage: 2 })
               .then(function (r) { G.toast(t('raidPosted')); close(); return reload(r.raid.id); });
           } },
-          { label: t('cancel'), action: close },
-        ], { small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: close },
+        ], { small: true, start: G.guided() ? 1 : 0 });
         title.focus();
       });
     }
@@ -200,12 +201,13 @@
     function openJoin() {
       modal(t('raidJoin'), function (w, close) {
         var code = field(w, t('raidCode'), el('textarea')); code.rows = 3; code.placeholder = 'FCRPG-RAID-...';
+        if (G.guided()) w.appendChild(el('div', 'quiet', t('sideGuide.raidImport')));
         G.menu(w, [
-          { label: t('raidJoin'), action: function () {
+          { label: t(G.guided() ? 'sideGuide.raidImportYes' : 'raidJoin'), action: function () {
             raidsApi('/api/raids/import', { code: code.value }).then(function (r) { G.toast(t('raidJoined')); close(); return reload(r.raid.id); });
           } },
-          { label: t('cancel'), action: close },
-        ], { small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: close },
+        ], { small: true, start: G.guided() ? 1 : 0 });
         code.focus();
       });
     }
@@ -223,13 +225,14 @@
         var note = field(w, t('raidNote'), el('textarea')); note.rows = 3;
         var pr = field(w, t('raidPr'), el('input')); pr.placeholder = 'https://github.com/.../pull/1';
         var dmg = field(w, t('raidDamage'), el('input')); dmg.type = 'number'; dmg.min = '1'; dmg.value = '1';
+        if (G.guided()) w.appendChild(el('div', 'quiet', t('sideGuide.raidCount')));
         G.menu(w, [
-          { label: t('raidPitch'), action: function () {
+          { label: t(G.guided() ? 'sideGuide.raidCountYes' : 'raidPitch'), action: function () {
             raidsApi('/api/raids/' + encodeURIComponent(raid.id) + '/pitch', { by: by.value, job: job.value, note: note.value, pr: pr.value, damage: Number(dmg.value) })
               .then(function (r) { G.toast(r.raid.status === 'defeated' ? t('raidVictory') : t('raidStruck')); close(); G.playSfx('confirm'); return reload(raid.id); });
           } },
-          { label: t('cancel'), action: close },
-        ], { small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: close },
+        ], { small: true, start: G.guided() ? 1 : 0 });
         note.focus();
       });
     }
@@ -237,7 +240,12 @@
     boardMenu = G.menu(foot, [
       { label: t('raidPost'), action: openPost },
       { label: t('raidJoin'), action: openJoin },
-      { label: t('raidCopy'), action: function () { var r = selected(); if (!r) return; copyText(r.invite); } },
+      { label: t('raidCopy'), action: function () {
+        var r = selected();
+        if (!r) { G.toast(t('raidPick'), true); return; }
+        if (G.guided()) G.askFirst(t('sideGuide.inviteAsk', { title: r.title }), t('sideGuide.inviteInfo'), t('sideGuide.inviteYes'), function () { copyText(r.invite); });
+        else copyText(r.invite);
+      } },
       { label: t('raidPitch'), action: openPitch },
       { label: t('toTown'), action: function () { G.go('town'); } },
     ], { small: true, row: true });

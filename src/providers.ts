@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { findProgram, runProcess } from "./adapters/adapter.ts";
 import { markSaved } from "./keys.ts";
 import { recruit } from "./roster.ts";
+import { capabilities } from "./capabilities.ts";
 import type { Store } from "./store.ts";
 import type { AdapterKind, Character, JobLine, World } from "./types.ts";
 
@@ -428,6 +429,34 @@ export async function discoverProviders(opts: DiscoverOpts = {}): Promise<Provid
   return cards;
 }
 
+/** Keep connection identity separate from the adapter. Several catalog
+ * entries use the same transport. The browser receives no settings. */
+export function tavernChoices(cards: ProviderCard[]) {
+  return [...cards.map(({ id, label, adapter, status }) => ({
+    id, label, adapter, status, mode: capabilities({ adapter, tier: 0 }).mode,
+  })), { id: "mock", label: "", adapter: "mock", status: "ready", mode: "practice" }];
+}
+
+export async function tavernRecruit(id: string, opts: DiscoverOpts = {}): Promise<Pick<Character, "adapter" | "model" | "adapterConfig">> {
+  if (id === "mock") return { adapter: "mock" };
+  const spec = PROVIDERS.find((p) => p.id === id);
+  if (!spec) throw new Error("Unknown AI connection.");
+  if (!opts.probe) loadSecrets(opts.projectDir ?? process.cwd());
+  const card = await inspect(spec, opts.probe ?? defaultProbe(opts.projectDir), false);
+  if (card.status !== "ready") throw new Error("This connection is unavailable. Check Guild Setup.");
+  if (card.kind === "cli") return { adapter: card.adapter };
+  return { adapter: card.adapter, model: card.model, adapterConfig: { ...card.adapterConfig, billing: "api" } };
+}
+
+/** Only display a catalog name for the exact route. A custom endpoint
+ * cannot be identified by its key name or by a substring in its URL. */
+export function connectionId(c: Character): string {
+  if (c.adapter !== "openai-compatible") return c.adapter;
+  const base = (c.adapterConfig?.baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "");
+  return PROVIDERS.find((p) => p.adapter === c.adapter &&
+    (p.adapterConfig?.baseUrl ?? "https://api.openai.com/v1") === base)?.id ?? "custom";
+}
+
 export async function testProvider(id: string, opts: DiscoverOpts = {}): Promise<ProviderCard> {
   const projectDir = opts.projectDir ?? process.cwd();
   if (!opts.probe) loadSecrets(projectDir);
@@ -439,6 +468,19 @@ export async function testProvider(id: string, opts: DiscoverOpts = {}): Promise
 
 const STARTER_NAMES = ["Aria", "Mira", "Cass", "Rook", "Bram"];
 const STARTER_JOBS: JobLine[] = ["fighter", "mage", "cleric", "thief", "bard"];
+
+// The four familiar demo heroes, then four extra volunteers. Choosing a
+// volunteer uses the same Tavern recruitment as a custom practice hero.
+export const PRACTICE_HEROES = [
+  { name: "Aria", job: "fighter", race: "human", build: "feminine", starter: true },
+  { name: "Rook", job: "thief", race: "beastkin", build: "masculine", starter: true },
+  { name: "Mira", job: "mage", race: "elf", build: "feminine", starter: true },
+  { name: "Cass", job: "cleric", race: "fae", build: "feminine", starter: true },
+  { name: "Lute", job: "bard", race: "dwarf", build: "masculine", starter: false },
+  { name: "Kest", job: "fighter", race: "lizardfolk", build: "feminine", starter: false },
+  { name: "Ember", job: "mage", race: "demonkin", build: "masculine", starter: false },
+  { name: "Pip", job: "cleric", race: "automaton", build: "masculine", starter: false },
+] as const;
 
 function billingWhy(card: ProviderCard): string {
   return card.billing === "subscription"
@@ -522,12 +564,17 @@ function starterExtra(h: StarterHero): Partial<Character> {
   if (h.model) extra.model = h.model;
   if (h.adapterConfig) extra.adapterConfig = h.adapterConfig;
   if (h.mp) extra.mp = { ...h.mp, lastRefill: new Date().toISOString() };
-  if (h.adapter === "mock") extra.adapterConfig = { skill: "0.9", seed: "setup", pace: "700" };
-  else if (h.billing === "api") extra.adapterConfig = { ...(extra.adapterConfig ?? {}), billing: "api" };
+  if (h.adapter === "mock") {
+    extra.adapterConfig = { skill: "0.9", seed: "setup", pace: "700" };
+    const preset = PRACTICE_HEROES.find((p) => p.name === h.name && p.job === h.job);
+    if (preset) extra.look = { race: preset.race, build: preset.build };
+  } else if (h.billing === "api") extra.adapterConfig = { ...(extra.adapterConfig ?? {}), billing: "api" };
   return extra;
 }
 
 export function applyStarterParty(world: World, plan: StarterPlan): Character[] {
+  // A demo guild stays simulated even if Setup discovers a connected tool.
+  if (world.practice && plan.heroes.some(h => h.adapter !== "mock")) return [];
   const joined: Character[] = [];
   for (const h of plan.heroes) {
     const existing = world.party.find((c) => c.id === h.name.toLowerCase() || c.name.toLowerCase() === h.name.toLowerCase());
@@ -549,30 +596,6 @@ export function applyStarterParty(world: World, plan: StarterPlan): Character[] 
   return joined;
 }
 
-const CATALOG_HOSTS = /api\.openai\.com|openrouter\.ai|generativelanguage\.googleapis\.com/;
-const CATALOG_KEYS = new Set(["OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY"]);
-
-function specForHero(c: Character): typeof PROVIDERS[number] | undefined {
-  if (c.adapter === "openai-compatible") {
-    const keyEnv = c.adapterConfig?.keyEnv;
-    const base = c.adapterConfig?.baseUrl ?? "";
-    if (keyEnv === "OPENROUTER_API_KEY" || /openrouter/.test(base)) return PROVIDERS.find((p) => p.id === "openrouter-api");
-    if (keyEnv === "GEMINI_API_KEY" || /generativelanguage/.test(base)) return PROVIDERS.find((p) => p.id === "gemini-api");
-    if (!base || /api\.openai\.com/.test(base)) return PROVIDERS.find((p) => p.id === "openai-api");
-    return undefined;
-  }
-  return PROVIDERS.find((p) => p.adapter === c.adapter);
-}
-
-function customOpenAi(c: Character): boolean {
-  if (c.adapter !== "openai-compatible") return false;
-  const base = c.adapterConfig?.baseUrl ?? "";
-  const keyEnv = c.adapterConfig?.keyEnv;
-  if (base && !CATALOG_HOSTS.test(base)) return true;
-  if (keyEnv && !CATALOG_KEYS.has(keyEnv)) return true;
-  return false;
-}
-
 /** Fast preflight: missing CLI, missing login, or missing key. No live spend. */
 export async function preflightHero(c: Character, opts: DiscoverOpts = {}): Promise<string | null> {
   if (c.adapter === "mock") return null;
@@ -580,7 +603,10 @@ export async function preflightHero(c: Character, opts: DiscoverOpts = {}): Prom
     if (!c.adapterConfig?.command) return `${c.name} is a shell hero with no command. Recruit again with --cmd.`;
     return null;
   }
-  if (customOpenAi(c)) {
+  const id = connectionId(c);
+  if (c.adapter === "openai-compatible" && id !== "custom" && id !== "openai-api" && !c.adapterConfig?.keyEnv)
+    return "This connection is unavailable. Check Guild Setup.";
+  if (c.adapter === "openai-compatible" && (id === "custom" || c.adapterConfig?.keyEnv)) {
     const projectDir = opts.projectDir ?? process.cwd();
     if (!opts.probe) loadSecrets(projectDir);
     const env = opts.probe?.env ?? process.env;
@@ -590,11 +616,11 @@ export async function preflightHero(c: Character, opts: DiscoverOpts = {}): Prom
     }
     return null;
   }
-  const spec = specForHero(c);
-  if (!spec) return null;
-  const cards = await discoverProviders({ ...opts, live: false });
-  const card = cards.find((x) => x.id === spec.id);
-  if (!card || card.status === "ready") return null;
+  const spec = PROVIDERS.find((p) => p.id === id && p.adapter === c.adapter);
+  if (!spec) return "Unknown AI connection.";
+  if (!opts.probe) loadSecrets(opts.projectDir ?? process.cwd());
+  const card = await inspect(spec, opts.probe ?? defaultProbe(opts.projectDir), false);
+  if (card.status === "ready") return null;
   return `${c.name} cannot fight: ${card.label} is ${statusWords(card.status)}. ${card.reason} Next: ${card.nextStep}`;
 }
 

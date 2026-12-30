@@ -1,8 +1,10 @@
 // Party recommendation: for each quest, suggest who should fight, who should back them up,
 // and who should judge, then let the player swap anyone and explain the trade-offs in plain words.
+import { automaticRoster } from "./roster.ts";
 import type { AdapterKind, Character, Enemy, JobLine, Permissions, Tier, World } from "./types.ts";
 import { JOB_TITLES, WEAKNESS, permissionsFor, recordFor, reliability, title } from "./rules.ts";
-import { ADAPTERS } from "./adapters/index.ts";
+import { capabilities, canUse } from "./capabilities.ts";
+import { connectionId } from "./providers.ts";
 import { QUEST_TYPES, questTypeOf } from "./quests.ts";
 import { probabilityBest, type Council, type Decision, type SeatAnswer } from "./council.ts";
 import { ledgerRecords } from "./ledger.ts";
@@ -21,13 +23,25 @@ export interface PartyPlan {
 const API: AdapterKind[] = ["anthropic-api", "openai-compatible"];
 const need = (e: Enemy): keyof Permissions => e.needs ?? QUEST_TYPES[questTypeOf(e)].needs;
 /** Which AI company is behind an adapter, so judges can come from a different one. */
-export const vendor = (a: AdapterKind): string =>
-  a === "claude-code" || a === "anthropic-api" ? "anthropic" : a === "codex" || a === "openai-compatible" ? "openai" : a === "gemini-cli" ? "google" : a;
+export function vendor(hero: AdapterKind | Character): string {
+  const a = typeof hero === "string" ? hero : hero.adapter;
+  if (typeof hero !== "string" && a === "openai-compatible") {
+    const id = connectionId(hero);
+    if (id === "gemini-api") return "google";
+    if (id === "custom" || (id === "openrouter-api" && !hero.model?.startsWith("openai/"))) return "unknown";
+  }
+  return a === "claude-code" || a === "anthropic-api" ? "anthropic" : a === "codex" || a === "openai-compatible" ? "openai" : a === "gemini-cli" ? "google" : a;
+}
+
+export function differentVendors(a: Character, b: Character): boolean {
+  const first = vendor(a), second = vendor(b);
+  return first !== "unknown" && second !== "unknown" && first !== second;
+}
 
 function available(c: Character): boolean {
   if (c.status.includes("resting")) return false;
   if (c.mp && c.mp.current <= 0) return false;
-  return c.tier >= (ADAPTERS[c.adapter]?.minTier ?? 0);
+  return capabilities(c).mode !== "unavailable";
 }
 
 /** How well one character fits one quest in one role. Higher is better; reasons are shown to the player. */
@@ -44,7 +58,9 @@ export function fit(c: Character, e: Enemy, role: Role, world?: World): { score:
     reasons.push(`${JOB_TITLES[c.job][0]}s are a natural fit to lead ${QUEST_TYPES[questTypeOf(e)].label} quests`);
   }
   if (role === "lead") {
-    if (perms[need(e)]) { score += 3; } else { score -= 10; reasons.push(`Not yet trusted to ${need(e) === "exec" ? "run commands" : "change files"}`); }
+    if (canUse(c, need(e))) score += 3;
+    else if (API.includes(c.adapter)) { score -= 10; reasons.push("Text only. Can plan and review supplied material."); }
+    else { score -= 10; reasons.push(`Not yet trusted to ${need(e) === "exec" ? "run commands" : "change files"}`); }
     if (perms.maxGoldPerBattle >= (e.budget.gold ?? 0)) score += 0.5;
   }
   if (role === "judge") {
@@ -63,11 +79,22 @@ export function fit(c: Character, e: Enemy, role: Role, world?: World): { score:
 
 /** Recommend a party: one lead who can do the job, supports who cover weaknesses, and a judge from a different AI company. */
 export function recommendParty(world: World, e: Enemy, size = 3, council?: Council): PartyPlan {
-  const pool = world.party.filter(available);
+  const candidates = automaticRoster(world).filter(available);
   const taken = new Set<string>();
   const members: Pick[] = [];
   let leadDecision: Decision<string> | undefined;
-  if (council) {
+  const owner = e.expedition && e.criteria.find(k => k.id === "deliver")?.owner;
+  // An approved expedition assignment takes precedence over automatic picks.
+  // A simulation keeps mock teammates. A connected lead needs a real reviewer.
+  const assigned = owner ? world.party.find(c => c.id === owner && (!world.practice || c.adapter === "mock")
+    && available(c) && canUse(c, need(e))) : undefined;
+  const connected = candidates.some(c => c.adapter !== "mock" && c.adapter !== "shell");
+  const pool = assigned?.adapter === "mock" ? candidates.filter(c => c.adapter === "mock")
+    : connected ? candidates.filter(c => c.adapter !== "mock") : candidates;
+  if (assigned) {
+    taken.add(assigned.id);
+    members.push({ id: assigned.id, name: assigned.name, role: "lead", ...fit(assigned, e, "lead", world) });
+  } else if (council) {
     leadDecision = chooseLead(world, e, pool, council);
     const id = leadDecision.answer ?? leadDecision.suggestion;
     const c = id ? pool.find((x) => x.id === id) : undefined;
@@ -88,9 +115,11 @@ export function recommendParty(world: World, e: Enemy, size = 3, council?: Counc
     members.push(p);
     return best.c;
   };
-  const lead = members.length ? pool.find((c) => c.id === members[0].id)! : take("lead");
+  const lead = members.length ? pool.find((c) => c.id === members[0].id)! :
+    take("lead", (c) => canUse(c, need(e))) ?? take("lead");
   // Judge: prefer someone powered by a different company, so the second opinion is truly independent.
-  const judge = lead ? take("judge", (c) => vendor(c.adapter) !== vendor(lead.adapter)) ?? take("judge") : null;
+  const judge = lead ? take("judge", (c) => c.adapter !== "shell" && differentVendors(c, lead))
+    ?? take("judge", c => c.adapter !== "shell") : null;
   while (members.length < size && take("support")) { /* fill */ }
   // keep display order: lead, supports, judge
   members.sort((a, b) => ["lead", "support", "judge"].indexOf(a.role) - ["lead", "support", "judge"].indexOf(b.role));
@@ -116,18 +145,19 @@ export function checkParty(world: World, e: Enemy, picks: Array<{ id: string; ro
     if (!available(c)) w.push(`${c.name} can't fight right now (resting, out of MP, or not trusted with this tool yet).`);
   }
   const lc = lead && get(lead.id);
-  if (lc && !permissionsFor(lc.tier)[need(e)]) w.push(permissionsFor(Math.min(4, lc.tier + 1) as Tier)[need(e)]
+  if (lc && API.includes(lc.adapter)) w.push(`${lc.name} can only work with supplied text. Choose a coding hero for file work.`);
+  else if (lc && !permissionsFor(lc.tier)[need(e)]) w.push(permissionsFor(Math.min(4, lc.tier + 1) as Tier)[need(e)]
     ? `${lc.name} isn't trusted to ${need(e) === "exec" ? "run commands" : "change files"} yet, so they'll stop and ask you each time.`
     : `${lc.name} isn't trusted to ${need(e) === "exec" ? "run commands" : "change files"} yet, so they can only look and suggest. Pick a higher rank to lead.`);
   const jc = judge && get(judge.id);
   if (!jc) w.push("No judge: the result will be checked only by tests you wrote, or by you.");
-  else if (lc && vendor(jc.adapter) === vendor(lc.adapter)) w.push(`${jc.name} and ${lc.name} come from the same AI company. A judge from a different one catches more mistakes.`);
+  else if (lc && vendor(jc) !== "unknown" && vendor(jc) === vendor(lc)) w.push(`${jc.name} and ${lc.name} come from the same AI company. A judge from a different one catches more mistakes.`);
   // Judges are picked at the end from heroes who didn't fight, from other AI companies when there are any.
   const fighters = new Set(picks.filter((p) => p.role !== "judge").map((p) => get(p.id)?.id));
   // The same heroes chooseJudges could pick: not fighting, not resting, not a shell command.
-  const bench = world.party.filter((c) => !fighters.has(c.id) && !c.status.includes("resting") && c.adapter !== "shell");
-  const real = ["anthropic", "openai", "google"].includes(vendor(lc?.adapter ?? "mock"));
-  if (!jc && lc && real && bench.length && bench.every((c) => vendor(c.adapter) === vendor(lc.adapter)))
+  const bench = automaticRoster(world).filter((c) => !fighters.has(c.id) && !c.status.includes("resting") && c.adapter !== "shell");
+  const real = ["anthropic", "openai", "google"].includes(vendor(lc ?? "mock"));
+  if (!jc && lc && real && bench.length && bench.every((c) => vendor(c) === vendor(lc)))
     w.push("Every hero who could judge comes from the same AI company as the party, so the judging won't be fully independent. A Codex or Gemini hero would fix that.");
   if (lc && WEAKNESS[e.kind].length && WEAKNESS[e.kind].length < 5 && !picks.some((p) => { const c = get(p.id); return c && WEAKNESS[e.kind].includes(c.job); }))
     w.push(`No one here is strong against this monster. Try a ${WEAKNESS[e.kind].join(" or ")}.`);
@@ -145,7 +175,7 @@ export function checkParty(world: World, e: Enemy, picks: Array<{ id: string; ro
  */
 export function chooseLead(world: World, e: Enemy, pool: Character[], council: Council): Decision<string> {
   const qt = questTypeOf(e);
-  const eligible = pool.filter((c) => permissionsFor(c.tier)[need(e)]);
+  const eligible = pool.filter((c) => canUse(c, need(e)));
   const law = (): SeatAnswer<string> | null => {
     if (!eligible.length) return null;
     if (eligible.length === 1) {

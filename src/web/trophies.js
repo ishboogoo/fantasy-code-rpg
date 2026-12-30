@@ -262,6 +262,7 @@
     head.appendChild(count);
     var help = el('div', 'quiet trophy-help', t('trophyHelp'));
     head.appendChild(help);
+    G.hallWindow(head);
 
     var shelfWin = G.win(12, 102, 1128, 150);
     shelfWin.classList.add('trophy-shelf-win');
@@ -288,7 +289,16 @@
       shelf.innerHTML = '';
       data.trophies.forEach(function (tr) {
         var cell = el('div', 'trophy-slot' + (tr.unlocked ? ' on' : ' off'));
-        cell.appendChild(paintTrophy(tr.sprite, tr.tier, !tr.unlocked, 3));
+        // Gold-lit niches for earned trophies and dark alcoves for locked
+        // ones. Keep the name and the shelf's scroll area at their old size.
+        var rim = tr.unlocked ? '#f8d78b' : '#73617b';
+        var cloth = tr.unlocked ? '#792946' : '#1d2043';
+        cell.style.background = 'linear-gradient(180deg,transparent 0 43px,' + rim +
+          ' 43px 45px,#704133 45px 48px,#100d24 48px 50px,transparent 50px),' +
+          'radial-gradient(ellipse 38px 42px at 50% 18px,' + cloth + ',transparent)';
+        var icon = paintTrophy(tr.sprite, tr.tier, !tr.unlocked, 3);
+        icon.style.display = 'block'; icon.style.margin = '0 auto 4px';
+        cell.appendChild(icon);
         var name = el('div', 'trophy-slot-name', loc(tr.title));
         cell.appendChild(name);
         cell.title = loc(tr.title);

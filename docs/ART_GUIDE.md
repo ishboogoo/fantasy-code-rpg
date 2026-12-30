@@ -33,14 +33,14 @@ Every task is an enemy, and a good monster *feels* like the problem it stands fo
 | Lich | A flaky test | In the game |
 | Mimic | Docs that look fine but lie | In the game |
 | Dragon | An epic, fought in phases | In the game |
-| Hydra | A bug that keeps coming back: fix it and add a test | Drawn, not yet a quest type |
+| Hydra | A bug that keeps coming back: fix it and add a test | Encounter variant of Dragon |
 | Nurikabe | Something blocking the work: find the root cause | Drawn, not yet a quest type |
 | Kasa-obake | Old code that bites back | Drawn, not yet a quest type |
 | Ouroboros | Going in circles | Drawn, not yet a quest type |
-| Will-o'-the-wisp | A problem that only happens sometimes: reproduce it first | Idea |
+| Will-o'-the-wisp | A flickering screen | Encounter variant of Slime |
 | Kitsune | A bug disguised as a different bug | Idea |
 | Chimera | One request that is really three: split it | Idea |
-| Phoenix | Something that keeps crashing and restarting | Idea |
+| Phoenix | Restoring a lost project | Encounter variant of Wyvern |
 | Sphinx | Nobody said exactly what is wanted: only you can answer | Idea (already the name for a quest with open questions) |
 
 Monsters face **right**, toward the heroes. Sizes: 32, 48, 64 or 96 px (a boss may be larger).
@@ -79,6 +79,25 @@ Monsters face **right**, toward the heroes. Sizes: 32, 48, 64 or 96 px (a boss m
 | umber | `#6c4428` `#a06840` `#c89068` `#e8b890` |
 | rose | `#a03860` `#e06088` `#ff90b0` `#ffd0e0` |
 | code | `#0a3a1e` `#1f8a3c` `#7dff9a` `#e8ffe8` |
+
+## Animated monsters and specialists
+
+The original room paintings now have a companion set of six transparent WebP sheets. These are original sprites generated from text descriptions with ChatGPT’s built-in image generator and encoded locally. No generator is used at play time.
+
+- `den`, `keep`, `grove` and `ruins` each show four monsters facing right. Rows are idle, attack and recoil. Check the weapon gaps, horns, wings and shadow anchors in `monsters.js`. The guard uses the idle pose with its own anticipation effect. Camera movement, a paused tab and a changed animation setting must never decide a result.
+- `pathfinders` and `wayfarers` each show three practice guests facing left. Their first row supplies the head crops. Check all three poses, feet, walking and custom art precedence in `companions.js`.
+- The guide previews an attack without starting a battle. Use `node --test test/monster-art.test.ts test/specialists.test.ts test/practice-enemies.test.ts`, then play a practice quest. Inspect the first visit with motion off. A late swap from a placeholder counts as a visual defect.
+- The Hydra, Phoenix, Treant, Wisp, Spider, Minotaur, Specter and Grimoire are visual variants of existing problem families. They can appear on relevant titles. The board's display name does not change a saved task's rules.
+
+## Moonwatch room paintings
+
+Keep navigation and interaction on the original game grid. Painted scenery uses a finer grid for detail at desktop sizes. Nine WebP backgrounds and five transparent character sheets ship in `src/web/art/`. The original images were created from written descriptions with ChatGPT’s built-in image generator and encoded locally. The game never requests new artwork. Keep controls, text, instructions and review decisions out of the paintings.
+
+- Use 960 × 540 for the arena, guild hall, raid, terrace and Vault. Use 768 × 432 for the Forge, Library, strategy map and Tavern. Check both the embedded crop and the large view.
+- In `actors.js`, five hand-measured cells in `council` sit behind the map. The four poses in `hammer` share a blade contact point. Match the spark burst to the strike. Mirror the `warden` at the Vault doors. Verify alpha edges against dark and bright areas.
+- `companions.js` reads three rows of full figures from `starters` and `companions`. Measure every idle, attack and victory pose independently. Check both boots, weapon clearance, facing and a steady floor line in the actual game. The Forge needs all four belt positions registered over the same two boots, with the anvil in front.
+- Use `G.animateArt` for room effects. Keep the first frame legible even while images are loading, with motion turned off and after the tab is hidden. Use the existing heroes for the party and real combat events for battle cues. A decorative gesture never signals an approval.
+- Preview with `node src/cli.ts play --demo` and run `node --test test/paintings.test.ts`. Check the small window, both languages, Back, Escape and an incoming permission request over the large view.
 
 ## Card art
 

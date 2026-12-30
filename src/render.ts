@@ -1,6 +1,8 @@
 // 16-bit-flavoured terminal UI: windows, HP bars, status screens.
 
-import { ENEMY_ICON, JOB_TITLES, TIER_RULES, canPromote, permissionsFor, promotionRecord, recordFor, reliability, title, xpToNext } from "./rules.ts";
+import { ENEMY_ICON, JOB_TITLES, TIER_RULES, canPromote, promotionRecord, recordFor, reliability, title, xpToNext } from "./rules.ts";
+import { capabilities } from "./capabilities.ts";
+import { connectionId } from "./providers.ts";
 import { goldLeft } from "./economy.ts";
 import { overdriveBar, overdriveOf } from "./overdrive.ts";
 import { gearCatalog } from "./gear.ts";
@@ -36,11 +38,14 @@ export function partyScreen(world: World): string {
   const lines: string[] = [];
   for (const c of world.party) {
     lines.push(characterLine(c));
-    const p = permissionsFor(c.tier);
-    const perms = ["write", "exec", "network", "openPr", "merge", "recruit"].filter((k) => p[k as keyof typeof p]);
+    const { mode, tools } = capabilities(c);
     const mp = c.mp ? `  MP ${bar(c.mp.current, c.mp.max, 8)} ${c.mp.current}/${c.mp.max}` : "";
     lines.push(`  EXP ${bar(c.xp, xpToNext(c.level), 12)} ${c.xp}/${xpToNext(c.level)}${mp}`);
-    lines.push(`  may: read${perms.length ? ", " + perms.join(", ") : ""}`);
+    const scope = mode === "text" ? "Text only. Plan and review supplied material." :
+      mode === "unavailable" ? "Unavailable. Check rank and setup." :
+      mode === "practice" ? "Practice · simulated" :
+      mode === "command" ? "Custom command · no tool sandbox" : tools.join(", ");
+    lines.push(`  ${connectionId(c)} · ${scope}`);
     const g = c.gear ?? {};
     lines.push(`  gear: ⚔ ${g.weapon ?? "—"} · 🛡 ${g.armor ?? "—"} · ✦ ${g.accessory ?? "—"}`);
   }

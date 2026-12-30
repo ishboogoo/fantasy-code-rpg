@@ -27,8 +27,8 @@
 
     var kind = params.kind === 'enemy' ? 'enemy' : 'hero';
     var helper = G.state.forgeHelper;
-    // A wired hero picks best. With none, the player's own words do.
-    var mode = params.mode === 'ai' || params.mode === 'free' || params.mode === 'remix' ? params.mode : helper ? 'guided' : 'remix';
+    // Start guided players with the local painter, even with AI connected.
+    var mode = params.mode === 'ai' || params.mode === 'free' || params.mode === 'remix' ? params.mode : helper && !G.guided() ? 'guided' : 'remix';
     var preview = null, picked = 0;
     var savedId = params.id || null;
 
@@ -92,16 +92,25 @@
     refreshToggles();
 
     // Buttons sit above the help, so BACK TO TOWN stays in view without a hidden scroll.
+    function makePreview() {
+      busy = true;
+      status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
+      (mode === 'free' ? paintFree() : G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value })).then(function (r) {
+        if (!r || !r.preview) return;
+        savedId = null; showPreview(r.preview); status.textContent = say(r.message || r.preview.message);
+      }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
+    }
     G.menu(left, [
       { label: t('forgeMake'), action: function () {
         if (busy) { if (job) G.cmd('freeStop', {}).then(function () { status.textContent = t('forgeStopped'); }); return; }
         if (!desc.value.trim()) { desc.focus(); return; }
-        busy = true;
-        status.textContent = mode === 'guided' && helper ? t('forgeAsking', { hero: helper }) : t('forgeWorking');
-        (mode === 'free' ? paintFree() : G.cmd('forgePreview', { kind: kind, mode: mode, description: desc.value, name: name.value })).then(function (r) {
-          if (!r || !r.preview) return;
-          savedId = null; showPreview(r.preview); status.textContent = say(r.message || r.preview.message);
-        }).catch(function (e) { status.textContent = say(e.message) || t('forgeFail'); }).then(function () { busy = false; });
+        if (G.guided() && (mode === 'guided' || mode === 'ai')) {
+          var parts = mode === 'guided', draft = desc.value, chosen = mode, title = name.value;
+          G.askFirst(t('sideGuide.artAsk'), t(parts ? 'sideGuide.partInfo' : 'sideGuide.paintInfo') +
+            '\n\n' + (title ? title + '\n' : '') + draft, t('sideGuide.artYes'), function () {
+              if (!busy && mode === chosen && name.value === title && desc.value === draft) makePreview();
+            });
+        } else makePreview();
       } },
       { label: t('forgeShelf'), action: openShelf },
       { label: t('forgeSave'), action: function () {
@@ -134,9 +143,11 @@
       return box;
     }
 
+    var installBox;
     function showPreview(p) {
+      if (installBox) { installBox.remove(); installBox = null; }
       preview = p; picked = 0; stage.innerHTML = '';
-      if (!p) { stage.appendChild(el('div', 'quiet', t('forgeEmpty'))); return; }
+      if (!p) { stage.append(G.illustration('forge'), el('div', 'quiet', t('forgeEmpty'))); return; }
       status.textContent = say(p.message);
       drawChoices();
     }
@@ -235,8 +246,8 @@
         consentMenu = G.modalMenu(box, [
           { label: t('forgeConsentOnce'), action: function () { finish('once'); } },
           { label: t('forgeConsentAlways'), action: function () { finish('always'); } },
-          { label: t('cancel'), action: function () { finish('cancel'); } },
-        ], { small: true });
+          { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: function () { finish('cancel'); } },
+        ], { small: true, start: G.guided() ? 2 : 0 });
       });
     }
     function paintFree() {
@@ -283,12 +294,18 @@
         if (!code) { shareBox.focus(); return; }
         G.cmd('forgeInspect', { code: code }).then(function (r) {
           showPreview({ art: r.art, message: r.message });
-          G.menu(right, [
+          var target = right;
+          if (G.guided()) {
+            installBox = target = el('div');
+            target.appendChild(el('div', 'quiet', t('forgeInstallAsk')));
+            stage.after(target);
+          }
+          G.menu(target, [
             { label: t('forgeInstall'), action: function () {
               G.cmd('forgeImport', { code: code }).then(function (x) { G.toast(x.message); G.refresh().then(function () { G.go('forge', { from: from }); }); });
             } },
-            { label: t('cancel'), action: function () { G.go('forge', { from: from }); } },
-          ], { row: true, small: true });
+            { label: t(G.guided() ? 'sideGuide.skip' : 'cancel'), action: function () { G.go('forge', { from: from }); } },
+          ], { row: true, small: true, start: G.guided() ? 1 : 0 });
         }).catch(function (e) { G.toast(e.message || t('forgeBadCode'), true); });
       } },
       { label: t('forgeImportFile'), action: function () {

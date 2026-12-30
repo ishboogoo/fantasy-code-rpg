@@ -37,7 +37,29 @@
   function unlockSfx() { if (G.sfx && G.sfx.unlock) G.sfx.unlock(); }
   addEventListener('pointerdown', unlockSfx, { once: true });
   addEventListener('keydown', unlockSfx, { once: true });
-  G.playSfx = function (name) { try { return G.sfx.play(name); } catch (e) { return false; } };
+  function focused() { return !document.hidden && document.hasFocus(); }
+  G.playSfx = function (name) {
+    if (!Feedback.enabled(G.pref('sfx'), name, focused())) return false;
+    if (question && name !== 'prompt') return false;
+    if (name === 'trophy' && (quietBattle || current === 'vault')) return false;
+    try { return G.sfx.play(name); } catch (e) { return false; }
+  };
+  var question = null, quietBattle = false;
+  function mix() {
+    if (!G.bgm || !G.bgm.setMix) return;
+    var quietRoom = ['tavern', 'vault', 'chronicle'].indexOf(current) >= 0;
+    G.bgm.setMix(!focused() ? 0 : question || quietBattle ? .25 : quietRoom ? .65 : 1);
+  }
+  G.quietBattle = function (value) { quietBattle = value; mix(); };
+  G.question = function (id, live) {
+    if (question === id) return;
+    question = id;
+    mix();
+    if (id && live) G.playSfx('prompt');
+  };
+  addEventListener('blur', mix);
+  addEventListener('focus', mix);
+  document.addEventListener('visibilitychange', mix);
 
   // ---- Optional chiptune BGM: default off, unlocks on the first gesture ----
   G.bgm = (window.Bgm && Bgm.create) ? Bgm.create({
@@ -54,6 +76,7 @@
     if (G.reduceMotion() || G.pref('bgm') !== 'on') { G.bgm.stop(); return; }
     var name = scene === 'battle' ? 'battle' : (scene ? 'town' : null);
     if (!name) { G.bgm.stop(); return; }
+    mix();
     G.bgm.play(name);
   };
   function unlockBgm() { if (G.bgm && G.bgm.unlock) { G.bgm.unlock(); G.syncBgm(G.current && G.current()); } }
@@ -64,9 +87,16 @@
 
   // ---- Words ----
   G.lang = function () { return (G.state && G.state.settings && G.state.settings.language) || 'en'; };
+  G.guided = function () {
+    return !!G.state && (G.state.knowledge === 'beginner' || G.state.knowledge === 'apprentice');
+  };
   G.t = function (key, vars) {
     var d = I18N[G.lang()] || I18N.en;
     var s = key.split('.').reduce(function (o, k) { return o && o[k]; }, d);
+    if (G.guided()) {
+      var simple = key.split('.').reduce(function (o, k) { return o && o[k]; }, d.simple);
+      if (typeof simple === 'string') s = simple;
+    }
     if (s === undefined) s = key.split('.').reduce(function (o, k) { return o && o[k]; }, I18N.en);
     if (typeof s !== 'string') return s;
     return s.replace(/\{(\w+)\}/g, function (_, k) { return vars && vars[k] !== undefined ? vars[k] : ''; });
@@ -111,7 +141,8 @@
     return G.api('/api/cmd', b).then(function (r) { if (!r.ok) { G.toast(r.message, true); throw new Error(r.message); } return r; });
   };
   G.refresh = function () {
-    return G.api('/api/state').then(function (s) {
+    var needQueue = (current === 'vault' && currentParams.kept) || ['town', 'board', 'queue', 'warroom'].indexOf(current) >= 0;
+    return G.api(needQueue ? '/api/state?queue=1' : '/api/state').then(function (s) {
       G.state = s;
       document.documentElement.lang = G.lang();
       return s;
@@ -119,6 +150,7 @@
   };
   G.hero = function (id) { return G.state && G.state.party.filter(function (c) { return c.id === id; })[0]; };
   G.quest = function (id) { return G.state && G.state.quests.filter(function (q) { return q.id === id; })[0]; };
+  G.queued = function (id) { return G.state && G.state.queue && G.state.queue.rows.find(function (r) { return r.id === id; }); };
 
   // ---- Live events: every scene can listen ----
   var listeners = [], recent = [];
@@ -130,12 +162,17 @@
     }
     listeners.push(fn); return function () { listeners = listeners.filter(function (f) { return f !== fn; }); };
   };
-  G.connect = function () {
+  G.connect = function (onLive) {
     var es = new EventSource('/api/events?t=' + T);
-    var replaying = true; setTimeout(function () { replaying = false; }, 600);
+    var replaying = true, recording = false;
+    es.onopen = function () { replaying = true; recording = false; recent = []; };
+    es.addEventListener('live', function () { replaying = false; onLive(); });
     es.onmessage = function (m) {
       var e; try { e = JSON.parse(m.data); } catch (err) { return; }
-      recent.push(e); if (recent.length > 200) recent.shift();
+      // Keep only the latest battle, from its initial HP through its result.
+      if (e.type === 'battle_start') { recent = []; recording = true; }
+      if (recording) recent.push(e);
+      if (e.type === 'battle_end' || e.type === 'idle') recording = false;
       e.replay = replaying; listeners.forEach(function (f) { f(e); });
     };
   };
@@ -171,6 +208,8 @@
   G.heroCanvas = function (c, pose, k, flip) {
     var custom = G.customHero(c);
     if (custom && custom.sprite) return G.paint(G.el('canvas', 'px'), custom.sprite, k || 3, flip);
+    var companion = G.companionCanvas(c, pose, k || 3, flip);
+    if (companion) return companion;
     var l = G.look(c);
     return G.paint(G.el('canvas', 'px'), hero2({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, pose: pose || 'idle', cursed: (c.status || []).indexOf('cursed') >= 0 }), k || 3, flip);
   };
@@ -205,6 +244,8 @@
       pc.setAttribute('aria-label', c.name);
       return pc;
     }
+    var companion = G.companionPortrait(c);
+    if (companion) return companion;
     var l = G.look(c);
     var cv = G.paint(G.el('canvas', 'px portrait'), portrait({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, mood: 'determined', age: 'adult', turn: '-1', gaze: 'ahead', facial: 'none', gear: 'none' }), 1);
     cv.setAttribute('aria-label', c.name);
@@ -220,7 +261,7 @@
     return foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id });
   };
   // Built-in foes leave foe2 already facing right. Custom Art Forge enemies use the same convention.
-  G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), G.foeSprite(q), k || 3, false); };
+  G.foeCanvas = function (q, k) { return G.animatedFoe(q, G.foeSprite(q), k || 3); };
   /** Which AI a hero runs on, as a name to read. */
   G.company = function (c) { return c.company === 'Simulated' ? G.t('simulated') : c.company === 'A command' ? G.t('ownCommand') : c.company; };
   /** What a hero wears in a slot, by its name instead of its id. */
@@ -255,8 +296,9 @@
     var buttons = items.map(function (it, i) {
       var b = G.el('button', '', it.label); b.type = 'button';
       if (it.disabled) b.disabled = true;
-      b.addEventListener('mousemove', function () { if (!it.disabled && cur !== i) select(i, true); });
+      b.addEventListener('mousemove', function () { if (!it.disabled && cur !== i && !(G.guided() && box.contains(document.activeElement))) select(i, true); });
       b.addEventListener('click', function () { if (!it.disabled) { select(i); G.playSfx('confirm'); it.action(); } });
+      if (G.guided()) b.addEventListener('focus', function () { if (!it.disabled) select(i); });
       box.appendChild(b); return b;
     });
     var cur = 0;
@@ -270,7 +312,7 @@
       key: function (e) {
         var next = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
         if (e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S') next = (e.key === 's' || e.key === 'S') ? 1 : -1;
-        if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j, true); e.preventDefault(); return true; }
+        if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j, true); if (G.guided() && box.contains(document.activeElement)) buttons[j].focus(); e.preventDefault(); return true; }
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') { if (!items[cur].disabled) { G.playSfx('confirm'); items[cur].action(); } e.preventDefault(); return true; }
         return false;
       },
@@ -284,6 +326,7 @@
    *  keyboard while the player walks between scenes, and the scene's own menu is untouched when it closes. */
   var modalMenu = null;
   G.modalMenu = function (parent, items, opts) {
+    G.closeGuide();
     var scene = activeMenu;
     modalMenu = G.menu(parent, items, opts);
     activeMenu = scene;
@@ -296,13 +339,19 @@
   var current = null, sceneKey = null, cleanups = [], trip = 0;
   G.cleanup = function (fn) { cleanups.push(fn); };
   G.go = function (name, params) {
+    G.closeGuide();
     cleanups.forEach(function (f) { f(); }); cleanups = [];
     G.sceneEl.innerHTML = ''; activeMenu = null; sceneKey = null;
     current = name; currentParams = params || {}; G.showRain(name !== 'title');
     document.body.classList.toggle('kbar-on', name !== 'title');
     G.pref('scene', name);
     var mine = ++trip;
-    return G.refresh().then(function () {
+    // main.js just loaded the world for the first title. Live prompts refresh separately.
+    var firstTitle = mine === 1 && name === 'title' && G.state;
+    return (firstTitle ? Promise.resolve() : G.refresh()).then(function () {
+      var enemies = ['battle','spar','board','warroom','raids','queue','worldmap'].indexOf(name) >= 0;
+      return Promise.all([G.loadCompanions(), enemies && G.loadMonsters()]);
+    }).then(function () {
       if (mine !== trip) return; // a second key press already went somewhere else; draw only that scene
       G.scenes[name](params || {});
       G.drawBar();
@@ -320,7 +369,7 @@
     var w = {
       counter: open.filter(function (q) { return q.questions.length; }).length,
       warroom: open.filter(function (q) { return !q.questions.length && !q.approved; }).length,
-      vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length,
+      vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length + (s.recoveries || []).length,
       gate: s.fighting ? 1 : 0,
       // Came with the project and waits to be read, or a hero carries it and it has started to fail.
       library: (s.spells || []).filter(function (x) { return !x.open || (x.record.light === 'dim' && s.party.some(function (c) { return c.spells && c.spells.ready.indexOf(x.id) >= 0; })); }).length,
@@ -331,6 +380,8 @@
   /** The one thing to do next, in the order the main loop runs: ask, approve, depart, judge, keep. */
   G.nextStep = function () {
     var s = G.state, w = G.waiting(), open = s.quests.filter(G.isOpen);
+    var blocked = open.filter(function (q) { return (G.queued(q.id) || {}).state === 'blocked'; });
+    open = open.filter(function (q) { return blocked.indexOf(q) < 0; });
     function step(n, key, scene, params, q) { return { n: n, text: G.t('next.' + key, { name: q ? q.name : '', n: w.vault }), scene: scene, params: params || {} }; }
     var asked = open.filter(function (q) { return q.questions.length; })[0];
     var unread = open.filter(function (q) { return !q.questions.length && !q.approved; })[0];
@@ -338,6 +389,8 @@
     if (s.fighting) return step(3, 'fight', 'battle');
     if (w.vault) return step(4, 'vault', 'vault');
     if (!s.party.length) return step(1, 'party', 'setup', { from: 'town' });
+    if (s.queue && (s.queue.paused || s.queue.busy || blocked.length && !open.length))
+      return { n: 3, text: G.t('queue.title'), scene: 'queue', params: {} };
     if (asked) return step(2, 'answer', 'counter', { id: asked.id }, asked);
     if (unread) return step(3, 'approve', 'warroom', { id: unread.id }, unread);
     if (ready) return step(3, 'depart', 'warroom', { id: ready.id }, ready);
@@ -351,8 +404,8 @@
   // The bar on every screen but the title: the main loop first, then the places around it.
   var NAV = [
     { id: 'town', scenes: ['town'] },
-    { id: 'board', scenes: ['board', 'counter', 'warroom'] },
-    { id: 'party', scenes: ['party', 'card', 'gear', 'tavern'] },
+    { id: 'board', scenes: ['board', 'counter', 'queue', 'warroom', 'portable', 'returns'] },
+    { id: 'party', scenes: ['party', 'card', 'gear', 'tavern', 'table'] },
     { id: 'battle', scenes: ['battle'], when: function () { return G.state.fighting; } },
     { id: 'vault', scenes: ['vault'] },
     { id: 'worldmap', scenes: ['worldmap'] },
@@ -374,12 +427,39 @@
       b.addEventListener('click', function () { G.playSfx('confirm'); G.go(n.id, { from: G.current() }); });
       bar.appendChild(b);
     });
+    if (G.guided()) {
+      var help = G.el('button', 'guild-help', G.t('basics.helpOpen'));
+      help.type = 'button'; help.setAttribute('aria-haspopup', 'dialog');
+      help.addEventListener('click', function () { G.roomHelp(currentParams); });
+      bar.appendChild(help);
+    }
+    G.addViewButton(bar);
     G.stage.appendChild(bar);
   };
   var currentParams = {};
   G.current = function () { return current; };
   G.onKey = function (fn) { sceneKey = fn; };
   addEventListener('keydown', function (e) {
+    if (activeMenu && !activeMenu.el.isConnected) activeMenu = null;
+    if (modalMenu && G.guided() && e.key === 'Tab') {
+      var alarm = modalMenu.el.closest('[role=alertdialog]');
+      if (alarm) {
+        var stops = Array.from(alarm.querySelectorAll('[tabindex="0"],button:not(:disabled)'));
+        var at = stops.indexOf(document.activeElement);
+        var target = stops[at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
+        if (target) target.focus();
+        e.preventDefault();
+        return;
+      }
+    }
+    // Activating the button or section you tabbed to must never trigger
+    // the last RPG menu selection in a different part of the room.
+    if ((G.guided() || e.target.classList?.contains('title-beginner') || e.target.classList?.contains('guild-view')) && (e.key === 'Enter' || e.key === ' ') && e.target.matches &&
+        e.target.matches('button,summary,a[href]')) {
+      if (modalMenu && !modalMenu.el.contains(e.target)) e.preventDefault();
+      if (document.querySelector('[role=alertdialog]') && !e.target.closest('[role=alertdialog]')) e.preventDefault();
+      return;
+    }
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
       if (e.key === 'Escape') e.target.blur();
       return;

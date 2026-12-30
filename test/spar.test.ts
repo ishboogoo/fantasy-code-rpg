@@ -107,10 +107,12 @@ test("in the browser game a match starts only for the number of AI runs shown, a
     assert.deepEqual(g.heroes.map((h) => h.id), ["ann", "sim", "pell"]);
     assert.equal(g.quests[0].practice, undefined, "the prepared fight isn't given away");
     const from = starts().length;
+    const state = await (await fetch(`${url.origin}/api/state`, { headers: { "x-fcrpg-token": token } })).json();
+    const expectedPlan = state.quests.find((q: { id: string }) => q.id === "q1").planKey;
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["ann"], aiRuns: 0 })).message, /different number of AI runs/);
     assert.equal(starts().length, from);
     assert.equal((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).ok, true);
-    assert.match((await cmd({ cmd: "battle", id: "q1", party: ["sim"] })).message, /Sparring Ground/);
+    assert.match((await cmd({ cmd: "battle", id: "q1", expectedPlan, party: ["sim"] })).message, /Sparring Ground/);
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).message, /already on/);
     await waitFor(async () => !(await ground()).busy, 15000, "the match");
     assert.equal((await ground()).past.length, 1);
@@ -119,7 +121,7 @@ test("in the browser game a match starts only for the number of AI runs shown, a
     const roster = store.load();
     roster.party.find((c) => c.id === "ann")!.adapter = "mock";
     store.save(roster);
-    assert.equal((await cmd({ cmd: "battle", id: "q1", party: ["sim"] })).ok, true, "and then a battle can start");
+    assert.equal((await cmd({ cmd: "battle", id: "q1", expectedPlan, party: ["sim"] })).ok, true, "and then a battle can start");
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).message, /battle is under way/);
     await waitFor(async () => !(await (await fetch(`${url.origin}/api/state`, { headers: { "x-fcrpg-token": token } })).json() as { fighting: string | null }).fighting, 15000, "the battle");
     assert.equal(store.load().battles.find((b) => b.enemyId === "q1")?.verdict.judgedBy, "ann");

@@ -37,19 +37,29 @@ function sprite(art) {
     + paths.map((p) => `<path fill="${p[0]}" d="${p[1]}"/>`).join('') + '</svg>'
 }
 
-/** Look at the feed folder. Returns true when there is something new to draw. */
+/** Follow old games directly even after the upgrading game has closed. Only
+ * readers loaded before the upgrade need the temporary old- copies. */
 async function look($) {
-  let found = []
+  const found = []
   try {
-    const { feed } = JSON.parse(await $.fs.read(`${$.plugin.root}/feed.json`))
+    const { feed, legacy } = JSON.parse(await $.fs.read(`${$.plugin.root}/feed.json`))
     const now = await $.clock.now()
-    const files = (await $.fs.list(feed))
-      .filter((f) => f.kind === 'file' && f.name.endsWith('.json') && now - f.mtimeMs < FRESH)
-      .sort((a, b) => a.name.localeCompare(b.name)).slice(0, MOST_GUILDS)
-    for (const f of files) {
-      try { found.push(await $.fs.read(`${feed}/${f.name}`)) } catch { /* the game closed just now */ }
+    const folders = [feed, ...list(legacy, MOST_GUILDS).filter((d) => typeof d === 'string' &&
+      /^(?:[A-Za-z]:)?\/[^/].*\/pane$/.test(d) && !d.includes('\\') && !d.split('/').includes('..'))]
+    for (const dir of new Set(folders)) {
+      if (found.length >= MOST_GUILDS) break
+      try {
+        const older = dir.endsWith('/pane')
+        const files = (await $.fs.list(dir))
+          .filter((f) => f.kind === 'file' && !f.name.startsWith('old-') && f.name.endsWith('.json') && now - f.mtimeMs < FRESH)
+          .filter((f) => !older || /^[1-9]\d*-[a-z0-9]{8,10}\.json$/.test(f.name))
+          .sort((a, b) => a.name.localeCompare(b.name)).slice(0, MOST_GUILDS - found.length)
+        for (const f of files) {
+          try { found.push(await $.fs.read(`${dir}/${f.name}`)) } catch { /* the game closed just now */ }
+        }
+      } catch { /* one closed profile must not hide another guild */ }
     }
-  } catch { found = [] }
+  } catch { /* the pane was removed */ }
   const now = found.join('\n')
   if (now === seen) return false
   seen = now

@@ -3,6 +3,66 @@
   var t = G.t, el = G.el;
   if (!window.Juice) window.Juice = { popupDamage: function (n) { return '-' + n; }, popupHeal: function (n) { return '+' + n; } };
 
+  // Hand-drawn 14px props, shared by the field and its caption.
+  var props = {
+    search: [
+      '     gggg', '    g    g', '    g gg g', '   oGGGGGGo', '  oGGggggGGo',
+      '  gggggggggg', '   g yyYY g', '   g yWWY g', '   g yWWWyg', '   g YYWYyg',
+      '   g yyyY g', '  ogGGGGGGgo', '   gggggggg'
+    ],
+    forge: [
+      '      g', '  c   y   y', '   W  W  g', '          y', '      g',
+      'cWWWWWWWWWWWWc', ' cccbbcccccbb', '   bbbccbbb', '     bccb', '     bccb',
+      '    bcWccb', '   cccccccb', '  bbbbbbbbbb'
+    ],
+    trial: [
+      '  g', '  gygg', '   cgGGg', '    c  Gg', '     c  Gy W', '  yc  c  Gy W',
+      '   WWWWWWWWWWW', '  yc  c  Gy W', '     c  Gy W', '    c  Gg', '   cgGGg', '  gygg', '  g'
+    ],
+    ward: [
+      '      GG', '    gGWWGg', 'gGGGWWccWWGGGg', 'gWccbbWWbbccWg', 'gWcbbbWWbbbcWg',
+      ' gcbWWWWWWbcg', ' gcbbbWWbbbcg', ' gcbbbWWbbbcg', '  GcbbWWbbcG', '  gGcbWWbcGg',
+      '   gGccccGg', '    gGccGg', '      GG'
+    ],
+    thinking: [
+      '            g', ' ggg ggg  ggG', 'gYYYgGyYggYYg', 'gYyyGYyYGyyYG', 'gYggGYyYGYgYG',
+      'gYyyGYgYGYyYG', 'gYgyGygYGorYG', 'gYYgGyYgrryYG', 'gYyyGYyYGYyYG', 'GYYgGyYgGyyYG',
+      'Ggg yYg gYYGG', '       g gg'
+    ],
+    spell: [
+      '        W', '      y c y', '       cWc', '    G cWWWc G', '      bcWcb', '      ggcgg',
+      '     gggg','    GGg', '   GGg', '  GGg', ' GGg', 'gGg','g'
+    ],
+    portal: [
+      '     cWWWc', '   ccbbbbWc', '  cWb    bWc', ' cb    c   bc', ' cb   cWc  bc',
+      'Wb     c    bW', 'Wb  c    c  bW', 'cb cWc     bc', ' cb c      bc', '  cWb    bWc',
+      '   ccbbbbWc','     cWWWc'
+    ],
+    relay: [
+      '        W', '         W', '   cccccccW', '  bbbbbbbbbW','          W', '   g     W',
+      '  G', ' Gyyyyyyyyg', '  Gggggggg', '   g'
+    ],
+    hit: [
+      '     y    W', '  W  Y   W', '   W Y  Wy  g', '    WY WW yg', '   yWWWWyy', 'gYYWWWWWWYYg',
+      '  yyWWWWYy', '  yWW Y W y', '  WW  Y  W g', ' W    y   W','W'
+    ]
+  };
+  function prop(kind) {
+    var palette = { g: '#ae602e', G: '#f6af39', y: '#ffda74', Y: '#fff2b4', c: '#69dfef', b: '#3872bd', W: '#fffff8', o: '#ed8429', r: '#d94136' };
+    var cv = el('canvas', 'work-icon px');
+    cv.width = cv.height = 14;
+    cv.setAttribute('aria-hidden', 'true');
+    var ctx = cv.getContext('2d');
+    var rows = props[kind] || props.thinking;
+    rows.forEach(function (row, y) {
+      for (var i = 0; i < row.length; i++) if (palette[row[i]]) {
+        ctx.fillStyle = palette[row[i]];
+        ctx.fillRect(i, y, 1, 1);
+      }
+    });
+    return cv;
+  }
+
   G.scenes.battle = function () {
     var root = G.sceneEl;
     var Cam = window.BattleCamera;
@@ -16,93 +76,13 @@
     var field = el('canvas', 'px battle-field'); field.width = NATIVE_W; field.height = NATIVE_H;
     field.style.cssText = 'position:absolute;left:0;top:0;width:' + VIEW_W + 'px;height:' + FIELD_H + 'px';
     field.setAttribute('aria-hidden', 'true');
-    function paintField(zoom) {
-      var ctx = field.getContext('2d');
-      ctx.imageSmoothingEnabled = false;
-      var W = field.width, H = field.height, z = zoom || 1;
-      var horizon = Math.round(H * 0.52);
-      var INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
-      var NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
-      var STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
-      var UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
-      var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
-      var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
-      var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-      function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
-      function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
-      ctx.clearRect(0, 0, W, H);
-      for (var sy = 0; sy < horizon + 8; sy++) for (var sx = 0; sx < W; sx++) {
-        var sky = sy < Math.round(H * 0.16) ? INK[0] : sy < Math.round(H * 0.34) ? NIGHT[0] : NIGHT[1];
-        if (sy > horizon - 28 && dith(sx, sy, (sy - (horizon - 28)) / 28)) sky = NIGHT[2];
-        px(sx, sy, sky);
-      }
-      var moonX = Math.round(34 / z), moonY = Math.round(H * 0.12);
-      for (var my = moonY - 6; my <= moonY + 6; my++) for (var mx = moonX - 6; mx <= moonX + 6; mx++) {
-        var md = Math.hypot(mx - moonX, my - moonY);
-        if (md <= 6.2) px(mx, my, md > 5.2 ? STEEL[1] : (mx + my < moonX + moonY - 2 ? STEEL[3] : STEEL[2]));
-      }
-      var starN = Math.round(14 / z);
-      for (var st = 0; st < starN; st++) px((st * 29 + 12) % (W - 2), (st * 17 + 4) % Math.max(8, horizon - 18), STEEL[3]);
-      for (var mote = 0; mote < Math.round(36 / z); mote++) {
-        var mx2 = (mote * 29 + 11) % (W - 2), my2 = (mote * 17 + 5) % Math.max(6, horizon - 6);
-        px(mx2, my2, mote % 3 ? STEEL[2] : GOLD[2]);
-      }
-      // Soft pixel clouds so a zoomed-out sky still reads as open air, not a cropped box.
-      [[48, 18, 22], [130, 12, 28], [220, 20, 18], [300, 14, 24], [360, 22, 16]].forEach(function (cl, i) {
-        var cx = Math.round((cl[0] / z + i * 18) % (W + 20)) - 8, cy = Math.round(cl[1] * Math.min(1.2, H / 90)), cw = Math.round(cl[2] / Math.max(0.7, z));
-        for (var cy2 = 0; cy2 < 5; cy2++) for (var cx2 = 0; cx2 < cw; cx2++) {
-          if (dith(cx + cx2, cy + cy2, 0.55 - Math.abs(cx2 - cw / 2) / cw)) px(cx + cx2, cy + cy2, cy2 < 2 ? STEEL[2] : STEEL[1]);
-        }
-      });
-      for (var x = 0; x < W; x++) {
-        var far = Math.round(horizon - 28 + Math.sin(x * 0.02 / z) * 7 + Math.sin(x * 0.07 / z) * 3);
-        for (var y = far; y < horizon + 4; y++) px(x, y, dith(x, y, (y - far) / 22) ? NIGHT[0] : INK[0]);
-        px(x, far, NIGHT[2]);
-        var hy = Math.round(horizon - 16 + Math.sin(x * 0.04 / z) * 6 + Math.sin(x * 0.11 / z) * 2);
-        for (var y2 = hy; y2 < horizon + 2; y2++) {
-          var hc = dith(x, y2, (y2 - hy) / 16) ? INK[2] : INK[1];
-          if (y2 - hy < 2) hc = STEEL[0];
-          px(x, y2, hc);
-        }
-        px(x, hy, STEEL[1]);
-      }
-      var keepX = Math.round(W * 0.82);
-      ctx.fillStyle = INK[1]; ctx.fillRect(keepX, horizon - 32, 28, 22);
-      ctx.fillRect(keepX + 4, horizon - 44, 6, 14); ctx.fillRect(keepX + 14, horizon - 40, 6, 12); ctx.fillRect(keepX + 22, horizon - 46, 5, 16);
-      px(keepX + 6, horizon - 38, GOLD[2]); px(keepX + 16, horizon - 34, GOLD[1]); px(keepX + 24, horizon - 40, GOLD[2]); px(keepX + 23, horizon - 48, GOLD[3]);
-      for (var y3 = horizon; y3 < H; y3++) {
-        var depth = (y3 - horizon) / Math.max(1, H - horizon);
-        var tileH = Math.max(2, Math.round((4 + depth * 5) * z));
-        var tileW = Math.max(4, Math.round((8 + depth * 10) * z));
-        for (var x3 = 0; x3 < W; x3++) {
-          var row = Math.floor((y3 - horizon) / tileH);
-          var shift = (row % 2) * (tileW >> 1);
-          var colx = Math.floor((x3 + shift) / tileW);
-          var lx = (x3 + shift) % tileW, ly = (y3 - horizon) % tileH;
-          var mortar = lx === 0 || ly === 0;
-          var base = mortar ? INK[0] : (dith(x3, y3, 0.32 + depth * 0.18) ? STEEL[0] : INK[2]);
-          if (!mortar && depth > 0.45 && dith(x3 + 2, y3, 0.28)) base = UMBER[1];
-          if (!mortar && lx === 1 && ly > 0) base = STEEL[1];
-          if (!mortar && (x3 * 5 + y3 * 3 + colx) % 23 === 0) base = FOREST[0];
-          if (!mortar && (x3 + y3 * 7) % 31 === 0) base = FOREST[1];
-          if (depth > 0.72 && dith(x3, y3, (depth - 0.72) / 0.3)) base = mortar ? INK[0] : INK[1];
-          px(x3, y3, base);
-        }
-      }
-      for (var x4 = 0; x4 < W; x4++) { px(x4, horizon, STEEL[1]); px(x4, horizon + 1, INK[2]); }
-      var parapet = Math.max(8, Math.round(12 * z));
-      for (var px0 = 0; px0 < W; px0 += parapet) {
-        ctx.fillStyle = INK[1]; ctx.fillRect(px0, horizon - 5, Math.max(4, parapet - 5), 6);
-        px(px0, horizon - 5, STEEL[0]); px(px0 + 1, horizon - 4, STEEL[1]);
-      }
-    }
-    paintField(1);
     var battleLayer = el('div', 'battle-layer');
     battleLayer.style.top = FIELD_TOP + 'px';
     battleLayer.style.height = FIELD_H + 'px';
     battleLayer.setAttribute('data-zoom', '1');
     battleLayer.appendChild(field);
     root.appendChild(battleLayer);
+    var arena = G.arena(field, 0.55);
     var foeHolder = el('div', 'foe-holder fleet-holder');
     foeHolder.style.cssText = 'position:absolute;left:0;top:' + (SPRITE_TOP - FIELD_TOP) + 'px;width:' + VIEW_W + 'px;height:' + SPRITE_H + 'px';
     battleLayer.appendChild(foeHolder);
@@ -142,7 +122,7 @@
     }
     function applyZoom(z, relayout) {
       zoom = Cam.clamp(z);
-      paintField(zoom);
+      arena.zoom(zoom);
       battleLayer.setAttribute('data-zoom', String(Math.round(zoom * 100) / 100));
       if (relayout !== false) {
         if (b && b.q) drawQuest(b.q, b.hp, b.maxHp, true);
@@ -204,7 +184,7 @@
     G.cleanup(function () { hint.remove(); });
 
     var b = null; // the battle on screen
-    var VIT_HP = 5;   // a hero's HP: tries left this battle (a Gatekeeper block or an error costs one)
+    var VIT_HP = 5;
     function say(text, cls) {
       var d = el('div', cls || '', window.tBattle ? tBattle(text) : text);
       log.appendChild(d);
@@ -216,9 +196,10 @@
     function motion() { return !(G.reduceMotion && G.reduceMotion()); }
     function flash(text, juice) {
       if (!motion()) return;
+      caption.style.visibility = 'hidden';
       banner.textContent = text; banner.style.opacity = 1;
       if (juice) { banner.classList.remove('banner-juice'); void banner.offsetWidth; banner.classList.add('banner-juice'); }
-      clearTimeout(bt); bt = setTimeout(function () { banner.style.opacity = 0; banner.classList.remove('banner-juice'); }, pace(1800));
+      clearTimeout(bt); bt = setTimeout(function () { caption.style.visibility = ''; banner.style.opacity = 0; banner.classList.remove('banner-juice'); }, pace(1800));
     }
     function pop(text, cls, x, y) {
       if (!motion()) return;
@@ -234,13 +215,14 @@
         root.appendChild(s); setTimeout(function (n) { return function () { n.remove(); }; }(s), pace(600));
       }
     }
-    function showResult(outcome, xp, goldSpent) {
+    function showResult(outcome, xp, goldSpent, pending) {
       if (disposed || G.current() !== 'battle') return;
       if (result) result.remove();
       result = G.win(0, 156, 560, null, 'scroll');
       result.classList.add('battle-result');
-      var heading = outcome === 'victory' ? t('victory') : outcome === 'retreat' ? t('retreat') : outcome === 'critical' ? t('critical') : t('defeat');
+      var heading = pending ? t('cue.pending') : outcome === 'victory' ? t('cue.judged') : outcome === 'retreat' ? t('retreat') : outcome === 'critical' ? t('critical') : t('defeat');
       result.appendChild(el('div', 'h2', heading));
+      if (pending) result.appendChild(el('div', 'label', t('cue.pendingHelp')));
       result.appendChild(el('div', 'label', t('battleRewards')));
       var xpRow = el('div', 'xp');
       var ids = (b && b.party && b.party.length) ? b.party : Object.keys(xp || {});
@@ -268,7 +250,7 @@
     }
     function drawQuest(q, hp, maxHp, skipZoom) {
       quest.children[0].textContent = q ? q.name : t('noBattle');
-      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ATK ' + (q.atk || 1) + ' · DEF ' + (q.def || 1) + ' · ' + t('stage') + ' ' + (q.stage || 0) + (q.rage ? ' · ' + t('enragedBuff') : '') : '';
+      quest.children[1].textContent = q ? G.type(q.type || q.questType) + ' · ' + G.speciesName(q) + ' · Lv ' + q.level + ' · ATK ' + (q.atk || 1) + ' · DEF ' + (q.def || 1) + ' · ' + t('stage') + ' ' + (q.stage || 0) + (q.rage ? ' · ' + t('enragedBuff') : '') : '';
       var liveQ = q && G.quest(q.id);
       quest.children[3].innerHTML = '';
       ((liveQ && liveQ.affinities) || []).forEach(function (a) { var w = traitWords(a), badge = el('span', 'badge', w.label); badge.title = w.text; quest.children[3].appendChild(badge); });
@@ -276,16 +258,19 @@
       foeHolder.innerHTML = ''; foeEl = null;
       if (q) {
         var live = G.quest(q.id);
-        if (live && live.stage != null) q.stage = live.stage;
+        if (live && live.stage != null) q.stage = Math.max(q.stage || 0, live.stage);
         if (live && live.fleet) q.fleet = live.fleet;
         var fleet = fleetOf(q);
         fleet.forEach(function (m) { if ((m.role || 'boss') === 'boss') m.stage = Math.max(m.stage || 0, q.stage || 0); });
         var placed = enemySlots(fleet, zoom);
-        placed.forEach(function (slot) {
+        placed.forEach(function (slot, i) {
           var m = slot.m;
           var foe = el('div', 'foe fleet-' + (m.role || 'boss'));
           var scale = m.role === 'boss' ? foeScale(m, 8, zoom) : Math.max(1, foeScale(m, 8, zoom) - 1);
-          var cv = G.foeCanvas(m, scale);
+          var identity = (m.role || 'boss') === 'boss'
+            ? Object.assign({}, m, { name: q.name, custom: q.custom || (live && live.custom) || m.custom }) : m;
+          var cv = G.foeCanvas(identity, scale);
+          if (!cv.dataset.species) arena.actor(cv, /wyvern|dragon|lich/.test(m.kind) ? 'flying' : 'foe', i);
           cv.style.position = 'absolute'; cv.style.left = '0'; cv.style.bottom = '0';
           cv.style.transform = 'scale(' + zoom + ')';
           cv.style.transformOrigin = 'bottom left';
@@ -341,11 +326,11 @@
       lastPose = pose || lastPose || 'idle';
       heroes.innerHTML = ''; heroEls = {};
       var list = (b ? b.party : []).map(function (id) { return G.hero(id); }).filter(Boolean);
-      formationSlots(list, zoom).forEach(function (slot) {
+      formationSlots(list, zoom).forEach(function (slot, i) {
         var c = slot.c;
         var w = el('div', 'hero');
         w.style.left = slot.x + 'px'; w.style.top = slot.y + 'px';
-        var cv = G.battleHeroCanvas(c, lastPose || 'idle', heroScale);
+        var cv = arena.actor(G.battleHeroCanvas(c, lastPose, heroScale), lastPose, i);
         cv.style.position = 'absolute'; cv.style.left = '50%'; cv.style.bottom = '0';
         cv.style.transform = 'translateX(-50%) scale(' + zoom + ')';
         cv.style.transformOrigin = 'bottom center';
@@ -358,16 +343,11 @@
       });
       if (!skipZoom) maybeAutoZoom();
     }
-    function setPose(id, pose) {
-      var h = heroEls[id]; if (!h) return;
-      var cv = G.battleHeroCanvas(h.c, pose, heroScale);
-      cv.style.position = 'absolute'; cv.style.left = '50%'; cv.style.bottom = '0';
-      cv.style.transform = 'translateX(-50%) scale(' + zoom + ')';
-      cv.style.transformOrigin = 'bottom center';
-      h.w.replaceChild(cv, h.cv); h.cv = cv;
-    }
     function heroXY(id) { var h = heroEls[id]; if (!h) return [900, 260]; var r = h.w.getBoundingClientRect(), rr = root.getBoundingClientRect(), k = rr.width / 1152; return [(r.left - rr.left) / k + 20, (r.top - rr.top) / k + 10]; }
-    function foeXY() { return [210 + Math.random() * 60, 230 + Math.random() * 60]; }
+    function foeXY() {
+      if (!foeEl) return [240, 260];
+      return [foeEl.offsetLeft + foeEl.offsetWidth / 2, SPRITE_TOP + foeEl.offsetTop + foeEl.offsetHeight / 2];
+    }
     function think(id, on, ask) { var h = heroEls[id]; if (!h) return; h.w.classList.toggle('thinking', !!on); h.w.classList.toggle('asking', !!ask); h.bubble.textContent = ask ? '?' : '…'; }
 
     // Party panel: HP (tries left) and turns left (MP is the plan's quota, shown at the Tavern) for every hero.
@@ -400,18 +380,98 @@
       r.hp.children[0].textContent = t('hp') + ' ' + v.hp + '/' + VIT_HP; r.hp.querySelector('b').style.width = (100 * v.hp / VIT_HP) + '%';
       r.mp.children[0].textContent = t('turnsLeft') + ' ' + v.mp + '/' + max; r.mp.querySelector('b').style.width = (100 * v.mp / max) + '%';
     }
-    function hurtHero(id, live) {
-      var v = vit(id); v.hp = Math.max(0, v.hp - 1); drawVitals(id);
-      if (live) { var xy = heroXY(id); pop(Juice.popupDamage(1), 'hurt', xy[0], xy[1]); anim(heroEls[id] && heroEls[id].w, 'knock', 450); anim(heroEls[id] && heroEls[id].w, 'hitflash', 180); anim(rows[id] && rows[id].row, 'blink', 600); sfx('slash'); }
+    var caption = G.win(0, BANNER_TOP, null, null, 'work-cue');
+    caption.hidden = true;
+    caption.setAttribute('role', 'status');
+    var feedback = Feedback.create(present, sfx, Date.now);
+    G.cleanup(function () { clearTimeout(bt); feedback.stop(); G.quietBattle(false); });
+    function heroName(id) { var c = G.hero(id); return c ? c.name : id; }
+    function captionText(note) {
+      var key = note.expired ? 'expired' : note.kind === 'relay' && !note.from ? 'received' : note.kind;
+      var text = t('cue.' + key, { who: heroName(note.hero), from: heroName(note.from), n: Math.abs(note.delta) });
+      if (key === 'thinking' && note.last) text += ' · ' + t('cue.last') + ' — ' + captionText(note.last);
+      return text;
+    }
+    function present(note) {
+      var kind = note && note.kind;
+      G.quietBattle(kind === 'thinking' || kind === 'pending');
+      caption.hidden = !note;
+      heroes.querySelectorAll('.work-prop').forEach(function (p) { p.remove(); });
+      if (!note) { delete caption.dataset.cue; return; }
+      clearTimeout(bt);
+      banner.style.opacity = 0;
+      caption.style.visibility = '';
+      caption.dataset.cue = kind;
+      caption.replaceChildren(prop(kind), el('span', '', captionText(note)));
+      var actor = heroEls[note.hero];
+      if (!actor || !props[kind] || kind === 'hit') return;
+      var item = prop(kind);
+      item.classList.add('work-prop');
+      actor.w.appendChild(item);
+      if (!note.live || !motion()) return;
+      if (kind === 'relay' && heroEls[note.from]) {
+        var start = heroXY(note.from), end = heroXY(note.hero);
+        item.animate([{ transform: 'translate(' + (start[0] - end[0]) + 'px,' + (start[1] - end[1]) + 'px)' },
+          { transform: 'translateY(-18px)', offset: .8 }, { transform: 'none' }], pace(720));
+      } else if (kind === 'search') item.classList.add('sweep');
+      else if (kind === 'forge' || kind === 'spell' || kind === 'ward') {
+        var xy = heroXY(note.hero);
+        spark(xy[0] - 16, xy[1] + 36, kind === 'forge' ? '' : 'shield');
+      }
+    }
+    function changeArmor(update, live) {
+      if (!update) return;
+      var d = update.delta;
+      b.hp = update.hp;
+      drawHpBar(b.hp, b.maxHp);
+      if (!d) return;
+      say(d < 0 ? t('dmg', { name: b.q.name, n: -d }) : t('healsWhy', { name: b.q.name, n: d }), d < 0 ? 'gold' : 'label');
+      if (!live) return;
+      var f = foeXY();
+      if (motion()) arena.strike(foeEl, foeEl, d < 0 ? 'hit' : 'heal', pace(600));
+      if (d > 0) {
+        pop(Juice.popupHeal(d), 'heal', f[0], f[1]); anim(foeEl, 'healing', 900);
+        return;
+      }
+      pop(Juice.popupDamage(-d), d < -1 ? 'crit' : 'dmg', f[0], f[1]);
+      if (!motion()) return;
+      G.foeCue(foeEl, 'hurt', pace(600)); anim(foeEl, 'hurt', 600); anim(foeEl, 'hitflash', 180);
+      for (var i = 0; i < Math.min(6, -d); i++) {
+        var scale = el('i', 'armor-scale');
+        scale.style.left = f[0] + 'px'; scale.style.top = f[1] + 'px';
+        scale.style.setProperty('--drift', ((i % 2 ? 1 : -1) * (32 + i * 14)) + 'px');
+        root.appendChild(scale);
+        setTimeout(function (n) { n.remove(); }, 850, scale);
+      }
     }
     drawQuest(null, 0, 0); drawParty();
 
     var off = G.onEvent(function (e) {
-      var live = !e.replay;
+      // The scene can replay a finished battle before the next one starts.
+      // Scope deferred effects to this exact fight, even on a retry of the same quest.
+      var live = !e.replay, source = b;
+      if (e.type !== 'battle_start' && b && ((e.battle && e.battle !== b.id) ||
+          (typeof e.quest === 'string' && e.quest !== b.q.id))) return;
+      var update = feedback.observe(e);
       if (e.type === 'battle_start') {
-        b = { id: e.battle, q: e.quest, party: e.party, hp: e.quest.hp, maxHp: e.quest.maxHp, copies: {}, vit: {} };
-        G.refresh().then(function () { drawParty(); drawHeroes(); });
-        drawQuest(e.quest, e.quest.hp, e.quest.maxHp); drawHeroes(); maybeAutoZoom(); if (live) { flash(t('appears', { name: e.quest.name })); anim(foeEl, 'enter', 700); }
+        if (result) { result.remove(); result = null; }
+        log.replaceChildren();
+        var pair = G.synergyText(e.synergy), tactic = pair || G.tacticText(e.tactic);
+        hud.children[0].className = pair ? 'gold battle-synergy' : tactic ? 'gold battle-tactic' : 'label';
+        hud.children[0].textContent = tactic ? tactic.name : t('telegraph');
+        hud.children[0].title = pair ? pair.first + ' ' + pair.second : tactic ? tactic.help : '';
+        hud.children[1].replaceChildren();
+        hud.children[2].replaceChildren();
+        clearTimeout(bt);
+        banner.style.opacity = 0;
+        lastPose = 'idle';
+        // A replay may use a different language than the original practice battle.
+        var poster = G.state.practice && G.quest(e.quest.id);
+        var entering = poster ? Object.assign({}, e.quest, { name: poster.name }) : e.quest;
+        b = { id: e.battle, pair: pair, q: entering, party: e.party, hp: e.quest.hp, maxHp: e.quest.maxHp, vit: {} };
+        var started = b;
+        G.refresh().then(function () { if (!disposed && b === started) { drawParty(); drawHeroes(); } });
+        drawQuest(entering, entering.hp, entering.maxHp); drawHeroes(); maybeAutoZoom(); if (live) { flash(t('appears', { name: entering.name })); anim(foeEl, 'enter', 700); }
       } else if (e.type === 'reinforcements') {
         if (b) {
           b.q.fleet = e.fleet || b.q.fleet;
@@ -428,18 +488,10 @@
         }
         if (live) { flash(t('trueForm'), true); say(t('trueForm'), 'gold'); anim(foeEl, 'evolve', 900); spark(280, 210); }
       } else if (e.type === 'enemy_heal') {
-        if (b) { b.hp = e.hp; b.maxHp = e.maxHp; drawHpBar(e.hp, e.maxHp); }
-        if (live) {
-          flash(t('enemyCura', { name: (b && b.q && b.q.name) || e.name }), true);
-          pop(Juice.popupHeal(e.healed || 1), 'heal', 280, 210);
-          anim(foeEl, 'healing', 900);
-          spark(280, 210, 'heal');
-          sfx('heal');
-        }
-        say(t('enemyCura', { name: (b && b.q && b.q.name) || e.name }), 'label');
+        if (b && update) { b.maxHp = e.maxHp; changeArmor(update, live); }
       } else if (e.type === 'enrage') {
         if (b) { b.q.rage = true; b.q.atk = e.atk || b.q.atk; b.q.def = e.def || b.q.def; drawQuest(b.q, b.hp, b.maxHp); }
-        if (live) { flash(t('enragePop'), true); anim(foeEl, 'rally', 1200); spark(280, 200); }
+        if (live) { G.foeCue(foeEl, 'attack', pace(720)); flash(t('enragePop'), true); anim(foeEl, 'rally', 1200); spark(280, 200); }
         say(t('enragePop'), 'warn');
       } else if (e.type === 'overdrive') {
         drawOd(e.value);
@@ -454,10 +506,13 @@
       } else if (e.type === 'combo_ready' || e.type === 'combo') {
         var comboLabel = G.comboName(e.name || e.id, e.id);
         hud.children[1].innerHTML = ''; hud.children[1].appendChild(el('span', 'badge combo', '⚡ ' + comboLabel));
-        if (live) { sfx('combo'); flash(t('comboPop') + ' ' + comboLabel, true); pop(t('comboPop'), 'combo', 520, 200); }
-        say('⚡ ' + comboLabel, 'gold');
+        if (live && e.type === 'combo') { sfx('combo'); flash(t('comboPop') + ' ' + comboLabel, true); pop(t('comboPop'), 'combo', 520, 200); }
+        say((e.type === 'combo_ready' ? t('cue.ready') + ' · ' : '⚡ ') + comboLabel, 'gold');
       } else if (e.type === 'telegraph') {
-        hud.children[2].textContent = t('telegraph') + (G.lang() === 'ja' ? '：' : ': ') + t('telegraphLine', { files: e.files || 0, fanIn: e.callers || 0, tests: e.tests || 0, risk: riskWord(e.risk) });
+        hud.children[2].textContent = G.guided()
+          ? (G.lang() === 'ja' ? 'ファイル' + (e.files || 0) + '件 · 確認' + (e.tests || 0) + '件'
+            : (e.files || 0) + (e.files === 1 ? ' file' : ' files') + ' · ' + (e.tests || 0) + (e.tests === 1 ? ' check' : ' checks')) + ' · ' + riskWord(e.risk)
+          : t('telegraphLine', { files: e.files || 0, fanIn: e.callers || 0, tests: e.tests || 0, risk: riskWord(e.risk) });
       } else if (e.type === 'status') {
         var st = quest.children[4];
         if (![].some.call(st.children, function (n) { return n.dataset.id === e.id; })) {
@@ -473,72 +528,87 @@
         say('✚ ' + t('esuna'), 'gold');
       } else if (!b) {
         return;
+      } else if (e.type === 'coordination') {
+        b.routes = b.routes || {};
+        e.team.requests.forEach(function (r) {
+          if (b.routes[r.id] === r.status) return;
+          b.routes[r.id] = r.status;
+          say(r.from + ' → ' + r.to + ' [' + r.condition + '] · ' + t('team.' + r.status), 'gold');
+        });
+        e.team.assignments.forEach(function (a) {
+          if (b.routes[a.part] === a.state) return;
+          b.routes[a.part] = a.state;
+          say(a.part + ' · ' + a.hero + ' · ' + t('team.' + a.state) + (a.blockedBy ? ' ← ' + a.blockedBy : ''), 'label');
+        });
       } else if (e.type === 'turn_limit') {
         b.maxTurns = e.maxTurns; Object.keys(b.vit).forEach(function (id) { b.vit[id].mp = Math.min(b.vit[id].mp, e.maxTurns); }); b.party.forEach(function (id) { vit(id).mp = e.maxTurns; drawVitals(id); });
       } else if (e.type === 'turn') {
-        think(e.hero, true); var c = G.hero(e.hero); if (c) say(t('acts', { who: c.name }));
+        think(e.hero, true); var c = G.hero(e.hero);
+        var lesson = b.pair && G.tacticText(e.tactic);
+        if (b.pair) hud.children[0].textContent = lesson ? lesson.name : b.pair.name;
+        if (e.transfer) say(G.transferText(e.transfer), 'gold');
+        if (lesson) say((c ? c.name : e.hero) + ' · ' + (e.transfer ? b.pair.second : b.pair.first), 'gold');
+        else if (c) say(t('acts', { who: c.name }));
       } else if (e.type === 'action') {
         var h = G.hero(e.hero), who = h ? h.name : e.hero;
-        var v = vit(e.hero); v.mp = Math.max(0, v.mp - 1); drawVitals(e.hero);
         if (e.allowed === false) {
-          if (live) { sfx('cancel'); flash(t('blocks', { who: who })); var hx = heroXY(e.hero); spark(hx[0] + 30, hx[1] + 60, 'shield'); }
-          say('🛡 ' + who + ': ' + (e.reason || ''), 'gold'); hurtHero(e.hero, live); return;
+          say(t('cue.ward') + ' ' + who + ' · ' + (e.reason || ''), 'gold');
+          return;
         }
-        var line = G.say(who, e.move, e.target); if (live) flash(line); say(line);
-        if (live) sfx(e.move === 'FORGE' || e.move === 'CAST' || e.move === 'SUMMON' || e.move === 'INVOKE' ? 'spell' : 'slash');
-        if (live && heroEls[e.hero]) {
-          setPose(e.hero, 'attack'); anim(heroEls[e.hero].w, 'lunge', 520); setTimeout(function () { setPose(e.hero, 'idle'); }, motion() ? pace(520) : 0);
-          setTimeout(function () { var f = foeXY(); spark(f[0], f[1], e.move === 'SCAN' || e.move === 'SCRY' ? 'scan' : ''); anim(foeEl, e.move === 'SCAN' || e.move === 'SCRY' ? 'peek' : 'hit', 360); anim(foeEl, 'hitflash', 160); }, motion() ? pace(220) : 0);
-        }
+        var v = vit(e.hero); v.mp = Math.max(0, v.mp - 1); drawVitals(e.hero);
+        // Keep the exact target in the log. Trying a tool never strikes the enemy.
+        var action = G.guided() && t('battleGuide.move.' + e.move, { who: who });
+        say(action ? action + ' · ' + e.target : G.say(who, e.move, e.target));
       } else if (e.type === 'ask') {
-        think(e.hero, true, true); var ah = G.hero(e.hero); if (live) flash('🛡 ' + t('asks', { who: ah ? ah.name : e.hero }));
+        think(e.hero, true, true);
       } else if (e.type === 'answer') {
         think(e.hero, true, false);
-        if (e.decision === 'deny' || e.expired) hurtHero(e.hero, live); // a refused or unanswered ask is a blocked try
+        if (e.decision === 'deny' || e.expired) say(t(e.expired ? 'cue.expired' : 'cue.ward'), 'gold');
       } else if (e.type === 'turn_end') {
         think(e.hero, false);
       } else if (e.type === 'save_point') {
         say('💾 ' + t('savePoint') + ' ' + e.sha, 'label');
         if (live) { var sx = heroXY(e.hero); pop('💾', 'save', sx[0] + 10, sx[1] - 20); }
       } else if (e.type === 'progress') {
-        // The enemy's HP is the best copy's: in a Pincer, whichever approach is ahead.
-        b.copies[e.copy] = e.hp;
-        var best = Math.min.apply(null, Object.keys(b.copies).map(function (k) { return b.copies[k]; }));
-        var d = best - b.hp; b.hp = best; drawHpBar(best, e.maxHp);
-        if (d < 0) { if (live) { var crit = -d >= 2; pop(Juice.popupDamage(-d), crit ? 'crit' : 'dmg', 280, 210); anim(foeEl, 'hurt', 600); anim(foeEl, 'hitflash', 180); sfx(crit ? 'crit' : 'slash'); } say(t('dmg', { name: b.q.name, n: -d }), 'gold'); }
-        else if (d > 0) { if (live) { pop(Juice.popupHeal(d), 'heal', 280, 210); anim(foeEl, 'healing', 900); flash(t('heals', { name: b.q.name })); sfx('heal'); } say(t('healsWhy', { name: b.q.name, n: d }), 'label'); }
+        b.maxHp = e.maxHp;
+        changeArmor(update, live);
+        if (update && !update.delta) say(t('cue.steady'), 'quiet');
       } else if (e.type === 'rally') {
         // The helper the Council called joins the field and the party panel.
         if (e.hero && b.party.indexOf(e.hero) < 0) { b.party.push(e.hero); drawHeroes(); drawParty(); maybeAutoZoom(); }
         if (live) { anim(foeEl, 'rally', 1200); flash(t('rally', { name: b.q.name })); }
         say(t('rally', { name: b.q.name }), 'label');
       } else if (e.type === 'verdict') {
-        var dmg = b.hp - e.hp; b.hp = e.hp; drawHpBar(e.hp, e.maxHp);
-        if (live) { if (dmg > 0) { pop(Juice.popupDamage(dmg), dmg >= 2 ? 'crit' : 'dmg', 280, 210); anim(foeEl, 'hurt', 600); anim(foeEl, 'hitflash', 180); sfx(dmg >= 2 ? 'crit' : 'slash'); } else if (e.outcome !== 'victory') pop(t('miss'), 'miss'); }
-        say(t('judgedBy', { who: e.judgedBy, outcome: t('outcomes.' + e.outcome) || e.outcome }), e.outcome === 'victory' ? 'gold' : '');
+        b.maxHp = e.maxHp;
+        changeArmor(update, live);
+        say(t('judgedBy', { who: e.judgedBy, outcome: e.outcome === 'victory' ? t('cue.judged') : t('outcomes.' + e.outcome) || e.outcome }));
         b.party.forEach(function (id) { think(id, false); });
-        if (e.outcome === 'victory') { drawHeroes('victory'); if (live) { sfx('victory'); flash(t('victory')); anim(foeEl, 'defeat', 1600); setTimeout(function () { if (foeEl) foeEl.style.opacity = 0; }, motion() ? pace(1500) : 0); } else if (foeEl) foeEl.style.opacity = 0; }
-        else if (live && e.outcome === 'retreat') flash(t('retreat'));
+        if (live && e.outcome === 'retreat') flash(t('retreat'));
         else if (live && e.outcome === 'critical') { sfx('defeat'); flash(t('critical')); }
         else if (live && e.outcome === 'defeat') { sfx('defeat'); flash(t('defeat')); }
       } else if (e.type === 'battle_end') {
         b.party.forEach(function (id) { think(id, false); });
         Object.keys(e.xp || {}).forEach(function (id) { var c = G.hero(id); if (c && e.xp[id]) say(t('xpGain', { name: c.name, n: e.xp[id] }), 'gold'); });
-        (e.promotions || []).forEach(function (id) { var c = G.hero(id); flash(t('promoted', { who: c ? c.name : id })); });
+        if (live) (e.promotions || []).forEach(function (id) { var c = G.hero(id); flash(t('promoted', { who: c ? c.name : id })); });
         G.refresh().then(function () {
-          if (disposed || G.current() !== 'battle') return;
-          var last = (G.state.battles || []).filter(function (x) { return !b || x.quest === (b.q && b.q.id); }).slice(-1)[0];
-          showResult(e.outcome, e.xp || (last && last.xp) || {}, last && last.costGold);
+          if (disposed || b !== source || G.current() !== 'battle') return;
+          var last = (G.state.battles || []).filter(function (x) { return x.id === source.id; }).slice(-1)[0];
+          var pending = (last ? last.review : e.review) === 'pending';
+          if (!pending) present(null);
+          showResult(e.outcome, e.xp || (last && last.xp) || {}, last && last.costGold, pending);
           gold.firstChild.textContent = G.state.treasury.gold;
         });
-        if (live && e.review === 'pending') setTimeout(function () { if (G.current() === 'battle') G.go('vault'); }, pace(4200));
+        if (live && e.review === 'pending') setTimeout(function () {
+          if (!disposed && b === source && G.current() === 'battle' &&
+              (G.state.battles || []).some(function (x) { return x.id === source.id && x.review === 'pending'; })) {
+            G.go('vault', { reviews: true, review: source.id });
+          }
+        }, pace(4200));
       } else if (e.type === 'say' && /✖/.test(e.text || '')) {
         say(e.text, 'quiet');
-        var m = /^\s*✖/.test(e.text) && b.last; if (m) hurtHero(m, live);
       } else if (e.type === 'say' && /Treasure Vault|thrown away|Not a git|📖|🤝/.test(e.text || '')) {
         say(e.text, 'quiet');
       }
-      if (e.type === 'turn') b.last = e.hero;
     }, true);
     G.cleanup(off);
     G.cleanup(function () { if (zoomTick) cancelAnimationFrame(zoomTick); });
@@ -551,23 +621,29 @@
 
   // ---- Save-point commands: a pause that floats over any scene until it's answered ----
   var CP_LABEL = { continue: 'continueTurn', 'tag-in': 'tagIn', guard: 'guard', phoenix: 'phoenix', libra: 'libra', esuna: 'esuna' };
-  var cpEl = null, cpMenu = null;
-  G.closeCheckpoint = function () { if (cpEl) { cpEl.remove(); cpEl = null; G.closeModal(cpMenu); } };
-  G.showCheckpoint = function (cp) {
-    if (!cp) return;
+  var cpEl = null, cpMenu = null, cpId = null;
+  G.closeCheckpoint = function (id) {
+    if (cpEl && (!id || id === cpId)) { cpEl.remove(); cpEl = cpId = null; G.closeModal(cpMenu); G.question(null); }
+  };
+  G.showCheckpoint = function (cp, live) {
+    if (!cp || cp.id === cpId) return;
     G.closeCheckpoint();
     var t = G.t, el = G.el;
     var shade = el('div'); shade.style.cssText = 'position:absolute;inset:0;background:rgba(9,13,26,.62);z-index:40';
     var w = el('div', 'win'); w.style.cssText = 'left:216px;top:80px;width:720px;z-index:41';
     w.setAttribute('role', 'alertdialog'); w.setAttribute('aria-label', t('saveCommands'));
     w.appendChild(el('div', 'h1 gold', t('saveCommands')));
+    if (G.guided()) {
+      w.style.maxHeight = '480px';
+      w.classList.add('scroll');
+    }
     w.appendChild(el('div', 'quiet', t('savePoint') + ' ' + String(cp.sha || '').slice(0, 8) + ' · ' + t('checkpointAsk')));
     var bench = cp.bench || [];
     var items = [];
     function answer(cmd, extra) {
-      G.cmd('checkpoint', Object.assign({ id: cp.id, decision: cmd }, extra)).then(function () { G.closeCheckpoint(); }, function () {
+      G.cmd('checkpoint', Object.assign({ id: cp.id, decision: cmd }, extra)).then(function () { G.closeCheckpoint(cp.id); }, function () {
         // The answer didn't arrive: keep the window for another try, unless the battle has moved on.
-        G.refresh().then(function (s) { if (!(s.checkpoints || []).some(function (c) { return c.id === cp.id; })) G.closeCheckpoint(); }, function () { G.toast(G.t('notSent'), true); });
+        G.refresh().then(function (s) { if (!(s.checkpoints || []).some(function (c) { return c.id === cp.id; })) G.closeCheckpoint(cp.id); }, function () { G.toast(G.t('notSent'), true); });
       });
     }
     (cp.commands || ['continue']).forEach(function (cmd) {
@@ -586,6 +662,12 @@
     function explain() { var i = [].indexOf.call(m.el.children, m.el.querySelector('.sel')); help.textContent = (items[i] || items[0]).help; }
     var key = m.key; m.key = function (e) { var r = key(e); explain(); return r; };
     m.el.addEventListener('mousemove', explain); explain();
+    if (G.guided()) m.el.addEventListener('focusin', function (e) {
+      var i = [].indexOf.call(m.el.children, e.target);
+      if (items[i]) help.textContent = items[i].help;
+    });
     cpEl = el('div'); cpEl.appendChild(shade); cpEl.appendChild(w); G.stage.appendChild(cpEl);
+    cpId = cp.id; G.question(cpId, live);
+    if (G.guided()) m.el.querySelector('.sel')?.focus();
   };
 })();

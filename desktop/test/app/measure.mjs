@@ -45,8 +45,7 @@ export async function measure(command, args = [], { runs = 5, env = {}, port = 9
     run.pageKB = await game.eval("Math.round([...performance.getEntriesByType('resource'), ...performance.getEntriesByType('navigation')].reduce((n, e) => n + (e.decodedBodySize || 0), 0) / 1024)");
     await wait(4000);
     run.titleMB = await memory(app.child.pid);
-    const key = "new URL(location.href).searchParams.get('t')";
-    await game.eval(`fetch('/api/cmd', { method: 'POST', headers: { 'content-type': 'application/json', 'x-fcrpg-token': ${key} }, body: '{"cmd":"battle","id":"q1","interactive":false}' }).then((r) => r.text())`);
+    await game.eval("G.cmd('battle', { id: 'q1', expectedPlan: G.quest('q1').planKey, interactive: false })");
     await game.eval("void G.go('battle')");
     await wait(4000);
     run.battleMB = await memory(app.child.pid);

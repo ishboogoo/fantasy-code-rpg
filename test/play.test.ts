@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
+import { paneState } from "../src/pane.ts";
 import { startPlay } from "../src/play.ts";
 import { moveFor } from "../src/hooks.ts";
 import { baseXp } from "../src/rules.ts";
@@ -27,6 +28,8 @@ test("the browser server needs its one-time key, and never sends hero settings",
     assert.equal(state.party[0].company, "Claude");
     assert.doesNotMatch(JSON.stringify(state), /secret\.example/);
     // Events appended to the Chronicle stream to the page.
+    store.event({ type: "battle_start", battle: "long" });
+    for (let i = 0; i < 220; i++) store.event({ type: "say", text: "still checking" });
     const res = await fetch(`${base}api/events?t=${token}`);
     const reader = res.body!.getReader();
     store.event({ type: "action", hero: "aria", move: "FORGE", target: "src/a.ts", allowed: true });
@@ -34,6 +37,8 @@ test("the browser server needs its one-time key, and never sends hero settings",
     const deadline = Date.now() + 3000;
     while (!got.includes("FORGE") && Date.now() < deadline) got += new TextDecoder().decode((await reader.read()).value);
     assert.match(got, /FORGE/);
+    assert.match(got, /battle_start[\s\S]+event: live/);
+    assert.ok(got.includes("event: live\n") && got.indexOf("event: live\n") < got.indexOf("FORGE"));
     await reader.cancel();
   } finally {
     server.close();
@@ -62,6 +67,7 @@ test("the desktop language is a fallback until a guild saves its own choice", as
     const res = await fetch(state, { headers });
     assert.equal(res.headers.get("content-language"), language);
     assert.equal((await res.json()).settings.language, language);
+    assert.equal(paneState(store, null).lang, language, "the guild pane follows the game");
   }
   await check("en"); // A standalone browser ignores the desktop preference.
   process.env.FCRPG_DESKTOP = "1";
@@ -128,9 +134,11 @@ test("the browser can run the whole loop: request, approve, battle, keep", async
     assert.equal(r.ok, true, r.message);
     const id = r.quest;
     assert.equal((await cmd({ cmd: "suggest", id })).members[0].role, "lead");
-    const fight = await cmd({ cmd: "battle", id });
+    const before = await (await fetch(`${base}api/state`, { headers: { "x-fcrpg-token": token } })).json();
+    const expectedPlan = before.quests.find((q: { id: string }) => q.id === id).planKey;
+    const fight = await cmd({ cmd: "battle", id, expectedPlan });
     assert.equal(fight.ok, true, fight.message);
-    assert.equal((await cmd({ cmd: "approve", id })).ok, false, "changes wait while a battle is under way");
+    assert.equal((await cmd({ cmd: "approve", id, expectedPlan })).ok, false, "changes wait while a battle is under way");
     let state: { fighting: string | null; battles: Array<{ outcome: string }> } = { fighting: id, battles: [] };
     for (let i = 0; i < 50 && (state.fighting || !state.battles.length); i++) {
       await new Promise((res) => setTimeout(res, 100));

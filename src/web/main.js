@@ -1,9 +1,31 @@
 // Boot: load the world, follow the live events, open the title screen.
 (function () {
   G.refresh().then(function () {
+    // Resolve prompts against current state. A late refresh must never reopen an
+    // answered request, and historical events never grant permission or knock.
+    var revision = 0, unheard = new Set();
+    function questions(liveId) {
+      if (liveId) unheard.add(liveId);
+      var mine = ++revision;
+      G.refresh().then(function (state) {
+        if (mine !== revision) return;
+        var ask = (state.asks || [])[0], cp = (state.checkpoints || [])[0];
+        var waiting = (state.asks || []).concat(state.checkpoints || []);
+        unheard.forEach(function (id) {
+          if (!waiting.some(function (entry) { return entry.id === id; })) unheard.delete(id);
+        });
+        if (!ask) G.closeAsk();
+        if (!cp || ask) G.closeCheckpoint();
+        if (ask) G.showAsk(ask, unheard.delete(ask.id));
+        else if (cp) G.showCheckpoint(cp, unheard.delete(cp.id));
+      });
+    }
     G.onEvent(function (e) {
       if (e.replay) return;
-      if (e.type === 'battle_start' && G.current() !== 'battle') G.toast(G.t('battleBegins'));
+      if (e.type === 'battle_start' && G.current() !== 'battle') {
+        G.toast(G.t('battleBegins'));
+        G.refresh().then(function () { G.drawBar(); });
+      }
       if (e.type === 'achievement' && G.showAchievementToast) {
         G.showAchievementToast({ id: e.id, title: { en: e.title, ja: e.titleJa || e.title }, tier: e.tier, sprite: e.sprite });
       }
@@ -19,16 +41,11 @@
         var menuOpen = document.querySelector('.talk-box');
         if (G.current() === 'town' && !(menuOpen && menuOpen.style.display !== 'none')) G.go('town'); else G.refresh();
       }
-      if (e.type === 'ask') G.refresh().then(function (s) { G.showAsk(s.asks.filter(function (a) { return a.id === e.ask; })[0]); });
-      if (e.type === 'answer') G.closeAsk(e.ask);
-      if (e.type === 'checkpoint') G.refresh().then(function (s) { if (G.showCheckpoint) G.showCheckpoint((s.checkpoints || []).filter(function (c) { return c.id === e.id; })[0] || e); });
-      if (e.type === 'checkpoint_end' && G.closeCheckpoint) G.closeCheckpoint();
+      if (e.type === 'ask' || e.type === 'checkpoint') questions(e.ask || e.id);
+      if (e.type === 'answer') { G.closeAsk(e.ask); questions(); }
+      if (e.type === 'checkpoint_end') { G.closeCheckpoint(e.id); questions(); }
     });
-    G.connect();
-    G.go('title').then(function () { 
-      // A page opened or reloaded mid-battle still shows what the battle is waiting for.
-      if (G.state.asks && G.state.asks.length) G.showAsk(G.state.asks[0]);
-      else if (G.state.checkpoints && G.state.checkpoints.length && G.showCheckpoint) G.showCheckpoint(G.state.checkpoints[0]);
-    });
+    G.connect(function () { unheard.clear(); questions(); });
+    G.go('title');
   });
 })();

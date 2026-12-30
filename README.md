@@ -82,11 +82,16 @@ fcrpg recruit Cass --adapter anthropic-api --job cleric --billing api
 fcrpg fund 5
 fcrpg request "Login crashes when the email field is empty"
 fcrpg battle q1
-fcrpg keep <battle-id>       # Treasure Vault: bring the changes into your project
+fcrpg vault <battle-id>      # See each goal and the next command
+fcrpg keep <battle-id> <key> # Bring the reviewed changes into your project
 fcrpg undo <battle-id>       # or throw them away
 ```
 
-Every battle runs in its own copy of the project. Nothing touches your folder until you choose Keep.
+Every battle runs in its own copy of the project. The Treasure Vault shows which checks passed and which goals need you to try something. Answer **Yes**, **No** or **Not yet** for each question. You can leave and come back. Only **Keep** brings the work into your project. **Save unfinished work** also brings the changes in, with a separate warning, and leaves later quests locked.
+
+If the project has moved on, choose **Check together** to try the listed checks on a private copy of the combined changes. Review that version again. A conflict or failed project safety check leaves your original draft in the Vault. If a goal needs another opinion, choose **Ask reviewers**. See the reviewers, cost and the exact text they will receive. Nothing goes out until you agree. Every reviewer must say Yes. You still answer your own questions and choose Keep separately. A changed draft needs fresh answers.
+
+In the terminal, use the latest key from `fcrpg vault <battle-id>`. Follow the printed command to recheck or answer one question with `fcrpg review <battle-id> <number> yes|no|later <key>`. Each answer gives you a new key. Use `fcrpg assess <battle-id> <key>` to preview a combined review. Repeat it with the printed single-use ticket to send it within five minutes. Practice is simulated. Connected reviews can use your subscription or Gold.
 
 ### Local development
 
@@ -127,6 +132,32 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 | M | Open the World Map |
 | P | Take a snapshot of the screen |
 
+## Pass a quest to a teammate
+
+In the **Quest Queue**, select a quest and open **Chronicle**. Choose the request lines and earlier quests to include. Review the files, then save a new folder. Give a teammate or coding agent the reviewed `Handoff.md`, or open the folder as its own vault in Obsidian and choose `Route.canvas`. The game sends nothing. Each battle, review and Keep still needs its usual checks. See [portable handoffs](docs/ARCHITECTURE.md#portable-chronicle).
+
+**Borrow a tactic for one battle.** Recruit a specialist, then choose a tactic in the War Room. Sable traces an input to its result. Bront starts with one small working feature. Nix repeats a failing example. Sol checks the limits. Pollen tries the steps as a new user. Tide plans how to go back safely. Your chosen team gets the instructions, including any connected coding agents. Leave the choice blank to fight as usual. The Vault asks what you checked. You still decide what to keep.
+
+**Team up for one quest.** Recruit both specialists, choose Relay in the War Room and pick two different workers. Under **Or pick a two-hero tactic**, choose **Stop repeat bugs** (Nix and Sol), **Trace and build** (Sable and Bront), or **Safe first try** (Pollen and Tide). Check the names beside steps 1 and 2. Extra help and cleanup are up to you. Your first worker sends a short note. The next worker checks it independently and starts fresh if the note is missing or uncertain. In the Vault, open the pair’s question to see how the handoff went. You decide whether to keep the work.
+
+**Want a suggestion?** The War Room can show which specialists fit the quest and why. For a login bug, Nix tries a blank email and Sol checks a filled one. Missing someone? Invite one free practice hero at a time, or skip the offer. When both have joined, choose **Use this pair** to borrow their tactic. You still choose who works, when to start and what to keep.
+
+**Who is on the next page?** Select **Monsters** at the Quest Board to browse all 16 creatures. Try **See attack** or use the arrow keys to browse. Each page suggests a way to check your work. No quest starts from the guide. The practice board has three pages.
+
+**Meet the practice heroes.** Open Guild Setup or the Tavern to see the four starters and four extra heroes. Choose a companion to see what they do before adding them. Switch to the specialists to meet six more heroes. Recruit one to unlock their questions at the Round Table. A fresh `fcrpg play --demo` has 16 enemies. Try sorting books with the Golem, speeding up photos with the Wyvern or building a calendar with the Dragon.
+
+**Take a look around.** Select **View scene** at the Tavern, Forge or Vault to see the whole room. Choose **Back** or press **Esc** to return to your work. For still scenes, turn on **Less movement** (or **Reduce motion**) in Settings.
+
+**Want more detailed artwork?** In this review build, the packaged game and Windows app start with classic artwork. You can keep playing offline as is. If you have the matching `.fcrpg-art` file (8.36 MB), open **Settings → Art pack → Choose file**. Pick the file, then choose **Yes, install**. To switch back, open **Art pack** and choose **Yes, remove**. Restart the game after either change. The game never downloads the pack. If you run from source, the extra art is already included. [Build or check a pack](docs/OFFLINE_ART.md).
+
+**New to the guild?** Pick **Beginner** on a fresh title screen or choose **Beginner** or **Apprentice** in Settings. Select **Help** in a room for the next step. To practise, add practice heroes in Guild Setup. If you already have real AI helpers, they stay connected. Check which hero you pick.
+
+At the Counter, choose **Yes, talk it over** to explore an idea at the Round Table or **No, I’m ready** to write a request. Read the goals and check the cost before you start. A hero asking to change files still needs your permission when the rules require it. You decide what to keep in the Vault.
+
+**Bring a reply back.** At Beginner or Apprentice, open **Quest list → Share a note**. Answer one question at a time. Save the copy, choose **Ask for a reply** and give your helper the request and the reviewed `Handoff.md`. In the same quest, choose **Replies → Bring back a reply**. Other levels use **Quest Queue → Chronicle** and **Reports**. Paste the completed reply or open its text file. Read it before saving.
+
+Review one idea at a time. Ask someone else to check it and record what they saw. You can save a private note, set it aside or come back later. A saved quest idea opens an editable draft. Choose how to check it, whether to finish the original quest first and whether to add it. Nothing starts automatically. See [the return format and limits](docs/ARCHITECTURE.md#returning-to-the-guild).
+
 ## The world in one table
 
 | Game | Reality |
@@ -155,7 +186,7 @@ See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided
 ## Credits
 
 - Pixel font: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by the DotGothic16 Project Authors, under the SIL Open Font License 1.1.
-- The art was made for this game with AI image tools and code ([how the characters were made](docs/character-art-journey.md)). It lives in `assets/generators/`, `assets/scenes/` and `assets/sprites/`.
+- The art was made for this game with AI image tools and code ([how the characters were made](docs/character-art-journey.md)). The source includes `assets/generators/`, `assets/scenes/`, `assets/sprites/` and the [Moonwatch paintings and character sheets](docs/OFFLINE_ART.md) in `src/web/art/`.
 - The game nods to the 16-bit RPGs that inspired it. It is not affiliated with or endorsed by their makers.
 
 ## Licence

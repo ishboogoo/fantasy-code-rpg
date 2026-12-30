@@ -2,7 +2,7 @@
 // Loaded after scenes.js; registers G.scenes.worldmap and a top-nav shortcut.
 (function () {
   var BIOME = {
-    town: ['#1c2c68', '#2a3c9c', '#c8a45c', '#f2c96b'],
+    town: ['#163853', '#286671', '#659473', '#b7cd75'],
     meadow: ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'],
     forest: ['#1a3a18', '#2c5020', '#4c8038', '#80b060'],
     marsh: ['#1a3a38', '#245858', '#3a7870', '#80b0a0'],
@@ -35,15 +35,19 @@
   }
 
   function drawCloud(ctx, x, y, tick, scale) {
-    var ox = ((tick / 6) | 0) % 8;
-    var s = Math.max(2, Math.round(2.4 * scale));
-    var blobs = [[-10, -2, 8, 4], [-4, -6, 10, 5], [4, -3, 9, 4], [-7, 1, 12, 4], [2, 2, 8, 3]];
-    blobs.forEach(function (b, i) {
-      ctx.fillStyle = i % 2 ? '#e0e8f0' : '#c5d0dc';
-      ctx.fillRect(x + (b[0] + (ox % 3) - 1) * s / 2, y + b[1] * s / 2, b[2] * s / 2, b[3] * s / 2);
-      ctx.fillStyle = '#6c7890';
-      ctx.fillRect(x + (b[0] + (ox % 3) - 1) * s / 2, y + (b[1] + b[3] - 1) * s / 2, b[2] * s / 2, Math.max(1, s / 2));
+    var k = Math.max(1, Math.min(2, Math.round(scale)));
+    var drift = Math.round(3 * Math.sin(tick / 11 + y));
+    ctx.save(); ctx.translate(x + drift, y); ctx.scale(k, k);
+    // Each puff has a lit rim and a cool shadow underneath.
+    [[7, 0, 5], [-9, 1, 4], [-4, 0, 6], [2, -2, 6], [0, 3, 4]].forEach(function (b) {
+      for (var i = -b[2]; i <= b[2]; i++) {
+        var half = Math.round(Math.sqrt(b[2] * b[2] - i * i));
+        ctx.fillStyle = i < -b[2] + 2 ? '#ffede2' : i < 0 ? '#b4cce5' : i < 3 ? '#8790bd' : '#625983';
+        ctx.fillRect(b[0] - half, b[1] + i, half * 2 + 1, 1);
+      }
     });
+    ctx.fillStyle = '#a8bad3'; ctx.fillRect(-14, 5, 10, 1); ctx.fillRect(4, 3, 13, 1);
+    ctx.restore();
   }
 
   function drawRoad(ctx, a, b, scale) {
@@ -59,12 +63,59 @@
     }
   }
 
-  function drawTownMark(ctx, x, y, scale) {
-    var s = Math.max(2, Math.round(2 * scale));
-    ctx.fillStyle = '#1c2c68'; ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 4 * s);
-    ctx.fillStyle = '#e8dcc4'; ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, s);
-    ctx.fillStyle = '#f2c96b'; ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
-    ctx.fillStyle = '#ffe090'; ctx.fillRect(x - 1, y - 3 * s, 2, s);
+  // Rows of turrets share a single foundation. The pennant follows the wind.
+  function drawTownMark(ctx, x, y, scale, tick) {
+    var k = Math.max(1, Math.min(2, Math.round(scale)));
+    ctx.save(); ctx.translate(x, y + 3); ctx.scale(k, k);
+    function block(u, v, w, h, color) { ctx.fillStyle = color; ctx.fillRect(u, v, w, h); }
+    block(-10, -2, 21, 4, '#182038');
+    block(-9, -8, 19, 8, '#655583');
+    block(-8, -7, 16, 6, '#ad92a1');
+    [-7, 7, 0].forEach(function (tower) {
+      var top = tower ? -10 : -14;
+      block(tower - 2, top, 5, -top, '#453966');
+      block(tower - 2, top, 3, -top, '#c9adac');
+      block(tower - 2, top, 1, -top, '#ffdfa3');
+      block(tower, top + 1, 1, 3, '#ffdf66');
+      for (var i = 0; i <= 3; i++) {
+        block(tower - i, top - 7 + i * 2, i * 2 + 1, 2, '#1a214f');
+        block(tower - i, top - 7 + i * 2, 1 + i, 1, '#5997cf');
+      }
+      block(tower, top - 8, 1, 1, '#ffe090');
+    });
+    block(-2, -4, 5, 5, '#1a1328');
+    block(-1, -5, 3, 2, '#1a1328');
+    block(-1, -3, 3, 4, '#da7637');
+    block(0, -25, 1, 4, '#ffe090');
+    block(1, -25, 3, 3, '#bd2449');
+    block(3, -25 + Math.round(Math.sin(tick / 3)), 3, 2, '#ff6a50');
+    ctx.restore();
+  }
+
+  // Keep details in world coordinates so they stay put as the camera pans.
+  function landmarks(ctx, t, point, zoom) {
+    if (!t.unlocked) return;
+    var p = BIOME[t.biome] || BIOME.meadow;
+    var trees = ['forest', 'meadow', 'town', 'marsh'].includes(t.biome);
+    for (var i = 0; i < 32; i++) {
+      var a = 2.4 * i + t.level, d = 24 + (i * 19 % 26);
+      var x = Math.round(point.x + Math.cos(a) * d * zoom);
+      var y = Math.round(point.y + Math.sin(a) * d * zoom);
+      if (x < -10 || y < -10 || x > ctx.canvas.width + 10 || y > ctx.canvas.height + 20) continue;
+      var k = Math.max(1, Math.round(zoom * (i % 5 ? 0.9 : 1.3)));
+      ctx.fillStyle = p[0]; ctx.fillRect(x - 2 * k, y, 6 * k, k);
+      if (i % 3 && t.biome !== 'forest') {
+        ctx.fillStyle = p[3]; ctx.fillRect(x, y - k, k, k);
+        continue;
+      }
+      for (var j = 0; j < 6; j++) {
+        var offset = (trees ? [0, 1, 2, 1, 2, 3][j] : j) * k;
+        ctx.fillStyle = trees ? '#18333a' : p[0];
+        ctx.fillRect(x - offset, y - (6 - j) * k, offset * 2 + k, k);
+        ctx.fillStyle = trees ? (j < 2 ? '#a5d078' : '#38734b') : (j < 2 ? p[3] : p[1]);
+        ctx.fillRect(x - offset, y - (6 - j) * k, offset + k, k);
+      }
+    }
   }
 
   function blitGuardian(ctx, spr, x, y, scale) {
@@ -79,7 +130,7 @@
     }
   }
 
-  function paintMap(ctx, map, cam, tick, sprites) {
+  function paintTerrain(ctx, map, cam, waves) {
     var p = painter(ctx);
     var W = ctx.canvas.width, H = ctx.canvas.height;
     var scale = cam.zoom;
@@ -90,22 +141,33 @@
       var hit = biomeAt(map, wx, wy);
       var t = hit.node;
       var reach = 52 + (t && t.level ? t.level * 1.6 : 0);
-      if (!t || hit.dist > reach + 18) {
-        ctx.fillStyle = p.dith(sx, sy, 0.35) ? '#142070' : '#0a1148';
+      // Broken headlands, pale foamy surf, turquoise shallows and deep water.
+      var r = hit.dist - reach + 4 * Math.sin(wx / 8) * Math.sin(wy / 6) + 2 * Math.sin((wx - wy) / 3);
+      if (!t || r > 4) {
+        var sea = Math.sin(wy * 0.75 + Math.sin(wx / 7)) + Math.cos((wx + wy) / 15);
+        ctx.fillStyle = r < 6 ? '#b8e5cf' : r < 10 ? '#409aac' : r < 16 ? '#256790'
+          : sea > 1.2 ? '#264986' : sea > 0 ? '#18376c' : '#112859';
+        if (r > 13 && (Math.floor(wx) * 17 + Math.floor(wy) * 23) % 439 === 0) waves.push([sx, sy]);
         ctx.fillRect(sx, sy, 1, 1);
         continue;
       }
       var pal = BIOME[t.biome] || BIOME.meadow;
-      var edge = hit.dist / reach;
+      var hills = Math.sin(wx / 7 + wy / 9) + Math.cos(wy / 4 - wx / 10);
+      var edge = (hit.dist + hills * 5) / reach;
       var c = pal[1];
       if (edge < 0.45) c = pal[2];
       else if (edge > 0.82) c = pal[0];
       if (p.dith(Math.floor(wx), Math.floor(wy), 0.22 + edge * 0.2)) c = pal[edge < 0.5 ? 2 : 1];
-      if (t.fog && !t.unlocked) c = p.dith(sx, sy, 0.5) ? '#3a3450' : '#1a1428';
+      if (r > 1) c = '#ab8962';
+      if (t.fog && !t.unlocked) {
+        var mist = Math.sin(wy * 0.32 + Math.sin(wx / 12)) + Math.cos(wy / 7 + wx / 19);
+        c = mist > 1.3 ? '#544674' : mist > 0 ? '#3c335e' : mist < -1.4 ? '#221b3e' : '#302747';
+      }
       ctx.fillStyle = c;
       ctx.fillRect(sx, sy, 1, 1);
     }
     function toScreen(pt) { return { x: Math.round((pt.x - cam.x) * scale), y: Math.round((pt.y - cam.y) * scale) }; }
+    map.territories.forEach(function (t) { landmarks(ctx, t, toScreen(t), scale); });
     var drawn = {};
     map.territories.forEach(function (t) {
       (t.connectedTo || []).forEach(function (id) {
@@ -117,12 +179,29 @@
         drawRoad(ctx, toScreen(t), toScreen(o), scale);
       });
     });
+  }
+
+  function paintMap(ctx, map, cam, tick, sprites, cache) {
+    if (cache.map !== map || cache.x !== cam.x || cache.y !== cam.y || cache.zoom !== cam.zoom) {
+      cache.waves = [];
+      paintTerrain(cache.cv.getContext('2d'), map, cam, cache.waves);
+      cache.map = map; cache.x = cam.x; cache.y = cam.y; cache.zoom = cam.zoom;
+    }
+    ctx.drawImage(cache.cv, 0, 0);
+    cache.waves.forEach(function (w, i) {
+      var a = Math.sin(tick / 6 + i * 13);
+      if (a < 0) return;
+      ctx.fillStyle = a > 0.94 ? '#89cfde' : '#3c6fa0';
+      ctx.fillRect(w[0] + Math.round(a * 2), w[1], 1 + i % 4, 1);
+    });
+    var W = ctx.canvas.width, H = ctx.canvas.height, scale = cam.zoom;
+    function toScreen(pt) { return { x: Math.round((pt.x - cam.x) * scale), y: Math.round((pt.y - cam.y) * scale) }; }
     map.territories.forEach(function (t) {
       var s = toScreen(t);
       if (s.x < -30 || s.y < -30 || s.x > W + 30 || s.y > H + 30) return;
       if (t.fog && !t.unlocked) { drawCloud(ctx, s.x, s.y, tick, scale); return; }
       if (!t.unlocked) return;
-      if (t.id === 'guild-town') { drawTownMark(ctx, s.x, s.y, scale); return; }
+      if (t.id === 'guild-town') { drawTownMark(ctx, s.x, s.y, scale, tick); return; }
       var spr = sprites[t.id];
       if (spr) blitGuardian(ctx, spr, s.x, s.y + 2, scale);
       else { ctx.fillStyle = '#ffe090'; ctx.fillRect(s.x - 2, s.y - 2, 4, 4); }
@@ -136,11 +215,17 @@
     var here = map.territories.filter(function (t) { return t.id === map.current; })[0];
     if (here) {
       var m = toScreen(here);
-      var bob = (tick % 20 < 10) ? 0 : 1;
+      var bob = Math.round(1.3 * Math.sin(tick / 3));
+      if (here.id === 'guild-town') bob += 25 * Math.max(1, Math.min(2, Math.round(scale))) - 17;
+      ctx.fillStyle = '#2a1834';
+      ctx.fillRect(m.x - 3, m.y - 25 - bob, 7, 6);
+      ctx.fillRect(m.x - 1, m.y - 19 - bob, 3, 3);
       ctx.fillStyle = '#ffe090';
-      ctx.fillRect(m.x - 1, m.y - 22 - bob, 3, 5);
+      ctx.fillRect(m.x - 2, m.y - 24 - bob, 5, 4);
+      ctx.fillRect(m.x - 1, m.y - 20 - bob, 3, 1);
+      ctx.fillRect(m.x, m.y - 19 - bob, 1, 2);
       ctx.fillStyle = '#fff6d0';
-      ctx.fillRect(m.x, m.y - 23 - bob, 1, 2);
+      ctx.fillRect(m.x - 1, m.y - 23 - bob, 2, 2);
     }
   }
 
@@ -227,10 +312,10 @@
       cam.y = node.y - cv.height / (2 * cam.zoom);
     }
 
-    function draw() { paintMap(ctx, map, cam, tick++, sprites); }
-    draw();
-    var timer = setInterval(draw, G.reduceMotion() ? 800 : 120);
-    G.cleanup(function () { clearInterval(timer); });
+    var cache = { cv: el('canvas') };
+    cache.cv.width = cv.width; cache.cv.height = cv.height;
+    function draw() { paintMap(ctx, map, cam, tick, sprites, cache); }
+    G.animateArt(cv, function (_, seconds) { tick = Math.floor(seconds * 8); draw(); }, 8);
 
     function fillDetail(node) {
       selected = node;
@@ -244,13 +329,22 @@
       detail.appendChild(el('div', '', t('mapQuests') + ': ' + node.questsCleared + '/' + node.questsTotal));
       detail.appendChild(el('div', node.cleared ? 'gold' : 'quiet', node.cleared ? t('mapCleared') : node.unlocked ? t('mapExplored') : t('mapFogged')));
       if (node.unlocked && sprites[node.id]) {
-        var pic = G.paint(el('canvas', 'px'), sprites[node.id], 2, false);
+        var pic = /^(slime|goblin|orc|golem|wyvern|lich|mimic|dragon)$/.test(node.guardianKind)
+          ? G.foeCanvas({ kind: node.guardianKind, id: node.id, stage: node.cleared ? 0 : 1 }, 2)
+          : G.paint(el('canvas', 'px'), sprites[node.id], 2, false);
         pic.style.margin = '8px 0';
         detail.appendChild(pic);
       }
       var items = [];
       if (node.unlocked) {
-        items.push({ label: t('mapVenture'), action: function () { venture(node); } });
+        var next = 'mapVenture';
+        if (G.guided()) {
+          var quest = node.questHook && G.quest(node.questHook);
+          next = !quest ? 'sideGuide.newQuest' : !G.isOpen(quest) ? 'sideGuide.showBoard'
+            : quest.questions && quest.questions.length ? 'sideGuide.answers' : 'sideGuide.seePlan';
+          detail.appendChild(el('div', 'quiet', t('sideGuide.mapHelp')));
+        }
+        items.push({ label: t(next), action: function () { venture(node); } });
         items.push({ label: t('mapSetMarker'), action: function () {
           G.api('/api/world-map/select', { id: node.id }).then(function (next) {
             map = next; G.toast(t('mapMarkerSet', { name: territoryName(node) })); fillDetail(node); draw();

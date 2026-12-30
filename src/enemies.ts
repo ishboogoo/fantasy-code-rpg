@@ -46,6 +46,8 @@ export function pendingReview(world: World, enemyId: string): BattleReport | und
  * count once you Keep.
  */
 export function keptVictory(b: BattleReport): boolean {
+  if (b.handoff?.needsVerification || b.vault?.partial) return false;
+  if (b.vault && b.awaitingYou?.some(id => !b.vault?.answers.some(a => a.id === id && a.answer === "yes"))) return false;
   if (b.review === "undone" || b.review === "pending") return false;
   if (b.verdict.outcome !== "victory") return false;
   if (b.awaitingYou?.length && b.review !== "kept") return false;

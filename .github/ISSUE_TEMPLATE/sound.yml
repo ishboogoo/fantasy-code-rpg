@@ -1,0 +1,44 @@
+name: "🎵 Sound, music or scene idea"
+description: Suggest a cue, describe a scene or propose an original contribution
+title: "[Sound] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with words. A recording or knowledge of code is optional.
+        English and Japanese are welcome. 日本語での提案も歓迎します。
+        Please leave out private project details, account information and credentials.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What would you like to contribute?
+      options:
+        - A scene or sound idea
+        - An original effect
+        - Original background music
+        - Feedback on timing, volume or accessibility
+        - Code for an existing cue
+    validations:
+      required: true
+  - type: textarea
+    id: moment
+    attributes:
+      label: What is the player doing?
+      description: Name the scene, the action and what the player should understand or feel.
+      placeholder: In the Vault, I want to hear one gentle knock when the reviewers need my decision.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: When should it play, stop or stay quiet?
+      description: Include the visual cue for people playing without sound. For a bug, include steps and settings.
+  - type: textarea
+    id: original
+    attributes:
+      label: If you are offering original work, who made it?
+      description: Include author credit, license, duration, file size, loop points and any sources. CC0 or CC BY 4.0 preferred. Please share a proposal first. Leave out executables, installers and private links.
+  - type: markdown
+    attributes:
+      value: |
+        This starts a discussion. A maintainer reviews originality, rights and fit before inclusion. Code and assets go through the normal pull request and testing process.

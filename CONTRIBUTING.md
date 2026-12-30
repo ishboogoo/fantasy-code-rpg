@@ -2,6 +2,8 @@
 
 Welcome, adventurer. Fantasy Code RPG is built in the open, and every kind of contributor is a party member we need: coders, game designers, pixel artists, chiptune composers, writers, and people who just try it and report what broke.
 
+For starter ideas, original sound submissions and feedback in English or Japanese, open the [community playbook](docs/COMMUNITY_PLAYBOOK.md).
+
 ## Four ways to help
 
 Explore the [open campaign ideas](docs/GUILD_BOARD.md) or suggest a new one. To share a task with another person or coding agent, use the [working agreement](docs/COOPERATION.md) and [task card](docs/TASK_CARD.md).

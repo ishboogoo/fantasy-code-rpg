@@ -5,9 +5,9 @@
 
 import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
 import { runGit } from "./git.ts";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { homedir } from "node:os";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { InstanceInfo } from "./types.ts";
 
 const GIT_ID = ["-c", "user.name=Fantasy Code RPG", "-c", "user.email=fcrpg@localhost", "-c", "commit.gpgsign=false"];
@@ -110,30 +110,110 @@ export async function changes(inst: InstanceInfo): Promise<{ files: string[]; st
   return { files, stat };
 }
 
-/**
- * Keep: bring the battle's changes into your project. Uses a fast-forward when your branch
- * hasn't moved, otherwise a merge commit. Refuses if your working folder has uncommitted
- * changes to the same files, so nothing of yours is ever overwritten.
- */
-export async function keep(projectDir: string, inst: InstanceInfo): Promise<string> {
-  const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  if (!inst.savePoints.length) { await discard(root, inst); return "Nothing to keep: the battle changed no files."; }
-  const ff = await git(root, "merge", "--ff-only", "-q", inst.branch);
-  if (ff.code !== 0) {
-    const m = await git(root, ...GIT_ID, "merge", "--no-ff", "-q", "-m", `Keep ${inst.branch}`, inst.branch);
-    if (m.code !== 0) {
-      await git(root, "merge", "--abort");
-      throw new Error(`Couldn't bring the changes in automatically: ${m.err || m.out}. Your project is unchanged; the battle's work is still on branch ${inst.branch}.`);
-    }
-  }
-  await discard(root, inst, false);
-  return `Kept: ${inst.savePoints.length} save point(s) merged from ${inst.branch}.`;
+const changedDraft = "Couldn't check the original draft. It may have changed or gone missing.";
+const changedProject = "The project changed again. Review the combined draft before keeping it.";
+const dirtyProject = "Save or set aside your edits to the project before you continue.";
+const sha = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+async function requireClean(dir: string, message: string) {
+  // Include staged edits. Untracked notes and the guild's own files can stay.
+  const status = await git(dir, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=untracked");
+  if (status.code || status.out) throw new Error(message);
 }
 
-/** Undo: throw the battle's copy away. Your project never saw the changes. */
-export async function discard(projectDir: string, inst: InstanceInfo, deleteBranch = true): Promise<void> {
+function recordedTip(inst: InstanceInfo) {
+  if (!Array.isArray(inst.savePoints) || !inst.savePoints.every(s => sha.test(s)) ||
+      !sha.test(inst.base) || !/^fcrpg\/[a-zA-Z0-9_-]+$/.test(inst.branch)) throw new Error(changedDraft);
+  return inst.savePoints.at(-1) ?? inst.base;
+}
+
+async function registered(root: string, inst: InstanceInfo, tip: string) {
+  if (resolve(inst.path) === resolve(root) || !existsSync(join(inst.path, ".git"))) return false;
+  const list = await git(root, "worktree", "list", "--porcelain", "-z");
+  return !list.code && list.out.split("\0\0").some(entry => {
+    const lines = entry.split("\0");
+    return lines[0].startsWith("worktree ") && resolve(lines[0].slice(9)) === resolve(inst.path) &&
+      lines.includes("branch refs/heads/" + inst.branch) && lines.includes("HEAD " + tip);
+  });
+}
+
+async function verifiedDraft(projectDir: string, inst: InstanceInfo) {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  await git(root, "worktree", "remove", "--force", inst.path);
-  await git(root, "worktree", "prune");
-  await git(root, "branch", deleteBranch ? "-D" : "-d", inst.branch);
+  const tip = recordedTip(inst);
+  if ((await git(root, "merge-base", "--is-ancestor", inst.base, tip)).code) throw new Error(changedDraft);
+  // A review with no save points can outlive its already discarded worktree.
+  const present = existsSync(inst.path);
+  if (inst.savePoints.length || present) {
+    if (!present || !await registered(root, inst, tip)) throw new Error(changedDraft);
+    await requireClean(inst.path, changedDraft);
+  }
+  await requireClean(root, dirtyProject);
+  const head = await must(root, "rev-parse", "--verify", "HEAD");
+  return { root, head, tip, present };
+}
+
+/** Inspect the exact version the player selected. A moving branch is never proof. */
+export async function integrationState(projectDir: string, inst: InstanceInfo): Promise<"current" | "moved"> {
+  return (await verifiedDraft(projectDir, inst)).head === inst.base ? "current" : "moved";
+}
+
+/** Prepare a separate candidate for review. Keep both histories and leave the
+ * selected draft available, including when Git cannot put the changes together. */
+export async function combineInstance(projectDir: string, inst: InstanceInfo): Promise<InstanceInfo> {
+  const { root, head, tip } = await verifiedDraft(projectDir, inst);
+  const id = "review-" + randomUUID();
+  const copy = await createInstance(root, id);
+  try {
+    if (head !== copy.base) throw new Error(changedProject);
+    if (inst.savePoints.length) {
+      const merged = await git(copy.path, ...GIT_ID, "merge", "--no-ff", "--no-autostash", "--no-squash",
+        "-q", "-m", "fcrpg: combine the reviewed changes", tip);
+      if (merged.code) {
+        await git(copy.path, "merge", "--abort");
+        throw new Error("These changes conflict with your project. Your original draft is still in the Vault.");
+      }
+      const revision = await must(copy.path, "rev-parse", "HEAD");
+      if ((await git(root, "merge-base", "--is-ancestor", tip, revision)).code) throw new Error(changedDraft);
+      if (revision !== copy.base) copy.savePoints.push(revision);
+    }
+    if (await integrationState(root, copy) !== "current") throw new Error(changedProject);
+    return copy;
+  } catch (err) {
+    await discard(root, copy);
+    throw err;
+  }
+}
+
+/** No automatic merging, stashing, or overwriting ignored files. A failed Keep
+ * leaves the private draft available for the player's next decision. */
+export async function keepVerified(projectDir: string, inst: InstanceInfo): Promise<string> {
+  const { root, head, tip, present } = await verifiedDraft(projectDir, inst);
+  if (head !== inst.base) throw new Error(changedProject);
+  if (tip !== head) {
+    const ff = await git(root, "merge", "--ff-only", "--no-autostash", "--no-squash", "--no-overwrite-ignore", "-q", tip);
+    if (ff.code) throw new Error("Git could not keep this draft. Check for files in the way and try again.");
+    if (await must(root, "rev-parse", "HEAD") !== tip) throw new Error(changedProject);
+  }
+  if (present) await discard(root, inst, false);
+  return inst.savePoints.length ? `Kept: ${inst.savePoints.length} save point(s) merged from ${inst.branch}.` : "Confirmed.";
+}
+
+// Existing callers also need a verified fast-forward. Never merge a moving branch here.
+export { keepVerified as keep };
+
+/** Retire only the recorded, unchanged copy. The player may have continued
+ * editing an earlier draft while reviewing its replacement. Even ignored
+ * notes must survive: Git's ordinary worktree removal can delete them. */
+export async function discard(projectDir: string, inst: InstanceInfo, deleteBranch = true): Promise<void> {
+  try {
+    const root = await must(projectDir, "rev-parse", "--show-toplevel");
+    const tip = recordedTip(inst);
+    if (!await registered(root, inst, tip)) return;
+    const status = await git(inst.path, "status", "--porcelain", "--untracked-files=normal", "--ignored", "--ignore-submodules=none");
+    if (status.code || status.out) return;
+    if ((await git(root, "worktree", "remove", inst.path)).code) return;
+    if (!deleteBranch && (await git(root, "merge-base", "--is-ancestor", tip, "HEAD")).code) return;
+    // Compare-and-delete: a new commit since the check keeps its branch.
+    await git(root, "update-ref", "--no-deref", "-d", "refs/heads/" + inst.branch, tip);
+  } catch { /* Cleanup cannot invalidate a successful Keep. Leave uncertain copies alone. */ }
 }

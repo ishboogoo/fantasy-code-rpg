@@ -112,7 +112,15 @@
     var started = 0;
     var Ctor = opts.AudioContext || AudioCtor(host);
 
-    function gainValue() { return enabled ? (VOL[volume] || VOL.med) : 0; }
+    var mix = 1;
+    function gainValue() { return enabled ? mix * (VOL[volume] || VOL.med) : 0; }
+    // A temporary scene mix never writes the player's volume preference.
+    function setMix(value) {
+      if (mix === value) return;
+      mix = value;
+      if (master && master.gain.setTargetAtTime) master.gain.setTargetAtTime(gainValue(), ctx.currentTime, .09);
+      else applyGain();
+    }
 
     function applyGain() {
       if (!master) return;
@@ -230,6 +238,7 @@
       unlock: unlock,
       setEnabled: setEnabled,
       setVolume: setVolume,
+      setMix: setMix,
       enabled: function () { return enabled; },
       volume: function () { return volume; },
       gain: gainValue,

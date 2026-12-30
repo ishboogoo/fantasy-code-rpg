@@ -3,6 +3,14 @@
 
 export type Tier = 0 | 1 | 2 | 3 | 4;
 export type JobLine = "fighter" | "mage" | "cleric" | "thief" | "bard";
+/** Optional practice specialty for planning and in-battle tactics. Permissions and combat still use the base job. */
+export type Specialty = "cartographer" | "mason" | "tracker" | "sentinel" | "herald" | "navigator";
+export type Synergy = "regression" | "blueprint" | "launch";
+export interface Pairing {
+  first: string;
+  second: string;
+  state: "waiting" | "delivered" | "unconfirmed" | "missing" | "stale" | "interrupted";
+}
 export type EnemyKind = "slime" | "goblin" | "orc" | "golem" | "wyvern" | "lich" | "mimic" | "dragon";
 /** The six kinds of work. Sets default party, formation, budget and what counts as proof. See src/quests.ts. */
 export type QuestType = "build" | "fix" | "improve" | "explore" | "maintain" | "write";
@@ -26,6 +34,7 @@ export interface Character {
   /** Extra adapter config: command for shell, baseUrl for openai-compatible, etc. */
   adapterConfig?: Record<string, string>;
   job: JobLine;
+  specialty?: Specialty;
   tier: Tier;
   level: number;
   xp: number;           // XP accumulated toward the next level
@@ -64,6 +73,8 @@ export interface Career {
 
 export interface Criterion {
   id: string;
+  /** Chosen by the player. The owner still needs a seat in the fighting party. */
+  owner?: string;
   description: string;
   /** Optional shell command whose exit code 0 proves the criterion. */
   check?: string;
@@ -103,6 +114,10 @@ export interface Enemy {
   notes?: PageNote[];
   /** You closed the quest without a winning battle: done, or dropped. */
   closed?: "done" | "dropped";
+  /** Quest IDs whose kept victories must be available before dispatch. */
+  requires?: string[];
+  /** A reviewed Tavern chain. Only an opaque deduplication key and position survive. */
+  expedition?: { key: string; step: number; count: number };
   /** The request in your own words, as given at the Guild Counter. */
   request?: string;
   /** Where the quest came from, such as a GitHub issue URL. */
@@ -188,6 +203,13 @@ export interface PageLook {
 export interface PageNote { page: string; text: string; x?: number; y?: number; near?: string; picture?: string }
 
 export interface BattleReport {
+  /** The player’s choice for this fight only. It has no bearing on proof. */
+  tactic?: Specialty;
+  synergy?: Synergy;
+  pairing?: Pairing;
+  /** Optional for saves made before turn handoffs. */
+  handoff?: import("./memory.ts").Handoff;
+  proposed?: import("./memory.ts").Debrief;
   id: string;
   enemyId: string;
   /** The monster fought, so repeat Slime kills can pay less. */
@@ -199,6 +221,9 @@ export interface BattleReport {
   alternate?: InstanceInfo;
   /** Whose work is in the kept copy (Pincer: the chosen approach; Siege: the parts that joined). Missing = the whole party. */
   contributors?: string[];
+  /** Everyone who worked on this result across revisions, including cleanup
+   * and alternative approaches. They cannot judge, regardless of XP shares. */
+  participants?: string[];
   /** Pincer: whose work is in the other approach. */
   alternateBy?: string[];
   formation?: Formation;
@@ -208,7 +233,11 @@ export interface BattleReport {
   review?: "pending" | "kept" | "undone" | "nothing";
   /** Victory conditions this battle newly met, so an undo can reopen exactly those. */
   newlyMet?: string[];
-  /** Conditions only you can prove; they are met when you Keep the result. */
+  /** Command checks that passed before this draft and its revisions. Undo restores them. */
+  previouslyPassed?: string[];
+  /** The player's individual answers and, if needed, an isolated combined draft. */
+  vault?: import("./vault.ts").VaultRecord;
+  /** Goals requiring a separate answer before this work counts as finished. */
   awaitingYou?: string[];
   party: Array<{ characterId: string; share: number }>;
   costGold: number;
@@ -310,6 +339,8 @@ export interface World {
   enemies: Enemy[];
   treasury: { gold: number; spent: number };
   battles: BattleReport[];
+  /** Unfinished work is never a verdict or a Vault approval. */
+  recoveries?: import("./recovery.ts").Interrupted[];
   /** Times you chose a different lead than the Council suggested. The Ledger learns your preferences from them. */
   choices?: Array<{ questType: QuestType; chosen: string; over: string; at: string }>;
   /** Party Rally gauge, 0–100. */
@@ -339,6 +370,7 @@ export type Formation = "relay" | "pincer" | "siege";
 /** One part of a Siege: a name, the victory conditions it covers, and optionally the hero who takes it. */
 export interface SiegePart {
   id: string;
+  after?: string[];
   name: string;
   criteria: string[];
   hero?: string;

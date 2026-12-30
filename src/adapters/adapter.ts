@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { posix as posixPath, win32 as winPath } from "node:path";
 import { withoutSavedKeys } from "../keys.ts";
-import type { AdapterKind, Character, Permissions } from "../types.ts";
+import type { AdapterKind, Character, Permissions, Specialty, Synergy } from "../types.ts";
 
 // Windows looks in the current folder before the PATH. A project must never supply git, Claude Code or any other program.
 if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -24,10 +24,16 @@ export interface AdapterRequest {
   home?: string;
   /** The quest being fought, so the stop hook knows which checks to run. */
   questId?: string;
+  /** Optional worker approach chosen by the player. Grants no permissions. */
+  tactic?: Specialty;
+  /** Only the opening worker simulates a paired report in practice. */
+  synergy?: Synergy;
   /** Siege: the conditions this hero's part covers; the stop gate only checks these. */
   criteria?: string[];
   /** Read-only desk work (Clerk, Scout, Planner, judges): never asks to go beyond reading. */
   desk?: boolean;
+  /** One text-only Tavern reply. Never follow a redirect to another recipient. */
+  tavernTokens?: number;
   /** The commit the battle started from, given to checks as FCRPG_BASE ("what changed" = git diff against it). */
   base?: string;
 }

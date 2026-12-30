@@ -27,6 +27,13 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Verify Codex sandbox flags | 🟢 | Checked against Codex CLI 0.179.0 `codex exec --help` |
 | ✅ Verify Gemini CLI approval-mode flags | 🟢 | Checked against Gemini CLI 0.74.1 `gemini --help` |
 | ✅ Git **worktree per battle**, save point per turn, `keep` / `undo` | 🐗 | Done in v0.2, including one copy per hero for Pincer and Siege |
+| Guild coordination and independent review | 🐗 | Watch from a second session, preserve the first answer, protect pending Vault results and keep helpers and past contributors out of judging. |
+| Shared memory and quest handoffs | 🐗 | Inspect handoffs in the Vault or with `fcrpg brief`. Keep the diary, carry current evidence through revisions and teach lessons after Keep. |
+| Delegation and dependencies | 🐗 | Set owners and prerequisites in the War Room. Relay directs requests to the owner. Siege waits for the declared inputs and shows blocked work at review. |
+| Quest Queue | 🐗 | Link quests on the Quest Board, see which work is ready, and carry kept inputs to the next team. The player chooses each launch. |
+| Tavern quest chains | 🐗 | Propose a route from pins, edit the dependencies, assign available specialists and set review checkpoints. Confirm the proposal once to queue it. Approve and launch each quest separately. |
+| Provider compatibility in the Tavern | 🐗 | See a hero's current abilities and choose an exact connection. Local substitutes cover Relay across all seven adapters. Live provider trials are still pending. |
+| Interrupted battles in the Treasure Vault | 🐗 | Inspect a saved Relay turn or joined Siege parts and their costs. Choose a Relay hero or continue the original Siege assignments after fresh checks. Other formations, revisions and work in place can be set aside. |
 | ✅ **Quest types** and proof per victory condition | 👺 | `src/quests.ts` |
 | ✅ **The Council**, seats 1–2 (Law, Ledger) with decision records and outcomes | 🐗 | `src/council.ts`, `src/ledger.ts` |
 | ✅ Council seat 3: **the Seer** (`fcrpg seer <hero>`, asked 3×, unanimous only) | 👺 | Done. Outside services (Jev, Arch-Router) can still plug into this seat; see docs/DESIGN_PLAN.md §8–9 |
@@ -44,8 +51,28 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 
 | Quest | Size | Notes |
 |---|---|---|
+| **Tavern Round Table** | 🐗 | Offline planning, private notebooks, editable diagrams, mockups and manual walkthroughs, optional specialist proposals, per-question sharing and Gold controls, and an editable handoff to the Counter. Local stand-ins cover the invitation flow. Live provider trials remain pending. |
 | ✅ **Walk around Guild Town** (headline of 0.3): your party leader is a sprite you walk through town Chrono Trigger-style, the party follows, doors open as you walk in; arrows, WASD, mouse-click to walk there. The building cursor stays as the accessible shortcut | 🐲 | Asked for by the maintainer after the first real playthrough |
-| **Chronicle MCP server** (`lore_get`, `lore_add`, `scroll_read`, `scroll_append`, `party_status`) | 🐗 | Lets every MCP-capable CLI share context mid-battle |
+| **Portable Chronicle** | 🐗 | Select excerpts and prerequisites, inspect every file and save a new Markdown and JSON Canvas folder. Share a reviewed brief across agents using files or an optional MCP resource alongside read-only `party_status`. No automatic sync, account setup or write tools. |
+| **Borrow a specialist’s tactic** | 🟢 | The War Room offers six approaches to a new battle. Each worker gets a starting point and a handoff request. Review the result in the Vault. |
+| **Pair two specialist tactics** | 🟢 | The first two Relay workers can reproduce and guard against a bug, trace and build a small feature, or test a first run and plan recovery. Review the handoff in the Vault. |
+| **Hear the guild at work** | 🟢 | Watch the lantern, bow and shield, follow specialist handoffs and see what a quiet hero did last. Hear every move or just requests for help. Keep a confirmed win to celebrate and see any ready follow-up. [Try the cue sheet](docs/GAMEPLAY_SOUND.md). |
+| **Town tabby** | 🟢 | The tabby crouches, chases a firefly and lands in both directions, with a still pose when motion is off. |
+| **Ask for a new opinion in the Vault** | 🟢 | Preview a combined copy, see who can check it and what it costs, then ask once. Only unanimous evidence plus the player's own answers and Keep can open a follow-up. |
+| **Check the combined project** | 🟢 | When the project changes, try the draft with the latest work in a private copy. Keep the exact version you reviewed before the next quest can open. |
+| **Review safely across windows** | 🟢 | A changed plan asks you to reopen the War Room. An interrupted review shows who answered and who may have charged you. The alternate in a tied Pincer gets its own safety check. Only settled work can earn more permissions. The Vault leaves edited copies and local notes in place. Find preserved copies with `git worktree list`. |
+| **Review one goal at a time** | 🟢 | See checks and independent votes, answer each question, come back later or explicitly save unfinished work without unlocking a follow-up. |
+| **Find the missing specialists** | 🟢 | See what each teacher adds. Invite either for free or skip both. Keep working with the same heroes and leave an independent reviewer available. |
+| **Check the current draft** | 🟢 | Give each goal a separate result and repeat earlier command checks on retries. Conflicting results hold back the next quest. |
+| **Suggest a pair in the War Room** | 🟢 | See why two recruited specialists fit this quest. Borrow their tactic, pick another or continue without one. |
+| **Monster guide and specialist guests** | 🟢 | Three practice board pages cover 16 species. Browse Monsters to see an attack and a useful check. Each new fight clears old results. Meet six optional specialists at the Tavern and bring their questions to the Round Table. |
+| **Meet the practice party** | 🟢 | See eight heroes in Setup and the Tavern. Add extra practice heroes one at a time. A fresh demo offers six different foes. |
+| **Offline art pack** | 🟢 | Play with classic artwork or add detailed rooms and characters from a local file. Confirm the change in Settings and restart. [Build a pack and compare both versions](docs/OFFLINE_ART.md). |
+| **Moonwatch after dark** | 🟢 | Watch the smith strike the blade, see your party in the hall and follow a spell in the arena. Use View scene where available, or turn on reduced motion for still artwork. |
+| **First trip through the guild** | 🟢 | Try Beginner or Apprentice in English or Japanese. Ask for help in any room, practise with simulated heroes and review what happens before sharing or starting work. |
+| **Moonwatch at night** | 🟢 | A moonlit Quest Board and Vault, a candlelit planning table, a route map and a working smithy introduce each activity. |
+| **Return to the guild** | 🐗 | Receive findings with evidence, questions and quest ideas from an outside helper. Record a second opinion before keeping a private note. Review one edited follow-up before adding it unapproved. |
+| **Guided choices** | 🐗 | Beginner and Apprentice get plain questions for sharing, replies and follow-ups, with shorter explanations across the quest list, Tavern, party, permissions and Vault. |
 | ✅ Codex and Gemini gatekeepers via their hook systems | 🐗 | `src/hooks.ts`. Verify on real installs (see VERIFY notes) |
 | Runtime adapters: wrap Claw Orchestrator or ORCH | 🐗 | Inherit their engines and cost ledgers |
 | ✅ Quests from GitHub issues (`import github`) | 👺 | Linear, Notion and others through MCP connectors |
@@ -60,7 +87,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ **Page Check** and **Picture Notes** at the Treasure Vault | 🐗 | Heroes see the pages they make; you can write on the picture |
 | ✅ Heroes can run a quest's own checks while working | 👺 | `fcrpg check 2`; the final check still decides |
 | ✅ Mass-deletion alarm before Keep | 👺 | A second yes when a battle takes many files away |
-| ✅ Guild pane beside the Claude Code chat | 👺 | Shows the guild; it does not answer heroes |
+| Guild pane beside the Claude Code chat | 👺 | Guild Setup explains which names and activity other games can see and what happens if you remove the pane. Shows up to three guilds without answering heroes. Keeps live guilds visible through upgrades, follows each game's language and restores updates after sleep. Supports separate settings, interrupted recovery and Japanese Windows paths. |
 | ✅ Private GitHub home, and a failed GitHub check sent back to the hero | 🐗 | [docs/GITHUB_HOME.md](docs/GITHUB_HOME.md) |
 | ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
 | ✅ Comparison test kit: the game against Claude Code alone | 🐗 | [bench/README.md](bench/README.md). No results yet |
