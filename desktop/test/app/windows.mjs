@@ -290,8 +290,11 @@ step("Open again: the notice is still only a notice, and the project is still th
 app = new App(exe, [], { env });
 home = await app.home();
 await until("the checks", () => home.eval("document.getElementById('need-git').dataset.is !== 'wait'"));
+// A background refresh must leave keyboard focus on the same recent project.
+await home.eval("document.querySelector('#recent li button').focus()");
 await home.click("#update");
 await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+assert.equal(await home.eval("document.activeElement === document.querySelector('#recent li button')"), true, "recent project retained focus");
 await shot(home, "6-update-button");
 assert.equal(versionOf(exe), first);
 assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\.")));

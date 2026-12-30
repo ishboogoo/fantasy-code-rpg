@@ -91,7 +91,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Mass-deletion alarm before Keep | 👺 | A second yes when a battle takes many files away |
 | Guild pane beside the Claude Code chat | 👺 | Guild Setup explains which names and activity other games can see and what happens if you remove the pane. Shows up to three guilds without answering heroes. Keeps live guilds visible through upgrades, follows each game's language and restores updates after sleep. Supports separate settings, interrupted recovery and Japanese Windows paths. |
 | ✅ Private GitHub home, and a failed GitHub check sent back to the hero | 🐗 | [docs/GITHUB_HOME.md](docs/GITHUB_HOME.md) |
-| ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Repeated close requests share one battle decision and wait for cleanup. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
+| ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Background checks preserve keyboard focus on recent projects. Repeated close requests share one battle decision and wait for cleanup. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
 | ✅ Comparison test kit: the game against Claude Code alone | 🐗 | [bench/README.md](bench/README.md). No results yet |
 | Audit sampling at T4 | 👺 | 1-in-N victories go to a human judge |
 | Scroll injection defences | 👺 | Treat scroll text as data; T3+ to write lore |

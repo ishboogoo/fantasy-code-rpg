@@ -33,7 +33,25 @@
     }
   }
 
+  // Background checks push fresh objects. Keep the focused button when the list is unchanged.
+  function drawRecent(previous) {
+    if (previous && previous.lang === s.lang && previous.opening === s.opening &&
+        previous.recent.length === s.recent.length &&
+        s.recent.every((r, i) => r.dir === previous.recent[i].dir && r.name === previous.recent[i].name)) return;
+    text($('recent-title'), s.recent.length ? t('recent') : '');
+    const forget = t('forget');
+    $('recent').replaceChildren(...s.recent.map((r, i) => {
+      const li = document.createElement('li'), go = document.createElement('button'), x = document.createElement('button');
+      go.type = x.type = 'button';
+      go.textContent = r.name; go.title = r.dir; go.disabled = s.opening; go.onclick = () => act('recent', i);
+      x.textContent = '×'; x.title = forget; x.setAttribute('aria-label', `${forget}: ${r.name}`); x.onclick = () => act('forget', i);
+      li.append(go, x);
+      return li;
+    }));
+  }
+
   function draw(next) {
+    const previous = s;
     s = next;
     document.documentElement.lang = s.lang;
     if (!$('font')) {
@@ -58,15 +76,7 @@
     text($('open').querySelector('b'), t('open'));
     text($('open').querySelector('small'), t('openNote'));
     for (const id of ['practice', 'open']) $(id).disabled = s.opening;
-    text($('recent-title'), s.recent.length ? t('recent') : '');
-    $('recent').replaceChildren(...s.recent.map((r, i) => {
-      const li = document.createElement('li'), go = document.createElement('button'), x = document.createElement('button');
-      go.type = x.type = 'button';
-      go.textContent = r.name; go.title = r.dir; go.disabled = s.opening; go.onclick = () => act('recent', i);
-      x.textContent = '×'; x.title = t('forget'); x.setAttribute('aria-label', `${t('forget')}: ${r.name}`); x.onclick = () => act('forget', i);
-      li.append(go, x);
-      return li;
-    }));
+    drawRecent(previous);
 
     const { git, ais, busy } = s.checks;
     const gitName = s.windows ? t('gitName') : t('gitNameOther');
