@@ -2,7 +2,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { mkdtempSync, rmdirSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const path = require('node:path');
+const { createInterface } = require('node:readline');
 const { checkedProcesses, descendants, parseProcesses, stopTree, listProcesses } = require('../src/tree');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,9 +14,37 @@ async function gone(pid) {
   for (let i = 0; i < 100; i++) { if (!(await listProcesses()).some((p) => p.pid === pid)) return true; await wait(100); }
   return false;
 }
-// A program that starts another one and prints both numbers.
-const PAIR = `const c=require('child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore',detached:process.platform!=='win32'});console.log(process.pid,c.pid);setInterval(()=>{},1000)`;
-const first = (child) => new Promise((r) => child.stdout.once('data', (d) => r(String(d).trim().split(' ').map(Number))));
+
+async function startPair(t, host = false) {
+  const marker = mkdtempSync(path.join(tmpdir(), 'fcrpg-pair-'));
+  let released = false;
+  const cleanup = () => {
+    if (!released) rmdirSync(marker);
+    released = true;
+  };
+  // A failed census must not leave the runner waiting on either process.
+  // Only signal cleanup after the assertions, without targeting possibly reused PIDs.
+  t.after(cleanup);
+  const args = [path.join(__dirname, 'pair.cjs'), marker];
+  if (host) args.unshift(path.join(__dirname, '..', 'src', 'host.mjs'));
+  const child = spawn(process.execPath, args, {
+    env: host ? { ...process.env, FCRPG_DESKTOP: '1' } : process.env,
+    stdio: [host ? 'pipe' : 'ignore', 'pipe', 'inherit'],
+  });
+  const lines = createInterface({ input: child.stdout });
+  let timer;
+  const line = await new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out starting process pair')), 15_000);
+    child.once('error', reject);
+    lines.once('close', () => reject(new Error('Process pair exited before reporting its PIDs')));
+    lines.once('line', resolve);
+  }).finally(() => { clearTimeout(timer); lines.close(); });
+  assert.match(line, /^[1-9]\d* [1-9]\d*$/);
+  const [a, b] = line.split(' ').map(Number);
+  assert.equal(a, child.pid);
+  assert.ok(Number.isSafeInteger(b) && b !== a);
+  return { child, a, b, cleanup };
+}
 
 test('finds everything a program started, and nobody else', () => {
   const list = parseProcesses('1 0\n10 1\n11 10\n12 11\n20 1\nPID PPID\n');
@@ -41,18 +73,22 @@ test('the process census retains parent IDs and Windows creation times', async (
   if (process.platform === 'win32') assert.ok(self.start > 0);
 });
 
-test('stops a program and what it started', async () => {
-  const child = spawn(process.execPath, ['-e', PAIR], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const [a, b] = await first(child);
+test('fixture teardown retires both processes without a process census', async (t) => {
+  const { child, cleanup } = await startPair(t);
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(15_000) });
+  cleanup();
+  assert.deepEqual(await exited, [0, null]);
+});
+
+test('stops a program and what it started', async (t) => {
+  const { a, b } = await startPair(t);
   await stopTree(a);
   assert.ok(await gone(a));
   assert.ok(await gone(b));
 });
 
-test('if the app disappears, the game stops itself and its heroes', async () => {
-  const host = path.join(__dirname, '..', 'src', 'host.mjs');
-  const child = spawn(process.execPath, [host, path.join(__dirname, 'pair.cjs')], { env: { ...process.env, FCRPG_DESKTOP: '1' }, stdio: ['pipe', 'pipe', 'inherit'] });
-  const [a, b] = await first(child);
+test('if the app disappears, the game stops itself and its heroes', async (t) => {
+  const { child, a, b } = await startPair(t, true);
   child.stdin.end(); // what the game sees when the app crashes
   assert.ok(await gone(a));
   assert.ok(await gone(b));

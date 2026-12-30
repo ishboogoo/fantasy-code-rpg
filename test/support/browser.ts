@@ -51,6 +51,21 @@ export async function waitFor(fn: () => Promise<boolean>, ms: number, label: str
   throw new Error(`timed out waiting for ${label}`);
 }
 
+// A Windows helper can briefly hold a profile file even after Chrome exits.
+// Bound retries across the whole profile so they don't restart per file.
+export async function retryProfileRemoval(remove: () => Promise<void>, pause = (ms: number) => delay(ms)): Promise<void> {
+  const until = performance.now() + 15_000;
+  for (let attempt = 1; ; attempt++) {
+    try { return await remove(); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      const left = until - performance.now();
+      if (!code || !["EBUSY", "EPERM", "ENOTEMPTY"].includes(code) || left <= 0 || attempt > 32) throw error;
+      await pause(Math.min(100 * attempt, 500, left));
+    }
+  }
+}
+
 /** A tiny Chrome DevTools client: open the game, run page script, read the screen. */
 export async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>, browserPath = process.env.PATH): Promise<void> {
   if (!chromeBin) throw new Error("Chrome not found. Set CHROME_BIN to the browser executable.");
@@ -62,6 +77,7 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore", windowsHide: true, env: { ...process.env, PATH: browserPath } });
   const closed = new Promise<void>((done) => chrome.once("close", () => done()));
+  const failures: unknown[] = [];
   try {
     await once(chrome, "spawn");
     // Parallel tests each get their own port, chosen by Chrome and recorded in this profile.
@@ -125,17 +141,27 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
       await waitFor(async () => /CONTINUE|NEW GAME|つづきから|はじめから/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
       await run(evalPage);
+    } catch (error) {
+      failures.push(error);
     } finally {
-      // Let Chrome release its profile locks before removing the directory on Windows.
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id: ++nextId, method: "Browser.close" }));
-      ws.close();
-      await Promise.race([closed, delay(2000, undefined, { ref: false })]);
+      try {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ id: ++nextId, method: "Browser.close" }));
+          await Promise.race([closed, delay(process.platform === "win32" ? 5000 : 2000, undefined, { ref: false })]);
+        }
+      } finally { ws.close(); }
     }
-  } finally {
+  } catch (error) { failures.push(error); }
+  try {
     if (chrome.pid && chrome.exitCode === null && chrome.signalCode === null) {
       chrome.kill("SIGKILL");
-      await Promise.race([closed, delay(2000, undefined, { ref: false })]);
+      await bounded(closed, 5000, "the test browser to exit");
     }
-    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  }
+  } catch (error) { failures.push(error); }
+  try {
+    if (process.platform === "win32") await retryProfileRemoval(() => rm(profile, { recursive: true, force: true }));
+    else await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) { failures.push(error); }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, failures.map(String).join("\n"));
 }
