@@ -365,7 +365,7 @@
       b.type = 'button'; b.dataset.go = n.id;
       if (here) b.setAttribute('aria-current', 'page');
       if (count) b.setAttribute('aria-label', G.t('navWaits', { name: G.t('nav.' + n.id), n: count }));
-      b.addEventListener('click', function () { G.playSfx('confirm'); G.go(n.id, { from: G.current() }); });
+      b.addEventListener('click', function () { G.playSfx('confirm'); G.go(n.id, { from: G.current(), fromParams: currentParams }); });
       bar.appendChild(b);
     });
     G.stage.appendChild(bar);
