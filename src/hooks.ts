@@ -14,6 +14,7 @@ import { classify, type Battlefield, type GateDecision } from "./gate.ts";
 import type { ReadScope } from "./reads.ts";
 import { runShell } from "./adapters/adapter.ts";
 import { runGit } from "./git.ts";
+import { folderIn, namesFrom } from "./instance.ts";
 import { describeLook, lookAtPages } from "./pages.ts";
 import { redactSecrets, stripAnsi } from "./adapters/stream.ts";
 import type { Enemy, Permissions } from "./types.ts";
@@ -127,7 +128,7 @@ export async function pageGate(opts: { home: string; quest: Enemy; characterId: 
   if (existsSync(seen)) return quiet;
   const r = await runGit(["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"], { cwd: opts.cwd, timeoutMs: 30_000 }).catch(() => null);
   if (!r || r.code !== 0) return quiet;
-  const files = r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3));
+  const files = namesFrom(await folderIn(opts.cwd), r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3)));
   const into = join(opts.home, "pages");
   const looks = (await (opts.look ?? lookAtPages)({ dir: opts.cwd, files, into, name, online: opts.online })).filter((l) => !l.skipped);
   if (!looks.some((l) => l.problems.length || !l.outside?.length)) return quiet;

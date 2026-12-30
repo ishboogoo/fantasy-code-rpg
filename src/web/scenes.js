@@ -865,7 +865,12 @@
     var pending = G.state.battles.filter(function (b) { return b.review === 'pending'; });
     var w = G.win(176, 60, 800, null, 'scroll'); w.style.maxHeight = '528px';
     w.appendChild(el('div', 'h2', t('vaultTitle')));
-    if (!pending.length) { w.appendChild(el('div', 'quiet', t('nothingWaiting'))); G.backButton(w); return; }
+    if (!pending.length) {
+      var won = G.clipBattles()[0];
+      w.appendChild(el('div', 'quiet', t('nothingWaiting')));
+      G.menu(w, [{ label: t('toTown'), action: function () { G.go('town'); } }].concat(won ? [{ label: t('clip.last'), action: function () { G.go('clip', { id: won.id, from: 'vault' }); } }] : []), { small: true });
+      return;
+    }
     var b = pending[pending.length - 1], q = G.quest(b.quest);
     w.appendChild(el('div', 'h1', q ? q.name : b.quest));
     w.appendChild(el('div', 'quiet', t('judgedBy', { who: b.judgedBy, outcome: b.outcome.toUpperCase() })));
@@ -885,7 +890,7 @@
     G.menu(w, [
       { label: t('keep'), action: function () { keepWork(b.id, false); } },
       { label: t('undo'), action: function () { G.cmd('undo', { id: b.id, why: why.value }).then(function (r) { G.toast(r.message); G.go('vault'); }); } },
-    ].concat(b.hasAlternate ? [{ label: t('keepOther'), action: function () { keepWork(b.id, true); } }] : []).concat([
+    ].concat(b.hasAlternate ? [{ label: t('keepOther'), action: function () { keepWork(b.id, true); } }] : []).concat(b.outcome === 'victory' ? [{ label: t('clip.make'), action: function () { G.go('clip', { id: b.id, from: 'vault' }); } }] : []).concat([
       { label: t('later'), action: function () { G.go('town'); } },
     ]), { row: true });
     if (b.hasAlternate) w.insertBefore(el('div', 'gold', t('twoApproaches')), why);
@@ -1206,6 +1211,15 @@
       cell.appendChild(line);
       if (help) cell.appendChild(el('div', 'quiet', help));
       box.appendChild(r);
+      return cell;
+    }
+    /** An "always" can be taken back, so the exact text is shown again before anything goes out. */
+    function askAgain(cell, id) {
+      if (!online.always || !online.always[id]) return;
+      cell.appendChild(el('div', 'quiet', t('forgeAlwaysOn')));
+      var b = el('button', 'tinybtn', t('forgeAskAgain')); b.type = 'button'; b.id = 'forge-ask-' + id; b.style.marginTop = '4px';
+      b.addEventListener('click', function () { G.playSfx('confirm'); saveOnline({ askAgain: id }); });
+      cell.appendChild(b);
     }
     box.appendChild(el('div', 'h2', t('forgeOnline')));
     box.appendChild(el('div', 'quiet', t('forgeOnlineHelp')));
@@ -1215,8 +1229,9 @@
       box.appendChild(el('div', 'quiet', t('forgeFreeNeedKey')));
     }
     if (online.online) {
-      row(t('forgeCloudflare'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.cloudflare,
+      var ownAccount = row(t('forgeCloudflare'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.cloudflare,
         function (v) { saveOnline({ cloudflare: v }); }, t('forgeCloudflareHelp'));
+      askAgain(ownAccount, 'cloudflare');
       if (online.cloudflare) {
         var caps = [10, 20, 40, 60].filter(function (n) { return n <= (online.cloudflareCapMax || 89); }).map(function (n) { return { label: String(n), value: n }; });
         if (!caps.some(function (c) { return c.value === online.cloudflareCap; })) caps.push({ label: String(online.cloudflareCap), value: online.cloudflareCap });
@@ -1253,7 +1268,7 @@
           box.appendChild(replace); box.appendChild(remove);
         }
       }
-      row(t('forgeHordeSetting'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.horde,
+      var volunteers = row(t('forgeHordeSetting'), [{ label: t('off'), value: false }, { label: t('on'), value: true }], !!online.horde,
         function (v) {
           if (v && !online.horde) {
             var warn = G.win(200, 80, 752, 280, 'scroll');
@@ -1269,6 +1284,7 @@
           }
           saveOnline({ horde: !!v });
         }, t('forgeHordeWarn'));
+      askAgain(volunteers, 'horde');
     }
     G.menu(box, [{ label: t('back'), action: function () { box.remove(); } }], { small: true, row: true });
   };

@@ -65,6 +65,7 @@ flowchart LR
 | `src/spar.ts` | The Sparring Ground: small quests from `assets/sparring`, fought in throwaway folders by copies of heroes. Only the cost comes back to the guild. | files, AI apps |
 | `src/losses.ts` | The mass-deletion alarm: which files a battle's work deletes, empties or moves, when that is a lot, and the gate in front of Keep. | git |
 | `src/pane.ts`, `claude-pane/` | The guild pane beside the Claude Code chat: a secret-free state file written while the game runs, and the small Claude Code plugin that draws it. Added and removed from Guild Setup. | files in the player's config folder and `~/.claude/skills/fcrpg-guild` |
+| `src/clip.ts`, `src/web/clip.js` | The victory clip: which moments of a won battle a video may show and which names are left out, and the page that draws, plays and records it. | battle events, the browser's own video recorder |
 | `src/asks.ts` | Wait mode: questions from paused heroes as atomic files in `chronicle/asks/`, answered from the browser or the CLI; no answer in time means no. | files |
 | `src/roster.ts` | Recruiting heroes (shared by the CLI and the browser). | no |
 | `src/stages.ts` | Guild Counter (the Clerk), War Room (Scout, Planner), play-style settings. Desk jobs run read-only. | via adapters |

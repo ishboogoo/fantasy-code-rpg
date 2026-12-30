@@ -67,6 +67,10 @@ textarea { width: 100%; resize: none; }
 .bar { height: 8px; background: #1a1428; border: 2px solid var(--ink); position: relative; }
 .bar > b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--mp); }
 .scroll { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gold2) transparent; }
+.check-list { max-height: 184px; margin: 8px 0; }
+.check-row { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; margin: 2px 0; }
+.check-row .check-name { overflow-wrap: anywhere; grid-column: 1; }
+.check-row .menu { grid-column: 3; }
 #toast { left: 50%; top: 12px; transform: translateX(-50%); display: none; z-index: 50; white-space: nowrap; }
 .plate { position: absolute; transform: translateX(-50%); font-size: 16px; color: var(--cream); text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink);
          white-space: nowrap; pointer-events: none; }
@@ -201,6 +205,8 @@ body.battle-fast .spark { animation-duration: .28s; }
 .kbar { position: absolute; left: 0; top: 0; width: 1152px; height: 32px; z-index: 30; display: flex; justify-content: center; align-items: center; gap: 6px;
         background: linear-gradient(180deg, #15204a 0%, #0a1026 100%); border-bottom: 2px solid #c8a45c; }
 .kbar button { font: inherit; font-size: 13px; background: rgba(10,16,38,.75); color: var(--silver); border: 2px solid #c8a45c; border-radius: 3px; cursor: pointer; padding: 2px 6px; }
+.log-skip { font: inherit; font-size: 16px; line-height: 20px; margin: 4px 0; padding: 2px 8px; background: rgba(10,16,38,.75); color: var(--gold); border: 2px solid #c8a45c; border-radius: 3px; cursor: pointer; }
+.log-skip[disabled] { opacity: .5; cursor: default; }
 .kbar button.sel { color: var(--gold); border-color: var(--gold); background: rgba(21,32,74,.95); }
 .kbar button.waits { color: var(--gold); }
 .kbar button.aside { border-color: #4a5a8a; }
@@ -416,3 +422,8 @@ body:not(.kbar-on) .ach-toast { left: 14px; top: auto; bottom: 16px; transform: 
 .note-row textarea { flex: 1; min-width: 0; }
 .note-where { width: 100%; padding-left: 32px; }
 .page-look:has(img.big) { flex-wrap: wrap; }
+
+/* The victory clip: the preview is the video itself, a little smaller. */
+.clip-screen canvas { display: block; width: 100%; height: auto; }
+.clip-bar { width: 100%; margin: 8px 0 6px; }
+.clip-side .menu { margin-top: 8px; }

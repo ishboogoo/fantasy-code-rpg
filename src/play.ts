@@ -5,7 +5,7 @@
 // one-time key.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
+import { existsSync, readFileSync, statSync, openSync, readSync, closeSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
@@ -45,13 +45,14 @@ import {
   type CustomArt, type ForgePreview,
 } from "./forge/index.ts";
 import { CLOUDFLARE_KEY, cloudflareKeys, FREE_NAMES, localFreeList, paintFree, type ConsentAsk, type ConsentChoice, type FreeResult } from "./forge/free.ts";
-import { cloudflareUsedToday, loadConsent, loadPrefs, savePrefs } from "./forge/online-store.ts";
+import { cloudflareUsedToday, forgetAlways, loadConsent, loadPrefs, savePrefs } from "./forge/online-store.ts";
 import { artGuide, artHelper } from "./forge/guide.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
 import { isPractice, practiceOnly } from "./practice.ts";
+import { victoryClip } from "./clip.ts";
 import { MassLoss } from "./losses.ts";
 import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
 import { readNotes } from "./pages.ts";
@@ -182,7 +183,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       return {
         ...prefs,
         cloudflareCapMax: packed.cloudflareDailyCapMax,
-        cloudflareUsed: cloudflareUsedToday(store.root),
+        cloudflareUsed: cloudflareUsedToday(),
         always: loadConsent(store.root).always,
         hasCloudflareKey: !!cloudflareKeys(process.env),
       };
@@ -317,6 +318,11 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         book.decide(id, decision, { to: b.to ? String(b.to) : undefined, files: Array.isArray(b.files) ? b.files.map(String) : undefined });
         return { message: `Save-point command: ${decision}.` };
       }
+      case "leavePackages": {
+        mkdirSync(join(store.root, "hooks"), { recursive: true });
+        writeFileSync(join(store.root, "hooks", "leave-packages"), "");
+        return { message: "The battle goes on without them." };
+      }
       case "decide": {
         const book = new AskBook(store.chronicleDir);
         const a = book.get(id);
@@ -369,6 +375,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "keep": {
         try { return { message: await change((w) => keepBattle(w, store, id, projectDir, !!b.other, typeof b.agreed === "number" ? b.agreed : undefined)) }; }
         catch (e) { if (e instanceof MassLoss) return { message: e.message, losses: e.losses }; throw e; }
+      }
+      case "clip": {
+        const show = (b.show ?? {}) as Record<string, unknown>;
+        return { clip: victoryClip(store.load(), store, id, { project: show.project === true, quest: show.quest === true, request: show.request === true, files: show.files === true }) };
       }
       case "undo": return { message: await change((w) => undoBattle(w, store, id, projectDir, council, b.why ? String(b.why).slice(0, 300) : undefined)) };
       case "approve": return change(async (w) => {
@@ -702,8 +712,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (b.cloudflare === true || b.cloudflare === false) patch.cloudflare = b.cloudflare;
         if (b.horde === true || b.horde === false) patch.horde = b.horde;
         if (b.cloudflareCap !== undefined) patch.cloudflareCap = Number(b.cloudflareCap);
+        if (b.askAgain === "cloudflare" || b.askAgain === "horde") forgetAlways(store.root, b.askAgain);
         const prefs = savePrefs(store.root, patch, packed.cloudflareDailyCapMax);
-        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday(store.root) } };
+        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday() } };
       }
       case "forgeShelf": {
         const w = store.load();

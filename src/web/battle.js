@@ -3,6 +3,88 @@
   var t = G.t, el = G.el;
   if (!window.Juice) window.Juice = { popupDamage: function (n) { return '-' + n; }, popupHeal: function (n) { return '+' + n; } };
 
+  /** The moonlit battlefield, drawn to fill a canvas. The victory clip shares it, under a clear sky. */
+  G.paintField = function (field, zoom, clear) {
+    var ctx = field.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    var W = field.width, H = field.height, z = zoom || 1;
+    var horizon = Math.round(H * 0.52);
+    var INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
+    var NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
+    var STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
+    var UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
+    var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
+    var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
+    var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
+    function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
+    ctx.clearRect(0, 0, W, H);
+    for (var sy = 0; sy < horizon + 8; sy++) for (var sx = 0; sx < W; sx++) {
+      var sky = sy < Math.round(H * 0.16) ? INK[0] : sy < Math.round(H * 0.34) ? NIGHT[0] : NIGHT[1];
+      if (sy > horizon - 28 && dith(sx, sy, (sy - (horizon - 28)) / 28)) sky = NIGHT[2];
+      px(sx, sy, sky);
+    }
+    var moonX = Math.round(34 / z), moonY = Math.round(H * 0.12);
+    for (var my = moonY - 6; my <= moonY + 6; my++) for (var mx = moonX - 6; mx <= moonX + 6; mx++) {
+      var md = Math.hypot(mx - moonX, my - moonY);
+      if (md <= 6.2) px(mx, my, md > 5.2 ? STEEL[1] : (mx + my < moonX + moonY - 2 ? STEEL[3] : STEEL[2]));
+    }
+    var starN = Math.round(14 / z);
+    for (var st = 0; st < starN; st++) px((st * 29 + 12) % (W - 2), (st * 17 + 4) % Math.max(8, horizon - 18), STEEL[3]);
+    for (var mote = 0; mote < Math.round(36 / z); mote++) {
+      var mx2 = (mote * 29 + 11) % (W - 2), my2 = (mote * 17 + 5) % Math.max(6, horizon - 6);
+      px(mx2, my2, mote % 3 ? STEEL[2] : GOLD[2]);
+    }
+    // Soft pixel clouds so a zoomed-out sky still reads as open air, not a cropped box.
+    (clear ? [] : [[48, 18, 22], [130, 12, 28], [220, 20, 18], [300, 14, 24], [360, 22, 16]]).forEach(function (cl, i) {
+      var cx = Math.round((cl[0] / z + i * 18) % (W + 20)) - 8, cy = Math.round(cl[1] * Math.min(1.2, H / 90)), cw = Math.round(cl[2] / Math.max(0.7, z));
+      for (var cy2 = 0; cy2 < 5; cy2++) for (var cx2 = 0; cx2 < cw; cx2++) {
+        if (dith(cx + cx2, cy + cy2, 0.55 - Math.abs(cx2 - cw / 2) / cw)) px(cx + cx2, cy + cy2, cy2 < 2 ? STEEL[2] : STEEL[1]);
+      }
+    });
+    for (var x = 0; x < W; x++) {
+      var far = Math.round(horizon - 28 + Math.sin(x * 0.02 / z) * 7 + Math.sin(x * 0.07 / z) * 3);
+      for (var y = far; y < horizon + 4; y++) px(x, y, dith(x, y, (y - far) / 22) ? NIGHT[0] : INK[0]);
+      px(x, far, NIGHT[2]);
+      var hy = Math.round(horizon - 16 + Math.sin(x * 0.04 / z) * 6 + Math.sin(x * 0.11 / z) * 2);
+      for (var y2 = hy; y2 < horizon + 2; y2++) {
+        var hc = dith(x, y2, (y2 - hy) / 16) ? INK[2] : INK[1];
+        if (y2 - hy < 2) hc = STEEL[0];
+        px(x, y2, hc);
+      }
+      px(x, hy, STEEL[1]);
+    }
+    var keepX = Math.round(W * 0.82);
+    ctx.fillStyle = INK[1]; ctx.fillRect(keepX, horizon - 32, 28, 22);
+    ctx.fillRect(keepX + 4, horizon - 44, 6, 14); ctx.fillRect(keepX + 14, horizon - 40, 6, 12); ctx.fillRect(keepX + 22, horizon - 46, 5, 16);
+    px(keepX + 6, horizon - 38, GOLD[2]); px(keepX + 16, horizon - 34, GOLD[1]); px(keepX + 24, horizon - 40, GOLD[2]); px(keepX + 23, horizon - 48, GOLD[3]);
+    for (var y3 = horizon; y3 < H; y3++) {
+      var depth = (y3 - horizon) / Math.max(1, H - horizon);
+      var tileH = Math.max(2, Math.round((4 + depth * 5) * z));
+      var tileW = Math.max(4, Math.round((8 + depth * 10) * z));
+      for (var x3 = 0; x3 < W; x3++) {
+        var row = Math.floor((y3 - horizon) / tileH);
+        var shift = (row % 2) * (tileW >> 1);
+        var colx = Math.floor((x3 + shift) / tileW);
+        var lx = (x3 + shift) % tileW, ly = (y3 - horizon) % tileH;
+        var mortar = lx === 0 || ly === 0;
+        var base = mortar ? INK[0] : (dith(x3, y3, 0.32 + depth * 0.18) ? STEEL[0] : INK[2]);
+        if (!mortar && depth > 0.45 && dith(x3 + 2, y3, 0.28)) base = UMBER[1];
+        if (!mortar && lx === 1 && ly > 0) base = STEEL[1];
+        if (!mortar && (x3 * 5 + y3 * 3 + colx) % 23 === 0) base = FOREST[0];
+        if (!mortar && (x3 + y3 * 7) % 31 === 0) base = FOREST[1];
+        if (depth > 0.72 && dith(x3, y3, (depth - 0.72) / 0.3)) base = mortar ? INK[0] : INK[1];
+        px(x3, y3, base);
+      }
+    }
+    for (var x4 = 0; x4 < W; x4++) { px(x4, horizon, STEEL[1]); px(x4, horizon + 1, INK[2]); }
+    var parapet = Math.max(8, Math.round(12 * z));
+    for (var px0 = 0; px0 < W; px0 += parapet) {
+      ctx.fillStyle = INK[1]; ctx.fillRect(px0, horizon - 5, Math.max(4, parapet - 5), 6);
+      px(px0, horizon - 5, STEEL[0]); px(px0 + 1, horizon - 4, STEEL[1]);
+    }
+  };
+
   G.scenes.battle = function () {
     var root = G.sceneEl;
     var Cam = window.BattleCamera;
@@ -16,86 +98,7 @@
     var field = el('canvas', 'px battle-field'); field.width = NATIVE_W; field.height = NATIVE_H;
     field.style.cssText = 'position:absolute;left:0;top:0;width:' + VIEW_W + 'px;height:' + FIELD_H + 'px';
     field.setAttribute('aria-hidden', 'true');
-    function paintField(zoom) {
-      var ctx = field.getContext('2d');
-      ctx.imageSmoothingEnabled = false;
-      var W = field.width, H = field.height, z = zoom || 1;
-      var horizon = Math.round(H * 0.52);
-      var INK = ['#08081c', '#1a1428', '#3a3450', '#6a6488'];
-      var NIGHT = ['#0a1148', '#142070', '#2a3c9c', '#6a80e0'];
-      var STEEL = ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'];
-      var UMBER = ['#6c4428', '#a06840', '#c89068', '#e8b890'];
-      var FOREST = ['#2c5020', '#4c8038', '#80b060', '#c8e8a0'];
-      var GOLD = ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'];
-      var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-      function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); }
-      function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
-      ctx.clearRect(0, 0, W, H);
-      for (var sy = 0; sy < horizon + 8; sy++) for (var sx = 0; sx < W; sx++) {
-        var sky = sy < Math.round(H * 0.16) ? INK[0] : sy < Math.round(H * 0.34) ? NIGHT[0] : NIGHT[1];
-        if (sy > horizon - 28 && dith(sx, sy, (sy - (horizon - 28)) / 28)) sky = NIGHT[2];
-        px(sx, sy, sky);
-      }
-      var moonX = Math.round(34 / z), moonY = Math.round(H * 0.12);
-      for (var my = moonY - 6; my <= moonY + 6; my++) for (var mx = moonX - 6; mx <= moonX + 6; mx++) {
-        var md = Math.hypot(mx - moonX, my - moonY);
-        if (md <= 6.2) px(mx, my, md > 5.2 ? STEEL[1] : (mx + my < moonX + moonY - 2 ? STEEL[3] : STEEL[2]));
-      }
-      var starN = Math.round(14 / z);
-      for (var st = 0; st < starN; st++) px((st * 29 + 12) % (W - 2), (st * 17 + 4) % Math.max(8, horizon - 18), STEEL[3]);
-      for (var mote = 0; mote < Math.round(36 / z); mote++) {
-        var mx2 = (mote * 29 + 11) % (W - 2), my2 = (mote * 17 + 5) % Math.max(6, horizon - 6);
-        px(mx2, my2, mote % 3 ? STEEL[2] : GOLD[2]);
-      }
-      // Soft pixel clouds so a zoomed-out sky still reads as open air, not a cropped box.
-      [[48, 18, 22], [130, 12, 28], [220, 20, 18], [300, 14, 24], [360, 22, 16]].forEach(function (cl, i) {
-        var cx = Math.round((cl[0] / z + i * 18) % (W + 20)) - 8, cy = Math.round(cl[1] * Math.min(1.2, H / 90)), cw = Math.round(cl[2] / Math.max(0.7, z));
-        for (var cy2 = 0; cy2 < 5; cy2++) for (var cx2 = 0; cx2 < cw; cx2++) {
-          if (dith(cx + cx2, cy + cy2, 0.55 - Math.abs(cx2 - cw / 2) / cw)) px(cx + cx2, cy + cy2, cy2 < 2 ? STEEL[2] : STEEL[1]);
-        }
-      });
-      for (var x = 0; x < W; x++) {
-        var far = Math.round(horizon - 28 + Math.sin(x * 0.02 / z) * 7 + Math.sin(x * 0.07 / z) * 3);
-        for (var y = far; y < horizon + 4; y++) px(x, y, dith(x, y, (y - far) / 22) ? NIGHT[0] : INK[0]);
-        px(x, far, NIGHT[2]);
-        var hy = Math.round(horizon - 16 + Math.sin(x * 0.04 / z) * 6 + Math.sin(x * 0.11 / z) * 2);
-        for (var y2 = hy; y2 < horizon + 2; y2++) {
-          var hc = dith(x, y2, (y2 - hy) / 16) ? INK[2] : INK[1];
-          if (y2 - hy < 2) hc = STEEL[0];
-          px(x, y2, hc);
-        }
-        px(x, hy, STEEL[1]);
-      }
-      var keepX = Math.round(W * 0.82);
-      ctx.fillStyle = INK[1]; ctx.fillRect(keepX, horizon - 32, 28, 22);
-      ctx.fillRect(keepX + 4, horizon - 44, 6, 14); ctx.fillRect(keepX + 14, horizon - 40, 6, 12); ctx.fillRect(keepX + 22, horizon - 46, 5, 16);
-      px(keepX + 6, horizon - 38, GOLD[2]); px(keepX + 16, horizon - 34, GOLD[1]); px(keepX + 24, horizon - 40, GOLD[2]); px(keepX + 23, horizon - 48, GOLD[3]);
-      for (var y3 = horizon; y3 < H; y3++) {
-        var depth = (y3 - horizon) / Math.max(1, H - horizon);
-        var tileH = Math.max(2, Math.round((4 + depth * 5) * z));
-        var tileW = Math.max(4, Math.round((8 + depth * 10) * z));
-        for (var x3 = 0; x3 < W; x3++) {
-          var row = Math.floor((y3 - horizon) / tileH);
-          var shift = (row % 2) * (tileW >> 1);
-          var colx = Math.floor((x3 + shift) / tileW);
-          var lx = (x3 + shift) % tileW, ly = (y3 - horizon) % tileH;
-          var mortar = lx === 0 || ly === 0;
-          var base = mortar ? INK[0] : (dith(x3, y3, 0.32 + depth * 0.18) ? STEEL[0] : INK[2]);
-          if (!mortar && depth > 0.45 && dith(x3 + 2, y3, 0.28)) base = UMBER[1];
-          if (!mortar && lx === 1 && ly > 0) base = STEEL[1];
-          if (!mortar && (x3 * 5 + y3 * 3 + colx) % 23 === 0) base = FOREST[0];
-          if (!mortar && (x3 + y3 * 7) % 31 === 0) base = FOREST[1];
-          if (depth > 0.72 && dith(x3, y3, (depth - 0.72) / 0.3)) base = mortar ? INK[0] : INK[1];
-          px(x3, y3, base);
-        }
-      }
-      for (var x4 = 0; x4 < W; x4++) { px(x4, horizon, STEEL[1]); px(x4, horizon + 1, INK[2]); }
-      var parapet = Math.max(8, Math.round(12 * z));
-      for (var px0 = 0; px0 < W; px0 += parapet) {
-        ctx.fillStyle = INK[1]; ctx.fillRect(px0, horizon - 5, Math.max(4, parapet - 5), 6);
-        px(px0, horizon - 5, STEEL[0]); px(px0 + 1, horizon - 4, STEEL[1]);
-      }
-    }
+    function paintField(zoom) { G.paintField(field, zoom); }
     paintField(1);
     var battleLayer = el('div', 'battle-layer');
     battleLayer.style.top = FIELD_TOP + 'px';
@@ -204,6 +207,7 @@
     G.cleanup(function () { hint.remove(); });
 
     var b = null; // the battle on screen
+    var skip = null; // the button that goes on without packages
     var VIT_HP = 5;   // a hero's HP: tries left this battle (a Gatekeeper block or an error costs one)
     function say(text, cls) {
       var d = el('div', cls || '', window.tBattle ? tBattle(text) : text);
@@ -251,6 +255,12 @@
       result.appendChild(xpRow);
       if (goldSpent != null) result.appendChild(el('div', 'quiet', t('goldSpent', { n: goldSpent })));
       else result.appendChild(el('div', 'quiet', t('gold') + ' ' + ((G.state.treasury && G.state.treasury.gold) || 0)));
+      var won = outcome === 'victory' && G.clipBattles().filter(function (x) { return b && x.id === b.id; })[0];
+      if (won) {
+        var film = el('button', 'tinybtn', t('clip.make')); film.type = 'button';
+        film.addEventListener('click', function () { G.go('clip', { id: won.id, from: won.review === 'pending' ? 'vault' : 'town' }); });
+        result.appendChild(film);
+      }
     }
     function sfx(name) { if (name && G.playSfx) G.playSfx(name); }
     var foeEl = null;
@@ -408,6 +418,7 @@
 
     var off = G.onEvent(function (e) {
       var live = !e.replay;
+      if (skip) { skip.remove(); skip = null; }
       if (e.type === 'battle_start') {
         b = { id: e.battle, q: e.quest, party: e.party, hp: e.quest.hp, maxHp: e.quest.maxHp, copies: {}, vit: {} };
         G.refresh().then(function () { drawParty(); drawHeroes(); });
@@ -532,11 +543,19 @@
           gold.firstChild.textContent = G.state.treasury.gold;
         });
         if (live && e.review === 'pending') setTimeout(function () { if (G.current() === 'battle') G.go('vault'); }, pace(4200));
+      } else if (e.type === 'packages_slow') {
+        // The choice stands until the next thing happens: by then the packages are there, or left behind.
+        skip = el('button', 'log-skip', t('leavePackages')); skip.type = 'button';
+        skip.addEventListener('click', function () { this.disabled = true; G.cmd('leavePackages').then(function (r) { G.toast(window.tEngine(r.message)); }); });
+        log.appendChild(skip); log.scrollTop = log.scrollHeight;
       } else if (e.type === 'say' && /✖/.test(e.text || '')) {
         say(e.text, 'quiet');
         var m = /^\s*✖/.test(e.text) && b.last; if (m) hurtHero(m, live);
       } else if (e.type === 'say' && /Treasure Vault|thrown away|Not a git|📖|🤝/.test(e.text || '')) {
         say(e.text, 'quiet');
+      } else if (e.type === 'say' && /^(🧪|📦 Bringing|📦 Still|⚠ These packages)/.test(e.text || '')) {
+        var sign = e.text.split(' ')[0];
+        say(sign + ' ' + window.tEngine(e.text.slice(sign.length + 1)), 'quiet');
       }
       if (e.type === 'turn') b.last = e.hero;
     }, true);

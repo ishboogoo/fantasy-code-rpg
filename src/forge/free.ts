@@ -278,7 +278,7 @@ export async function paintFree(kind: ForgeKind, description: string, opts: Part
 
     if (entry.id === "cloudflare") {
       const cap = Math.min(prefs.cloudflareCap, packed.cloudflareDailyCapMax);
-      if (cloudflareUsedToday(ctx.root, ctx.now) >= cap) {
+      if (cloudflareUsedToday(ctx.now) >= cap) {
         missed.push(`Cloudflare has reached today's cap of ${cap} pictures.`);
         continue;
       }
@@ -299,7 +299,7 @@ export async function paintFree(kind: ForgeKind, description: string, opts: Part
 
     if (entry.id === "cloudflare") {
       const cap = Math.min(prefs.cloudflareCap, packed.cloudflareDailyCapMax);
-      if (takeCloudflareSlot(ctx.root, cap, ctx.now) === undefined) {
+      if (takeCloudflareSlot(cap, ctx.now) === undefined) {
         missed.push(`Cloudflare has reached today's cap of ${cap} pictures.`);
         continue;
       }

@@ -4,9 +4,9 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runShell } from "./adapters/adapter.ts";
-import { runGit } from "./git.ts";
+import { gitTrusted, runGit } from "./git.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
-import { changes } from "./instance.ts";
+import { changes, folderIn, namesFrom } from "./instance.ts";
 
 export interface DiffStats {
   files: string[];
@@ -18,7 +18,7 @@ export interface DiffStats {
 export async function filesSince(cwd: string, from: string): Promise<string[]> {
   const named = await runGit(["diff", "--name-only", "-z", `${from}..HEAD`], { cwd, timeoutMs: 60_000 });
   if (named.code !== 0) return [];
-  return named.stdout.split("\0").filter(Boolean);
+  return namesFrom(await folderIn(cwd), named.stdout.split("\0").filter(Boolean));
 }
 
 export async function diffStats(cwd: string, inst?: InstanceInfo): Promise<DiffStats> {
@@ -32,8 +32,8 @@ export async function diffStats(cwd: string, inst?: InstanceInfo): Promise<DiffS
     }
     return { files: ch.files, loc, stat: ch.stat };
   }
-  const named = await runGit(["diff", "--name-only", "HEAD"], { cwd, timeoutMs: 30_000 });
-  const files = named.stdout.split("\n").map((s) => s.trim()).filter(Boolean);
+  const named = await runGit(["diff", "--name-only", "-z", "HEAD"], { cwd, timeoutMs: 30_000 });
+  const files = namesFrom(await folderIn(cwd), named.stdout.split("\0").filter(Boolean));
   return { files, loc: 0, stat: "" };
 }
 
@@ -87,7 +87,8 @@ export async function libraScout(enemy: Enemy, cwd: string, inst?: InstanceInfo)
   }
   let typecheck = "skip";
   let tscCode = 0;
-  if (existsSync(join(cwd, "tsconfig.json"))) {
+  // The type check is the project's own program, and you didn't ask for it here, so only in a project you trust.
+  if (existsSync(join(cwd, "tsconfig.json")) && gitTrusted(cwd)) {
     const tsc = await runShell("npx --no-install tsc --noEmit --pretty false", { cwd, timeoutMs: 60_000 });
     tscCode = tsc.code ?? 1;
     typecheck = tscCode === 0 ? "ok" : `fail:${tscCode}`;
