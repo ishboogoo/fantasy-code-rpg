@@ -28,6 +28,48 @@ canvas.px, img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
 #rain { position: absolute; left: 0; top: 0; width: 1152px; height: 648px; opacity: .28; pointer-events: none; }
 #scene { position: absolute; inset: 0; }
 body.kbar-on #scene { top: 32px; height: 592px; }
+.quest-brief { margin: 8px 0; padding: 4px 10px; border-left: 3px solid var(--gold); background: #0a132b; overflow-wrap: anywhere; }
+.quest-brief summary { cursor: pointer; }
+.quest-brief summary:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+.quest-brief div { font-size: 15px; line-height: 21px; margin: 3px 0; }
+.team-plan > label { display: block; font-size: 15px; line-height: 21px; margin: 8px 0; }
+.team-plan select { display: block; max-width: 100%; font-size: 15px; }
+.team-plan input, .relay-return input { width: auto; accent-color: var(--gold); margin-right: 6px; }
+.hero-scope, .connection-note { font-size: 16px; line-height: 21px; overflow-wrap: anywhere; }
+.hero-scope { color: #92e5cc; margin-top: 2px; }
+.connection-note { padding: 5px 9px; border-left: 3px solid var(--gold); background: #080f27; margin: 4px 0 6px; }
+.tavern-form select { min-width: 0; max-width: 100%; }
+.recovery { overflow-wrap: anywhere; }
+.queue-open { float: right; }
+.queue-head, .queue-actions, .queue-link, .queue-choice { display: flex; align-items: center; gap: 12px; }
+.queue-head .queue-next { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-next, .queue-row[data-state="ready"] .queue-state, .queue-row[data-state="kept"] .queue-state { color: #92e5cc; }
+.queue-head .h1 { border-right: 2px solid #51628c; padding-right: 16px; }
+.queue-list .queue-row, .queue-detail .queue-link {
+  width: 100%; background: var(--night0); font: inherit; color: var(--cream); text-align: left;
+  cursor: pointer; padding: 9px 12px; border: 2px solid #344369; margin: 5px 0; text-shadow: inherit;
+}
+.queue-row { display: grid; align-items: center; gap: 14px; grid-template-columns: 64px minmax(0,1fr) auto; min-height: 88px; }
+.queue-row canvas { max-width: 64px; max-height: 64px; justify-self: center; }
+.queue-row .queue-name { display: block; font-size: 20px; line-height: 28px; }
+.queue-row .queue-state { color: var(--gold); }
+.queue-list .queue-row[aria-pressed="true"] { border-color: var(--gold); background: var(--night2); }
+.queue-list .queue-row:hover, .queue-detail .queue-link:hover { border-color: var(--ivory); }
+.queue-row:focus-visible, .queue-link:focus-visible { outline: 2px dashed var(--white); }
+.queue-actions { flex-wrap: wrap; margin: 16px 0; }
+.queue-actions .note-btn { padding: 5px 10px; }
+.queue-label { border-top: 2px solid #344369; color: var(--gold); margin: 13px 0 6px; padding-top: 10px; }
+.queue-link { justify-content: space-between; }
+.queue-choice { padding: 8px 0; cursor: pointer; }
+.queue-choice input { width: 22px; height: 22px; accent-color: var(--gold); flex: none; }
+.queue-tip { color: var(--silver); border-left: 3px solid var(--gold); padding-left: 10px; margin-top: 20px; }
+.recovery-line { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 10px; align-items: center; margin: 2px 0; }
+.recovery-line select { min-width: 0; width: 100%; }
+.recovery-help { border-left: 3px solid var(--gold); background: #080f27; padding: 6px 10px; margin: 9px 0; }
+.recovery-files:not(:empty) { white-space: pre-wrap; color: #92e5cc; line-height: 20px; margin-top: 7px; }
+.recovery .menu { margin: 9px 0 3px; }
+.relay-return { font-size: 14px; line-height: 19px; }
+.relay-return .quiet { font-size: 13px; line-height: 18px; }
 .win { position: absolute;
        background:
          radial-gradient(circle at 8px 8px, #c8a45c 0 1.5px, transparent 2px),

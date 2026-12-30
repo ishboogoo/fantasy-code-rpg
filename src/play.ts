@@ -10,9 +10,12 @@ import { basename, dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { Store } from "./store.ts";
+import { activeBattle, claimProject, editProject } from "./project.ts";
+import { dismissRecovery, inspectRecovery, recoveryView, recoveryWorkers, requireRecovery, resumeSource, visibleRecoveries } from "./recovery.ts";
 import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
+import { prerequisiteContext, questQueue, setPrerequisites } from "./queue.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
 import { attachAffinities, recentScan } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
@@ -28,8 +31,10 @@ import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeO
 import { overdriveOf } from "./overdrive.ts";
 import { setKnowledge } from "./stages.ts";
 import { QUEST_TYPES, proofOf, questTypeOf } from "./quests.ts";
-import { JOB_ROLE, permissionsFor, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
+import { JOB_ROLE, recordFor, reliability, title, xpToNext, TIER_RULES, promotionRecord } from "./rules.ts";
+import { canUse, capabilities } from "./capabilities.ts";
 import { answer, playLanguage, request, setPlayStyle, settings, warRoom } from "./stages.ts";
+import { planTeam } from "./delegation.ts";
 import { isTrusted, projectSetup, setTrust } from "./trust.ts";
 import { gitSetup } from "./git.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
@@ -37,8 +42,8 @@ import { checkQuestId, lookAtChecks, readFailure, sendBack, whoseWork, type Chec
 import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.ts";
 import { recruit } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
-import { ADAPTERS } from "./adapters/index.ts";
-import { applyStarterParty, clearSecret, connectionsFrom, discoverProviders, loadSecrets, preflightParty, proposeStarterParty, saveSecret, testProvider } from "./providers.ts";
+import { applyStarterParty, clearSecret, connectionId, connectionsFrom, discoverProviders, loadSecrets,
+  preflightParty, proposeStarterParty, saveSecret, tavernChoices, tavernRecruit, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import {
   applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, installArt, previewForge, previewPicture, readArtShare, shelf, styleNote,
@@ -55,7 +60,7 @@ import { isPractice, practiceOnly } from "./practice.ts";
 import { MassLoss } from "./losses.ts";
 import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
 import { readNotes } from "./pages.ts";
-import type { AdapterKind, Formation, JobLine, Tier, World } from "./types.ts";
+import type { Formation, JobLine, Tier, World } from "./types.ts";
 import { cantSpar, pastMatches, payFor, planMatch, readyMatch, runMatch, spellTally, sparQuests, PELL, type MatchPick, type MatchState } from "./spar.ts";
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
@@ -103,30 +108,32 @@ function draftOf(v: unknown): SpellDraft {
 function spellIn(v: unknown): string | Spell | undefined { return !v ? undefined : typeof v === "object" ? v as Spell : String(v); }
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
-export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []) {
-  const w = store.load();
+export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = [], w = store.load()) {
+  const stopped = visibleRecoveries(store, w);
   for (const c of w.party) refillMp(c);
   return {
     ...extra,
     version: VERSION,
+    recoveries: stopped.map((r) => ({ ...recoveryView(r), goldCap: w.enemies.find((q) => q.id === r.quest)?.budget.gold ?? 1 })),
     settings: { ...settings(w), language: playLanguage(w) },
     trust: { on: isTrusted(dirname(store.root)), setup: [...projectSetup(dirname(store.root)), ...gitSettings.map((k) => `git: ${k}`)] },
     pane: paneInstalled(),
     askHome: !isPractice(w) && shouldAskHome(dirname(store.root), settings(w).home, w.battles.length),
     treasury: { gold: +(w.treasury.gold - w.treasury.spent).toFixed(2) },
     party: w.party.map((c) => {
-      const p = permissionsFor(c.tier);
+      const ability = capabilities(c);
       const rec = recordFor(c);
       return {
         id: c.id, name: c.name, job: c.job, tier: c.tier, title: title(c), level: c.level, xp: c.xp,
         trust: +reliability(rec).toFixed(2), battles: rec.battles, role: JOB_ROLE[c.job],
-        adapter: c.adapter, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
+        adapter: c.adapter, company: COMPANY[vendor(c)] ?? c.adapter,
+        connection: connectionId(c), mode: ability.mode,
         mp: c.mp ? { current: c.mp.current, max: c.mp.max, refillHours: c.mp.refillHours, lastRefill: c.mp.lastRefill } : null,
         status: c.status, look: c.look ?? {}, custom: c.look?.custom ?? null,
         skills: c.skills ?? [], spells: c.spells ?? { known: [], ready: [] }, art: c.art ?? null, career: career(w, c), gear: c.gear ?? {},
         veteran: c.veteran ? { guilds: c.veteran.career.guilds, bestTier: c.veteran.career.bestTier } : null,
         proof: (c.proof ?? []).slice(-3).reverse(), proofCount: (c.proof ?? []).length,
-        may: Object.entries(p).filter(([, v]) => v === true).map(([k]) => k),
+        may: ability.tools,
         xpNext: xpToNext(c.level),
         // What the next rank asks for, next to what the hero has (the rules canPromote uses).
         next: c.tier < 4 ? (() => {
@@ -149,16 +156,21 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description, outside: e.outside ?? null, sentBackTo: e.sentBackTo ?? null,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,
       affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
-      conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null })),
+      conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null, owner: k.owner })),
     }; }),
-    battles: w.battles.slice(-30).map((b) => ({
+    battles: w.battles.filter((b, i) => b.review === "pending" || i >= w.battles.length - 30).map((b) => ({
       id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], asked: b.review === "pending" ? b.notes ?? [] : [], round: b.round ?? 1, formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
+      handoff: b.review === "pending" && b.handoff ? {
+        team: b.handoff.team,
+        turns: b.handoff.turns.map((t) => ({ hero: t.hero, state: t.state, revision: t.revision.slice(0, 8), files: t.files })),
+        passing: b.handoff.passing, failing: b.handoff.failing, lessons: b.proposed?.lessons.length ?? 0,
+      } : undefined,
       promotions: b.promotions, curses: b.curses,
     })),
     council: council.accuracy(),
-    asks: new AskBook(store.chronicleDir).waiting().map((a) => ({ ...a, needWords: NEED_WORDS[a.need],
-      helpers: w.party.filter((c) => c.id !== a.hero && permissionsFor(c.tier)[a.need]).map((c) => ({ id: c.id, name: c.name })) })),
+    asks: new AskBook(store.chronicleDir).waiting().filter((a) => !stopped.some((r) => r.quest === a.quest)).map((a) => ({ ...a, needWords: NEED_WORDS[a.need],
+      helpers: w.party.filter((c) => c.id !== a.hero && canUse(c, a.need)).map((c) => ({ id: c.id, name: c.name })) })),
     lore: store.lore().split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).slice(-12),
     overdrive: overdriveOf(w),
     practice: isPractice(w),
@@ -169,7 +181,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     spells: spellShelf(store.root).map((s, _i, shelf) => ({ ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), trouble: troubleWith(w, s).map((x) => x.why).slice(-3) })),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
-    checkpoints: new CheckpointBook(store.chronicleDir).waiting(),
+    checkpoints: new CheckpointBook(store.chronicleDir).waiting().filter((c) => !stopped.some((r) => r.id === c.battle)),
     worldMap: (() => { const m = syncWorldMap(store.root, w); return { current: m.current, unlocked: m.unlocked.length, pending: m.pendingUnlocks.length }; })(),
     combos: eligibleCombos(w.party).map((m) => ({ id: m.combo.id, name: m.combo.name, first: m.first.id, second: m.second.id, cross: m.cross,
       text: explainCombo(knowledgeOf(w.settings), m.combo.id, { a: m.first.name, b: m.second.name, cross: m.cross }) })),
@@ -263,12 +275,31 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   let queue: Promise<unknown> = Promise.resolve();
   /** Changes to the world run one after another, so two clicks can't overwrite each other. */
   const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = queue.then(fn); queue = p.catch(() => undefined); return p; };
+  // Only this session's own job can absorb a live change on its final save.
+  const liveChange = <T>(fn: () => Promise<T>) => serial(() => fighting || sparring ? fn() : editProject(store.root, fn));
   const change = <T>(fn: (w: World) => Promise<T>): Promise<T> => serial(async () => {
     if (fighting) throw new Error("A battle is under way. Its results are saved when it ends; try again then.");
-    const w = store.load();
-    const out = await fn(w);
-    store.save(w);
-    return out;
+    return editProject(store.root, async () => {
+      const w = store.load();
+      const out = await fn(w);
+      store.save(w);
+      return out;
+    });
+  });
+  // Only the launch joins the click queue. Keep the project until the
+  // background job has finished saving, even if its browser closes.
+  type Launch = { finished: Promise<void>; reply: Record<string, unknown> };
+  const launch = (questId: string | undefined, start: () => Promise<Launch>) => serial(async () => {
+    if (fighting) throw new Error(questId ? "A battle is already under way." : "A battle is under way. The Sparring Ground opens again when it ends.");
+    if (sparring) throw new Error(questId ? "A match is on at the Sparring Ground. Let it finish first." : "A match is already on.");
+    const release = claimProject(store.root, questId);
+    try {
+      const { finished, reply } = await start();
+      void finished.finally(release).catch((e: unknown) => {
+        console.error(e instanceof Error ? e.message : String(e));
+      });
+      return reply;
+    } catch (e) { release(); throw e; }
   });
 
   const pane = startPaneFeed(store, () => fighting);
@@ -297,7 +328,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       heroes: [...w.party, ...(w.party.some((c) => c.id === PELL.id) ? [] : [PELL])].map((c) => {
         const why = cantSpar(w, c);
         return {
-          id: c.id, name: c.name, job: c.job, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c.adapter)] ?? c.adapter,
+          id: c.id, name: c.name, job: c.job, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c)] ?? c.adapter,
           practice: c.adapter === "mock", perUse: c.adapterConfig?.billing === "api", mp: c.mp ? c.mp.current : null, why,
         };
       }),
@@ -307,12 +338,21 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   }
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (["knowledge", "reinforce", "evolve", "healBoss", "enrage"].includes(String(b.cmd))) {
+      return liveChange(() => dispatch(b));
+    }
+    return dispatch(b);
+  }
+
+  async function dispatch(b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = String(b.id ?? "");
     const quest = (w: World) => { const q = w.enemies.find((e) => e.id === id); if (!q) throw new Error("No such quest."); return q; };
     switch (b.cmd) {
       // Answering a waiting hero never touches the world file, so it works while a battle runs.
       case "checkpoint": {
         const book = new CheckpointBook(store.chronicleDir);
+        const cp = book.get(id);
+        if (cp && visibleRecoveries(store, store.load()).some((r) => r.id === cp.battle)) throw new Error("That battle was interrupted.");
         const decision = String(b.decision ?? "continue") as BattleCommand;
         book.decide(id, decision, { to: b.to ? String(b.to) : undefined, files: Array.isArray(b.files) ? b.files.map(String) : undefined });
         return { message: `Save-point command: ${decision}.` };
@@ -321,11 +361,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const book = new AskBook(store.chronicleDir);
         const a = book.get(id);
         if (!a) throw new Error("No such question.");
+        if (visibleRecoveries(store, store.load()).some((r) => r.quest === a.quest)) throw new Error("That battle was interrupted.");
         const decision = String(b.decision);
         if (decision !== "allow" && decision !== "deny" && decision !== "handoff") throw new Error("Answer allow, deny or handoff.");
         if (decision === "handoff") {
           const to = store.load().party.find((c) => c.id === String(b.to ?? ""));
-          if (!to || !permissionsFor(to.tier)[a.need]) throw new Error("That hero isn't allowed to do it either.");
+          if (!to || !canUse(to, a.need)) throw new Error("That hero isn't allowed to do it either.");
         }
         book.decide(id, decision, decision === "handoff" ? String(b.to) : undefined);
         return { message: decision === "allow" ? "Allowed, just this once." : decision === "deny" ? "Denied." : "Handed over." };
@@ -391,6 +432,22 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const r = await request(w, store, council, text, projectDir);
         return { message: `Written by ${r.by}.`, quest: r.quest.id, dropped: r.dropped.length };
       });
+      case "questLinks": return change(async (w) => {
+        if (!Array.isArray(b.requires) || !Array.isArray(b.expected)) throw new Error("The quest queue changed. Reopen it and try again.");
+        setPrerequisites(w, quest(w), b.requires, b.expected);
+        return {};
+      });
+      case "teamPlan": return change(async (w) => {
+        const q = quest(w);
+        const choices = Array.isArray(b.owners) ? b.owners : [];
+        const links = Array.isArray(b.after) ? b.after : [];
+        if (choices.length !== q.criteria.length || links.length !== (q.parts?.length ?? 0) ||
+            choices.some((c, i) => c?.condition !== q.criteria[i].id || typeof c.owner !== "string") ||
+            links.some((l, i) => l?.id !== q.parts?.[i].id || !Array.isArray(l.after) || l.after.length > MAX_SIEGE_PARTS))
+          throw new Error("The plan changed. Reopen the War Room.");
+        planTeam(w, q, choices, q.parts?.map((p, i) => ({ ...p, after: links[i].after })));
+        return { ok: true };
+      });
       case "plan": return change(async (w) => {
         const r = await warRoom(w, store, quest(w), projectDir, undefined, council);
         return { message: r.verdict, ...r };
@@ -398,7 +455,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "suggest": return serial(async () => {
         const w = store.load();
         const plan = recommendParty(w, quest(w), 3, council);
-        store.save(w); // the Council's decision log is separate; nothing else changes
+        // Suggestions only append to the Council log. Never save a second snapshot here.
         return { members: plan.members, warnings: plan.warnings, councilSure: plan.leadDecision?.seat !== "you" };
       });
       case "check": return serial(async () => {
@@ -406,38 +463,50 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const picks = (Array.isArray(b.picks) ? b.picks : []) as Array<{ id: string; role: Role }>;
         return { warnings: checkParty(w, quest(w), picks) };
       });
-      case "pageNotes": case "battle": {
-        if (fighting) throw new Error("A battle is already under way.");
-        if (sparring) throw new Error("A match is on at the Sparring Ground. Let it finish first.");
+      case "recoveryInfo": {
+        const r = visibleRecoveries(store, store.load()).find((r) => r.quest === id && r.id === b.battle);
+        if (!r) throw new Error("That interrupted battle is no longer current.");
+        return inspectRecovery(store, r);
+      }
+      case "dismissRecovery": return change(async (w) => {
+        if (b.confirm !== true || (b.action !== "aside" && b.action !== "discard")) throw new Error("Confirm this recovery decision.");
+        await dismissRecovery(store, w, id, String(b.battle ?? ""), b.action === "discard");
+        return {};
+      });
+      case "pageNotes": case "battle": return launch(id, async () => {
         const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 8);
-        const w0 = store.load();
-        const q = quest(w0);
+        const w = store.load();
+        const q = quest(w);
+        const recovery = requireRecovery(w, id, typeof b.recover === "string" ? b.recover : undefined);
+        if (b.recover !== undefined && (!recovery || b.cmd !== "battle" || b.confirm !== true ||
+            ids.length !== (recovery.siege?.party.length ?? 1) || (b.formation && b.formation !== recovery.kind) ||
+            b.overdrive || b.returnOnce)) throw new Error("Confirm this recovery decision.");
+        if (recovery) await resumeSource(store, q, recovery);
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
         if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
         // Notes on a page's picture send the waiting result back to the heroes who made it.
-        const sent = b.cmd === "pageNotes" ? w0.battles.find((x) => x.id === b.battle && x.enemyId === q.id && x.review === "pending") : undefined;
+        const sent = b.cmd === "pageNotes" ? w.battles.find((x) => x.id === b.battle && x.enemyId === q.id && x.review === "pending") : undefined;
         if (b.cmd === "pageNotes" && !sent) throw new Error("That result no longer waits at the Treasure Vault.");
         const again = sent ? { battle: sent.id, notes: readNotes(join(store.root, "pages"), sent.pages, b.notes) } : undefined;
-        if (sent) ids.push(...(sent.contributors ?? sent.party.map((p) => p.characterId)).filter((x) => w0.party.some((c) => c.id === x)));
-        const blocked = sent ? null : battleBlocked(w0, q);
+        if (sent) ids.push(...(sent.contributors ?? sent.party.map((p) => p.characterId)).filter((x) => w.party.some((c) => c.id === x)));
+        const blocked = sent ? null : battleBlocked(w, q);
         if (blocked) throw new Error(blocked);
-        await queue; // let any pending change land first
-        fighting = id;
-        const w = store.load();
-        const q1 = quest(w);
-        const partyIds = ids.length ? ids : recommendParty(w, q1, Math.max(3, Math.min(q1.parts?.length ?? 0, MAX_SIEGE_PARTS)), council).members.filter((m) => m.role !== "judge").map((m) => m.id);
+        await prerequisiteContext(w, q, projectDir);
+        const partyIds = ids.length ? ids : recommendParty(w, q, Math.max(3, Math.min(q.parts?.length ?? 0, MAX_SIEGE_PARTS)), council).members.filter((m) => m.role !== "judge").map((m) => m.id);
         const fighters = partyIds.map((pid) => w.party.find((c) => c.id === pid)).filter((c): c is NonNullable<typeof c> => !!c);
-        const notReady = await preflightParty(fighters, { projectDir });
+        if (fighters.length !== partyIds.length) throw new Error("A selected hero is no longer in this guild. Choose your party again.");
+        const notReady = await preflightParty(recoveryWorkers(recovery, fighters), { projectDir });
         if (notReady) throw new Error(notReady);
         const suggested = lastLeadSuggestion(council.decisions(), id);
-        if (ids.length && suggested && suggested !== ids[0]) { recordChoice(w, questTypeOf(quest(w)), ids[0], suggested); store.save(w); }
+        if (!recovery && ids.length && suggested && suggested !== ids[0]) { recordChoice(w, questTypeOf(quest(w)), ids[0], suggested); store.save(w); }
         // The battle runs on; its progress arrives over the event stream.
         // A quest split into parts is fought as a Siege unless the player picked another formation.
-        const formation: Formation | undefined = again ? undefined : b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
-          : (q1.parts?.length ?? 0) >= 2 ? "siege" : undefined;
+        const formation: Formation | undefined = recovery ? (recovery.siege ? "siege" : "relay") : again ? undefined : b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
+          : (q.parts?.length ?? 0) >= 2 ? "siege" : undefined;
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
-        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
+        fighting = id;
+        const finished = battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, recover: recovery?.id, returnOnce: b.returnOnce === true, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
           .then(() => {
             // A knowledge switch or a GitHub home finished during the fight writes the guild file; keep those when the battle saves.
             const latest = store.load();
@@ -450,11 +519,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           })
           .catch((e: unknown) => store.event({ type: "say", text: `✖ ${e instanceof Error ? e.message : String(e)}` }))
           .finally(() => { fighting = null; store.event({ type: "idle" }); });
-        return { message: "The party sets out.", party: partyIds };
-      }
-      case "spar": {
-        if (fighting) throw new Error("A battle is under way. The Sparring Ground opens again when it ends.");
-        if (sparring) throw new Error("A match is already on.");
+        return { finished, reply: { message: "The party sets out.", party: partyIds } };
+      });
+      case "spar": return launch(undefined, async () => {
         if (store.isPaused()) throw new Error("The guild is paused. No match can start until fcrpg resume.");
         const pick: MatchPick = { quest: String(b.quest ?? ""), heroes: (Array.isArray(b.heroes) ? b.heroes : []).map(String).slice(0, 3), spell: spellIn(b.spell), against: spellIn(b.against) };
         const plan = planMatch(store.load(), store.root, pick);
@@ -463,15 +530,16 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         sparring = true;
         match = null; matchTrouble = null;
         try { await readyMatch(store, plan, projectDir); } catch (e) { sparring = false; throw e; }
-        void runMatch({ store, plan, onState: (s) => { match = s; } })
+        const finished = runMatch({ store, plan, onState: (s) => { match = s; } })
           .then(({ costs }) => serial(async () => { const w = store.load(); payFor(w, costs); store.save(w); }))
           .catch((e: unknown) => { match = null; matchTrouble = e instanceof Error ? e.message : String(e); })
           .finally(() => { sparring = false; });
-        return { message: "The match begins." };
-      }
+        return { finished, reply: { message: "The match begins." } };
+      });
       case "recruit": return change(async (w) => {
-        const c = recruit(w, String(b.name ?? ""), String(b.adapter ?? "") as AdapterKind, String(b.job ?? "") as JobLine,
-          { look: { race: String(b.race ?? "human"), build: b.build === "masculine" ? "masculine" : "feminine" } });
+        const choice = await tavernRecruit(String(b.provider ?? b.adapter ?? ""), { projectDir });
+        const c = recruit(w, String(b.name ?? ""), choice.adapter, String(b.job ?? "") as JobLine,
+          { ...choice, look: { race: String(b.race ?? "human"), build: b.build === "masculine" ? "masculine" : "feminine" } });
         return { message: `${c.name} joins the guild!`, id: c.id };
       });
       case "heroExport": {
@@ -486,9 +554,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       case "heroImport": return change(async (w) => {
         const file = readHero(Buffer.from(String(b.data ?? ""), "base64"));
-        const adapter = String(b.adapter ?? "claude-code") as AdapterKind;
-        if (!ADAPTERS[adapter]) throw new Error("Unknown AI connection.");
-        const c = importHero(w, file, adapter);
+        const choice = await tavernRecruit(String(b.provider ?? b.adapter ?? ""), { projectDir });
+        const c = importHero(w, file, choice.adapter);
+        Object.assign(c, choice);
         return { message: `${c.name} joins the guild as a veteran on probation.`, id: c.id };
       });
       case "setArt": return change(async (w) => {
@@ -769,8 +837,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "homeMake": {
         if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
         const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
-        // The home is already on GitHub. Record it even if a battle started while the upload ran.
-        if (r.state === "made") await serial(async () => {
+        if (r.state === "made") await liveChange(async () => {
           const w = store.load();
           settings(w).home = { on: "github", url: r.url };
           store.save(w);
@@ -861,7 +928,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       if (url.pathname === "/api/pane" && req.method === "GET") return send(200, "application/json", JSON.stringify({ installed: paneInstalled() }));
       if (url.pathname === "/api/state") {
-        const state = snapshot(store, council, { fighting, sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []));
+        const w = store.load();
+        const queue = url.searchParams.has("queue") ? await questQueue(w, store, !!fighting || sparring) : undefined;
+        const state = snapshot(store, council, { queue, fighting: fighting ?? activeBattle(store.root), sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []), w);
         res.setHeader("content-language", state.settings.language);
         return send(200, "application/json", JSON.stringify(state));
       }
@@ -889,6 +958,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       if (url.pathname === "/api/spar") return send(200, "application/json", JSON.stringify(ground()));
       if (url.pathname === "/api/connections") return send(200, "application/json", JSON.stringify(await connections(projectDir)));
+      if (url.pathname === "/api/tavern") return send(200, "application/json", JSON.stringify(tavernChoices(await discoverProviders({ projectDir, live: false }))));
       if (url.pathname === "/api/providers") {
         loadSecrets(projectDir);
         const cards = await discoverProviders({ projectDir, live: url.searchParams.get("live") === "1" });

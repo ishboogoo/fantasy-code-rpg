@@ -132,6 +132,8 @@ export const mock: Adapter = {
     const ids = [...req.prompt.matchAll(/^- \[(\w[\w-]*)\]/gm)].map((m) => m[1]);
     const done = ids.filter(() => rand() < skill);
     const lines = done.map((id) => `DONE: ${id}`);
+    // Practice can acknowledge delivery. Only the game can verify the result.
+    for (const m of req.prompt.matchAll(/^Respond on a line: ACK: ([\da-f]{8}-\d+) /gm)) lines.push("ACK: " + m[1] + " ✓");
     const output = `${req.character.name} attacks!\n${lines.join("\n") || "The blow misses."}`;
     return {
       output,

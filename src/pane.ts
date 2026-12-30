@@ -7,7 +7,8 @@
 // Claude Code loads a plugin folder it finds under ~/.claude/skills when a session starts, in the desktop app too
 // (https://code.claude.com/docs/en/plugins/create). So adding the pane is one press in Guild Setup, with no terminal.
 
-import { closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { exited, tryDirectoryLock } from "./directory-lock.ts";
 import { rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
@@ -85,69 +86,8 @@ function writePane(stage: string): void {
   }
 }
 
-interface PaneLock { stage: string; release(): void }
-const OWNER = "fantasy-code-rpg";
-
-/** Signal zero only checks existence. A permissions error is not evidence of an exit. */
-function exited(pid: number): boolean {
-  try { process.kill(pid, 0); return false; }
-  catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; }
-}
-
-// A nonempty directory can be published atomically but cannot be replaced by
-// another game. Its only entry names the process and holds that game's staging area.
-function tryPaneLock(): PaneLock | undefined {
-  const lock = join(claudeDir(), ".fcrpg-guild.lock");
-  if (existsSync(lock)) {
-    try {
-      if (!lstatSync(lock).isDirectory()) return;
-      const owners = readdirSync(lock);
-      const owner = owners.length === 1 && /^fcrpg-([1-9]\d*)-([a-zA-Z0-9]{6})$/.exec(owners[0]!);
-      if (!owner || !exited(Number(owner[1]))) return;
-      // Claim this exact owner in place. If the recovering game also stops,
-      // the next waiter must find a marked owner, never an empty lock.
-      const abandoned = join(lock, owner[0]);
-      if (!lstatSync(abandoned).isDirectory() || readFileSync(join(abandoned, "owner"), "utf8") !== OWNER) return;
-      const retired = join(claudeDir(), "." + owner[0]);
-      if (existsSync(retired)) return;
-      const claimed = join(lock, `fcrpg-${process.pid}-${owner[2]}`);
-      renameSync(abandoned, claimed);
-      try { renameSync(lock, retired); }
-      catch (e) {
-        // A transient rename failure must not leave this live process as owner.
-        renameSync(claimed, abandoned);
-        throw e;
-      }
-      void rm(retired, { recursive: true, force: true }).catch(() => {});
-    } catch { return; } // another game got there first
-  }
-  const pending = mkdtempSync(join(claudeDir(), ".fcrpg-pane-"));
-  const owner = `fcrpg-${process.pid}-${pending.slice(-6)}`;
-  const marker = join(pending, owner, "owner");
-  function discard(): void {
-    if (existsSync(marker)) unlinkSync(marker);
-    if (existsSync(join(pending, owner))) rmdirSync(join(pending, owner));
-    rmdirSync(pending);
-  }
-  try {
-    mkdirSync(join(pending, owner));
-    writeFileSync(marker, OWNER);
-    renameSync(pending, lock);
-  } catch (e) {
-    discard();
-    if (["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes((e as NodeJS.ErrnoException).code ?? "")) return;
-    throw e;
-  }
-  return {
-    stage: join(lock, owner, "files"),
-    release() {
-      // Move the lock away before emptying it. POSIX permits replacing an empty directory.
-      renameSync(lock, pending);
-      if (existsSync(join(pending, owner, "files"))) {
-        void rm(pending, { recursive: true, force: true }).catch(() => {});
-      } else discard();
-    },
-  };
+function tryPaneLock() {
+  return tryDirectoryLock(claudeDir(), ".fcrpg-guild.lock", ".fcrpg-pane-");
 }
 
 // Within this process, keep requests in click order even while waiting for a different game.

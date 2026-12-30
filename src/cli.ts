@@ -7,6 +7,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
+import { editProject } from "./project.ts";
+import { dismissRecovery, inspectRecovery, recoveryText, recoveryWorkers, requireRecovery, visibleRecoveries } from "./recovery.ts";
+import { prerequisiteContext, questQueue, queueText, setPrerequisites, validateQueue } from "./queue.ts";
+import { lastHandoff, previousWork } from "./memory.ts";
+import { coordinationText, planTeam } from "./delegation.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
@@ -23,6 +28,7 @@ import { QUEST_TYPES, classifyByRules, proofOf, questTypeOf } from "./quests.ts"
 import { adventurerOffer, answer, needsApproval, parsePart, request, setPlayStyle, settings, warRoom } from "./stages.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { recommendParty, checkParty, type Role } from "./party.ts";
+import { canUse } from "./capabilities.ts";
 import { newCharacter, recruit } from "./roster.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { JOB_TITLES } from "./rules.ts";
@@ -68,7 +74,13 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
                      [--check "b=npm test"] [--guard "npm test"] [--gold 1] [--turns 20]
                      [--battlefield "src/**,test/**"]  files this battle may change
   fcrpg spawn --file quest.json            Spawn enemies from a JSON file
+  fcrpg queue [--json]                    Show ready quests and what is blocking the others
+  fcrpg queue <quest> --after q1,q2       Wait for kept victories on both quests
+  fcrpg queue <quest> --off               Clear this quest's prerequisites
   fcrpg split <quest> --part "name: c1,c2" --part "…"   Split a quest into parts for a Siege (--off to undo)
+                     --part "API [a] @ren" --part "Page [b] after p1"
+  fcrpg assign <quest> <condition> <hero>  Set an owner (--off to clear)
+  fcrpg battle <quest> --return-once       Allow one Relay correction within the remaining budget
   fcrpg enemies                            Show the bestiary
 
   The quest loop, in plain words:
@@ -117,6 +129,13 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg asks                               Heroes waiting for your answer (Wait mode)
   fcrpg allow|deny <id> · handoff <id> <hero>  Answer them: allow once, deny, or hand the job to another hero
   fcrpg lore "<fact>"                      Add shared knowledge to the Chronicle
+  fcrpg brief <quest> [--history]          Inspect the saved handoff or the unfiltered diary
+  fcrpg recover [quest]                    List interrupted battles or inspect one draft
+  fcrpg battle <quest> --recover <id> --party <hero> --yes   Start a new Relay from a save point
+  fcrpg battle <quest> --recover <id> --party <original-party> --yes   Continue unfinished Siege parts
+  fcrpg recover <quest> --aside <id> --yes     Leave its private copy and clear the notice
+  fcrpg recover <quest> --discard <id> --yes   Delete a clean interrupted Relay copy
+  fcrpg chronicle <quest>                  Read-only local MCP server for this quest (stdio)
   fcrpg fund <gold>                        Add gold to the treasury
   fcrpg demo [--battles 40]                Simulated campaign with mock characters
   fcrpg play [--port 4747] [--demo]        The game in your browser (local only). --demo: a practice guild with simulated heroes
@@ -174,7 +193,10 @@ const { values, positionals } = parseArgs({
     port: { type: "string" }, demo: { type: "boolean" }, why: { type: "string" }, off: { type: "boolean" }, drop: { type: "boolean" }, formation: { type: "string" }, other: { type: "boolean" }, loses: { type: "string" },
     part: { type: "string", multiple: true }, from: { type: "string" }, yes: { type: "boolean" },
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
-    json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
+    history: { type: "boolean" }, json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
+    "return-once": { type: "boolean" },
+    recover: { type: "string" }, discard: { type: "string" }, aside: { type: "string" },
+    after: { type: "string" },
     knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" }, rally: { type: "boolean" },
     hp: { type: "string" }, bounty: { type: "string" }, by: { type: "string" }, note: { type: "string" },
     pr: { type: "string" }, damage: { type: "string" }, stage: { type: "string" }, desc: { type: "string" }, creator: { type: "string" },
@@ -230,6 +252,11 @@ async function main(): Promise<void> {
   if (values.version) { console.log(`fcrpg ${version()}`); return; }
   if (!cmd || values.help) { console.log(HELP); return; }
 
+  if (cmd === "chronicle") {
+    const { chronicle } = await import("./chronicle.ts");
+    return chronicle(store, rest[0], version());
+  }
+
   loadSecrets(cwd);
   if (cmd === "init") {
     store.init();
@@ -239,15 +266,32 @@ async function main(): Promise<void> {
   }
   if (cmd === "demo") return demo(Number(values.battles ?? 40));
   if (cmd === "play") return play();
-  if (cmd === "forge") return forgeCmd();
+  if (cmd === "forge") {
+    if (!store.exists()) store.init();
+    return editProject(store.root, forgeCmd);
+  }
   if (cmd === "doctor") { await runDoctor(cwd, !!values.json); return; }
-  if (cmd === "setup") { await runSetup(store, cwd, { yes: !!values.yes, practice: !!values.practice, json: !!values.json, key: values.key, provider: values.provider }); return; }
+  if (cmd === "setup") {
+    if (!store.exists()) store.init();
+    return editProject(store.root, async () => { await runSetup(store, cwd, { yes: !!values.yes, practice: !!values.practice, json: !!values.json, key: values.key, provider: values.provider }); });
+  }
   if (cmd === "test") { await runTest(cwd, rest[0], !!values.json); return; }
   if (cmd === "gate") return gate();
   if (cmd === "stop-gate") return stopGateCmd();
   if (cmd === "trust") return trustCmd();
   if (cmd === "statusline") return statusline();
 
+  // Readers and answers to an active battle must still work while its writer
+  // is busy. All commands that can save the world claim it before loading.
+  if (cmd === "queue" && !rest.length && values.after === undefined && !values.off) return guildCommand();
+  if (["party", "enemies", "card", "gear", "relics", "council", "suggest", "asks", "allow", "deny", "handoff",
+    "checkpoint", "pause", "resume", "raid", "brief"].includes(cmd)) return guildCommand();
+  if (!store.exists()) throw new Error("No world here. Run `fcrpg init` first.");
+  await editProject(store.root, guildCommand, cmd === "battle" ? rest[0] : undefined);
+  if (cmd === "battle") store.event({ type: "idle" });
+}
+
+async function guildCommand(): Promise<void> {
   const world = store.load();
   const save = () => store.save(world);
 
@@ -328,6 +372,20 @@ async function main(): Promise<void> {
       return;
     }
     case "enemies": console.log(enemiesScreen(world)); return;
+    case "queue": {
+      if (rest.length || values.after !== undefined || values.off) {
+        if (process.env.FCRPG_CHARACTER) throw new Error("Only the player can change quest prerequisites.");
+        const q = world.enemies.find((e) => e.id === rest[0]);
+        if (!q || rest.length !== 1 || !!values.off === (values.after !== undefined))
+          throw new Error("Usage: queue <quest> --after q1,q2 (or --off)");
+        const ids = values.off ? [] : values.after!.split(",").map((id) => id.trim());
+        setPrerequisites(world, q, ids, q.requires ?? []);
+        save();
+      }
+      const queue = await questQueue(world, store);
+      console.log(values.json ? JSON.stringify(queue) : queueText(queue));
+      return;
+    }
     case "spawn": {
       const spawned: Enemy[] = values.file
         ? (JSON.parse(readFileSync(values.file, "utf8")) as Enemy[])
@@ -340,6 +398,7 @@ async function main(): Promise<void> {
           questType: values.type as QuestType | undefined,
           battlefield: parseBattlefield(values.battlefield),
         }];
+      validateQueue([...world.enemies, ...spawned]);
       for (const e of spawned) {
         e.status ??= "lurking";
         if (e.questType && !QUEST_TYPES[e.questType]) throw new Error(`Unknown quest type ${e.questType}. Use one of: ${Object.keys(QUEST_TYPES).join(", ")}.`);
@@ -401,14 +460,23 @@ async function main(): Promise<void> {
       console.log(nextStep(world, q));
       return;
     }
+    case "assign": {
+      const q = world.enemies.find((e) => e.id === rest[0]);
+      if (!q || !rest[1] || (!rest[2] && !values.off)) throw new Error("Usage: assign <quest> <condition> <hero> (or --off)");
+      planTeam(world, q, [{ condition: rest[1], owner: values.off ? "" : rest[2] }]);
+      save();
+      console.log(rest[1], "→", values.off ? "automatic" : rest[2]);
+      return;
+    }
     case "split": {
       const q = world.enemies.find((e) => e.id === rest[0]);
       const list = (values.part as string[] | undefined) ?? [];
       if (!q) throw new Error('Usage: split <quest> --part "name: c1,c2" --part "name: c3"  (or --off to fight it as one)');
-      if (values.off) { delete q.parts; save(); console.log(`${q.name} is one quest again.`); return; }
+      if (values.off) { planTeam(world, q, [], []); save(); console.log(`${q.name} is one quest again.`); return; }
       if (list.length < 2) throw new Error("A Siege needs at least two parts.");
       if (list.length > MAX_SIEGE_PARTS) throw new Error(`At most ${MAX_SIEGE_PARTS} parts can be fought at once.`);
-      q.parts = list.map((t, i) => parsePart(t, q, i));
+      planTeam(world, q, [], list.map((t, i) => parsePart(t, q, i)));
+      if (!q.parts) throw new Error("A Siege needs at least two parts.");
       const loose = q.criteria.filter((k) => !q.parts!.some((p) => p.criteria.includes(k.id))).map((k) => k.id);
       save();
       console.log(`🏰 ${q.name} splits into ${q.parts.length} parts:\n${q.parts.map((p) => `  • ${p.name}${p.criteria.length ? ` [${p.criteria.join(", ")}]` : ""}`).join("\n")}`);
@@ -565,13 +633,15 @@ async function main(): Promise<void> {
     }
     case "checkpoint": {
       const book = new CheckpointBook(store.chronicleDir);
+      const stopped = visibleRecoveries(store, world);
       if (!rest[0]) {
-        const waiting = book.waiting();
+        const waiting = book.waiting().filter((c) => !stopped.some((r) => r.id === c.battle));
         if (!waiting.length) { console.log("No save-point command is waiting."); return; }
         for (const c of waiting) console.log(`⏸ ${c.id} · battle ${c.battle} · ${c.commands.map(commandWord).join(", ")}\n    fcrpg checkpoint ${c.id} continue|foresight|guard|rewind|sweep|tag-in [hero]`);
         return;
       }
       const decision = commandFrom(rest[1] ?? "continue");
+      if (stopped.some((r) => r.id === book.get(rest[0])?.battle)) throw new Error("That battle was interrupted.");
       book.decide(rest[0], decision, { to: rest[2], files: rest[2] && decision === "guard" ? rest.slice(2) : undefined });
       console.log(`▶ ${commandWord(decision)}`);
       return;
@@ -619,12 +689,19 @@ async function main(): Promise<void> {
     case "battle": {
       const enemyId = rest[0];
       if (!enemyId) throw new Error("Usage: battle <enemy-id> [--party a,b] [--judge tests|auto|<id>]");
+      const recovery = requireRecovery(world, enemyId, values.recover);
+      if (values.recover !== undefined && (!recovery || process.env.FCRPG_CHARACTER || !values.yes ||
+          !values.party || values.party.split(",").filter(Boolean).length !== (recovery.siege?.party.length ?? 1)))
+        throw new Error("Only the player can resume. Choose the required --party and confirm a new battle with --yes.");
+      if (recovery && values.formation && values.formation !== recovery.kind)
+        throw new Error("Use the formation from the interrupted battle.");
       if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
       const foe = world.enemies.find((e) => e.id === enemyId);
+      if (foe) await prerequisiteContext(world, foe, cwd);
       if (foe?.questions?.length) throw new Error(`A Sphinx blocks the road: answer its questions first (fcrpg answer ${foe.id} "...").`);
       if (foe?.approved === false) throw new Error(`${foe.name} is waiting for your approval: fcrpg approve ${foe.id}`);
       // Story mode: the War Room runs on its own before the battle.
-      if (foe && !foe.plan && !needsApproval(world) && !foe.questions?.length) {
+      if (!recovery && foe && !foe.plan && !needsApproval(world) && !foe.questions?.length) {
         const wr = await warRoom(world, store, foe, cwd, values.party?.split(",")[0], council);
         save();
         if (wr.scout || wr.planner) console.log(`🗺  War Room: ${[wr.scout && `${wr.scout} scouted`, wr.planner && `${wr.planner} planned`].filter(Boolean).join(", ")}.`);
@@ -650,16 +727,16 @@ async function main(): Promise<void> {
       }
       if (!partyIds.length) throw new Error("Nobody in your guild can take this quest yet. Recruit or rest first.");
       const fighters = partyIds.map((id) => world.party.find((c) => c.id === id || c.name.toLowerCase() === id.toLowerCase())).filter((c): c is Character => !!c);
-      const blockedReady = await preflightParty(fighters, { projectDir: cwd });
+      const blockedReady = await preflightParty(recoveryWorkers(recovery, fighters), { projectDir: cwd });
       if (blockedReady) throw new Error(blockedReady);
       const judge: JudgeSpec = j === "tests" ? { kind: "tests" } : j === "auto" ? { kind: "auto" } : { kind: "character", id: j };
       // If you picked a different lead than the Council last suggested, the Ledger learns your preference.
-      if (foe && values.party) {
+      if (foe && values.party && !recovery) {
         const suggested = lastLeadSuggestion(council.decisions(), foe.id);
         if (suggested && partyIds[0] && suggested !== partyIds[0]) recordChoice(world, questTypeOf(foe), partyIds[0], suggested);
       }
       // A quest split into parts is fought as a Siege unless you choose otherwise (--formation relay).
-      const formation: Formation | undefined = values.formation === "pincer" || values.formation === "siege" || values.formation === "relay" ? values.formation
+      const formation: Formation | undefined = recovery ? (recovery.siege ? "siege" : "relay") : values.formation === "pincer" || values.formation === "siege" || values.formation === "relay" ? values.formation
         : foe?.parts && foe.parts.length >= 2 ? "siege" : undefined;
       if (formation === "siege" && !values.formation) console.log(`🏰 ${foe!.name} is split into ${foe!.parts!.length} parts, so it's fought as a Siege (--formation relay to fight it as one).`);
       if (foe) {
@@ -669,7 +746,7 @@ async function main(): Promise<void> {
         console.log(`  ⚡ Rally ${overdriveBar(overdriveOf(world))} ${overdriveOf(world)}%`);
       }
       const interactive = !!(values.interactive || settings(world).checkpoints);
-      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!(values.rally || values.overdrive), onEvent: (l) => console.log(l) });
+      const r = await battle({ world, store, enemyId, partyIds, judge, cwd, council, debrief: true, formation, recover: recovery?.id, returnOnce: !!values["return-once"], isolate: values["in-place"] ? false : undefined, interactive, overdrive: !!(values.rally || values.overdrive), onEvent: (l) => console.log(l) });
       save();
       console.log(reportScreen(world, r));
       for (const line of trophyLines(world, store)) console.log(line);
@@ -725,7 +802,8 @@ async function main(): Promise<void> {
       return;
     }
     case "asks": {
-      const waiting = new AskBook(store.chronicleDir).waiting();
+      const stopped = visibleRecoveries(store, world);
+      const waiting = new AskBook(store.chronicleDir).waiting().filter((a) => !stopped.some((r) => r.quest === a.quest));
       if (!waiting.length) { console.log("No hero is waiting for you."); return; }
       for (const a of waiting) console.log(`? ${a.id} · ${world.party.find((c) => c.id === a.hero)?.name ?? a.hero} wants to ${NEED_WORDS[a.need]}: ${a.target}\n    fcrpg allow ${a.id} · fcrpg deny ${a.id} · fcrpg handoff ${a.id} <hero>`);
       return;
@@ -734,10 +812,11 @@ async function main(): Promise<void> {
       if (!rest[0]) throw new Error(`Usage: ${cmd} <question-id>${cmd === "handoff" ? " <hero>" : ""}`);
       const book = new AskBook(store.chronicleDir);
       const a = book.get(rest[0]);
+      if (a && visibleRecoveries(store, world).some((r) => r.quest === a.quest)) throw new Error("That battle was interrupted.");
       if (cmd === "handoff") {
         const to = world.party.find((c) => c.id === rest[1] || c.name.toLowerCase() === (rest[1] ?? "").toLowerCase());
         if (!to) throw new Error("Usage: handoff <question-id> <hero>");
-        if (a && !permissionsFor(to.tier)[a.need]) throw new Error(`${to.name} isn't allowed to ${NEED_WORDS[a.need]} either.`);
+        if (a && !canUse(to, a.need)) throw new Error(`${to.name} isn't allowed to ${NEED_WORDS[a.need]} either.`);
         book.decide(rest[0], "handoff", to.id);
         console.log(`🤝 ${to.name} takes over after this turn.`);
       } else {
@@ -809,6 +888,54 @@ async function main(): Promise<void> {
         return;
       }
       throw new Error("Usage: raid list | post | join | pitch");
+    }
+    case "recover": {
+      if (process.env.FCRPG_CHARACTER) throw new Error("Only the player can manage an interrupted battle.");
+      const [quest] = rest;
+      const drafts = visibleRecoveries(store, world);
+      if (values.discard !== undefined || values.aside !== undefined) {
+        const id = values.discard ?? values.aside;
+        if (!quest || !id || !values.yes || (values.discard !== undefined && values.aside !== undefined))
+          throw new Error("Choose one interrupted battle and confirm with --yes.");
+        await dismissRecovery(store, world, quest, id, values.discard !== undefined);
+        save();
+        console.log(values.discard ? "Interrupted draft discarded." : "Set aside. The private copy was left untouched.");
+        return;
+      }
+      if (!quest) { console.log(drafts.map(recoveryText).join("\n\n") || "No interrupted battles."); return; }
+      const draft = drafts.find((r) => r.quest === quest);
+      if (!draft) throw new Error("That interrupted battle is no longer current.");
+      console.log(recoveryText(draft));
+      if (draft.base) {
+        console.log("Private branch fcrpg/" + draft.id);
+        const info = await inspectRecovery(store, draft);
+        if (info.dirty) console.log("Unfinished edits remain outside the save point.");
+        console.log(info.summary);
+      }
+      return;
+    }
+    case "brief": {
+      const q = world.enemies.find((e) => e.id === rest[0]);
+      if (!q || /[\\/:]/.test(q.id)) throw new Error("Usage: brief <quest> [--history]");
+      const last = lastHandoff(world, q.id);
+      const draft = visibleRecoveries(store, world).find((r) => r.quest === q.id);
+      if (draft) console.log(recoveryText(draft));
+      console.log(q.name, q.description);
+      if (q.requires?.length) {
+        console.log("Prerequisites", q.requires.join(", "));
+        try { console.log(await prerequisiteContext(world, q, cwd)); }
+        catch (e) { console.log(e instanceof Error ? e.message : "Waiting for prerequisites."); }
+      }
+      for (const k of q.criteria) console.log(k.id, k.description, k.met ? "[met]" : "[open]", k.owner ?? "");
+      for (const p of q.parts ?? []) console.log(p.id, p.name, p.hero ?? "", p.after?.length ? "after " + p.after.join(", ") : "");
+      for (const question of q.questions ?? []) console.log("?", question);
+      if (last || !draft) console.log(previousWork(last) || "No saved handoff yet.");
+      if (last?.handoff?.team) console.log(coordinationText(last.handoff.team));
+      if (values.history) {
+        console.log("Historical notes include rejected work and unverified claims.");
+        console.log(store.lore(), store.scroll(q.id));
+      }
+      return;
     }
     case "lore": store.addLore(rest.join(" ")); console.log("📜 Written into the Chronicle."); return;
     case "fund": world.treasury.gold += Number(rest[0] ?? 0); save(); console.log(`💰 Treasury now holds ${world.treasury.gold - world.treasury.spent} G`); return;
@@ -1022,7 +1149,6 @@ function statusline(): void {
 /** The browser game. With --demo, a simulated party fights a few quests in a scratch project so there is something to watch. */
 async function forgeCmd(): Promise<void> {
   const { applyCustomArt, exportArt, forgeAndSave, importArt } = await import("./forge/index.ts");
-  if (!store.exists()) store.init();
   const world = store.load();
   const sub = rest[0];
   if (sub === "hero" || sub === "enemy") {

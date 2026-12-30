@@ -531,6 +531,8 @@
     paintBackdrop('board');
     var head = G.win(12, 12, 1128); head.innerHTML = '<span class="h1"></span> <span class="quiet"></span>';
     head.children[0].textContent = t('board'); head.children[1].textContent = '· ' + t('keys');
+    head.appendChild(smallButton(t('queue.open'), function () { G.go('queue'); }, 'note-btn queue-open'));
+    G.onKey(function (e) { if (e.key.toLowerCase() === 'q') { G.go('queue'); return true; } });
     var open = G.state.quests.filter(function (q) { return G.isOpen(q); }).slice(0, 6);
     if (!open.length) {
       var w = G.win(300, 240, 552); w.appendChild(el('div', 'h1', t('noQuests')));
@@ -543,20 +545,26 @@
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
       p.appendChild(el('div', 'qname', q.name));
       p.appendChild(el('div', 'tag', G.type(q.type) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
-      p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
+      var item = G.queued(q.id);
+      p.appendChild(el('div', 'tag', item && item.state === 'blocked' ? t('queue.blocked') : q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
       (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', traitWords(a).label)); });
       p.addEventListener('mouseenter', function () { select(i); });
       p.addEventListener('click', function () { openQuest(q); });
       G.sceneEl.appendChild(p); return p;
     });
-    function openQuest(q) { G.go(q.questions.length ? 'counter' : 'warroom', { id: q.id }); }
+    function openQuest(q) {
+      var row = G.queued(q.id);
+      if (row && row.state === 'review') return G.go('vault', { reviews: true, review: row.review });
+      G.go(row && row.blockedBy.length ? 'queue' : q.questions.length ? 'counter' : 'warroom', { id: q.id });
+    }
     var cur = 0;
     function select(i) { cur = i; posters.forEach(function (p, j) { p.classList.toggle('sel', j === i); }); }
     select(0);
     var foot = G.win(12, 528, 1128);
     G.menu(foot, [{ label: t('worldMap'), action: function () { G.go('worldmap', { from: 'board' }); } }, { label: t('raidBoard'), action: function () { G.go('raids'); } }, { label: t('toTown'), action: function () { G.go('town'); } }], { small: true, row: true });
     G.onKey(function (e) {
+      if (e.key.toLowerCase() === 'q') { G.go('queue'); return true; }
       if (e.key === 'ArrowRight') { select((cur + 1) % open.length); return true; }
       if (e.key === 'ArrowLeft') { select((cur - 1 + open.length) % open.length); return true; }
       if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z') { openQuest(open[cur]); return true; }
@@ -564,10 +572,134 @@
     });
   };
 
+  // Every action still goes through the Counter, War Room or Vault.
+  S.queue = function (params) {
+    paintBackdrop('board');
+    var queue = G.state.queue, rows = queue.rows;
+    var top = G.win(20, 16, 1112, 76, 'queue-head');
+    var list = G.win(20, 110, 578, 466, 'scroll queue-list');
+    var panel = G.win(616, 110, 516, 466, 'scroll queue-detail');
+    var selected = G.queued(params.id) || G.queued(queue.next) || rows[0];
+    var editing = false;
+    top.appendChild(el('div', 'h1 gold', t('queue.title')));
+    top.appendChild(el('div', 'queue-next', queue.paused ? t('queue.paused') : queue.busy ? t('queue.busy')
+      : queue.next ? t('queue.next', { name: G.queued(queue.next).name }) : t('queue.none')));
+    top.appendChild(smallButton(t('queue.refresh'), function () { G.go('queue', { id: selected && selected.id }); }));
+    top.appendChild(smallButton(t('board'), function () { G.go('board'); }));
+    if (!rows.length) {
+      list.appendChild(el('div', 'h1', t('noQuests')));
+      panel.appendChild(smallButton(t('counter'), function () { G.go('counter'); }));
+      return;
+    }
+    var buttons = rows.map(function (row) {
+      var button = smallButton('', function () { show(row); }, 'queue-row');
+      button.dataset.id = row.id;
+      button.dataset.state = row.state;
+      var sprite = G.foeCanvas(G.quest(row.id), 2);
+      button.appendChild(sprite);
+      var text = el('span');
+      text.appendChild(el('span', 'queue-name', row.name));
+      text.appendChild(el('span', 'quiet', row.id + (row.requires.length ? ' · ' + t('queue.after', { ids: row.requires.join(', ') }) : '')));
+      button.appendChild(text);
+      button.appendChild(el('span', 'queue-state', t('queue.' + row.state)));
+      list.appendChild(button);
+      return button;
+    });
+    function show(row) {
+      selected = row;
+      editing = false;
+      buttons.forEach(function (b, i) { b.setAttribute('aria-pressed', String(row === rows[i])); });
+      panel.replaceChildren();
+      panel.scrollTop = 0;
+      var q = G.quest(row.id);
+      panel.appendChild(el('div', 'gold', row.id + ' · ' + t('queue.' + row.state)));
+      panel.appendChild(el('div', 'h1', row.name));
+      panel.appendChild(el('div', 'quiet', G.type(q.type) + ' · Lv ' + q.level + ' · ' + q.budget + ' G'));
+      var actions = el('div', 'queue-actions');
+      panel.appendChild(actions);
+      function action(label, fn, extra) {
+        actions.appendChild(smallButton(t(label), fn, 'note-btn ' + (extra || '')));
+      }
+      if (row.state === 'review') action('vault', function () { G.go('vault', { reviews: true, review: row.review }); });
+      if (row.state === 'interrupted') action('vault', function () { G.go('vault', { recover: row.recovery }); });
+      if (row.state === 'active') action('nav.battle', function () { G.go('battle'); });
+      if (row.state === 'questions') action('counter', function () { G.go('counter', { id: row.id }); });
+      if (row.state === 'ready' || row.state === 'approval') action('warroom', function () { G.go('warroom', { id: row.id }); });
+      if (!queue.busy && ['ready', 'blocked', 'questions', 'approval'].indexOf(row.state) >= 0)
+        action('queue.edit', function () { edit(row); }, 'queue-edit');
+      panel.appendChild(el('div', 'queue-label', t('queue.inputs')));
+      if (!row.requires.length) panel.appendChild(el('div', 'quiet', t('queue.independent')));
+      row.requires.forEach(function (id) {
+        var source = G.queued(id);
+        if (!source) { panel.appendChild(el('div', 'warn', id)); return; }
+        var link = smallButton('', function () { select(source); }, 'queue-link');
+        link.appendChild(el('span', '', source.name));
+        link.appendChild(el('span', source.state === 'kept' ? 'queue-next' : 'gold', t('queue.' + source.state)));
+        panel.appendChild(link);
+        if (source.revision) panel.appendChild(el('div', 'quiet', source.revision.slice(0, 12)));
+      });
+      var children = rows.filter(function (r) { return r.requires.indexOf(row.id) >= 0; });
+      if (children.length) {
+        panel.appendChild(el('div', 'queue-label', t('queue.unlocks')));
+        children.forEach(function (child) {
+          panel.appendChild(smallButton(child.name, function () { select(child); }, 'queue-link'));
+        });
+      }
+      panel.appendChild(el('div', 'queue-tip', t(row.state === 'changed' ? 'queue.drift' : 'queue.help')));
+    }
+    function select(row) {
+      show(row);
+      var b = buttons[rows.indexOf(row)];
+      b.focus({ preventScroll: true });
+      b.scrollIntoView({ block: 'nearest' });
+    }
+    function edit(row) {
+      editing = true;
+      panel.replaceChildren();
+      panel.scrollTop = 0;
+      panel.appendChild(el('div', 'gold', t('queue.edit')));
+      panel.appendChild(el('div', 'h1', row.name));
+      panel.appendChild(el('div', 'quiet', t('queue.editHelp')));
+      var choices = rows.filter(function (r) { return r !== row; }).map(function (r) {
+        var label = el('label', 'queue-choice');
+        var check = el('input'); check.type = 'checkbox'; check.value = r.id;
+        check.checked = row.requires.indexOf(r.id) >= 0;
+        label.appendChild(check);
+        label.appendChild(el('span', '', r.id + ' · ' + r.name));
+        panel.appendChild(label);
+        return check;
+      });
+      var actions = el('div', 'queue-actions');
+      panel.appendChild(actions);
+      var save = smallButton(t('queue.save'), function () {
+        var ids = choices.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+        save.disabled = true;
+        G.cmd('questLinks', { id: row.id, expected: row.requires, requires: ids }).then(function () {
+          if (G.current() === 'queue') G.go('queue', { id: row.id });
+        }).catch(function () { save.disabled = false; });
+      }, 'note-btn queue-save');
+      actions.appendChild(save);
+      actions.appendChild(smallButton(t('cancel'), function () { show(row); }));
+    }
+    show(selected);
+    buttons[rows.indexOf(selected)].scrollIntoView({ block: 'nearest' });
+    G.onKey(function (e) {
+      if (e.key === 'Escape') { if (editing) show(selected); else G.go('board'); return true; }
+      if (editing || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return false;
+      e.preventDefault();
+      select(rows[(rows.indexOf(selected) + (e.key === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length]);
+      return true;
+    });
+  };
+
   // ---------------- War Room (Scout, Plan, Party) ----------------
   S.warroom = function (params) {
     var s = G.state;
-    var q = params.id ? G.quest(params.id) : s.quests.filter(function (x) { return G.isOpen(x); })[0];
+    var q = params.id ? G.quest(params.id) : (s.queue && G.quest(s.queue.next)) || s.quests.filter(function (x) { return G.isOpen(x); })[0];
+    var queued = q && G.queued(q.id);
+    if (queued && queued.state === 'blocked') { G.go('queue', { id: q.id }); return; }
+    var stopped = (s.recoveries || []).find(function (r) { return q && r.quest === q.id; });
+    if (stopped) { G.go('vault', { recover: stopped.id }); return; }
     if (!q) { G.go('board'); return; }
     paintBackdrop('warroom');
     var left = G.win(12, 8, 400, 576, 'scroll'); questCard(left, q);
@@ -575,8 +707,49 @@
     var right = G.win(836, 8, 304, 512, 'scroll');
     var foot = G.win(424, 528, 716, 56);
 
+    var dirtyTeam = false;
+    function editTeam(qq) {
+      var box = el('details', 'quest-brief team-plan'), title = el('summary', 'gold', t('team.plan'));
+      box.appendChild(title);
+      box.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.stopPropagation();
+        if (e.target === title) { e.preventDefault(); if (!e.repeat) box.open = !box.open; }
+      });
+      box.addEventListener('change', function () { dirtyTeam = true; });
+      var owners = qq.conditions.map(function (k) {
+        var row = el('label', '', '[' + k.id + '] ' + k.text);
+        var sel = el('select'); sel.appendChild(new Option(t('team.auto'), ''));
+        s.party.forEach(function (c) { sel.appendChild(new Option(c.name, c.id)); });
+        sel.value = k.owner || ''; row.appendChild(sel); box.appendChild(row);
+        return function () { return { condition: k.id, owner: sel.value }; };
+      });
+      var links = (qq.parts || []).map(function (part) {
+        var row = el('div', '', part.id + ' · ' + part.name + ' · ' + t('team.after') + ' ');
+        var choices = qq.parts.filter(function (p) { return p.id !== part.id; }).map(function (p) {
+          var label = el('label', '', p.id), cb = el('input'); cb.type = 'checkbox'; cb.value = p.id;
+          cb.checked = (part.after || []).indexOf(p.id) >= 0; label.prepend(cb); row.appendChild(label);
+          return cb;
+        });
+        box.appendChild(row);
+        return function () { return { id: part.id, after: choices.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }) }; };
+      });
+      var save = el('button', 'tinybtn', t('team.save'));
+      save.addEventListener('click', function () {
+        function value(f) { return f(); }
+        G.cmd('teamPlan', { id: qq.id, owners: owners.map(value), after: links.map(value) })
+          .then(function () { G.go('warroom', { id: qq.id }); }).catch(function () {});
+      });
+      box.appendChild(save);
+      mid.appendChild(box);
+    }
     function showPlan(qq) {
       mid.innerHTML = '';
+      dirtyTeam = false;
+      if (queued && queued.requires.length) mid.appendChild(smallButton(t('queue.inputs') + ' · ' + queued.requires.join(', '), function () {
+        G.go('queue', { id: q.id });
+      }));
+      if (!s.fighting) editTeam(qq);
       if (qq.risk && qq.risk.risky) { var rk = el('div', 'warn', '⚠ ' + t('risky') + ' ' + (qq.risk.reasons || []).map(window.tEngine).join('; ')); rk.style.whiteSpace = 'pre-wrap'; mid.appendChild(rk); mid.appendChild(el('div', 'quiet', t('riskyHelp'))); }
       if (qq.scouting) { mid.appendChild(el('div', 'label', t('scoutReport'))); var sr = el('div'); sr.style.whiteSpace = 'pre-wrap'; sr.textContent = qq.scouting; mid.appendChild(sr); }
       if (qq.plan) { mid.appendChild(el('div', 'label', t('plan'))); var pl = el('div'); pl.style.whiteSpace = 'pre-wrap'; pl.textContent = qq.plan; mid.appendChild(pl); }
@@ -622,22 +795,27 @@
       fBtns.appendChild(bt);
     });
     var fHelp = el('div', 'quiet'); fHelp.style.cssText = 'font-size:13px;line-height:18px';
+    var retry = el('input'), retryLabel = el('label', 'relay-return', t('team.retry'));
+    retry.type = 'checkbox'; retryLabel.prepend(retry);
+    retryLabel.appendChild(el('div', 'quiet', t('team.cost')));
     function paintF() {
       [].forEach.call(fBtns.children, function (bt, i) { bt.style.color = formations[i] === formation ? '#f5efe0' : '#a8b8d8'; });
       fHelp.textContent = formation === 'pincer' ? t('pincerHelp') : formation === 'siege' ? t('siegeHelp') + '\n' + siegeLines() : (lostBefore ? t('pincerHint') : t('relayHelp'));
       fHelp.style.whiteSpace = 'pre-wrap';
+      retryLabel.hidden = formation !== 'relay';
       supportLabel.textContent = formation === 'pincer' ? t('secondLead') : t('support');
     }
     // Siege: parts go to the chosen heroes in turn, unless the part already names its hero.
     function siegeLines() {
       var heroes = fighterIds();
       return q.parts.map(function (p, i) {
-        var who = p.hero || heroes[i % Math.max(1, heroes.length)];
+        var owner = q.conditions.find(function (k) { return k.owner && p.criteria.indexOf(k.id) >= 0; });
+        var who = p.hero || (owner && owner.owner) || heroes[i % Math.max(1, heroes.length)];
         var c = who && G.hero(who);
-        return '• ' + p.name + (c ? ' — ' + c.name : '');
+        return p.id + ' · ' + p.name + (c ? ' — ' + c.name : '') + ((p.after || []).length ? ' ← ' + p.after.join(', ') : '');
       }).join('\n');
     }
-    right.appendChild(fBtns); right.appendChild(fHelp);
+    right.appendChild(fBtns); right.appendChild(fHelp); right.appendChild(retryLabel);
     right.appendChild(el('div', 'quiet', t('judge'))); var jn = el('div', '', t('judgeAuto')); jn.style.fontSize = '13px'; jn.style.lineHeight = '18px'; right.appendChild(jn);
     var comboBox = el('div'); comboBox.style.cssText = 'margin-top:6px;font-size:13px;line-height:18px'; right.appendChild(comboBox);
     function paintCombos() {
@@ -721,8 +899,9 @@
     if (!q.approved) items.push({ label: t('approve'), action: function () { G.cmd('approve', { id: q.id }).then(function () { G.go('warroom', { id: q.id }); }); } });
     items.push({ label: t('depart'), disabled: !q.approved || q.questions.length > 0 || !!s.fighting, action: function () {
       var party = fighterIds();
+      if (dirtyTeam) { G.toast(t('team.dirty'), true); return; }
       if (formation === 'pincer' && party.length < 2) { G.toast(t('pincerNeedsTwo'), true); return; }
-      G.cmd('battle', { id: q.id, party: party, formation: formation, interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')), overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) }).then(function () { G.go('battle'); });
+      G.cmd('battle', { id: q.id, party: party, formation: formation, returnOnce: formation === 'relay' && retry.checked, interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')), overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) }).then(function () { G.go('battle'); });
     } });
     items.push({ label: t('closeQuest'), disabled: !!s.fighting, action: function () {
       // Finished some other way (for example, you kept a retreat's work), or no longer wanted.
@@ -859,21 +1038,166 @@
     draw();
   };
 
+  function questBrief(brief) {
+    var box = el('details', 'quest-brief');
+    var title = el('summary', 'gold', t('brief.title'));
+    // Keep Enter and Space on the disclosure, away from the Vault's Keep action.
+    title.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) box.open = !box.open;
+    });
+    box.appendChild(title);
+    if (brief.team) {
+      brief.team.assignments.forEach(function (a) {
+        var hero = G.hero(a.hero);
+        box.appendChild(el('div', a.state === 'joined' ? 'quiet' : 'gold', a.part + ' · ' + (hero ? hero.name : a.hero) +
+          ' · ' + t('team.' + a.state) + (a.blockedBy ? ' ← ' + a.blockedBy : '')));
+      });
+      brief.team.requests.forEach(function (r) {
+        var status = t('team.' + r.status) + (r.reason ? ' · ' + t('team.' + r.reason) : '');
+        box.appendChild(el('div', r.status === 'player' ? 'gold' : 'quiet', r.from + ' → ' + r.to + ' [' + r.condition + '] · ' + status));
+        if (r.status !== 'superseded' && (r.status !== 'verified' || r.question || r.reply !== '✓'))
+          box.appendChild(el('div', '', (r.question || t('team.check')) + (r.reply ? ' → ' + r.reply : '')));
+      });
+    }
+    brief.turns.forEach(function (turn) {
+      var hero = G.hero(turn.hero);
+      var who = hero ? hero.name : turn.hero;
+      var detail = turn.state === 'current' ? turn.files.join(', ') || t('brief.none') : t('brief.' + turn.state);
+      box.appendChild(el('div', '', who + ' · ' + turn.revision + ' — ' + detail));
+    });
+    var checks = (brief.passing || []).map(function (id) { return '✔ ' + id; })
+      .concat((brief.failing || []).map(function (id) { return '✖ ' + id; }));
+    if (checks.length) box.appendChild(el('div', 'quiet', t('brief.tests') + ' · ' + checks.join(' · ')));
+    if (brief.lessons) box.appendChild(el('div', 'quiet', t('brief.lessons', { n: brief.lessons })));
+    return box;
+  }
+
+  function interruptedDraft(w, r, params, others, pending) {
+    var q = G.quest(r.quest), s = G.state;
+    w.classList.add('recovery');
+    function show(extra) { G.go('vault', Object.assign({ recover: r.id }, extra)); }
+    function names(ids) { return ids.map(function (id) { return (G.hero(id) || {}).name || id; }).join(', ') || '—'; }
+    function line(key, text, label) {
+      var row = el('div', 'recovery-line');
+      row.appendChild(el('span', 'quiet', label || t('recovery.' + key)));
+      row.appendChild(el('span', '', text));
+      w.appendChild(row);
+    }
+    w.appendChild(el('div', 'gold', t('recovery.title') + ' · ' + r.id));
+    w.appendChild(el('div', 'h1', q ? q.name : r.quest));
+    line('point', r.revision ? r.revision.slice(0, 12) : t('recovery.none'));
+    var siege = r.siege;
+    if (siege) {
+      siege.jobs.forEach(function (job) {
+        var text = job.state === 'running' ? t('recovery.unfinished') : t('team.' + job.state);
+        if (job.after.length) text += ' · ' + t('recovery.after', { parts: job.after.join(', ') });
+        if (job.revision) text += ' · ' + job.revision.slice(0, 10);
+        if (job.gold || job.mp) text += ' · ' + job.gold + ' G · ' + job.mp + ' MP';
+        line('pending', text, job.part + ' · ' + names([job.hero]));
+      });
+    } else {
+      line('completed', names(r.completed));
+      line('pending', names(r.pending));
+    }
+    r.requests.forEach(function (p) {
+      line('open', names([p.from]) + ' → ' + names([p.to]) + ' [' + p.condition + ']');
+    });
+    line('spent', r.gold + ' G · ' + r.mp + ' MP');
+    if (r.uncertain) w.appendChild(el('div', 'warn', t('recovery.cost')));
+    var actions = el('div');
+    if (params.decision) {
+      var hero = G.hero(params.hero);
+      var resume = params.decision === 'resume';
+      var remaining = siege && siege.jobs.filter(function (j) { return j.state !== 'joined'; });
+      var promptKey = resume && siege ? (remaining.length ? 'siege' : 'review') : params.decision;
+      w.appendChild(el('div', 'recovery-help', t('recovery.confirm.' + promptKey, {
+        hero: hero ? hero.name + ' · ' + G.company(hero) : '', gold: r.goldCap,
+        jobs: remaining && remaining.map(function (j) {
+          var h = G.hero(j.hero);
+          return j.part + ' · ' + (h ? h.name + ' (' + G.company(h) + ')' : j.hero);
+        }).join(', '),
+      })));
+      w.appendChild(actions);
+      G.menu(actions, [
+        { label: t('cancel'), action: function () { show(); } },
+        { label: t('recovery.' + params.decision), disabled: !!s.fighting || (resume && ((!siege && !hero) || !r.resumable)), action: function () {
+          var op = resume ? G.cmd('battle', { id: r.quest, recover: r.id, party: siege ? siege.party : [hero.id], confirm: true })
+            : G.cmd('dismissRecovery', { id: r.quest, battle: r.id, action: params.decision, confirm: true });
+          op.then(function () { G.go(resume ? 'battle' : 'vault'); }).catch(function () { show(); });
+        } },
+      ], { row: true, small: true });
+      return;
+    }
+    w.appendChild(el('div', 'recovery-help', t('recovery.' + (r.resumable ? (siege ? 'siege' : 'help') : r.kind === 'inPlace' ? 'inPlace' : 'inspectOnly'))));
+    var choose = el('select');
+    if (r.resumable && !siege) {
+      var label = el('label', 'recovery-line', t('recovery.hero'));
+      var prompt = el('option', '', t('recovery.choose')); prompt.value = ''; choose.appendChild(prompt);
+      s.party.forEach(function (h) {
+        var o = el('option', '', h.name + ' · ' + G.company(h) + ' · ' + scope(h));
+        o.value = h.id; o.disabled = h.mode === 'unavailable' || h.status.includes('resting'); choose.appendChild(o);
+      });
+      label.appendChild(choose); w.appendChild(label);
+    }
+    var details = el('div', 'recovery-files');
+    details.setAttribute('aria-live', 'polite');
+    var items = [];
+    if (r.kind !== 'inPlace') items.push({ label: t('recovery.inspect'), action: function () {
+      G.cmd('recoveryInfo', { id: r.quest, battle: r.id }).then(function (info) {
+        details.textContent = info.branch + (info.dirty ? ' · ' + t('recovery.dirty') : '') + '\n' + info.summary;
+        if (siege) siege.jobs.forEach(function (job) {
+          if (job.branch) details.textContent += '\n' + t('recovery.unfinished') + ' · ' + job.part + ' · ' + job.branch;
+        });
+      }).catch(function () { details.textContent = 'fcrpg/' + r.id + '\n' + r.files.join(', '); });
+    } });
+    if (r.resumable) items.push({ label: t('recovery.resume'), disabled: !!s.fighting || !q || q.approved === false, action: function () {
+      if (!siege && !choose.value) { choose.focus(); return; }
+      show({ decision: 'resume', hero: choose.value });
+    } });
+    items.push({ label: t('recovery.aside'), disabled: !!s.fighting, action: function () { show({ decision: 'aside' }); } });
+    if (r.kind === 'relay') items.push({ label: t('recovery.discard'), disabled: !!s.fighting, action: function () { show({ decision: 'discard' }); } });
+    items.push({ label: t('later'), action: function () { G.go('town'); } });
+    w.appendChild(actions); G.menu(actions, items, { row: true, small: true });
+    if (others.length > 1) w.appendChild(smallButton(t('recovery.next'), function () {
+      G.go('vault', { recover: others[(others.indexOf(r) + 1) % others.length].id });
+    }));
+    if (pending.length) w.appendChild(smallButton(t('recovery.reviews'), function () { G.go('vault', { reviews: true }); }));
+    w.appendChild(details);
+  }
+
   S.vault = function (params) {
     paintBackdrop('hall');
     if (params && params.losses) { massLoss(params); return; }
     var pending = G.state.battles.filter(function (b) { return b.review === 'pending'; });
     var w = G.win(176, 60, 800, null, 'scroll'); w.style.maxHeight = '528px';
     w.appendChild(el('div', 'h2', t('vaultTitle')));
+    var drafts = G.state.recoveries || [];
+    if (drafts.length && !params.reviews) {
+      var draft = params.recover ? drafts.find(function (r) { return r.id === params.recover; }) : drafts[0];
+      if (draft) { interruptedDraft(w, draft, params, drafts, pending); return; }
+      G.go('vault'); return;
+    }
+    if (drafts.length) w.appendChild(smallButton(t('recovery.title'), function () { G.go('vault'); }));
     if (!pending.length) { w.appendChild(el('div', 'quiet', t('nothingWaiting'))); G.backButton(w); return; }
-    var b = pending[pending.length - 1], q = G.quest(b.quest);
+    var b = params.review ? pending.find(function (x) { return x.id === params.review; }) : pending[pending.length - 1];
+    if (!b) { G.go('queue'); return; }
+    var q = G.quest(b.quest);
     w.appendChild(el('div', 'h1', q ? q.name : b.quest));
-    w.appendChild(el('div', 'quiet', t('judgedBy', { who: b.judgedBy, outcome: b.outcome.toUpperCase() })));
+    w.appendChild(el('div', 'quiet', b.judgedBy === 'nobody' && b.awaitingYou.length
+      ? t('brief.player') : t('judgedBy', { who: b.judgedBy, outcome: b.outcome.toUpperCase() })));
     if (q) q.conditions.forEach(function (k) {
       var waits = b.awaitingYou.indexOf(k.id) >= 0;
       var d = el('div', waits ? 'gold' : ''); d.textContent = (k.met ? '✔ ' : waits ? '? ' : '✖ ') + k.text + ' — ' + G.proofWords(k.proof); w.appendChild(d);
     });
     if (b.awaitingYou.length) w.appendChild(el('div', 'gold', t('onlyYou') + ' ' + b.awaitingYou.length));
+    if (b.handoff && b.handoff.turns.length) {
+      var team = b.handoff.team;
+      if (team && (team.requests.some(function (r) { return r.status === 'player'; }) ||
+          team.assignments.some(function (a) { return a.state !== 'joined'; }))) w.appendChild(el('div', 'gold', t('team.stop')));
+      w.appendChild(questBrief(b.handoff));
+    }
     if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = tEngine(b.notes); w.appendChild(n); }
     if ((b.asked || []).length) {
       w.appendChild(el('div', 'gold', t('note.asked', { n: b.round })));
@@ -892,12 +1216,23 @@
   };
 
   // ---------------- Tavern (recruit) ----------------
+  function scope(c) {
+    var label = t('ability.' + c.mode);
+    if (c.adapter === 'codex' && c.mode === 'edit') label += ' · ' + t('ability.codex');
+    return label;
+  }
   S.tavern = function (params) {
     paintBackdrop('tavern');
     var list = G.win(12, 8, 560, 576, 'scroll');
     list.appendChild(el('div', 'h1', t('tavern')));
     if (!G.state.party.length) list.appendChild(el('div', 'quiet', t('tavernEmpty')));
     if (G.state.party.length) list.appendChild(el('div', 'quiet', t('cardHint')));
+    var choices = [], badges = [];
+    function titleOf(p) { return p.id === 'mock' ? t('practice') : p.label; }
+    function detected(p) {
+      if (p.id === 'mock') return '';
+      return ' · ' + t('ability.' + (p.status !== 'ready' ? 'missing' : p.mode === 'text' ? 'key' : 'detected'));
+    }
     G.state.party.forEach(function (c) {
       var row = el('div'); row.style.cssText = 'display:flex;gap:12px;align-items:center;margin:8px 0;cursor:pointer';
       row.setAttribute('role', 'button'); row.tabIndex = 0;
@@ -907,6 +1242,13 @@
       var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div><div class="label"></div>';
       d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c);
       d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + t('jobHelp.' + c.job);
+      var line = el('div', 'hero-scope', scope(c));
+      d.appendChild(line);
+      badges.push(function () {
+        var p = choices.find(function (p) { return p.id === c.connection; });
+        var connection = p ? titleOf(p) + detected(p) : c.connection === 'custom' ? t('ability.custom') : G.company(c);
+        d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + connection;
+      });
       row.appendChild(d); list.appendChild(row);
       // How rested they are: a subscription's quota comes back with time.
       if (c.mp) {
@@ -915,7 +1257,7 @@
         d.appendChild(el('div', 'quiet', t('mp') + ' ' + c.mp.current + '/' + c.mp.max + (full ? '' : ' · ' + (c.mp.current <= 0 ? t('resting') + ' · ' : '') + t('refillIn', { h: left.toFixed(1) }))));
       }
     });
-    var form = G.win(584, 8, 556, 576, 'scroll');
+    var form = G.win(584, 8, 556, 576, 'scroll tavern-form');
     form.appendChild(el('div', 'h1', t('recruit')));
     function field(label, input) { var l = el('label'); l.style.cssText = 'display:grid;grid-template-columns:150px 1fr;align-items:center;margin:8px 0;gap:8px'; l.appendChild(el('span', 'label', label)); l.appendChild(input); form.appendChild(l); return input; }
     var name = field(t('name'), el('input')); name.maxLength = 24;
@@ -926,26 +1268,38 @@
     G.RACES.forEach(function (r) { var o = el('option', '', t('races.' + r)); o.value = r; race.appendChild(o); });
     var build = field(t('build'), el('select'));
     ['feminine', 'masculine'].forEach(function (b) { var o = el('option', '', t(b)); o.value = b; build.appendChild(o); });
-    var preview = el('div'); preview.style.cssText = 'display:flex;gap:16px;align-items:flex-end;justify-content:center;margin:6px 0;min-height:132px'; form.appendChild(preview);
+    var preview = el('div'); preview.style.cssText = 'display:flex;gap:16px;align-items:flex-end;justify-content:center;margin:6px 0;min-height:100px'; form.appendChild(preview);
     function drawPreview() {
       preview.innerHTML = '';
-      var fake = { id: (name.value || 'hero').toLowerCase(), name: name.value || '?', job: job.value, tier: 0, adapter: conn.value || 'mock', status: [], look: { race: race.value, build: build.value } };
+      var selected = choices.find(function (p) { return p.id === conn.value; });
+      if (selected) {
+        note.replaceChildren(el('div', 'gold', titleOf(selected) + ' · ' + scope(selected)));
+        if (selected.mode !== 'practice') note.appendChild(el('div', '', t(selected.mode === 'text' ? 'ability.fee' : 'ability.novice')));
+        note.appendChild(el('div', 'quiet', selected.mode === 'practice' ? t('ability.guide') :
+          t('ability.tested') + ' · ' + t('ability.local')));
+      }
+      var fake = { id: (name.value || 'hero').toLowerCase(), name: name.value || '?', job: job.value, tier: 0, adapter: selected ? selected.adapter : 'mock', status: [], look: { race: race.value, build: build.value } };
       preview.appendChild(G.portraitCanvas(fake)); preview.appendChild(G.heroCanvas(fake, 'victory', 2, false));
     }
     [name, job, race, build, conn].forEach(function (i) { i.addEventListener('input', drawPreview); i.addEventListener('change', drawPreview); });
-    var labels = { 'claude-code': 'Claude Code', codex: 'Codex CLI', 'gemini-cli': 'Gemini CLI', 'anthropic-api': 'Anthropic API', 'openai-compatible': 'OpenAI-compatible API', mock: t('practice') };
-    G.api('/api/connections').then(function (have) {
-      Object.keys(labels).forEach(function (k) {
-        var o = el('option', '', labels[k] + (have[k] ? ' ✓' : ' (' + t('notFound') + ')')); o.value = k; o.disabled = !have[k]; conn.appendChild(o);
+    var note = el('div', 'connection-note', t('ability.guide'));
+    note.setAttribute('aria-live', 'polite');
+    form.appendChild(note);
+    G.api('/api/tavern').then(function (providers) {
+      choices = providers;
+      badges.forEach(function (render) { render(); });
+      choices.forEach(function (p) {
+        var o = el('option', '', titleOf(p) + detected(p)); o.value = p.id; o.disabled = p.status !== 'ready'; conn.appendChild(o);
       });
-      var first = Object.keys(labels).filter(function (k) { return have[k]; })[0]; conn.value = first; drawPreview();
-    });
-    form.appendChild(el('div', 'quiet', t('wireHelp')));
+      conn.value = choices.find(function (p) { return p.status === 'ready'; }).id;
+      drawPreview();
+    }).catch(function () { note.textContent = t('ability.guide'); });
     var actions = el('div'); form.appendChild(actions);
     G.menu(actions, [
       { label: t('recruit'), action: function () {
         if (!name.value.trim()) { name.focus(); return; }
-        G.cmd('recruit', { name: name.value, job: job.value, adapter: conn.value, race: race.value, build: build.value })
+        if (!conn.value) { conn.focus(); return; }
+        G.cmd('recruit', { name: name.value, job: job.value, provider: conn.value, race: race.value, build: build.value })
           .then(function (r) { G.toast(r.message); G.go('tavern'); });
       } },
       { label: t('fromCard'), action: function () { pickFile('image/png,application/json,.json', importFromCard); } },
@@ -965,12 +1319,20 @@
         var row = el('label'); row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:10px 0';
         row.appendChild(el('span', 'label', t('runsOn')));
         var sel = el('select'); [].forEach.call(conn.options, function (o) { var x = el('option', '', o.textContent); x.value = o.value; x.disabled = o.disabled; sel.appendChild(x); });
-        // The connection the hero used before, if this computer has it; otherwise the Tavern's current choice.
+        // A shared API adapter does not identify a provider. Require an
+        // explicit choice instead of silently billing a different provider.
         var same = [].filter.call(sel.options, function (o) { return o.value === r.adapter && !o.disabled; })[0];
-        sel.value = same ? same.value : conn.value; row.appendChild(sel); box.appendChild(row);
+        if (!same) {
+          var prompt = el('option', '', t('connection')); prompt.value = ''; prompt.disabled = true;
+          sel.prepend(prompt);
+        }
+        sel.value = same ? same.value : ''; row.appendChild(sel); box.appendChild(row);
         var acts = el('div'); box.appendChild(acts);
         G.menu(acts, [
-          { label: t('recruitThem'), action: function () { G.cmd('heroImport', { data: b64, adapter: sel.value }).then(function (x) { G.toast(x.message); G.go('tavern'); }); } },
+          { label: t('recruitThem'), action: function () {
+            if (!sel.value) { sel.focus(); return; }
+            G.cmd('heroImport', { data: b64, provider: sel.value }).then(function (x) { G.toast(x.message); G.go('tavern'); });
+          } },
           { label: t('cancel'), action: function () { G.go('tavern'); } },
         ], { row: true, small: true });
       }).catch(function () {});
@@ -1011,7 +1373,8 @@
       b.appendChild(el('div', 'quiet', t('battlesN', { n: c.battles }) + (c.mp ? ' · ' + t('mp') + ' ' + c.mp.current + '/' + c.mp.max : '')));
       row.appendChild(b);
       var d = el('div');
-      d.appendChild(el('div', '', t('mayNow') + ' ' + (c.may || []).map(function (k) { return t(may[k] || k); }).join(', ')));
+      d.appendChild(el('div', '', t('mayNow') + ' ' + (['read', 'edit', 'run'].includes(c.mode) ?
+        c.may.map(function (k) { return t(may[k] || k); }).join(', ') : scope(c))));
       d.appendChild(el('div', 'quiet', ['weapon', 'armor', 'accessory'].map(function (s) { return t(s) + ' ' + G.worn(c, s); }).join(' · ')));
       if (c.next) {
         var n = c.next, h = n.have;
@@ -1052,6 +1415,7 @@
     });
     var right = G.win(480, 8, 660, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('heroCard') + ' · ' + c.name));
+    right.appendChild(el('div', 'hero-scope', scope(c)));
     right.appendChild(el('div', 'quiet', G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c)));
     var k = c.career || { wins: 0, losses: 0, guilds: 1, byType: {} };
     right.appendChild(el('div', '', t('cardRecord', { won: k.wins, lost: k.losses, guilds: k.guilds })));

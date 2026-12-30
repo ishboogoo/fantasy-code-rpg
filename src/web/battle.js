@@ -473,6 +473,18 @@
         say('✚ ' + t('esuna'), 'gold');
       } else if (!b) {
         return;
+      } else if (e.type === 'coordination') {
+        b.routes = b.routes || {};
+        e.team.requests.forEach(function (r) {
+          if (b.routes[r.id] === r.status) return;
+          b.routes[r.id] = r.status;
+          say(r.from + ' → ' + r.to + ' [' + r.condition + '] · ' + t('team.' + r.status), 'gold');
+        });
+        e.team.assignments.forEach(function (a) {
+          if (b.routes[a.part] === a.state) return;
+          b.routes[a.part] = a.state;
+          say(a.part + ' · ' + a.hero + ' · ' + t('team.' + a.state) + (a.blockedBy ? ' ← ' + a.blockedBy : ''), 'label');
+        });
       } else if (e.type === 'turn_limit') {
         b.maxTurns = e.maxTurns; Object.keys(b.vit).forEach(function (id) { b.vit[id].mp = Math.min(b.vit[id].mp, e.maxTurns); }); b.party.forEach(function (id) { vit(id).mp = e.maxTurns; drawVitals(id); });
       } else if (e.type === 'turn') {

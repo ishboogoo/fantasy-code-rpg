@@ -64,6 +64,8 @@ export interface Career {
 
 export interface Criterion {
   id: string;
+  /** Chosen by the player. The owner still needs a seat in the fighting party. */
+  owner?: string;
   description: string;
   /** Optional shell command whose exit code 0 proves the criterion. */
   check?: string;
@@ -103,6 +105,8 @@ export interface Enemy {
   notes?: PageNote[];
   /** You closed the quest without a winning battle: done, or dropped. */
   closed?: "done" | "dropped";
+  /** Quest IDs whose kept victories must be available before dispatch. */
+  requires?: string[];
   /** The request in your own words, as given at the Guild Counter. */
   request?: string;
   /** Where the quest came from, such as a GitHub issue URL. */
@@ -188,6 +192,9 @@ export interface PageLook {
 export interface PageNote { page: string; text: string; x?: number; y?: number; near?: string; picture?: string }
 
 export interface BattleReport {
+  /** Optional for saves made before turn handoffs. */
+  handoff?: import("./memory.ts").Handoff;
+  proposed?: import("./memory.ts").Debrief;
   id: string;
   enemyId: string;
   /** The monster fought, so repeat Slime kills can pay less. */
@@ -199,6 +206,9 @@ export interface BattleReport {
   alternate?: InstanceInfo;
   /** Whose work is in the kept copy (Pincer: the chosen approach; Siege: the parts that joined). Missing = the whole party. */
   contributors?: string[];
+  /** Everyone who worked on this result across revisions, including cleanup
+   * and alternative approaches. They cannot judge, regardless of XP shares. */
+  participants?: string[];
   /** Pincer: whose work is in the other approach. */
   alternateBy?: string[];
   formation?: Formation;
@@ -310,6 +320,8 @@ export interface World {
   enemies: Enemy[];
   treasury: { gold: number; spent: number };
   battles: BattleReport[];
+  /** Unfinished work is never a verdict or a Vault approval. */
+  recoveries?: import("./recovery.ts").Interrupted[];
   /** Times you chose a different lead than the Council suggested. The Ledger learns your preferences from them. */
   choices?: Array<{ questType: QuestType; chosen: string; over: string; at: string }>;
   /** Party Rally gauge, 0–100. */
@@ -339,6 +351,7 @@ export type Formation = "relay" | "pincer" | "siege";
 /** One part of a Siege: a name, the victory conditions it covers, and optionally the hero who takes it. */
 export interface SiegePart {
   id: string;
+  after?: string[];
   name: string;
   criteria: string[];
   hero?: string;

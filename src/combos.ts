@@ -2,7 +2,7 @@
 // The registry is data; battle.ts applies the prompts and records outcomes.
 
 import type { AdapterKind, Character, JobLine } from "./types.ts";
-import { vendor } from "./party.ts";
+import { differentVendors } from "./party.ts";
 
 export interface ComboDef {
   id: string;
@@ -61,7 +61,7 @@ export function eligibleCombos(party: Character[]): ComboMatch[] {
         if (!jobsMatch(a, b, combo.jobs)) continue;
         const first = a.job === combo.jobs[0] ? a : b;
         const second = first === a ? b : a;
-        out.push({ combo, first, second, cross: vendor(first.adapter) !== vendor(second.adapter) });
+        out.push({ combo, first, second, cross: differentVendors(first, second) });
       }
     }
   }
