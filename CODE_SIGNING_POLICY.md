@@ -19,7 +19,7 @@ What it contacts:
 - **GitHub releases** (`api.github.com`). The version check. The request names the app and nothing about the player's project, and the app only shows a notice with a link to the release page.
 - **The player's AI tools.** Claude Code, Codex, Gemini CLI, or an API the player configured. They talk to their own vendors under their own terms.
 - **GitHub, through the player's own `gh` program and sign-in.** To see whether `gh` is signed in, to give a project a private home, and for quests, raids and check results that come from GitHub.
-- **Online painters in the Art Forge.** Off until the player turns them on: Cloudflare with the player's own key, and AI Horde behind its own warning. They receive the description of the picture.
+- **Picture services in the Art Forge.** OpenAI or Google Gemini, with the player's own key. Also two online painters the player can turn on: Cloudflare with the player's own key, and AI Horde behind its own warning. They receive the description of the picture. All but AI Horde can also receive an example picture from the game's own art, for the style.
 
 ## What would be signed
 
