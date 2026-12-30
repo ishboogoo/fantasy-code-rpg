@@ -10,6 +10,7 @@ import { githubUrl, heldBack, homeStatus, makeHome, repoName, sendHome, shouldAs
 import { startPlay } from "../src/play.ts";
 import { newCharacter } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
+import { setTrust } from "../src/trust.ts";
 
 const windows = process.platform === "win32";
 // Put together here so that this file doesn't look like it holds a key itself.
@@ -241,6 +242,23 @@ test("a staged key file that was edited afterwards still stays off GitHub", { sk
     assert.deepEqual(hub.has("held-back"), ["a.js"]);
     assert.ok(existsSync(join(dir, ".env")), "the key file itself stays");
     assert.equal(git(dir, "ls-files"), "a.js");
+  });
+});
+
+test("a project with git settings that start programs waits for the player's trust, in words", { skip: windows }, async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.txt": "1" });
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "config", "core.fsmonitor", "./watch.sh");
+    const s = await homeStatus(dir);
+    assert.equal(s.step, "needs-trust");
+    assert.match(s.message, /core\.fsmonitor.*Trust this project/);
+    await assert.rejects(makeHome(dir, "shop"), /Trust this project/);
+    assert.deepEqual(hub.log(), [], "GitHub isn't asked anything yet");
+    writeFileSync(join(dir, "watch.sh"), "#!/bin/sh\nexit 1\n");
+    chmodSync(join(dir, "watch.sh"), 0o755);
+    setTrust(dir, true);
+    assert.equal((await homeStatus(dir)).step, "ready");
   });
 });
 
