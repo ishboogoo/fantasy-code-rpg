@@ -127,6 +127,14 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 | M | Open the World Map |
 | P | Take a snapshot of the screen |
 
+## Pass a quest to a teammate
+
+In the **Quest Queue**, select a quest and open **Chronicle**. Choose the request lines and earlier quests to include. Review the files, then save a new folder. Give a teammate or coding agent the reviewed `Handoff.md`, or open the folder as its own vault in Obsidian and choose `Route.canvas`. The game sends nothing. Each battle, review and Keep still needs its usual checks. See [portable handoffs](docs/ARCHITECTURE.md#portable-chronicle).
+
+**Bring a reply back.** At Beginner or Apprentice, open **Quest list → Share a note**. Answer one question at a time. Save the copy, choose **Ask for a reply** and give your helper the request and the reviewed `Handoff.md`. In the same quest, choose **Replies → Bring back a reply**. Other levels use **Quest Queue → Chronicle** and **Reports**. Paste the completed reply or open its text file. Read it before saving.
+
+Review one idea at a time. Ask someone else to check it and record what they saw. You can save a private note, set it aside or come back later. A saved quest idea opens an editable draft. Choose how to check it, whether to finish the original quest first and whether to add it. Nothing starts automatically. See [the return format and limits](docs/ARCHITECTURE.md#returning-to-the-guild).
+
 ## The world in one table
 
 | Game | Reality |

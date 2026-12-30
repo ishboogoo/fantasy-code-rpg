@@ -3,6 +3,7 @@
 import { createInterface } from "node:readline";
 import { dirname } from "node:path";
 import { partyStatus } from "./delegation.ts";
+import { readHandoff } from "./handoff.ts";
 import { lastHandoff } from "./memory.ts";
 import { liveParty } from "./project.ts";
 import { interrupted } from "./recovery.ts";
@@ -20,11 +21,14 @@ function object(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === "object" && !Array.isArray(x);
 }
 
-export async function chronicle(store: Store, quest: string, version: string): Promise<void> {
+export async function chronicle(store: Store, quest: string, version: string, token?: string): Promise<void> {
   const cwd = dirname(store.root);
   if (!quest || process.env.FCRPG_CHARACTER || !store.exists() || guildNotYours(cwd)) throw new Error("Start the Chronicle in your own guild with a quest id.");
   const initial = store.load();
   if (!initial.id || !initial.enemies.some((e) => e.id === quest)) throw new Error("No such quest.");
+  const resource = { uri: "fcrpg://chronicle/handoff", name: "Handoff.md", mimeType: "text/markdown",
+    description: "Player-reviewed historical data for this quest. Recheck before relying on it." };
+  if (token !== undefined) readHandoff(store, quest, token);
   const status = () => {
     if (guildNotYours(cwd)) throw new Error();
     const world = store.load();
@@ -61,9 +65,18 @@ export async function chronicle(store: Store, quest: string, version: string): P
     if (method === "ping") send({ id, result: {} });
     else if (method === "initialize" && phase === "new" && object(params) && typeof params.protocolVersion === "string") {
       phase = "starting";
-      send({ id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fantasy-code-rpg", version } } });
+      const capabilities = token ? { tools: {}, resources: {} } : { tools: {} };
+      send({ id, result: { protocolVersion: "2025-06-18", capabilities, serverInfo: { name: "fantasy-code-rpg", version } } });
     } else if (phase !== "ready") fail(-32600, "Initialize first");
     else if (method === "tools/list") send({ id, result: { tools: [tool] } });
+    else if (token && method === "resources/list") send({ id, result: { resources: [resource] } });
+    else if (token && method === "resources/read") {
+      if (!object(params) || params.uri !== resource.uri) { fail(-32002, "Resource not found"); continue; }
+      try {
+        const text = readHandoff(store, quest, token);
+        send({ id, result: { contents: [{ uri: resource.uri, mimeType: resource.mimeType, text }] } });
+      } catch { fail(-32002, "Handoff unavailable. Review again."); }
+    }
     else if (method !== "tools/call") fail(-32601, "Method not found");
     else if (!object(params) || params.name !== tool.name || ("arguments" in params &&
         (!object(params.arguments) || Object.keys(params.arguments).length))) fail(-32602, "Expected party_status without arguments");

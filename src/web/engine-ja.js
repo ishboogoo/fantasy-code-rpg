@@ -4,6 +4,11 @@
 (function () {
   // [English, Japanese]. In the English, {x} is any run of words kept as it is; the Japanese puts it where it belongs.
   var SAYS = [
+    ['Choose a quest and check the handoff options.', 'クエストと引き継ぐ内容を確認してください。'],
+    ['This handoff is too large. Share fewer details or omit earlier quests.', '引き継ぎが長すぎます。詳細か前提クエストを減らしてください。'],
+    ['The handoff changed or is unavailable. Review it again.', '引き継ぎに変更があったか利用できません。もう一度確認してください。'],
+    ['Only the player can share a handoff from their own idle guild.', '自分のギルドが待機中のときにプレイヤーだけが引き継ぎを共有できます。'],
+    ['Could not create a new handoff folder. Review again and check the game profile.', '引き継ぎフォルダーを作成できませんでした。ゲームのプロフィールと内容を確認してください。'],
     ['This plan changed. Reload the notebook before trying again.', '計画が更新されました。ノートを読み込み直してください。'],
     ['Choose an available text-only specialist in a trusted guild.', '信頼済みで稼働中のギルドから、相談できるテキスト専用の仲間を選んでください。'],
     ['Check the question, the selected notes and the reply length.', '質問、選んだメモ（20件、合計4000文字まで）、返答上限を確認してください。'],

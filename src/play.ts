@@ -29,6 +29,8 @@ import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
 import { notebook } from "./notebook.ts";
 import { consultations } from "./consult.ts";
 import { expeditions } from "./expedition.ts";
+import { replyForm, previewReturn, receiveReturn, listReturns, openReturn, decideReturn } from "./returns.ts";
+import { handoffLines, previewHandoff, saveHandoff } from "./handoff.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
 import { overdriveOf } from "./overdrive.ts";
@@ -157,6 +159,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       fleet: (scaled.fleet ?? []).map((m) => m.role === "boss" ? { ...m, stage: Math.max(m.stage, enemyStage(w, e.id), e.stage ?? 0) as 0 | 1 | 2 } : m),
       hp: enemyHp(e), maxHp: enemyMaxHp(e), approved: e.approved !== false,
       expedition: e.expedition ? { step: e.expedition.step, count: e.expedition.count } : undefined,
+      hasInputs: !!e.requires?.length,
       questions: e.questions ?? [], source: e.source, request: e.request ?? e.description, outside: e.outside ?? null, sentBackTo: e.sentBackTo ?? null,
       scouting: e.scouting ?? null, plan: e.plan ?? null, parts: e.parts ?? [], risk: e.risk ?? null,
       affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
@@ -434,6 +437,21 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "answer": return change(async (w) => { answer(quest(w), String(b.text ?? "").slice(0, 2000)); return { message: "Noted." }; });
       case "advisors": return tavern.roster(store.load(), b);
       case "proposeQuests": return chains.propose(store.load(), b);
+      case "replyForm": return replyForm(store, id, String(b.token ?? ""));
+      case "previewReturn": return previewReturn(store, id, b.raw);
+      case "listReturns": return listReturns(store, id);
+      case "openReturn": return openReturn(store, id, b.key);
+      case "receiveReturn":
+      case "decideReturn": return serial(async () => {
+        if (fighting || sparring) throw new Error("Finish the current battle or match first.");
+        return b.cmd === "receiveReturn" ? receiveReturn(store, id, b.raw, b.key) : decideReturn(store, id, b);
+      });
+      case "previewHandoff": return previewHandoff(store, id, b.share);
+      case "handoffLines": return { lines: handoffLines(store, id) };
+      case "saveHandoff": return serial(async () => {
+        if (fighting || sparring) throw new Error("Finish the current battle or match first.");
+        return saveHandoff(store, id, b.share, b.token);
+      });
       case "reviewQuests": return chains.review(store.load(), b);
       case "approveChain": return serial(async () => {
         if (fighting || sparring) throw new Error("Finish the current battle or match first.");

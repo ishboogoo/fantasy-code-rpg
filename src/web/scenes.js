@@ -485,6 +485,10 @@
     var tableLink = smallButton(t('table.open'), function () {
       G.go('table', { from: 'counter', plan: params.plan, request: ta.value });
     }, 'note-btn table-open');
+    if (params.reply) {
+      G.followUp(params, ta, left, G.win(568, 140, 572, 496, 'scroll reply-pane'));
+      return;
+    }
     left.appendChild(tableLink);
     var notice = el('div', 'quiet table-notice', params.plan ? t('table.sendNote') : '');
     left.appendChild(notice);
@@ -646,6 +650,10 @@
       if (!queue.busy && ['ready', 'blocked', 'questions', 'approval'].indexOf(row.state) >= 0)
         action('queue.edit', function () { edit(row); }, 'queue-edit');
       action('table.open', function () { G.go('table', { from: 'queue', id: row.id }); }, 'queue-table');
+      if (!queue.busy && !queue.paused) {
+        action('portable.open', function () { G.go('portable', { id: row.id }); }, 'queue-chronicle');
+        action('returns.open', function () { G.go('returns', { id: row.id }); }, 'queue-returns');
+      }
       panel.appendChild(el('div', 'queue-label', t('queue.inputs')));
       if (!row.requires.length) panel.appendChild(el('div', 'quiet', t('queue.independent')));
       row.requires.forEach(function (id) {
@@ -655,7 +663,7 @@
         link.appendChild(el('span', '', source.name));
         link.appendChild(el('span', source.state === 'kept' ? 'queue-next' : 'gold', t('queue.' + source.state)));
         panel.appendChild(link);
-        if (source.revision) panel.appendChild(el('div', 'quiet', source.revision.slice(0, 12)));
+        if (source.revision && !G.guided()) panel.appendChild(el('div', 'quiet', source.revision.slice(0, 12)));
       });
       var children = rows.filter(function (r) { return r.requires.indexOf(row.id) >= 0; });
       if (children.length) {
@@ -664,7 +672,8 @@
           panel.appendChild(smallButton(child.name, function () { select(child); }, 'queue-link'));
         });
       }
-      panel.appendChild(el('div', 'queue-tip', t(row.state === 'changed' ? 'queue.drift' : 'queue.help')));
+      if (!G.guided() || (row.requires.length && row.state === 'blocked') || row.state === 'changed')
+        panel.appendChild(el('div', 'queue-tip', t(row.state === 'changed' ? 'queue.drift' : 'queue.help')));
     }
     function select(row) {
       show(row);

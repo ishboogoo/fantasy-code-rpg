@@ -135,7 +135,12 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg battle <quest> --recover <id> --party <original-party> --yes   Continue unfinished Siege parts
   fcrpg recover <quest> --aside <id> --yes     Leave its private copy and clear the notice
   fcrpg recover <quest> --discard <id> --yes   Delete a clean interrupted Relay copy
-  fcrpg chronicle <quest>                  Read-only local MCP server for this quest (stdio)
+  fcrpg export-brief <quest> [--details] [--request|--lines 1,3] [--inputs] [--recipient name] [--note text]
+                                           Use --list-lines to inspect numbered request excerpts.
+                                           Preview a local brief. Repeat with --save <review token> to save a new vault.
+  fcrpg reply-form <quest> --handoff token  Print the blank form for an outside helper
+  fcrpg return-brief <quest> [--save key]  Preview a reply from stdin or save it for player review
+  fcrpg chronicle <quest> [--handoff token]  Read-only local MCP server, optionally with a reviewed brief
   fcrpg fund <gold>                        Add gold to the treasury
   fcrpg demo [--battles 40]                Simulated campaign with mock characters
   fcrpg play [--port 4747] [--demo]        The game in your browser (local only). --demo: a practice guild with simulated heroes
@@ -195,6 +200,9 @@ const { values, positionals } = parseArgs({
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
     history: { type: "boolean" }, json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
     "return-once": { type: "boolean" },
+    details: { type: "boolean" }, request: { type: "boolean" }, inputs: { type: "boolean" },
+    recipient: { type: "string" }, save: { type: "string" }, handoff: { type: "string" },
+    lines: { type: "string" }, "list-lines": { type: "boolean" },
     recover: { type: "string" }, discard: { type: "string" }, aside: { type: "string" },
     after: { type: "string" },
     knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" }, rally: { type: "boolean" },
@@ -254,7 +262,53 @@ async function main(): Promise<void> {
 
   if (cmd === "chronicle") {
     const { chronicle } = await import("./chronicle.ts");
-    return chronicle(store, rest[0], version());
+    return chronicle(store, rest[0], version(), values.handoff);
+  }
+  if (cmd === "reply-form" || cmd === "return-brief") {
+    const { replyForm, previewReturn, receiveReturn } = await import("./returns.ts");
+    if (cmd === "reply-form") {
+      console.log(JSON.stringify(replyForm(store, rest[0], values.handoff ?? ""), null, 2));
+      return;
+    }
+    if (process.stdin.isTTY) throw new Error("Pipe the completed reply form into return-brief.");
+    let raw = "";
+    process.stdin.setEncoding("utf8");
+    for await (const chunk of process.stdin) {
+      raw += chunk;
+      if (raw.length > 24_000) throw new Error("The reply is too long.");
+    }
+    if (values.save !== undefined) {
+      const result = await receiveReturn(store, rest[0], raw, values.save);
+      console.log(values.json ? JSON.stringify(result) : "Saved for review. Open this quest’s reports in the game.");
+    } else {
+      const preview = previewReturn(store, rest[0], raw);
+      console.log(JSON.stringify(preview, null, 2));
+      if (!values.json) console.log("Unverified. To save for review, repeat with --save " + preview.key);
+    }
+    return;
+  }
+  if (cmd === "export-brief") {
+    const { handoffLines, previewHandoff, saveHandoff } = await import("./handoff.ts");
+    if (values["list-lines"]) {
+      const lines = handoffLines(store, rest[0]);
+      console.log(values.json ? JSON.stringify(lines) : lines.map((s, i) => (i + 1) + " · " + s).join("\n"));
+      return;
+    }
+    const { details, request, inputs, recipient, note } = values;
+    const options = { details, request, inputs, recipient, note, lines: values.lines?.split(",").map(Number) };
+    if (values.save !== undefined) {
+      const result = await saveHandoff(store, rest[0], options, values.save);
+      console.log(values.json ? JSON.stringify(result) : result.folder + "\n" + result.command);
+    } else {
+      const result = previewHandoff(store, rest[0], options);
+      if (values.json) console.log(JSON.stringify(result));
+      else {
+        for (const [name, text] of Object.entries(result.files)) console.log("\n--- " + name + " ---\n" + text);
+        console.log("New local folder · " + result.folder);
+        console.log("Review before sharing. To save, repeat the same command with --save " + result.token);
+      }
+    }
+    return;
   }
 
   loadSecrets(cwd);

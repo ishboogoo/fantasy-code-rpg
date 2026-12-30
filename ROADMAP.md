@@ -53,7 +53,9 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 |---|---|---|
 | **Tavern Round Table** | 🐗 | In local review. Offline planning, private notebooks, editable diagrams, mockups and manual walkthroughs, optional specialist proposals, per-question sharing and Gold controls, and an editable handoff to the Counter. Local stand-ins cover the invitation flow. Live provider trials remain pending. |
 | ✅ **Walk around Guild Town** (headline of 0.3): your party leader is a sprite you walk through town Chrono Trigger-style, the party follows, doors open as you walk in; arrows, WASD, mouse-click to walk there. The building cursor stays as the accessible shortcut | 🐲 | Asked for by the maintainer after the first real playthrough |
-| **Chronicle MCP server** | 🐗 | Read-only `party_status` for one quest is in local review. Provider setup, lore and scroll tools remain future work. |
+| **Portable Chronicle** | 🐗 | In local review. Select excerpts and prerequisites, inspect every file and save a new Markdown and JSON Canvas folder. Share a reviewed brief across agents using files or an optional MCP resource alongside read-only `party_status`. No automatic sync, account setup or write tools. |
+| **Return to the guild** | 🐗 | In local review. Receive findings with evidence, questions and quest ideas from an outside helper. Record a second opinion before keeping a private note. Review one edited follow-up before adding it unapproved. |
+| **Guided choices** | 🐗 | In local review. Beginner and Apprentice get plain questions for sharing, replies and follow-ups, with shorter explanations across the quest list, Tavern, party, permissions and Vault. |
 | ✅ Codex and Gemini gatekeepers via their hook systems | 🐗 | `src/hooks.ts`. Verify on real installs (see VERIFY notes) |
 | Runtime adapters: wrap Claw Orchestrator or ORCH | 🐗 | Inherit their engines and cost ledgers |
 | ✅ Quests from GitHub issues (`import github`) | 👺 | Linear, Notion and others through MCP connectors |

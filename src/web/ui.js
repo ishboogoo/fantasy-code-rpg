@@ -64,9 +64,16 @@
 
   // ---- Words ----
   G.lang = function () { return (G.state && G.state.settings && G.state.settings.language) || 'en'; };
+  G.guided = function () {
+    return !!G.state && (G.state.knowledge === 'beginner' || G.state.knowledge === 'apprentice');
+  };
   G.t = function (key, vars) {
     var d = I18N[G.lang()] || I18N.en;
     var s = key.split('.').reduce(function (o, k) { return o && o[k]; }, d);
+    if (G.guided()) {
+      var simple = key.split('.').reduce(function (o, k) { return o && o[k]; }, d.simple);
+      if (typeof simple === 'string') s = simple;
+    }
     if (s === undefined) s = key.split('.').reduce(function (o, k) { return o && o[k]; }, I18N.en);
     if (typeof s !== 'string') return s;
     return s.replace(/\{(\w+)\}/g, function (_, k) { return vars && vars[k] !== undefined ? vars[k] : ''; });
@@ -357,7 +364,7 @@
   // The bar on every screen but the title: the main loop first, then the places around it.
   var NAV = [
     { id: 'town', scenes: ['town'] },
-    { id: 'board', scenes: ['board', 'counter', 'warroom'] },
+    { id: 'board', scenes: ['board', 'counter', 'warroom', 'portable', 'returns'] },
     { id: 'party', scenes: ['party', 'card', 'gear', 'tavern', 'table'] },
     { id: 'battle', scenes: ['battle'], when: function () { return G.state.fighting; } },
     { id: 'vault', scenes: ['vault'] },

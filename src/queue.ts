@@ -61,7 +61,7 @@ export function setPrerequisites(w: World, q: Enemy, ids: string[], expected: st
   if (q.expedition || q.risk?.risky || (w.settings?.playStyle ?? "story") !== "story") q.approved = false;
 }
 
-function victory(w: World, q: Enemy) {
+export function keptInput(w: World, q: Enemy) {
   if (q.closed === "dropped" || interrupted(w, q.id) || pendingReview(w, q.id) ||
       !q.criteria.length || !q.criteria.every((c) => c.met)) return;
   const b = w.battles.findLast((r) => r.enemyId === q.id);
@@ -73,7 +73,7 @@ function victory(w: World, q: Enemy) {
 export function prerequisiteReviews(w: World, q: Enemy) {
   return q.requires?.map((id) => {
     const source = w.enemies.find((e) => e.id === id);
-    const won = source && victory(w, source);
+    const won = source && keptInput(w, source);
     const review = interrupted(w, id) ? "interrupted" : pendingReview(w, id) ? "pending" : won ? "kept" : "waiting";
     return { quest: id, review, battle: won?.id };
   });
@@ -114,7 +114,7 @@ export async function prerequisiteContext(w: World, q: Enemy, cwd: string): Prom
   const inputs: Input[] = [];
   for (const id of q.requires) {
     const source = w.enemies.find((x) => x.id === id)!;
-    const kept = victory(w, source);
+    const kept = keptInput(w, source);
     if (!kept) throw new Error(`Quest ${id} needs a victory kept in the Vault first.`);
     const input = await receipt(cwd, source, kept);
     if (!input) throw new Error(`The kept input for ${id} is unavailable or changed. Inspect the quest queue.`);
@@ -132,7 +132,7 @@ export async function questQueue(w: World, store: Store, busy = false) {
   for (const q of w.enemies) {
     const review = pendingReview(w, q.id);
     const recovery = interrupted(w, q.id);
-    const won = victory(w, q);
+    const won = keptInput(w, q);
     let state: State;
     if (active === q.id) state = "active";
     else if (recovery) state = "interrupted";

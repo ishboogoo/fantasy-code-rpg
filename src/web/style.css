@@ -93,6 +93,36 @@ body.kbar-on #scene { top: 32px; height: 592px; }
 .chain-option input { flex: none; width: 22px; height: 22px; accent-color: var(--gold); }
 .chain-review { margin-top: 6px; border-left: 3px solid var(--gold); padding-left: 10px; white-space: pre-wrap; }
 .chain-owner { margin-top: 10px; }
+.port-form .queue-choice, .port-right .queue-choice { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.port-lines .queue-choice { align-items: flex-start; border-bottom: 1px solid #455d86; padding: 10px 0; }
+.port-form button { width: 100%; text-align: left; }
+.port-field { display: block; color: var(--gold); margin: 5px 0; }
+.port-field textarea { display: block; height: 72px; }
+.port-text, .port-path, .port-command { font-size: 16px; display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.port-path, .port-command { font-size: 15px; line-height: 20px; min-height: 64px; }
+.port-path { height: 84px; }
+.port-command { height: 66px; }
+.port-files button { width: 100%; display: block; text-align: left; margin: 0 0 6px; }
+.port-map { flex: 1; min-height: 0; background-color: #09132f; overflow: auto; padding: 12px; border: 2px solid #40547a;
+  background-image: radial-gradient(#26365c 1px, transparent 1px); background-size: 16px 16px; }
+.port-board { position: relative; margin: auto; }
+.port-node { position: absolute; background: var(--night1); border: 2px solid #7a94bb; padding: 7px 10px; }
+.port-focus { background: var(--night2); border-color: var(--gold); }
+.port-node .gold, .port-node .quiet { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reply-pane [hidden] { display: none; }
+.reply-pane > .rt-btn + .rt-btn { margin-left: 8px; }
+.reply-pane.rt > .rt-btn + .rt-btn { margin-left: 0; }
+.reply-pane { overflow-wrap: anywhere; }
+.reply-pane .port-field input[type=file] { width: 100%; font-size: 15px; }
+.reply-pane .queue-choice { display: flex; gap: 10px; align-items: center; }
+.reply-pane .queue-choice input { flex: none; }
+.reply-pane .rt-message, .port-left .rt-message, .port-right .rt-message { overflow-wrap: anywhere; user-select: text; }
+.reply-item .gold:not(:first-child) { margin-top: 12px; }
+.reply-choice { margin: 6px 0; color: #92e5cc; }
+.reply-prompt { font-size: 25px; line-height: 34px; margin: 22px 0 10px; }
+.reply-actions { display: flex; gap: 18px; margin-bottom: 20px; }
+.reply-actions button { flex: 1; font-size: 22px; padding: 14px; }
+.port-title { line-height: 21px; height: 42px; overflow: hidden; }
 .sk-head .sk-name { flex: 1; min-width: 110px; }
 .sk-head .rt-btn { white-space: nowrap; }
 .sk-board { justify-content: center; }
