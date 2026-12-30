@@ -8,6 +8,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { ProcResult } from "./adapters/adapter.ts";
 import { runInProject } from "./git.ts";
 import { withoutSavedKeys } from "./keys.ts";
+import { gitNotYours } from "./git.ts";
 
 export type Run = (cmd: string, args: string[], opts: { cwd: string; timeoutMs?: number; env?: NodeJS.ProcessEnv }) => Promise<ProcResult>;
 
@@ -19,7 +20,7 @@ const MANY = 20_000;
 
 export interface HomeStatus {
   /** ready: one press makes the home. Otherwise what is missing, in the order the player has to fix it. */
-  step: "has-home" | "wrong-folder" | "needs-git" | "needs-gh" | "needs-sign-in" | "ready";
+  step: "needs-trust" | "has-home" | "wrong-folder" | "needs-git" | "needs-gh" | "needs-sign-in" | "ready";
   message: string;
   /** Where the project already lives, when it has a home. */
   url?: string;
@@ -59,6 +60,8 @@ export const quiet = (): NodeJS.ProcessEnv => ({ ...withoutSavedKeys(process.env
 
 export async function homeStatus(dir: string, run: Run = runInProject): Promise<HomeStatus> {
   const cwd = resolve(dir), at = { cwd, timeoutMs: 20_000, env: quiet() };
+  const wait = await gitNotYours(cwd);
+  if (wait) return { step: "needs-trust", message: wait };
   if ((await run("git", ["--version"], at)).code !== 0) return { step: "needs-git", message: "Git isn't installed yet. GitHub needs it, and so do battles." };
   const top = await run("git", ["rev-parse", "--show-toplevel"], at);
   if (top.code === 0) {
