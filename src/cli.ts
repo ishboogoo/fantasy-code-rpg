@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.ts";
+import { editProject } from "./project.ts";
+import { lastHandoff, previousWork } from "./memory.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
@@ -117,6 +119,7 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
   fcrpg asks                               Heroes waiting for your answer (Wait mode)
   fcrpg allow|deny <id> · handoff <id> <hero>  Answer them: allow once, deny, or hand the job to another hero
   fcrpg lore "<fact>"                      Add shared knowledge to the Chronicle
+  fcrpg brief <quest> [--history]          Inspect the saved handoff or the unfiltered diary
   fcrpg fund <gold>                        Add gold to the treasury
   fcrpg demo [--battles 40]                Simulated campaign with mock characters
   fcrpg play [--port 4747] [--demo]        The game in your browser (local only). --demo: a practice guild with simulated heroes
@@ -174,7 +177,7 @@ const { values, positionals } = parseArgs({
     port: { type: "string" }, demo: { type: "boolean" }, why: { type: "string" }, off: { type: "boolean" }, drop: { type: "boolean" }, formation: { type: "string" }, other: { type: "boolean" }, loses: { type: "string" },
     part: { type: "string", multiple: true }, from: { type: "string" }, yes: { type: "boolean" },
     id: { type: "string" }, label: { type: "string" }, limit: { type: "string" }, repo: { type: "string" }, "play-style": { type: "string" }, cli: { type: "string" },
-    json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
+    history: { type: "boolean" }, json: { type: "boolean" }, practice: { type: "boolean" }, key: { type: "string" }, provider: { type: "string" },
     knowledge: { type: "string" }, checkpoints: { type: "string" }, interactive: { type: "boolean" }, overdrive: { type: "boolean" }, rally: { type: "boolean" },
     hp: { type: "string" }, bounty: { type: "string" }, by: { type: "string" }, note: { type: "string" },
     pr: { type: "string" }, damage: { type: "string" }, stage: { type: "string" }, desc: { type: "string" }, creator: { type: "string" },
@@ -239,15 +242,31 @@ async function main(): Promise<void> {
   }
   if (cmd === "demo") return demo(Number(values.battles ?? 40));
   if (cmd === "play") return play();
-  if (cmd === "forge") return forgeCmd();
+  if (cmd === "forge") {
+    if (!store.exists()) store.init();
+    return editProject(store.root, forgeCmd);
+  }
   if (cmd === "doctor") { await runDoctor(cwd, !!values.json); return; }
-  if (cmd === "setup") { await runSetup(store, cwd, { yes: !!values.yes, practice: !!values.practice, json: !!values.json, key: values.key, provider: values.provider }); return; }
+  if (cmd === "setup") {
+    if (!store.exists()) store.init();
+    return editProject(store.root, async () => { await runSetup(store, cwd, { yes: !!values.yes, practice: !!values.practice, json: !!values.json, key: values.key, provider: values.provider }); });
+  }
   if (cmd === "test") { await runTest(cwd, rest[0], !!values.json); return; }
   if (cmd === "gate") return gate();
   if (cmd === "stop-gate") return stopGateCmd();
   if (cmd === "trust") return trustCmd();
   if (cmd === "statusline") return statusline();
 
+  // Readers and answers to an active battle must still work while its writer
+  // is busy. All commands that can save the world claim it before loading.
+  if (["party", "enemies", "card", "gear", "relics", "council", "suggest", "asks", "allow", "deny", "handoff",
+    "checkpoint", "pause", "resume", "raid", "brief"].includes(cmd)) return guildCommand();
+  if (!store.exists()) throw new Error("No world here. Run `fcrpg init` first.");
+  await editProject(store.root, guildCommand, cmd === "battle" ? rest[0] : undefined);
+  if (cmd === "battle") store.event({ type: "idle" });
+}
+
+async function guildCommand(): Promise<void> {
   const world = store.load();
   const save = () => store.save(world);
 
@@ -810,6 +829,20 @@ async function main(): Promise<void> {
       }
       throw new Error("Usage: raid list | post | join | pitch");
     }
+    case "brief": {
+      const q = world.enemies.find((e) => e.id === rest[0]);
+      if (!q || /[\\/:]/.test(q.id)) throw new Error("Usage: brief <quest> [--history]");
+      const last = lastHandoff(world, q.id);
+      console.log(q.name, q.description);
+      for (const k of q.criteria) console.log(k.id, k.description, k.met ? "[met]" : "[open]");
+      for (const question of q.questions ?? []) console.log("?", question);
+      console.log(previousWork(last) || "No saved handoff yet.");
+      if (values.history) {
+        console.log("Historical notes include rejected work and unverified claims.");
+        console.log(store.lore(), store.scroll(q.id));
+      }
+      return;
+    }
     case "lore": store.addLore(rest.join(" ")); console.log("📜 Written into the Chronicle."); return;
     case "fund": world.treasury.gold += Number(rest[0] ?? 0); save(); console.log(`💰 Treasury now holds ${world.treasury.gold - world.treasury.spent} G`); return;
     default: console.log(HELP);
@@ -1022,7 +1055,6 @@ function statusline(): void {
 /** The browser game. With --demo, a simulated party fights a few quests in a scratch project so there is something to watch. */
 async function forgeCmd(): Promise<void> {
   const { applyCustomArt, exportArt, forgeAndSave, importArt } = await import("./forge/index.ts");
-  if (!store.exists()) store.init();
   const world = store.load();
   const sub = rest[0];
   if (sub === "hero" || sub === "enemy") {

@@ -859,6 +859,29 @@
     draw();
   };
 
+  function questBrief(brief) {
+    var box = el('details', 'quest-brief');
+    var title = el('summary', 'gold', t('brief.title'));
+    // Keep Enter and Space on the disclosure, away from the Vault's Keep action.
+    title.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) box.open = !box.open;
+    });
+    box.appendChild(title);
+    brief.turns.forEach(function (turn) {
+      var hero = G.hero(turn.hero);
+      var who = hero ? hero.name : turn.hero;
+      var detail = turn.state === 'current' ? turn.files.join(', ') || t('brief.none') : t('brief.' + turn.state);
+      box.appendChild(el('div', '', who + ' · ' + turn.revision + ' — ' + detail));
+    });
+    var checks = (brief.passing || []).map(function (id) { return '✔ ' + id; })
+      .concat((brief.failing || []).map(function (id) { return '✖ ' + id; }));
+    if (checks.length) box.appendChild(el('div', 'quiet', t('brief.tests') + ' · ' + checks.join(' · ')));
+    if (brief.lessons) box.appendChild(el('div', 'quiet', t('brief.lessons', { n: brief.lessons })));
+    return box;
+  }
+
   S.vault = function (params) {
     paintBackdrop('hall');
     if (params && params.losses) { massLoss(params); return; }
@@ -868,12 +891,14 @@
     if (!pending.length) { w.appendChild(el('div', 'quiet', t('nothingWaiting'))); G.backButton(w); return; }
     var b = pending[pending.length - 1], q = G.quest(b.quest);
     w.appendChild(el('div', 'h1', q ? q.name : b.quest));
-    w.appendChild(el('div', 'quiet', t('judgedBy', { who: b.judgedBy, outcome: b.outcome.toUpperCase() })));
+    w.appendChild(el('div', 'quiet', b.judgedBy === 'nobody' && b.awaitingYou.length
+      ? t('brief.player') : t('judgedBy', { who: b.judgedBy, outcome: b.outcome.toUpperCase() })));
     if (q) q.conditions.forEach(function (k) {
       var waits = b.awaitingYou.indexOf(k.id) >= 0;
       var d = el('div', waits ? 'gold' : ''); d.textContent = (k.met ? '✔ ' : waits ? '? ' : '✖ ') + k.text + ' — ' + G.proofWords(k.proof); w.appendChild(d);
     });
     if (b.awaitingYou.length) w.appendChild(el('div', 'gold', t('onlyYou') + ' ' + b.awaitingYou.length));
+    if (b.handoff && b.handoff.turns.length) w.appendChild(questBrief(b.handoff));
     if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = tEngine(b.notes); w.appendChild(n); }
     if ((b.asked || []).length) {
       w.appendChild(el('div', 'gold', t('note.asked', { n: b.round })));

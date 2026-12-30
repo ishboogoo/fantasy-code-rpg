@@ -10,6 +10,7 @@ import { basename, dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { Store } from "./store.ts";
+import { activeBattle, claimProject, editProject } from "./project.ts";
 import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
@@ -154,6 +155,10 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     battles: w.battles.slice(-30).map((b) => ({
       id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], asked: b.review === "pending" ? b.notes ?? [] : [], round: b.round ?? 1, formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
+      handoff: b.review === "pending" && b.handoff ? {
+        turns: b.handoff.turns.map((t) => ({ hero: t.hero, state: t.state, revision: t.revision.slice(0, 8), files: t.files })),
+        passing: b.handoff.passing, failing: b.handoff.failing, lessons: b.proposed?.lessons.length ?? 0,
+      } : undefined,
       promotions: b.promotions, curses: b.curses,
     })),
     council: council.accuracy(),
@@ -263,12 +268,31 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   let queue: Promise<unknown> = Promise.resolve();
   /** Changes to the world run one after another, so two clicks can't overwrite each other. */
   const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = queue.then(fn); queue = p.catch(() => undefined); return p; };
+  // Only this session's own job can absorb a live change on its final save.
+  const liveChange = <T>(fn: () => Promise<T>) => serial(() => fighting || sparring ? fn() : editProject(store.root, fn));
   const change = <T>(fn: (w: World) => Promise<T>): Promise<T> => serial(async () => {
     if (fighting) throw new Error("A battle is under way. Its results are saved when it ends; try again then.");
-    const w = store.load();
-    const out = await fn(w);
-    store.save(w);
-    return out;
+    return editProject(store.root, async () => {
+      const w = store.load();
+      const out = await fn(w);
+      store.save(w);
+      return out;
+    });
+  });
+  // Only the launch joins the click queue. Keep the project until the
+  // background job has finished saving, even if its browser closes.
+  type Launch = { finished: Promise<void>; reply: Record<string, unknown> };
+  const launch = (questId: string | undefined, start: () => Promise<Launch>) => serial(async () => {
+    if (fighting) throw new Error(questId ? "A battle is already under way." : "A battle is under way. The Sparring Ground opens again when it ends.");
+    if (sparring) throw new Error(questId ? "A match is on at the Sparring Ground. Let it finish first." : "A match is already on.");
+    const release = claimProject(store.root, questId);
+    try {
+      const { finished, reply } = await start();
+      void finished.finally(release).catch((e: unknown) => {
+        console.error(e instanceof Error ? e.message : String(e));
+      });
+      return reply;
+    } catch (e) { release(); throw e; }
   });
 
   const pane = startPaneFeed(store, () => fighting);
@@ -307,6 +331,13 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   }
 
   async function command(b: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (["knowledge", "reinforce", "evolve", "healBoss", "enrage"].includes(String(b.cmd))) {
+      return liveChange(() => dispatch(b));
+    }
+    return dispatch(b);
+  }
+
+  async function dispatch(b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = String(b.id ?? "");
     const quest = (w: World) => { const q = w.enemies.find((e) => e.id === id); if (!q) throw new Error("No such quest."); return q; };
     switch (b.cmd) {
@@ -398,7 +429,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "suggest": return serial(async () => {
         const w = store.load();
         const plan = recommendParty(w, quest(w), 3, council);
-        store.save(w); // the Council's decision log is separate; nothing else changes
+        // Suggestions only append to the Council log. Never save a second snapshot here.
         return { members: plan.members, warnings: plan.warnings, councilSure: plan.leadDecision?.seat !== "you" };
       });
       case "check": return serial(async () => {
@@ -406,28 +437,23 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const picks = (Array.isArray(b.picks) ? b.picks : []) as Array<{ id: string; role: Role }>;
         return { warnings: checkParty(w, quest(w), picks) };
       });
-      case "pageNotes": case "battle": {
-        if (fighting) throw new Error("A battle is already under way.");
-        if (sparring) throw new Error("A match is on at the Sparring Ground. Let it finish first.");
+      case "pageNotes": case "battle": return launch(id, async () => {
         const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 8);
-        const w0 = store.load();
-        const q = quest(w0);
+        const w = store.load();
+        const q = quest(w);
         if (q.questions?.length) throw new Error("A Sphinx blocks the road: answer its questions first.");
         if (q.approved === false) throw new Error("Approve its victory conditions first.");
         if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
         // Notes on a page's picture send the waiting result back to the heroes who made it.
-        const sent = b.cmd === "pageNotes" ? w0.battles.find((x) => x.id === b.battle && x.enemyId === q.id && x.review === "pending") : undefined;
+        const sent = b.cmd === "pageNotes" ? w.battles.find((x) => x.id === b.battle && x.enemyId === q.id && x.review === "pending") : undefined;
         if (b.cmd === "pageNotes" && !sent) throw new Error("That result no longer waits at the Treasure Vault.");
         const again = sent ? { battle: sent.id, notes: readNotes(join(store.root, "pages"), sent.pages, b.notes) } : undefined;
-        if (sent) ids.push(...(sent.contributors ?? sent.party.map((p) => p.characterId)).filter((x) => w0.party.some((c) => c.id === x)));
-        const blocked = sent ? null : battleBlocked(w0, q);
+        if (sent) ids.push(...(sent.contributors ?? sent.party.map((p) => p.characterId)).filter((x) => w.party.some((c) => c.id === x)));
+        const blocked = sent ? null : battleBlocked(w, q);
         if (blocked) throw new Error(blocked);
-        await queue; // let any pending change land first
-        fighting = id;
-        const w = store.load();
-        const q1 = quest(w);
-        const partyIds = ids.length ? ids : recommendParty(w, q1, Math.max(3, Math.min(q1.parts?.length ?? 0, MAX_SIEGE_PARTS)), council).members.filter((m) => m.role !== "judge").map((m) => m.id);
+        const partyIds = ids.length ? ids : recommendParty(w, q, Math.max(3, Math.min(q.parts?.length ?? 0, MAX_SIEGE_PARTS)), council).members.filter((m) => m.role !== "judge").map((m) => m.id);
         const fighters = partyIds.map((pid) => w.party.find((c) => c.id === pid)).filter((c): c is NonNullable<typeof c> => !!c);
+        if (fighters.length !== partyIds.length) throw new Error("A selected hero is no longer in this guild. Choose your party again.");
         const notReady = await preflightParty(fighters, { projectDir });
         if (notReady) throw new Error(notReady);
         const suggested = lastLeadSuggestion(council.decisions(), id);
@@ -435,9 +461,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         // The battle runs on; its progress arrives over the event stream.
         // A quest split into parts is fought as a Siege unless the player picked another formation.
         const formation: Formation | undefined = again ? undefined : b.formation === "pincer" || b.formation === "siege" || b.formation === "relay" ? b.formation
-          : (q1.parts?.length ?? 0) >= 2 ? "siege" : undefined;
+          : (q.parts?.length ?? 0) >= 2 ? "siege" : undefined;
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
-        void battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
+        fighting = id;
+        const finished = battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
           .then(() => {
             // A knowledge switch or a GitHub home finished during the fight writes the guild file; keep those when the battle saves.
             const latest = store.load();
@@ -450,11 +477,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           })
           .catch((e: unknown) => store.event({ type: "say", text: `✖ ${e instanceof Error ? e.message : String(e)}` }))
           .finally(() => { fighting = null; store.event({ type: "idle" }); });
-        return { message: "The party sets out.", party: partyIds };
-      }
-      case "spar": {
-        if (fighting) throw new Error("A battle is under way. The Sparring Ground opens again when it ends.");
-        if (sparring) throw new Error("A match is already on.");
+        return { finished, reply: { message: "The party sets out.", party: partyIds } };
+      });
+      case "spar": return launch(undefined, async () => {
         if (store.isPaused()) throw new Error("The guild is paused. No match can start until fcrpg resume.");
         const pick: MatchPick = { quest: String(b.quest ?? ""), heroes: (Array.isArray(b.heroes) ? b.heroes : []).map(String).slice(0, 3), spell: spellIn(b.spell), against: spellIn(b.against) };
         const plan = planMatch(store.load(), store.root, pick);
@@ -463,12 +488,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         sparring = true;
         match = null; matchTrouble = null;
         try { await readyMatch(store, plan, projectDir); } catch (e) { sparring = false; throw e; }
-        void runMatch({ store, plan, onState: (s) => { match = s; } })
+        const finished = runMatch({ store, plan, onState: (s) => { match = s; } })
           .then(({ costs }) => serial(async () => { const w = store.load(); payFor(w, costs); store.save(w); }))
           .catch((e: unknown) => { match = null; matchTrouble = e instanceof Error ? e.message : String(e); })
           .finally(() => { sparring = false; });
-        return { message: "The match begins." };
-      }
+        return { finished, reply: { message: "The match begins." } };
+      });
       case "recruit": return change(async (w) => {
         const c = recruit(w, String(b.name ?? ""), String(b.adapter ?? "") as AdapterKind, String(b.job ?? "") as JobLine,
           { look: { race: String(b.race ?? "human"), build: b.build === "masculine" ? "masculine" : "feminine" } });
@@ -769,8 +794,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "homeMake": {
         if (isPractice(store.load())) throw new Error("A practice guild stays on this computer.");
         const r = await makeHome(projectDir, String(b.name ?? ""), b.looked === true);
-        // The home is already on GitHub. Record it even if a battle started while the upload ran.
-        if (r.state === "made") await serial(async () => {
+        if (r.state === "made") await liveChange(async () => {
           const w = store.load();
           settings(w).home = { on: "github", url: r.url };
           store.save(w);
@@ -861,7 +885,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       if (url.pathname === "/api/pane" && req.method === "GET") return send(200, "application/json", JSON.stringify({ installed: paneInstalled() }));
       if (url.pathname === "/api/state") {
-        const state = snapshot(store, council, { fighting, sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []));
+        const state = snapshot(store, council, { fighting: fighting ?? activeBattle(store.root), sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []));
         res.setHeader("content-language", state.settings.language);
         return send(200, "application/json", JSON.stringify(state));
       }

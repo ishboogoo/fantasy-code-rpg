@@ -28,6 +28,10 @@ canvas.px, img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
 #rain { position: absolute; left: 0; top: 0; width: 1152px; height: 648px; opacity: .28; pointer-events: none; }
 #scene { position: absolute; inset: 0; }
 body.kbar-on #scene { top: 32px; height: 592px; }
+.quest-brief { margin: 8px 0; padding: 4px 10px; border-left: 3px solid var(--gold); background: #0a132b; overflow-wrap: anywhere; }
+.quest-brief summary { cursor: pointer; }
+.quest-brief summary:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+.quest-brief div { font-size: 15px; line-height: 21px; margin: 3px 0; }
 .win { position: absolute;
        background:
          radial-gradient(circle at 8px 8px, #c8a45c 0 1.5px, transparent 2px),

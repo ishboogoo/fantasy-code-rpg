@@ -98,15 +98,23 @@ flowchart LR
 
 Keep `rules.ts` and `economy.ts` pure. Balance changes should be one-file PRs with a test.
 
+## Who can update a project
+
+The CLI and the game server claim the same writer in the project's `.fcrpg/` before loading a world to change. A battle holds it through the last save, including while the server responds to other requests. Another session can read the active quest, watch the event stream and answer checkpoints and permission questions. It must retry a conflicting change. This still lets several heroes work on one coordinated Siege or Pincer.
+
+`src/project.ts` uses the local directory lock in `src/directory-lock.ts`. The guild pane uses the same mechanism with a separate lock in the Claude Code folder. Only a confirmed process exit allows recovery. This covers cooperating processes on one computer. It cannot coordinate older builds, other computers or manual edits. Recovery frees the writer without replaying an interrupted turn. Existing saved reviews remain available.
+
+For review, `BattleReport.participants` records workers across revisions even when they receive no XP. Older reports fall back to their recorded party. A named judge stays off the bench for substitutions, handoffs and cleanup. The participants list is separate from `contributors`, which determines whose work was kept.
+
 ## How CLIs and APIs share context
 
 The Chronicle is just files in `.fcrpg/chronicle/`. That's deliberate:
 
-- **CLI characters** (Claude Code, Codex, Gemini CLI) already have file tools, so they can read `lore.md` and the quest scroll directly. The prompt also embeds both.
-- **API characters** have no file access, so the battle loop embeds the same lore and scroll in their prompt.
-- After every turn, the character's output is appended to the quest's scroll. The next character, whatever it runs on, sees it.
-
-A Mage on the API can write a plan, a Fighter on Claude Code can implement it, and a Cleric on Gemini can review it, all through one scroll.
+- `src/memory.ts` builds one brief for CLI and API heroes. Scout, planner and fighters share project lore. A fighter receives the current assignment, scope, player notes, recent revisions, file names, observed checks and separately labelled hero reports. Parallel copies share their starting context. Only selected or merged work feeds the final review.
+- The scroll keeps original replies. `log.jsonl` records individual handoffs and the outcome. The saved battle report in `world.json` owns the current disposition, including later Vault decisions. Earlier saves without a handoff keep their history. No old transcript is promoted to verified evidence. A stopped process can leave historical notes, which cannot restore an unfinished turn.
+- `fcrpg brief <quest>` shows the last saved result and open conditions. `--history` adds full lore and the original scroll, including rejected work. A player can supply missing detail. This grants no new file, tool or network privileges to agents.
+- The engine budgets 12,000 UTF-16 code units for a brief before adapter options. This leaves room for Windows command lines. Long optional sections carry an omission marker. Oversized required instructions are rejected. No model call is needed to summarize a turn.
+- Rewind removes later claims and rechecks the restored copy. Alternate selection switches to its own check results. A replacement draft gets a fresh debrief. Pending skills and lessons take effect on Keep of that draft, and are dropped on Undo or selection of the other approach. A battle with no pending review still debriefs immediately.
 
 **Next step:** expose the Chronicle as an MCP server so CLIs can query and write lore mid-battle instead of only at turn boundaries. AgentFlow's `get_pipeline_context` / `set_pipeline_context` tools are a good reference design.
 

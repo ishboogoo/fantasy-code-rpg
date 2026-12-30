@@ -1,9 +1,10 @@
 // Mid-battle save-point commands. Checkpoints are atomic files, like Wait-mode asks,
 // so the CLI and the browser can answer the same pause.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { readAnswer, recordAnswer } from "./answer.ts";
 
 export type BattleCommand = "continue" | "tag-in" | "guard" | "phoenix" | "libra" | "esuna" | "overdrive";
 
@@ -65,12 +66,12 @@ export class CheckpointBook {
 
   get(id: string): Checkpoint | undefined {
     const f = this.file(id);
-    return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) as Checkpoint : undefined;
+    return existsSync(f) ? readAnswer<Checkpoint>(f) : undefined;
   }
 
   all(): Checkpoint[] {
     if (!existsSync(this.dir)) return [];
-    return readdirSync(this.dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(this.dir, f), "utf8")) as Checkpoint)
+    return readdirSync(this.dir).filter((f) => f.endsWith(".json")).map((f) => readAnswer<Checkpoint>(join(this.dir, f)))
       .sort((a, b) => a.at.localeCompare(b.at));
   }
 
@@ -83,7 +84,7 @@ export class CheckpointBook {
     if (!c.commands.includes(decision)) throw new Error(`Command ${commandWord(decision)} is not available here.`);
     if (decision === "tag-in" && !extra.to) throw new Error("Tag-In needs a hero to bring in.");
     const done: Checkpoint = { ...c, status: "decided", decision, to: extra.to, files: extra.files, decidedAt: new Date().toISOString() };
-    this.write(done);
+    if (recordAnswer(this.file(id), done) !== done) throw new Error("That checkpoint was already answered.");
     return done;
   }
 
@@ -94,8 +95,7 @@ export class CheckpointBook {
       if (c && c.status !== "waiting") return c;
       if (Date.now() >= end) {
         const expired: Checkpoint = { ...(c as Checkpoint), status: "expired", decision: "continue", decidedAt: new Date().toISOString() };
-        this.write(expired);
-        return expired;
+        return recordAnswer(this.file(id), expired);
       }
       await new Promise((r) => setTimeout(r, pollMs));
     }

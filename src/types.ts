@@ -188,6 +188,9 @@ export interface PageLook {
 export interface PageNote { page: string; text: string; x?: number; y?: number; near?: string; picture?: string }
 
 export interface BattleReport {
+  /** Optional for saves made before turn handoffs. */
+  handoff?: import("./memory.ts").Handoff;
+  proposed?: import("./memory.ts").Debrief;
   id: string;
   enemyId: string;
   /** The monster fought, so repeat Slime kills can pay less. */
@@ -199,6 +202,9 @@ export interface BattleReport {
   alternate?: InstanceInfo;
   /** Whose work is in the kept copy (Pincer: the chosen approach; Siege: the parts that joined). Missing = the whole party. */
   contributors?: string[];
+  /** Everyone who worked on this result across revisions, including cleanup
+   * and alternative approaches. They cannot judge, regardless of XP shares. */
+  participants?: string[];
   /** Pincer: whose work is in the other approach. */
   alternateBy?: string[];
   formation?: Formation;

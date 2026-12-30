@@ -5,9 +5,10 @@
 // in time, the answer is no. Forbidden actions (deleting your home folder,
 // force-pushing, touching the harness's records) are never asked about.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { readAnswer, recordAnswer } from "./answer.ts";
 import type { Need } from "./gate.ts";
 
 export type AskDecision = "allow" | "deny" | "handoff";
@@ -35,6 +36,12 @@ export const NEED_WORDS: Record<Need, string> = {
   openPr: "push code or open a pull request", merge: "merge into the main branch", recruit: "call in helpers",
 };
 
+function closedQuestion(a: Ask): Error {
+  return new Error(a.status === "expired"
+    ? "That question was already closed: nobody answered in time."
+    : "That question was already answered.");
+}
+
 export class AskBook {
   readonly dir: string;
   constructor(chronicleDir: string) { this.dir = join(chronicleDir, "asks"); }
@@ -56,12 +63,12 @@ export class AskBook {
 
   get(id: string): Ask | undefined {
     const f = this.file(id);
-    return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) as Ask : undefined;
+    return existsSync(f) ? readAnswer<Ask>(f) : undefined;
   }
 
   all(): Ask[] {
     if (!existsSync(this.dir)) return [];
-    return readdirSync(this.dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(this.dir, f), "utf8")) as Ask)
+    return readdirSync(this.dir).filter((f) => f.endsWith(".json")).map((f) => readAnswer<Ask>(join(this.dir, f)))
       .sort((a, b) => a.at.localeCompare(b.at));
   }
 
@@ -70,10 +77,11 @@ export class AskBook {
   decide(id: string, decision: AskDecision, to?: string): Ask {
     const a = this.get(id);
     if (!a) throw new Error(`No question ${id}.`);
-    if (a.status !== "waiting") throw new Error(`That question was already ${a.status === "expired" ? "closed: nobody answered in time" : "answered"}.`);
+    if (a.status !== "waiting") throw closedQuestion(a);
     if (decision === "handoff" && !to) throw new Error("Say which hero should take over.");
     const done: Ask = { ...a, status: "decided", decision, to: decision === "handoff" ? to : undefined, decidedAt: new Date().toISOString() };
-    this.write(done);
+    const result = recordAnswer(this.file(id), done);
+    if (result !== done) throw closedQuestion(result);
     return done;
   }
 
@@ -85,8 +93,7 @@ export class AskBook {
       if (a && a.status !== "waiting") return a;
       if (Date.now() >= end) {
         const expired: Ask = { ...(a as Ask), status: "expired", decision: "deny", decidedAt: new Date().toISOString() };
-        this.write(expired);
-        return expired;
+        return recordAnswer(this.file(id), expired);
       }
       await new Promise((r) => setTimeout(r, pollMs));
     }

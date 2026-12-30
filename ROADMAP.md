@@ -27,6 +27,8 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Verify Codex sandbox flags | 🟢 | Checked against Codex CLI 0.179.0 `codex exec --help` |
 | ✅ Verify Gemini CLI approval-mode flags | 🟢 | Checked against Gemini CLI 0.74.1 `gemini --help` |
 | ✅ Git **worktree per battle**, save point per turn, `keep` / `undo` | 🐗 | Done in v0.2, including one copy per hero for Pincer and Siege |
+| Guild coordination and independent review | 🐗 | Local review in progress. Watch from a second session, preserve the first answer, protect pending Vault results and keep helpers and past contributors out of judging. |
+| Shared memory and quest handoffs | 🐗 | Local review in progress. Inspect handoffs in the Vault or with `fcrpg brief`. Keep the diary, carry current evidence through revisions and teach lessons after Keep. Next, route requests to the right hero and track which tasks are waiting on others. |
 | ✅ **Quest types** and proof per victory condition | 👺 | `src/quests.ts` |
 | ✅ **The Council**, seats 1–2 (Law, Ledger) with decision records and outcomes | 🐗 | `src/council.ts`, `src/ledger.ts` |
 | ✅ Council seat 3: **the Seer** (`fcrpg seer <hero>`, asked 3×, unanimous only) | 👺 | Done. Outside services (Jev, Arch-Router) can still plug into this seat; see docs/DESIGN_PLAN.md §8–9 |

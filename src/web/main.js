@@ -3,7 +3,10 @@
   G.refresh().then(function () {
     G.onEvent(function (e) {
       if (e.replay) return;
-      if (e.type === 'battle_start' && G.current() !== 'battle') G.toast(G.t('battleBegins'));
+      if (e.type === 'battle_start' && G.current() !== 'battle') {
+        G.toast(G.t('battleBegins'));
+        G.refresh().then(function () { G.drawBar(); });
+      }
       if (e.type === 'achievement' && G.showAchievementToast) {
         G.showAchievementToast({ id: e.id, title: { en: e.title, ja: e.titleJa || e.title }, tier: e.tier, sprite: e.sprite });
       }
