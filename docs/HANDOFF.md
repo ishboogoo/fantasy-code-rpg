@@ -17,6 +17,12 @@ For a PR from this repository, replace `BRANCH` with its actual head branch. Che
 
 Before switching devices or agents, leave an authorized, reviewed commit on the shared branch and update the PR with the goal, tip, tests, remaining decisions and next writer. One writer at a time per branch. If work must stay local, mark it as pending and use the private handoff in the [working agreement](COOPERATION.md). Uncommitted files, stashes, installed tools, credentials, saves and chat history do not travel with Git.
 
+## First adventure · pending review
+
+Start from the 0.5.0 release on main. This changes no version. Check the [roadmap](../ROADMAP.md) and [desktop guide](../desktop/README.md) before continuing. Run the normal checks, then play a fresh practice guild in both languages. Try the level questions, switch levels with an unsent quest, return from Party to the second quest, and verify that answering a goal leaves the work pending until Keep. Test the archive on throwaway folders, including a nested project with unrelated staged files. Check provider failure recovery with fixtures only.
+
+Keep the 30-second Windows shutdown check intact. Record CPU load, time to hide, process exit and child cleanup for both practice and launcher closes. Repeat on an idle PC and in the packaged app before release. See [#161](https://github.com/ishboogoo/fantasy-code-rpg/issues/161) and the [first quest playtest](https://github.com/ishboogoo/fantasy-code-rpg/issues/162).
+
 ## Release preparation · 2026-12-30
 
 - This branch prepares [0.5.0](../CHANGELOG.md#050) for guilds upgrading from 0.4.0. Check the [latest published release](https://github.com/ishboogoo/fantasy-code-rpg/releases/latest) separately. Check [main](https://github.com/ishboogoo/fantasy-code-rpg/commits/main) and [open PRs](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before taking a task.

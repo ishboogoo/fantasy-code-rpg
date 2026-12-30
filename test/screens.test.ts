@@ -8,6 +8,16 @@ import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
 import { findChrome, skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
+test("screen waits expire even when a page never answers", { timeout: 3000 }, async () => {
+  let calls = 0;
+  await assert.rejects(waitFor(() => {
+    calls++;
+    return new Promise<boolean>(() => {});
+  }, 50, "silent page"), /timed out waiting for silent page/);
+  assert.equal(calls, 1, "no overlapping polls");
+  await assert.rejects(waitFor(async () => { throw new Error("page closed"); }, 1000, "page"), /page closed/);
+});
+
 test("screen tests find system and per-user Chrome installs without requiring a browser on this machine", () => {
   const has = (file: string) => (candidate: string) => candidate === file;
   const win = { PROGRAMFILES: "C:\\Program Files", "PROGRAMFILES(X86)": "C:\\Program Files (x86)", LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" };
@@ -514,6 +524,7 @@ test("a new project is asked where it should live, and staying here goes to town
       const press = async (label: string) => await evalPage(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
       const text = async () => String(await evalPage("document.getElementById('scene').innerText"));
       await waitFor(async () => (await press("NEW GAME")) === true, 5000, "the title menu");
+      assert.equal(await press("Skip the tour"), true);
       await waitFor(async () => /WHERE SHOULD THIS PROJECT LIVE/.test(await text()), 5000, "the question");
       await waitFor(async () => (await press("ONLY ON THIS COMPUTER")) === true, 30000, "the answers");
       await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "the town");

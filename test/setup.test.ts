@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
 import { discoverProviders, proposeStarterParty, saveSecret, type Probe } from "../src/providers.ts";
+import { testEnv } from "./support/fake-cli.ts";
+import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
 const cli = join(import.meta.dirname, "..", "src", "cli.ts");
 const run = (dir: string, ...a: string[]) => execFileSync(process.execPath, [cli, ...a], { cwd: dir, encoding: "utf8" });
@@ -87,8 +89,17 @@ test("after a key is saved, the starter plan is a real party instead of Practice
   assert.doesNotMatch(json, /sk-ant-setup-refresh-key/);
 });
 
-test("web provider endpoints list health, save keys without echoing them, and apply a party", async () => {
+test("web provider endpoints list health, save keys without echoing them, and apply a party", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "sp-setup-web-"));
+  testEnv(t, "OPENAI_API_KEY", "");
+  testEnv(t, "FCRPG_SAVED_KEYS", "");
+  testEnv(t, "FCRPG_CONFIG", join(dir, "profile"));
+  const localFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (url === "https://api.openai.com/v1/models") return new Response("rejected", { status: 401 });
+    assert.equal(new URL(url).hostname, "127.0.0.1");
+    return localFetch(url, options);
+  });
   const store = new Store(dir);
   store.init();
   const server = await startPlay(dir, 0);
@@ -110,6 +121,10 @@ test("web provider endpoints list health, save keys without echoing them, and ap
     assert.equal(save.ok, true, save.message);
     assert.doesNotMatch(JSON.stringify(save), /sk-test-openai-not-real/);
     assert.match(save.message, /not shown again/);
+    assert.equal(save.card?.status, "invalid-key");
+    const after = await (await fetch(`${base}api/providers`, { headers })).json() as typeof providers;
+    assert.equal(after.providers.find(p => p.id === "openai-api")?.status, "invalid-key");
+    assert.ok(!after.starter.heroes.some(h => h.why.startsWith("OpenAI API:")));
 
     const practice = await (await fetch(`${base}api/cmd`, { method: "POST", headers, body: JSON.stringify({ cmd: "practiceParty" }) })).json() as { ok: boolean; message: string };
     assert.equal(practice.ok, true, practice.message);
@@ -119,4 +134,46 @@ test("web provider endpoints list health, save keys without echoing them, and ap
   } finally {
     server.close();
   }
+});
+
+test("Guild Setup keeps a failed test visible in both languages until a successful recheck", { skip: skipBrowser }, async t => {
+  const root = mkdtempSync(join(tmpdir(), "sp-setup-cards-"));
+  const project = join(root, "project");
+  testEnv(t, "FCRPG_CONFIG", join(root, "config"));
+  testEnv(t, "FCRPG_SAVED_KEYS", "");
+  for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY", "OPENROUTER_API_KEY"]) testEnv(t, name, "");
+  const path = process.env.PATH;
+  testEnv(t, "PATH", root);
+  let status = 401, calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "https://api.openai.com/v1/models");
+    calls++;
+    return new Response('{"data":[]}', { status });
+  });
+  const store = new Store(project);
+  store.init();
+  const server = await startPlay(project, 0);
+  t.after(() => server.close());
+  await withGame(server.url, async page => {
+    const card = "document.querySelector('.pcard[data-provider=openai-api]')";
+    const label = (text: string) => waitFor(async () =>
+      !!await page(`${card}?.querySelector('.st').textContent.includes('${text}')`), 10000, text);
+    await page("G.cmd('knowledge',{level:'beginner'}).then(()=>G.go('setup')).then(()=>true)");
+    await label("Needs a key");
+    await page(`${card}.querySelector('input').value='sample-offline';${card}.querySelector('.tinybtn').click()`);
+    assert.equal(calls, 0, "saving and checking needs confirmation");
+    await page("document.querySelector('dialog [data-proceed]').click()");
+    await label("Last check failed");
+    assert.equal(await page(`${card}.classList.contains('ready')`), false);
+    assert.equal(await page("G.api('/api/providers').then(r=>r.starter.practice)"), true);
+    await page("G.go('title').then(()=>G.cmd('settings',{language:'ja'})).then(()=>G.go('setup')).then(()=>true)");
+    await label("前回のテスト失敗");
+    assert.equal(calls, 1, "returning to setup never sends a check");
+    status = 200;
+    await page(`${card}.querySelectorAll('.tinybtn')[1].click();document.querySelector('dialog [data-proceed]').click()`);
+    await label("キーを確認済み");
+    assert.equal(calls, 2);
+    assert.equal(await page("G.api('/api/providers').then(r=>r.starter.practice)"), false);
+    assert.equal(store.load().party.length, 0, "a connection test alone recruits nobody");
+  }, path);
 });

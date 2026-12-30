@@ -2,9 +2,12 @@
 // local secret storage, starter-party assembly, and battle preflight.
 // Secrets are never returned to callers, logged, or written into world.json.
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { renameWithRetry } from "./directory-lock.ts";
+import { configDir } from "./trust.ts";
 import { findProgram, runProcess } from "./adapters/adapter.ts";
 import { markSaved } from "./keys.ts";
 import { recruit } from "./roster.ts";
@@ -36,6 +39,9 @@ export interface ProviderCard {
   commands: OsCommands;
   keyEnv?: string;
   keyPresent: boolean;
+  /** A models-list request succeeded for this key during this session. Never proof of a quest. */
+  keyChecked?: boolean;
+  signedIn?: boolean;
   model?: string;
   adapterConfig?: Record<string, string>;
 }
@@ -283,7 +289,7 @@ function classifyHttp(status: number, body: string): { status: ProviderStatus; r
     return { status: "unreachable", reason: `The provider returned HTTP ${status}.`, nextStep: "Try Test Connection again in a minute." };
   }
   if (status >= 400) {
-    return { status: "unreachable", reason: said || `The provider returned HTTP ${status}.`, nextStep: "Check the key and the network, then Test Connection." };
+    return { status: "unreachable", reason: `The provider returned HTTP ${status}.`, nextStep: "Check the key and the network, then Test Connection." };
   }
   return null;
 }
@@ -316,14 +322,63 @@ async function pingApi(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ 
     const text = await res.text();
     const bad = classifyHttp(res.status, text);
     if (bad) return bad;
+    // A proxy can return a successful HTTP code with a sign-in page instead of models.
+    const listing = JSON.parse(text);
+    if (!res.ok || !Array.isArray(spec.id === "gemini-api" ? listing?.models : listing?.data)) {
+      return { status: "unreachable", reason: "The last connection check did not succeed.", nextStep: "Check the network, then Test Connection." };
+    }
     return { status: "ready", reason: "The key works. This check lists models and spends no tokens.", nextStep: "Recruit a hero on this connection." };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return { status: "unreachable", reason: redact(`Could not reach ${spec.label}: ${msg}`), nextStep: "Check the network, then Test Connection." };
+  } catch {
+    // A server response or transport exception can echo credentials.
+    return { status: "unreachable", reason: `Could not reach ${spec.label}.`, nextStep: "Check the network, then Test Connection." };
   }
 }
 
-async function cliAuth(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ status: ProviderStatus; reason: string; nextStep: string }> {
+// A rescan is local. Never turn an unsuccessful test back into a recommendation
+// just because a key still exists. Persist only a status and random attempt ID
+// per project and provider. No keys, fingerprints, URLs or replies go to disk.
+const verified = new Map<string, string>();
+function checkFile(probe: Probe, id: string): string | undefined {
+  // Injected probes have no user profile unless explicitly provided.
+  if (probe.env !== process.env && !probe.env.FCRPG_CONFIG) return;
+  let folder: string;
+  try { folder = realpathSync.native(probe.cwd); } catch { folder = resolve(probe.cwd); }
+  const project = createHash("sha256").update(folder).digest("hex");
+  return join(configDir(probe.env), "provider-checks", project, id);
+}
+
+function lastCheck(file: string | undefined): string {
+  if (!file) return "";
+  try { return readFileSync(file, "utf8") || "unreachable"; }
+  catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? "" : "unreachable"; }
+}
+
+function recordCheck(file: string, value: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = file + "." + randomUUID();
+  writeFileSync(temp, value, { mode: 0o600, flag: "wx" });
+  try { renameWithRetry(temp, file); }
+  catch (e) { rmSync(temp, { force: true }); throw e; }
+}
+
+// Only keep the comparison in memory. A restarted game should report an
+// available key as untested rather than claiming it verified the current key.
+function checkIdentity(attempt: string, secret: string): string {
+  return createHash("sha256").update(attempt).update(secret).digest("hex");
+}
+
+function failedCheck(record: string): ProviderStatus | undefined {
+  if (!record || /^ready [0-9a-f-]{36}$/.test(record)) return;
+  if (record === "invalid-key" || record === "quota") return record;
+  return "unreachable"; // includes interrupted tests and unreadable records
+}
+
+function rejectedFallback(probe: Probe, api: string) {
+  const status = failedCheck(lastCheck(checkFile(probe, api)));
+  if (status) return { status, reason: "The last connection check did not succeed.", nextStep: "Use Test Connection to confirm the key." };
+}
+
+async function cliAuth(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ status: ProviderStatus; reason: string; nextStep: string; signedIn?: boolean }> {
   const login = spec.login ? commandFor(spec.login, probe.platform) : spec.label;
   if (spec.id === "claude-code") {
     const r = await probe.run("claude", ["auth", "status"], 8000);
@@ -332,11 +387,11 @@ async function cliAuth(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ 
       try {
         const j = JSON.parse(r.stdout) as { authMethod?: string };
         if (j.authMethod && j.authMethod !== "none") {
-          return { status: "ready", reason: "Claude Code is installed and signed in.", nextStep: "Recruit a Claude Code hero." };
+          return { status: "ready", signedIn: true, reason: "Claude Code is installed and signed in.", nextStep: "Recruit a Claude Code hero." };
         }
       } catch { /* older CLIs print text */ }
       if (/logged in|signed in|claude\.ai|api_key|oauth/i.test(text) && !/not logged|authMethod.: .none/i.test(text)) {
-        return { status: "ready", reason: "Claude Code is installed and signed in.", nextStep: "Recruit a Claude Code hero." };
+        return { status: "ready", signedIn: true, reason: "Claude Code is installed and signed in.", nextStep: "Recruit a Claude Code hero." };
       }
     }
     if (/quota|rate limit|usage limit/i.test(text)) {
@@ -351,9 +406,11 @@ async function cliAuth(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ 
       return { status: "quota", reason: "Codex hit a usage limit.", nextStep: "Wait for the Codex quota to refill, then run fcrpg test codex." };
     }
     if (r.code === 0 && !/not logged in/i.test(text)) {
-      return { status: "ready", reason: "Codex is installed and signed in.", nextStep: "Recruit a Codex hero." };
+      return { status: "ready", signedIn: true, reason: "Codex is installed and signed in.", nextStep: "Recruit a Codex hero." };
     }
     if (probe.env.CODEX_API_KEY || probe.env.OPENAI_API_KEY) {
+      const failure = !probe.env.CODEX_API_KEY && rejectedFallback(probe, "openai-api");
+      if (failure) return failure;
       return { status: "ready", reason: "Codex is installed and an API key is set. The key value is never shown.", nextStep: "Recruit a Codex hero." };
     }
     return {
@@ -364,6 +421,10 @@ async function cliAuth(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ 
   }
   // Gemini CLI: no dedicated status command. A saved Google login or an API key counts.
   if (geminiCliAuthed(probe)) {
+    if (probe.env.GEMINI_API_KEY || probe.env.GOOGLE_API_KEY || probe.env.GOOGLE_GENAI_API_KEY) {
+      const failure = rejectedFallback(probe, "gemini-api");
+      if (failure) return failure;
+    }
     return { status: "ready", reason: "Gemini CLI is installed and a login or API key is present.", nextStep: "Recruit a Gemini CLI hero." };
   }
   return {
@@ -393,7 +454,7 @@ async function inspect(spec: typeof PROVIDERS[number], probe: Probe, live: boole
       return cardOf(spec, "missing", `${spec.label} is not on PATH.`, `Install it: ${commandFor(spec.commands, probe.platform)}.${extra}`, false, probe);
     }
     const auth = await cliAuth(spec, probe);
-    if (!live || auth.status !== "ready") return cardOf(spec, auth.status, auth.reason, auth.nextStep, false, probe);
+    if (!live || auth.status !== "ready") return { ...cardOf(spec, auth.status, auth.reason, auth.nextStep, false, probe), signedIn: auth.signedIn };
     const ver = await probe.run(spec.bin!, ["--version"], 8000);
     const verText = `${ver.stdout}\n${ver.stderr}`;
     if (/quota|rate limit|usage limit|429|too many requests/i.test(verText)) {
@@ -406,17 +467,42 @@ async function inspect(spec: typeof PROVIDERS[number], probe: Probe, live: boole
     if (ver.code !== 0 && ver.code !== 127) {
       return cardOf(spec, "unreachable", `${spec.label} is installed but did not answer --version.`, "Reinstall the CLI, then Test Connection.", false, probe);
     }
-    return cardOf(spec, "ready", `${auth.reason} Version check passed; no model tokens were used.`, auth.nextStep, false, probe);
+    return { ...cardOf(spec, "ready", `${auth.reason} Version check passed; no model tokens were used.`, auth.nextStep, false, probe), signedIn: auth.signedIn };
   }
   const key = keyOf(spec, probe.env);
   if (!key.present) {
     return cardOf(spec, "missing", `No ${spec.keyEnvs?.[0]} is set.`, `Export it, or paste the key in Guild Setup. ${commandFor(spec.commands, probe.platform)}`, false, probe);
   }
+  const file = checkFile(probe, spec.id);
+  const secret = probe.env[key.name!]!;
   if (!live) {
+    const record = lastCheck(file);
+    const failure = failedCheck(record);
+    if (failure) {
+      const reason = failure === "invalid-key" ? "The key was rejected." : failure === "quota"
+        ? "The provider says the quota or rate limit is used up." : "The last connection check did not succeed.";
+      return cardOf(spec, failure, reason, "Use Test Connection to confirm the key.", true, probe);
+    }
+    if (file && record && verified.get(file) === checkIdentity(record, secret)) {
+      return { ...cardOf(spec, "ready", "The key works. This check lists models and spends no tokens.",
+        "Recruit a hero on this connection.", true, probe), keyChecked: true };
+    }
     return cardOf(spec, "ready", `${key.name} is set. Test Connection verifies it without spending tokens.`, "Use Test Connection to confirm the key.", true, probe);
   }
+  const attempt = randomUUID();
+  if (file) recordCheck(file, attempt);
   const ping = await pingApi(spec, probe);
-  return cardOf(spec, ping.status, ping.reason, ping.nextStep, true, probe);
+  if (file) {
+    // A later attempt or a key replacement supersedes this response.
+    if (lastCheck(file) !== attempt || keyOf(spec, probe.env).name !== key.name || probe.env[key.name!] !== secret) {
+      return inspect(spec, probe, false);
+    }
+    const result = ping.status === "ready" ? "ready " + attempt : ping.status;
+    recordCheck(file, result);
+    if (ping.status === "ready") verified.set(file, checkIdentity(result, secret));
+    else verified.delete(file);
+  }
+  return { ...cardOf(spec, ping.status, ping.reason, ping.nextStep, true, probe), keyChecked: ping.status === "ready" };
 }
 
 export async function discoverProviders(opts: DiscoverOpts = {}): Promise<ProviderCard[]> {
@@ -613,6 +699,10 @@ export async function preflightHero(c: Character, opts: DiscoverOpts = {}): Prom
     const keyEnv = c.adapterConfig?.keyEnv;
     if (keyEnv && !env[keyEnv]) {
       return `${c.name} cannot fight: ${keyEnv} is not set. Next: export ${keyEnv}, or paste that key, then try again.`;
+    }
+    if (id !== "custom" && keyEnv && PROVIDERS.some(p => p.id === id && p.keyEnvs?.includes(keyEnv))
+        && rejectedFallback(opts.probe ?? defaultProbe(projectDir), id)) {
+      return "This connection is unavailable. Check Guild Setup.";
     }
     return null;
   }

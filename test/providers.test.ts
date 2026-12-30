@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import {
   applyStarterParty, commandFor, connectionsFrom, discoverProviders, ensureSecretsIgnored, formatDoctor, loadSecrets,
-  preflightHero, proposeStarterParty, PROVIDERS, redact, saveSecret, testProvider, type Probe, type ProviderCard,
+  preflightHero, proposeStarterParty, PROVIDERS, redact, saveSecret, tavernRecruit, testProvider, type Probe, type ProviderCard,
 } from "../src/providers.ts";
 import type { Character, World } from "../src/types.ts";
 
@@ -122,6 +122,58 @@ test("starter party prefers cross-company CLIs and explains MP vs Gold", () => {
   assert.ok(plan.heroes.some((h) => h.job === "cleric"));
   assert.ok(plan.heroes.every((h) => /MP|Gold|subscription|pay-as-you-go/.test(h.why)));
   assert.ok(plan.notes.some((n) => /Council|Pincer|company/.test(n)));
+});
+
+test("API failures survive local discovery, block fallback recruitment and require a successful retest", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sp-health-"));
+  const env = { FCRPG_CONFIG: join(root, "profile"), OPENAI_API_KEY: "offline-sample" };
+  let calls = 0, status = 401;
+  const p = probe({ env, cwd: join(root, "first"), bins: { codex: "codex" },
+    fetch: async () => { calls++; return new Response(status === 200 ? '{"data":[]}' : "offline-sample", { status }); } });
+  const first = await testProvider("openai-api", { probe: p });
+  assert.equal(first.status, "invalid-key");
+  // A fresh probe has no in-memory cache and must still see the failed test.
+  const resumed = probe({ env: { ...env }, cwd: p.cwd, bins: { codex: "codex" } });
+  const local = await discoverProviders({ probe: resumed });
+  assert.equal(local.find(c => c.id === "openai-api")!.status, "invalid-key");
+  assert.equal(proposeStarterParty(local).practice, true, "no implicit Codex fallback using a rejected key");
+  assert.doesNotMatch(JSON.stringify(local), /offline-sample/);
+  await assert.rejects(tavernRecruit("openai-api", { probe: resumed }), /unavailable/);
+  assert.equal(calls, 1);
+  const sibling = probe({ env, cwd: join(root, "second") });
+  assert.equal(proposeStarterParty(await discoverProviders({ probe: sibling })).practice, false);
+  env.OPENAI_API_KEY = "replacement";
+  assert.equal(proposeStarterParty(await discoverProviders({ probe: p })).practice, true);
+  status = 429;
+  await testProvider("openai-api", { probe: p });
+  assert.equal((await discoverProviders({ probe: p })).find(c => c.id === "openai-api")?.status, "quota");
+  status = 200;
+  await testProvider("openai-api", { probe: p });
+  const after = await discoverProviders({ probe: p });
+  assert.equal(after.find(c => c.id === "openai-api")!.keyChecked, true);
+  assert.equal(proposeStarterParty(after).practice, false);
+  env.OPENAI_API_KEY = "another";
+  assert.ok(!(await discoverProviders({ probe: p })).find(c => c.id === "openai-api")!.keyChecked);
+  assert.equal(calls, 3);
+});
+
+test("a late success cannot hide a newer failure or disclose an upstream message", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sp-late-check-"));
+  const env = { FCRPG_CONFIG: join(cwd, "profile"), ANTHROPIC_API_KEY: "old" };
+  let release!: (response: Response) => void;
+  const hold = new Promise<Response>(done => { release = done; });
+  const old = testProvider("anthropic-api", { probe: probe({ env, cwd, fetch: () => hold }) });
+  env.ANTHROPIC_API_KEY = "new";
+  const newer = probe({ env, cwd, fetch: async () => new Response("sensitive-content", { status: 400 }) });
+  const current = await testProvider("anthropic-api", { probe: newer });
+  assert.equal(current.status, "unreachable");
+  assert.doesNotMatch(JSON.stringify(current), /sensitive-content/);
+  release(new Response('{"data":[]}', { status: 200 }));
+  assert.equal((await old).status, "unreachable");
+  assert.equal(proposeStarterParty(await discoverProviders({ probe: newer })).practice, true);
+  const proxy = probe({ env, cwd, fetch: async () => new Response("<html>Sign in</html>", { status: 200 }) });
+  assert.equal((await testProvider("anthropic-api", { probe: proxy })).status, "unreachable");
+  assert.equal(proposeStarterParty(await discoverProviders({ probe: proxy })).practice, true);
 });
 
 test("zero ready providers proposes Practice Mode instead of a dead end", () => {

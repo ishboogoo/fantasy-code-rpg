@@ -154,6 +154,10 @@
         meter.appendChild(fill); top.appendChild(meter);
       }
       host.appendChild(top);
+      if (G.guided() && !view.needsCheck && view.goals.some(function (g) { return g.ask && !g.answer; })) {
+        host.appendChild(el('div', 'gold', copy('Yes answers one question. You decide what to keep afterward.',
+          '「はい」は一つの質問への答えです。成果を受け取るかはあとで決めます。')));
+      }
       if (view.combined && !view.needsCheck) host.appendChild(el('div', 'quiet',
         copy('Combined copy · Check the new result. Earlier notes are for reference.', '変更をまとめたコピーです。以前のメモは参考にして、新しい結果を確認してください。')));
       if (!view.needsCheck && count === view.goals.length && !view.complete)

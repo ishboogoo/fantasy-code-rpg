@@ -19,6 +19,10 @@
     <section class="win" id="play" aria-labelledby="play-title">
       <h2 id="play-title"></h2>
       <button class="big" id="practice" type="button"><b></b><small></small></button>
+      <div class="shelf-actions">
+        <button id="new" type="button"></button>
+        <button id="library" type="button"></button>
+      </div>
       <button class="big" id="open" type="button"><b></b><small></small></button>
       <h3 id="recent-title"></h3>
       <ul id="recent"></ul>
@@ -31,6 +35,46 @@
       <button class="link" id="again" type="button"></button>
     </section>
   </div>
+  <section id="shelf" class="win" aria-labelledby="shelf-title" hidden>
+    <header>
+      <h2 id="shelf-title"></h2>
+      <button id="project-new" type="button"></button>
+      <button id="project-back" type="button"></button>
+    </header>
+    <div id="ledger" hidden>
+      <div id="project-browser">
+        <div class="shelf-actions">
+          <button id="project-active" type="button"></button>
+          <button id="project-archived" type="button"></button>
+        </div>
+        <input id="project-search" type="search" autocomplete="off">
+        <div id="project-list"></div>
+      </div>
+      <div id="project-info">
+        <div aria-live="polite">
+          <h3 id="project-title"></h3>
+          <div id="project-path" dir="auto"></div>
+          <span class="quiet" id="project-date"></span>
+        </div>
+        <div id="project-actions">
+          <button type="button" id="project-visit"></button>
+          <button type="button" id="project-pin"></button>
+          <button type="button" id="project-archive"></button>
+          <button type="button" id="project-locate"></button>
+          <button type="button" id="project-forget"></button>
+        </div>
+        <p id="project-note" class="quiet"></p>
+      </div>
+    </div>
+    <form id="project-form" hidden>
+      <p id="project-intro"></p>
+      <label for="project-name" id="project-label"></label>
+      <input id="project-name" maxlength="80" required autocomplete="off" spellcheck="false">
+      <button type="button" id="project-parent"></button>
+      <p class="quiet" id="parent-path" dir="auto"></p>
+      <button type="submit" id="project-create"></button>
+    </form>
+  </section>
   <footer>
     <span id="version"></span>
     <button class="link" id="update" type="button"></button>
@@ -46,6 +90,7 @@
   </div>
 </div>
 <script src="words.js"></script>
+<script src="archive.js"></script>
 <script src="shell.js"></script>
 </body>
 </html>

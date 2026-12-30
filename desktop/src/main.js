@@ -10,9 +10,10 @@ const { pathToFileURL } = require('node:url');
 const { createShutdown } = require('./shutdown');
 const { Game } = require('./game');
 const { Settings } = require('./settings');
+const projects = require('./projects');
 const { AUTO_INSTALL, Updates } = require('./updates');
 const { gameEnv } = require('./env');
-const { gitStatus, makeSavePoint, savePoints, startSavePoints, tooBroad, unsaved } = require('./folders');
+const { gitStatus, makeSavePoint, savePoints, startSavePoints, unsaved } = require('./folders');
 const { WIN } = require('./git');
 const { LINKS, commandText, openWindow } = require('./tools');
 const { say } = require('./shell/words');
@@ -45,6 +46,9 @@ let checks = { git: null, ais: null, busy: false };
 let checkedAt = 0;
 let playing = null;       // { name, practice, language }
 let opening = false;
+let shelf = 'home';
+let parent = null;
+let choosing = false;
 
 const game = new Game(where, { onExit: (reason) => { closeView(); void tell('crashTitle', 'crashBody', reason); } });
 
@@ -81,6 +85,10 @@ function state() {
     lang: lang(), windows: WIN, version: app.getVersion(),
     art: pathToFileURL(path.join(root, 'assets', 'scenes')).href, font: pathToFileURL(path.join(root, 'src', 'web', 'fonts', 'dotgothic16.css')).href,
     recent: settings.data.recent.map((dir) => ({ name: path.basename(dir), dir })),
+    shelf, parent,
+    projects: shelf === 'library' ? settings.data.projects.map((p, index) => ({
+      ...p, index, name: path.basename(p.dir), parent: path.dirname(p.dir),
+    })) : [],
     checks, playing, opening, update: updates.state,
     ask: asking && { id: asking.id, title: asking.title, body: asking.body, detail: asking.detail, buttons: asking.buttons },
   };
@@ -230,6 +238,8 @@ async function start(dir, practice) {
     if (!link) return; // closed while starting
     playing = { name: practice ? null : path.basename(dir), practice, language };
     if (!practice) settings.remember(dir);
+    shelf = 'home';
+    parent = null;
     await showView(link);
   } catch (e) {
     try { await game.stop(); } catch {
@@ -249,12 +259,30 @@ function catchAlls() {
   });
 }
 
+const limits = () => ({ home: os.homedir(), known: catchAlls() });
+const projectError = (key, detail = '') => tell(key + 'Title', key + 'Body', detail);
+
+async function locate(entry) {
+  const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  const dir = picked.filePaths[0];
+  if (picked.canceled || !dir || shutdown.closing) return;
+  const { error } = projects.inspect(dir, limits());
+  if (error) return projectError(error, dir);
+  if (await ask(t('locateTitle'), t('locateBody'), [t('locateYes'), t('cancel')], entry.dir + '\n→ ' + dir) !== 0 || shutdown.closing) return;
+  if (!settings.edit(entry, 'locate', dir)) return projectError('duplicate', dir);
+}
+
 async function openProject(dir) {
-  if (opening || playing) return;
-  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { settings.forget(dir); return tell('goneTitle', 'goneBody', dir); }
-  const limits = { home: os.homedir(), known: catchAlls() };
-  const resolved = fs.realpathSync(dir);
-  if (tooBroad(dir, limits) || (resolved !== dir && tooBroad(resolved, limits))) return tell('broadTitle', 'broadBody', dir);
+  if (opening || playing || shutdown.closing) return;
+  const { error } = projects.inspect(dir, limits());
+  if (error) {
+    const entry = settings.find(dir);
+    if (error === 'gone' && entry) {
+      if (await ask(t('goneTitle'), t('goneBody'), [t('locate'), t('cancel')], dir) === 0) return locate(entry);
+      return;
+    }
+    return projectError(error, dir);
+  }
   const { status, git } = await gitStatus(await gameEnv());
   if (status !== 'ready') {
     if ((await ask(t('needGitTitle'), t('needGitBody'), [t('gitGet'), t('cancel')])) === 0) getGit();
@@ -264,17 +292,59 @@ async function openProject(dir) {
     const pick = await ask(t('saveTitle'), t('saveBody'), [t('saveYes'), t('saveNo'), t('cancel')], dir);
     if (pick === 2) return;
     if (pick === 0) {
-      try { await startSavePoints(dir, git); } catch (e) { return tell('saveFailTitle', 'saveFailBody', e.message); }
+      try { await startSavePoints(dir, git); } catch (e) {
+        if (e.code === 'MIXED_EDITS') return tell('saveFailTitle', 'mixedEdits');
+        return tell('saveFailTitle', 'saveFailBody', e.message);
+      }
     } else if ((await ask(t('noSaveTitle'), t('noSaveBody'), [t('openAnyway'), t('cancel')], dir)) !== 0) return;
   } else if (await unsaved(dir, git)) {
     const pick = await ask(t('latestTitle'), t('latestBody'), [t('latestYes'), t('latestNo'), t('cancel')], dir);
     if (pick === 2) return;
     if (pick === 0) {
-      try { await makeSavePoint(dir, git); } catch (e) { return tell('latestFailTitle', 'latestFailBody', e.message); }
+      try { await makeSavePoint(dir, git); } catch (e) {
+        if (e.code === 'MIXED_EDITS') return tell('latestFailTitle', 'mixedEdits');
+        return tell('latestFailTitle', 'latestFailBody', e.message);
+      }
     }
   }
   return start(dir, false);
 }
+
+// ---------- local project shortcuts ----------
+
+async function newProject(name) {
+  if (shelf !== 'new') return;
+  const plan = projects.proposal(parent, name, limits());
+  if (plan.error) return projectError(plan.error);
+  if (settings.find(plan.dir)) return projectError('duplicate', plan.dir);
+  if (await ask(t('createTitle'), t('createBody'), [t('createYes'), t('cancel')], plan.dir) !== 0 || shutdown.closing) return;
+  const result = projects.create(parent, name, plan.dir, limits());
+  if (result.error) return projectError(result.error);
+  settings.remember(result.dir, null);
+  shelf = 'library'; // It remains findable even if Git is missing or the player cancels.
+  return openProject(result.dir);
+}
+
+async function forget(entry) {
+  if (await ask(t('forgetTitle'), t('forgetBody'), [t('forget'), t('cancel')], entry.dir) === 0 && !shutdown.closing) {
+    settings.forget(entry.dir);
+  }
+}
+
+// One chooser or decision at a time. Keep the original Git and launch gates
+// for every route, including a new project and a relocated shortcut.
+function choose(action) {
+  return async (input) => {
+    if (opening || playing || choosing || asking || shutdown.closing) return;
+    choosing = true;
+    try { await action(input); } finally { choosing = false; }
+  };
+}
+
+const onShelf = (action) => choose((i) => {
+  const entry = Number.isInteger(i) && settings.data.projects[i];
+  if (entry && shelf === 'library') return action(entry);
+});
 
 // ---------- what this computer has ----------
 
@@ -309,13 +379,31 @@ async function setUp(what) {
 
 const ACTIONS = {
   answer: (i) => { if (asking && i !== null && i >= 0 && i < asking.buttons.length) asking.answer(i); },
-  practice: () => start(app.getPath('userData'), true),
-  open: async () => {
+  practice: choose(() => start(app.getPath('userData'), true)),
+  open: choose(async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
     if (!r.canceled && r.filePaths[0]) await openProject(r.filePaths[0]);
-  },
-  recent: (i) => { const dir = settings.data.recent[i]; if (dir) return openProject(dir); },
-  forget: (i) => { const dir = settings.data.recent[i]; if (dir) settings.forget(dir); },
+  }),
+  recent: choose((i) => { const dir = settings.data.recent[i]; if (dir) return openProject(dir); }),
+  forget: choose((i) => { const dir = settings.data.recent[i]; if (dir) return forget(settings.find(dir)); }),
+  home: choose(() => { shelf = 'home'; parent = null; }),
+  library: choose(() => { shelf = 'library'; }),
+  new: choose(() => {
+    const suggested = path.join(os.homedir(), 'Projects');
+    parent ??= projects.available(suggested) ? suggested : null;
+    shelf = 'new';
+  }),
+  parent: choose(async () => {
+    if (shelf !== 'new') return;
+    const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'], defaultPath: parent || undefined });
+    if (!picked.canceled && picked.filePaths[0]) parent = picked.filePaths[0];
+  }),
+  create: choose(newProject),
+  visit: onShelf((p) => { if (!p.archived) return openProject(p.dir); }),
+  locate: onShelf(locate),
+  pin: onShelf((p) => settings.edit(p, 'pin')),
+  archive: onShelf((p) => settings.edit(p, 'archive')),
+  remove: onShelf(forget),
   leave: () => { if (playing) return shutdown.leave(); },
   check: () => check(),
   git: () => getGit(),
@@ -336,7 +424,8 @@ ipcMain.handle('act', (event, name, index) => {
   // Only the app's own page may press these.
   if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return null;
   if (name === 'state') return state();
-  if (!Object.hasOwn(ACTIONS, name) || (shutdown.closing && name !== 'answer')) return null;
+  if (!Object.hasOwn(ACTIONS, name) || ((shutdown.closing || asking) && name !== 'answer')) return null;
+  if (choosing && !['answer', 'leave', 'check'].includes(name)) return null;
   Promise.resolve(ACTIONS[name](index)).catch((e) => tell('startFailTitle', 'crashBody', e.message)).finally(push);
   return state();
 });

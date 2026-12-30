@@ -176,7 +176,10 @@ export interface Verdict {
 /** A private copy of the project for one battle: a git worktree on its own branch. */
 export interface InstanceInfo {
   branch: string;
+  /** Worktree root for Git operations. The selected project may be inside it. */
   path: string;
+  /** Repository-relative folder, using Git '/' separators. Omitted for the root. */
+  project?: string;
   /** The commit the battle started from (the first save point). */
   base: string;
   /** Commits made after each hero's turn, oldest first. */

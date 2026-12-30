@@ -1,6 +1,7 @@
 // Quest dependencies cross battle boundaries. Only the game ledger and Git can
 // establish readiness. A hero's message or a closed quest is never sufficient.
-import { dirname } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { enemyState, keptVictory, pendingReview } from "./enemies.ts";
 import { runGit } from "./git.ts";
 import { excerpt } from "./memory.ts";
@@ -95,9 +96,16 @@ async function receipt(cwd: string, q: Enemy, b: BattleReport): Promise<Input | 
   if (!base || !revision || !sha.test(base) || !sha.test(revision)) return;
   const git = (...args: string[]) => runGit(args, { cwd, timeoutMs: 15000 });
   try {
+    // A relative diff in a different app can look empty. Never accept that
+    // as proof that the original project's deliverables are unchanged.
+    const project = b.instance?.project;
+    if (project || !existsSync(join(cwd, ".git"))) {
+      const prefix = await git("rev-parse", "--show-prefix");
+      if (prefix.code || prefix.stdout.replace(/\r?\n$/, "") !== (project ? project + "/" : "")) return;
+    }
     if ((await git("merge-base", "--is-ancestor", revision, "HEAD")).code !== 0) return;
     const paths = async (from: string, ...to: string[]) => {
-      const r = await git("diff", "--name-only", "--no-renames", "-z", from, ...to, "--");
+      const r = await git("diff", "--relative", "--name-only", "--no-renames", "-z", from, ...to, "--");
       if (r.code !== 0 || r.stdout && !r.stdout.endsWith("\0")) throw new Error("Incomplete Git comparison.");
       return r.stdout.split("\0").filter(Boolean);
     };

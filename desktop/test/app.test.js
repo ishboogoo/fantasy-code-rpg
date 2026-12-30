@@ -18,7 +18,8 @@ test('every word is there in English and Japanese, with the same blanks, and eve
     assert.ok(pair[0] && pair[1], key);
     assert.deepEqual(blanks(pair[0]), blanks(pair[1]), key);
   }
-  const used = [...(read('src', 'main.js') + read('src', 'shell', 'shell.js')).matchAll(/\b(?:t|tell)\('(\w+)'(?:, '(\w+)')?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
+  const script = read('src', 'main.js') + read('src', 'shell', 'shell.js') + read('src', 'shell', 'archive.js');
+  const used = [...script.matchAll(/\b(?:t|tell)\('(\w+)'(?:, '(\w+)')?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
   assert.ok(used.length > 30);
   for (const key of used) assert.ok(WORDS[key], key);
   assert.equal(say('ja', 'version', { v: '1.2.3' }), 'バージョン 1.2.3');

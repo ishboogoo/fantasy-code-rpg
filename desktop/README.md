@@ -13,6 +13,14 @@ The app is a thin window around the game, not a second version of it. Inside it 
 
 The Claude *desktop* app isn't enough on its own. It has its own copy of Claude Code for its Code tab, and [the `claude` command is a separate install](https://code.claude.com/docs/en/desktop-quickstart).
 
+## Starting and finding projects
+
+Choose **New project** on the title screen. Give it a name and choose a parent folder. If your home folder already has a `Projects` directory, you can use it or browse elsewhere. Check the full path before creating one empty folder. If a project already lives there, choose **Open a project folder** instead. Creating a new project inside another repository or guild is blocked to keep their save points separate. Git setup and any upload are separate decisions.
+
+**Guild archive** remembers local shortcuts beyond the six recent projects. Search by project name or folder. Pin a favorite to the top or move a shortcut to **Archived** and restore it later. Removing a shortcut leaves all files in place. If a drive is offline, reconnect it. For a moved project, use **Find moved folder** and check the old and new paths. The new location goes through the usual checks the next time you open it. To switch projects from the game, leave full screen and choose **Change project**.
+
+**新しいプロジェクト** で名前と親フォルダを選び、場所を確認すると空のフォルダが一つできます。保存やアップロードは別に選びます。既存のプロジェクトには **プロジェクトのフォルダを開く** を使います。**ギルドの書庫** では名前や場所で検索し、固定・保管・復元できます。一覧から外してもファイルは消えません。移動した場合は **移動先を探す** で新旧の場所を確認してください。ゲームからは全画面表示を解除して **プロジェクトを変える** を選びます。
+
 The first time an unsigned installer is opened, Windows may say **"Windows protected your PC"**: choose **More info → Run anyway**. On a PC with Smart App Control turned on, Windows blocks unsigned apps with no such button. A code-signing certificate removes both.
 
 ## How it fits together
@@ -25,6 +33,7 @@ The first time an unsigned installer is opened, Windows may say **"Windows prote
 | `src/tree.js` | Finds and stops a program's whole family tree |
 | `src/env.js` | The current PATH, so a tool installed a minute ago is found |
 | `src/folders.js` | Which folders are fine to open; turning on save points |
+| `src/projects.js`, `src/settings.js` | Check local folder choices, create one approved directory and store shortcuts |
 | `src/tools.js` | The two set-up commands the app can open, in a window the player can see |
 | `src/updates.js` | Checks GitHub releases. `AUTO_INSTALL` stays off until the app is code-signed: then it only shows the version and a link |
 | `src/verify.js` | Refuses an unsigned or badly signed desktop file (minisign / Ed25519) |
@@ -36,6 +45,8 @@ The first time an unsigned installer is opened, Windows may say **"Windows prote
 - The game's page runs in its own sandboxed view with **no connection to the app**. It can reach the game's server and nothing else. The app's own page can only press a fixed list of buttons (`ACTIONS` in `main.js`).
 - Pages can't use the camera, microphone, location or notifications, or read the clipboard. The game may copy to the clipboard, and its screenshot button can capture its own page only. Links open in the player's browser, `https` only.
 - Drives, the home folder and system folders can't be opened as a project.
+- Local save points include changes in the chosen project folder. A file staged in another folder or excluded from this save stays staged for the player's own Git tools.
+- If the same file has a staged version and separate edits, the game stops before saving. Review both versions in Git before opening the project again.
 - Closing during a battle asks first, then stops the heroes and everything they started. Repeated clicks wait for that decision and cleanup. Keep playing cancels all pending close requests. If the app crashes or is ended from Task Manager, the game notices and does the same.
 - The idle launcher accepts a single native close. The Windows installer test closes both a practice guild and the launcher after a return from practice. It checks the exit code and remaining processes separately. A window disappearing or an Electron quit event alone cannot establish that Windows finished shutting down the app.
 - Updates come only from this repository's GitHub releases. Until the app is code-signed, the app never downloads or installs them: it shows the new version and a link to the release page. `AUTO_INSTALL` in `src/updates.js` is the one switch that turns download-and-install back on; downloaded files must then pass the minisign check.

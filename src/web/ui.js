@@ -311,7 +311,7 @@
       el: box,
       key: function (e) {
         var next = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-        if (e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S') next = (e.key === 's' || e.key === 'S') ? 1 : -1;
+        if ((current === 'title' || current === 'town') && !e.altKey && !e.ctrlKey && !e.metaKey && /^[wWsS]$/.test(e.key)) next = (e.key === 's' || e.key === 'S') ? 1 : -1;
         if (next) { var j = cur; do { j = (j + next + items.length) % items.length; } while (items[j].disabled && j !== cur); select(j, true); if (G.guided() && box.contains(document.activeElement)) buttons[j].focus(); e.preventDefault(); return true; }
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') { if (!items[cur].disabled) { G.playSfx('confirm'); items[cur].action(); } e.preventDefault(); return true; }
         return false;
@@ -377,6 +377,16 @@
     w.board = w.counter + w.warroom;
     return w;
   };
+  // Replacement workers and independent judges can come from anywhere in the guild.
+  G.simulatedTeam = function (ids) {
+    var roster = G.state.party;
+    return roster.length > 0 && roster.every(function (c) { return c && c.adapter === 'mock'; }) &&
+      (ids || []).every(function (id) { return !!G.hero(id); });
+  };
+  G.firstPractice = function () {
+    var s = G.state;
+    return s.practice && !s.fighting && !s.battles.length && !s.recoveries.length && G.newGuild();
+  };
   /** The one thing to do next, in the order the main loop runs: ask, approve, depart, judge, keep. */
   G.nextStep = function () {
     var s = G.state, w = G.waiting(), open = s.quests.filter(G.isOpen);
@@ -393,7 +403,7 @@
       return { n: 3, text: G.t('queue.title'), scene: 'queue', params: {} };
     if (asked) return step(2, 'answer', 'counter', { id: asked.id }, asked);
     if (unread) return step(3, 'approve', 'warroom', { id: unread.id }, unread);
-    if (ready) return step(3, 'depart', 'warroom', { id: ready.id }, ready);
+    if (ready) return step(G.firstPractice() ? 1 : 3, 'depart', 'warroom', { id: ready.id }, ready);
     // A check that failed on GitHub, and isn't a quest yet.
     if ((s.failedChecks || []).some(function (id) { return !s.quests.some(function (q) { return q.id === id; }); })) return step(2, 'checks', 'home', { from: 'town', checks: true });
     return step(2, 'ask', 'counter');
@@ -424,7 +434,11 @@
       b.type = 'button'; b.dataset.go = n.id;
       if (here) b.setAttribute('aria-current', 'page');
       if (count) b.setAttribute('aria-label', G.t('navWaits', { name: G.t('nav.' + n.id), n: count }));
-      b.addEventListener('click', function () { G.playSfx('confirm'); G.go(n.id, { from: G.current() }); });
+      b.addEventListener('click', function () {
+        G.playSfx('confirm');
+        if (n.id === 'party' && current === 'party') return;
+        G.go(n.id, n.id === 'party' ? { from: current, fromParams: currentParams } : { from: current });
+      });
       bar.appendChild(b);
     });
     if (G.guided()) {
@@ -433,6 +447,7 @@
       help.addEventListener('click', function () { G.roomHelp(currentParams); });
       bar.appendChild(help);
     }
+    G.addJourney(bar, false);
     G.addViewButton(bar);
     G.stage.appendChild(bar);
   };
@@ -440,6 +455,7 @@
   G.current = function () { return current; };
   G.onKey = function (fn) { sceneKey = fn; };
   addEventListener('keydown', function (e) {
+    if (G.sceneEl.inert) return;
     if (activeMenu && !activeMenu.el.isConnected) activeMenu = null;
     if (modalMenu && G.guided() && e.key === 'Tab') {
       var alarm = modalMenu.el.closest('[role=alertdialog]');
@@ -454,7 +470,8 @@
     }
     // Activating the button or section you tabbed to must never trigger
     // the last RPG menu selection in a different part of the room.
-    if ((G.guided() || e.target.classList?.contains('title-beginner') || e.target.classList?.contains('guild-view')) && (e.key === 'Enter' || e.key === ' ') && e.target.matches &&
+    if ((G.guided() || e.target.classList?.contains('title-beginner') || e.target.classList?.contains('guild-view') ||
+        e.target.classList?.contains('journey-launch')) && (e.key === 'Enter' || e.key === ' ') && e.target.matches &&
         e.target.matches('button,summary,a[href]')) {
       if (modalMenu && !modalMenu.el.contains(e.target)) e.preventDefault();
       if (document.querySelector('[role=alertdialog]') && !e.target.closest('[role=alertdialog]')) e.preventDefault();
@@ -466,11 +483,17 @@
     }
     if (modalMenu) { modalMenu.key(e); return; }
     if (document.querySelector('[role=alertdialog]')) { if (activeMenu) activeMenu.key(e); return; }
+    // Returning from the guide restores keyboard focus. Give control back to
+    // the room as soon as the player moves, before Enter can reopen the guide.
+    if (e.target.classList?.contains('journey-launch') && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        (/^Arrow(Up|Down|Left|Right)$/.test(e.key) || (current === 'town' && /^[wasd]$/i.test(e.key)))) {
+      e.target.blur();
+    }
     if (sceneKey && sceneKey(e)) return;
     if (activeMenu && activeMenu.key(e)) return;
     if ((e.key === 'Escape' || e.key === 'x' || e.key === 'X') && current !== 'title') { G.playSfx('cancel'); G.go(current === 'town' ? 'title' : 'town'); e.preventDefault(); }
     if ((e.key === 'b' || e.key === 'B') && current !== 'battle') G.go('battle');
-    if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey && current !== 'title' && current !== 'party' && current !== 'town' && G.state && G.state.party.length) G.go('party', { from: current, fromParams: currentParams });
+    if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && current !== 'title' && current !== 'party' && current !== 'town' && G.state && G.state.party.length) G.go('party', { from: current, fromParams: currentParams });
   });
 
   // ---- Common bits ----

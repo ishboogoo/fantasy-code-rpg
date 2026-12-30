@@ -35,6 +35,12 @@ test('Windows reuses numbers: an older "child" belongs to someone else', () => {
   assert.deepEqual(descendants(parseProcesses('10 1 500\n11 10 600\n12 10 400\n13 12 700'), 10), [11]);
 });
 
+test('the process census retains parent IDs and Windows creation times', async () => {
+  const self = (await listProcesses()).find((p) => p.pid === process.pid);
+  assert.equal(self.ppid, process.ppid);
+  if (process.platform === 'win32') assert.ok(self.start > 0);
+});
+
 test('stops a program and what it started', async () => {
   const child = spawn(process.execPath, ['-e', PAIR], { stdio: ['ignore', 'pipe', 'inherit'] });
   const [a, b] = await first(child);

@@ -17,8 +17,8 @@ import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, PageLook, PageNote, SiegePart, Specialty, Synergy, Verdict, World } from "./types.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
 import { distinctConditionIds, prerequisiteContext } from "./queue.ts";
-import { canIsolate, createInstance, discard, savePoint, changes, mergeInto, splitGitZ, rollback } from "./instance.ts";
-import { onBattlefield } from "./gate.ts";
+import { canIsolate, createInstance, discard, savePoint, changes, instanceDir, mergeInto, projectFiles, splitGitZ, rollback } from "./instance.ts";
+import { battleRelative, onBattlefield } from "./gate.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
@@ -163,10 +163,10 @@ export function buildPrompt(c: Character, enemy: Enemy, store: Store, extra = ""
 }
 
 /** Files this battle changed that sit outside its battlefield. Null when the diff cannot be read. */
-async function offBattlefield(globs: string[], fightDir: string, inst: InstanceInfo | undefined, alternate: InstanceInfo | undefined, before: Map<string, string> | null): Promise<string[] | null> {
+async function offBattlefield(globs: string[] | undefined, fightDir: string, inst: InstanceInfo | undefined, alternate: InstanceInfo | undefined, before: Map<string, string> | null): Promise<string[] | null> {
   const files = await battleChangedFiles(fightDir, inst, alternate, before);
   if (!files) return null;
-  return files.filter((f) => !onBattlefield(f, { globs, cwd: fightDir }));
+  return files.filter((f) => globs ? !onBattlefield(f, { globs, cwd: fightDir }) : !battleRelative(f, fightDir));
 }
 
 /** The harness writes its own records during a battle. Those are never the hero's work. */
@@ -186,10 +186,15 @@ function fileDigest(cwd: string, file: string): string {
  * Compared before and after so work that was already sitting in the folder is not blamed on the hero.
  */
 async function dirtySnapshot(cwd: string): Promise<Map<string, string> | null> {
-  const tracked = await runGit(["diff", "--name-only", "-z", "HEAD"], { cwd, timeoutMs: 30_000 });
-  const extra = await runGit(["ls-files", "--others", "--exclude-standard", "-z"], { cwd, timeoutMs: 30_000 });
+  // Keep sibling edits visible while comparing both lists relative to the selected folder.
+  const opts = { cwd, timeoutMs: 30_000 };
+  const prefix = existsSync(join(cwd, ".git")) ? undefined : await runGit(["rev-parse", "--show-prefix"], opts);
+  if (prefix?.code) return null;
+  const tracked = await runGit(["diff", "--no-relative", "--no-renames", "--name-only", "-z", "HEAD"], opts);
+  const extra = await runGit(["ls-files", "--others", "--full-name", "--exclude-standard", "-z", "--", ":/"], opts);
   if (tracked.code !== 0 && extra.code !== 0) return null;
-  const names = [...new Set([...splitGitZ(tracked.stdout), ...splitGitZ(extra.stdout)])].filter((f) => !harnessPath(f));
+  const files = [...new Set([...splitGitZ(tracked.stdout), ...splitGitZ(extra.stdout)])];
+  const names = projectFiles(files, prefix?.stdout.replace(/\/\r?\n$/, "")).filter((f) => !harnessPath(f));
   return new Map(names.map((f) => [f, fileDigest(cwd, f)]));
 }
 
@@ -281,7 +286,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
   // No judge to ask (heroes never grade their own work): those conditions go to you, like a split vote.
   if (forJudges.length && !judges.length) { awaitingYou.push(...forJudges.map((k) => k.id)); notes += ` No judge is free (heroes never grade their own work), so you decide ${forJudges.map((k) => k.id).join(", ")}.`; }
   if (judges.length) {
-    const diff = inst ? (await runGit(["diff", `${inst.base}..HEAD`], { cwd, timeoutMs: 60_000 })).stdout : "";
+    const diff = inst ? (await runGit(["diff", "--relative", `${inst.base}..HEAD`], { cwd, timeoutMs: 60_000 })).stdout : "";
     const shown = fitDiff(diff, 5600, " Open the file in the project to read the rest.");
     const seen = pages.filter((l) => !l.skipped);
     const evidence = [excerpt(turnEvidence(memory), 2500), seen.length ? `\n## What a browser showed\n\n${seen.map((l) => `- ${describeLook(l)}`).join("\n")}` : "", oldCodeEvidence(tries), diff ? `\n## Changes\n\n${shown.text}` : ""]
@@ -353,8 +358,8 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
 async function comparePincer(opts: BattleOptions, enemy: Enemy, leads: Character[], insts: InstanceInfo[], battleId: string):
   Promise<{ winner: 0 | 1; sure: boolean; reason: string; passed: Set<string>[] }> {
   const { world, store } = opts;
-  const passed = await Promise.all(insts.map((i) => runChecks(enemy, i.path, i.base)));
-  const diffs = await Promise.all(insts.map(async (i) => (await runGit(["diff", `${i.base}..HEAD`], { cwd: i.path, timeoutMs: 60_000 })).stdout));
+  const passed = await Promise.all(insts.map((i) => runChecks(enemy, instanceDir(i), i.base)));
+  const diffs = await Promise.all(insts.map(async (i) => (await runGit(["diff", "--relative", `${i.base}..HEAD`], { cwd: instanceDir(i), timeoutMs: 60_000 })).stdout));
   // Both approaches get the same room, and the judges are told what they can't see.
   const shown = diffs.map((d) => fitDiff(d, 4200).text);
   const law = (): SeatAnswer<0 | 1> | null => passed[0].size === passed[1].size ? null
@@ -370,7 +375,7 @@ async function comparePincer(opts: BattleOptions, enemy: Enemy, leads: Character
         ], [`Solution 1 (changes):\n${anonymize(shown[first], leads) || "(no changes)"}\nSolution 2 (changes):\n${anonymize(shown[second], leads) || "(no changes)"}`], [
           'Which better meets the conditions with less risk? Reply with JSON only: {"better": "1" or "2" or "tie", "why": "..."}',
         ]);
-        const r = await ADAPTERS[j.adapter].run({ character: j, prompt, cwd: insts[0].path, permissions: { ...permissionsFor(0) }, maxTurns: 5, goldLimit: 0.5, home: store.root, desk: true });
+        const r = await ADAPTERS[j.adapter].run({ character: j, prompt, cwd: instanceDir(insts[0]), permissions: { ...permissionsFor(0) }, maxTurns: 5, goldLimit: 0.5, home: store.root, desk: true });
         spend(world, j, r.costGold, r.costMp);
         if (r.error) return null;
         const b = String(lastJson<{ better?: string }>(r.output)?.better ?? "");
@@ -546,7 +551,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     inst?.base, participants, prior, party.map((c) => c.id));
   // In-place: remember the folder as it was, so later dirt is not blamed on the hero.
   const inPlaceBefore = !inst && enemy.battlefield ? await dirtySnapshot(cwd) : null;
-  const workdir = inst?.path ?? cwd;
+  const workdir = inst ? instanceDir(inst) : cwd;
   // Keep pre-existing milestones. Opinions and answers earned on an unfinished
   // draft belong to that copy, including when a retry is a new battle.
   const partial = world.battles.findLast(b => b.enemyId === enemy.id && b.review === "kept")?.vault;
@@ -580,8 +585,8 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
 
   const know = () => knowledgeOf(world.settings);
   const odBefore = overdriveOf(world);
-  attachAffinities(enemy, inst?.path ?? cwd);
-  const signals = scanRepo(inst?.path ?? cwd);
+  attachAffinities(enemy, workdir);
+  const signals = scanRepo(workdir);
   emit({ type: "overdrive", value: odBefore });
   emit({ type: "affinities", quest: enemy.id, affinities: enemy.affinities ?? [] });
   for (const a of enemy.affinities ?? []) say(`  ${a.label} — ${explainAffinity(know(), a.id, a.vars)}`);
@@ -713,7 +718,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
         const turnStarted = Date.now();
         const r = await onWatch(c, () => ADAPTERS[c.adapter].run({
           character: c, tactic, prompt: promptFor(c, `\nCOUNCIL PINCER: you are approach ${i + 1} of ${leads.length}. Propose your strongest complete solution.`),
-          cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, base: where.base,
+          cwd: instanceDir(where), permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, base: where.base,
         }));
         fights.push(fightStats(c, r, turnStarted));
         spend(world, c, r.costGold, r.costMp);
@@ -722,7 +727,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
         const sp = await savePoint(where, `${c.name} council ${i + 1} on ${enemy.id}`);
         emit({ type: "turn_end", hero: c.id });
         if (sp) emit({ type: "save_point", hero: c.id, sha: sp.slice(0, 8) });
-        return { c, where, r, passed: await runChecks(enemy, where.path, where.base) };
+        return { c, where, r, passed: await runChecks(enemy, instanceDir(where), where.base) };
       }));
       for (const x of results) if (x.r.violation && !critical) { critical = `${x.c.name} ${x.r.violation}`; say(`  ⚠️  ${critical}`); }
       results.sort((a, b) => b.passed.size - a.passed.size);
@@ -750,14 +755,14 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       emit({ type: "turn", hero: c.id });
       const turnStarted = Date.now();
       const r = await onWatch(c, () => ADAPTERS[c.adapter].run({ character: c, tactic, prompt: promptFor(c, `You are approach ${label}; another hero is trying their own approach separately. Do your best version.`),
-        cwd: where.path, permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: where.base }));
+        cwd: instanceDir(where), permissions: perms, maxTurns, goldLimit, home: store.root, questId: enemy.id, base: where.base }));
       fights.push(fightStats(c, r, turnStarted));
       spend(world, c, r.costGold, r.costMp);
       costGold += r.costGold; costMp += r.costMp; turns += r.turns;
       store.writeScroll(enemy.id, `${c.name} (${title(c)}, approach ${label})`, r.output || `(no output${r.error ? ": " + r.error : ""})`);
       const sp = await savePoint(where, `${c.name} approach ${label} on ${enemy.id}`);
       emit({ type: "turn_end", hero: c.id });
-      if (sp) { emit({ type: "save_point", hero: c.id, sha: sp.slice(0, 8) }); if (withChecks.length) await progress(where.path, c.id, label, where.base); }
+      if (sp) { emit({ type: "save_point", hero: c.id, sha: sp.slice(0, 8) }); if (withChecks.length) await progress(instanceDir(where), c.id, label, where.base); }
       return r;
     };
     const [ra, rb] = await Promise.all([runOne(a, inst, "A"), runOne(b2, instB, "B")]);
@@ -795,7 +800,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       // Run the checks in a new private copy before any dependent is dispatched.
       const confirmed = assign.filter((a) => a.job.state === "joined");
       try {
-        recordChecks(memory, enemy, await runChecks(enemy, inst.path, inst.base));
+        recordChecks(memory, enemy, await runChecks(enemy, instanceDir(inst), inst.base));
         if (confirmed.some(({ part }) => part.criteria.some((id) => memory.failing?.includes(id))))
           throw new Error("A saved Siege part failed its checks. Inspect the draft in the Vault.");
       } catch (e) {
@@ -858,7 +863,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
           const brief = [siegeBrief(enemy, part, assign.filter((a) => a.part !== part)), ...inputs, "Work from " + input].join("\n");
           const r = await onWatch(hero, () => ADAPTERS[hero.adapter].run({ character: hero,
             tactic, prompt: buildPrompt(hero, enemy, store, brief, part.criteria, context(), tactic, memory),
-            cwd: where.path, permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base }));
+            cwd: instanceDir(where), permissions: perms, maxTurns, goldLimit: Math.min(goldEach, perms.maxGoldPerBattle), home: store.root, questId: enemy.id, criteria: part.criteria, base }));
           fights.push(fightStats(hero, r, turnStarted));
           spend(world, hero, r.costGold, r.costMp);
           costGold += r.costGold; costMp += r.costMp; turns += r.turns;
@@ -866,7 +871,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
           const sp = await savePoint(where, `${hero.name} (${part.name}) on ${enemy.id}`);
           emit({ type: "turn_end", hero: hero.id });
           if (sp) emit({ type: "save_point", hero: hero.id, sha: sp.slice(0, 8) });
-          job.files = sp ? await filesSince(where.path, input) : [];
+          job.files = sp ? await filesSince(instanceDir(where), input) : [];
           const changesInput = team.assignments.some((a) => a.state === "joined" && a.files?.some((f) => job.files!.includes(f)));
           return { part, hero, job, where, r, sp, changesInput };
         }));
@@ -897,7 +902,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
             say(`  💥 ${part.name} clashed with the parts before it and was set aside. Fight it again after you keep the rest.`);
           }
           const accepted = job.state === "joined";
-          const passed = accepted && withChecks.length ? await progress(inst.path, hero.id, "main", inst.base) : undefined;
+          const passed = accepted && withChecks.length ? await progress(instanceDir(inst), hero.id, "main", inst.base) : undefined;
           note(hero, part.id + " " + part.name, r, input, job.revision ?? sp ?? input, job.files ?? [], passed,
             accepted ? "current" : job.state === "clash" ? "clash" : "discarded");
           if (accepted) {
@@ -933,7 +938,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     // (a part that clashed, or changed nothing, earns no proof).
     contributors = party.filter((c) => (siegeParts.get(c.id) ?? []).some((p) => joined.has(p.id))).map((c) => c.id);
   }
-  const fightDir = inst?.path ?? cwd;
+  const fightDir = inst ? instanceDir(inst) : cwd;
 
   // The Council's watch over a Relay: after each turn, is the party getting somewhere?
   // A recovery authorizes one selected worker. Keep the usual independent
@@ -1297,7 +1302,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     if (g.code !== 0) critical = "guard check failed (regression)";
   }
   if (!critical && costGold > budgetGold + 1e-9) critical = `overspent: ${costGold.toFixed(3)}G of ${budgetGold}G`;
-  if (!critical && enemy.battlefield) {
+  if (!critical && (enemy.battlefield || inst?.project)) {
     const stray = await offBattlefield(enemy.battlefield, fightDir, inst, alternate, inPlaceBefore);
     if (stray === null) critical = "couldn't verify the battlefield";
     else if (stray.length) critical = `left the battlefield: ${stray.join(", ")}`;

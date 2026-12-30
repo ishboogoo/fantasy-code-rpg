@@ -32,11 +32,21 @@ export function findChrome(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, av
 export const chromeBin = findChrome(process.env, process.platform);
 export const skipBrowser = chromeBin ? false : "Chrome not found. Set CHROME_BIN to the browser executable.";
 
+/** A stalled page promise or socket must not leave a test waiting indefinitely. */
+async function bounded<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), ms);
+  });
+  try { return await Promise.race([work, expiry]); }
+  finally { clearTimeout(timer); }
+}
+
 export async function waitFor(fn: () => Promise<boolean>, ms: number, label: string): Promise<void> {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 100));
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    if (await bounded(fn(), end - performance.now(), label)) return;
+    await delay(Math.min(100, Math.max(0, end - performance.now())));
   }
   throw new Error(`timed out waiting for ${label}`);
 }
@@ -66,23 +76,38 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
       } catch { return false; }
     }, 30000, "Chrome");
     const ws = new WebSocket(endpoint);
-    await new Promise<void>((resolve, reject) => { ws.addEventListener("open", () => resolve()); ws.addEventListener("error", () => reject(new Error("Chrome socket"))); });
     let nextId = 0;
-    const pending = new Map<number, (msg: { error?: unknown; result?: Record<string, unknown> }) => void>();
+    type Reply = { error?: unknown; result?: Record<string, unknown> };
+    const pending = new Map<number, (msg: Reply) => void>();
+    function disconnected() {
+      for (const respond of pending.values()) respond({ error: "Chrome socket closed" });
+      pending.clear();
+    }
+    ws.addEventListener("error", disconnected);
+    ws.addEventListener("close", disconnected);
     ws.addEventListener("message", (ev) => {
-      const msg = JSON.parse(String(ev.data)) as { id?: number; error?: unknown; result?: Record<string, unknown> };
-      if (msg.id && pending.has(msg.id)) pending.get(msg.id)!(msg);
+      const msg = JSON.parse(String(ev.data)) as Reply & { id?: number };
+      if (msg.id) pending.get(msg.id)?.(msg);
     });
-    const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
+    const send = async (method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
       const id = ++nextId;
-      pending.set(id, (msg) => {
-        pending.delete(id);
-        if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
-        else resolve(msg.result ?? {});
+      const reply = new Promise<Record<string, unknown>>((resolve, reject) => {
+        if (ws.readyState !== WebSocket.OPEN) return reject(new Error("Chrome socket closed"));
+        pending.set(id, (msg) => {
+          if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
+          else resolve(msg.result ?? {});
+        });
+        ws.send(JSON.stringify({ id, method, params, sessionId }));
       });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
-    });
+      try { return await bounded(reply, 30000, method); }
+      finally { pending.delete(id); }
+    };
     try {
+      await bounded(new Promise<void>((resolve, reject) => {
+        ws.addEventListener("open", () => resolve(), { once: true });
+        ws.addEventListener("error", () => reject(new Error("Chrome socket")), { once: true });
+        ws.addEventListener("close", () => reject(new Error("Chrome socket closed")), { once: true });
+      }), 10000, "Chrome socket");
       const { targetId } = await send("Target.createTarget", { url: "about:blank" }) as { targetId: string };
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
       await send("Page.enable", {}, sessionId);

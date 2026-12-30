@@ -274,7 +274,17 @@ Adapters report `violation` when they catch overreach. That's a critical failure
 
 Known weakness: Codex's sandbox doesn't separate "write" from "exec", so a T1 Codex character can run commands. Documented in the adapter; better mappings welcome.
 
+## Player guidance and projects
+
+Practice and empty first-time projects invite the player into the Tavern before starting. The project-home question stays a separate choice, with local storage highlighted on first use. A local save point uses the selected folder and excludes private paths. Mixed staged and unstaged edits to the same file require the player's Git tool.
+
+`src/web/journey.js` presents the guide over the current room. Forms stay mounted. Mandatory prompts interrupt the guide. The recommendation uses two scenarios and one preference. Only the chosen level goes to the existing knowledge command. No nickname, answers or score are saved. The desktop archive lives in launcher settings outside the project. Creation uses one validated child under a reviewed parent, then reuses the existing project-opening path.
+
+Provider checks record status under the game profile for each project and provider. A failed or interrupted check remains unavailable after local discovery. A verified label requires a successful check of the current key during the session. Local status records contain no credentials or provider replies.
+
 ## Instances and save points
+
+The selected project may be below the repository root. Git still registers and cleans the entire worktree. `InstanceInfo.project` records the project prefix for nested work. `instanceDir` resolves its directory for heroes, checks and review. A new copy must already contain the selected folder. Missing directories, changed scope or sibling edits stop the operation. Inspect pre-upgrade nested drafts and start a fresh scoped battle. Queue receipts also have to match the project that earned them.
 
 Each battle gets a git worktree on branch `fcrpg/<battle-id>`, created from your current `HEAD` in `~/.cache/fcrpg/instances/<repo>-<hash>/` (override with `FCRPG_INSTANCES`). Heroes, checks and the guard all run there. After every hero's turn the instance commits a save point. At the end:
 

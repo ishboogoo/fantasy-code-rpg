@@ -104,6 +104,16 @@ async function layoutShots(app, home, kind) {
         box('#logo').bottom <= box('.panels').top && box('.panels').bottom <= box('footer').top &&
         box('#lang').bottom <= innerHeight;
     })()`), `the whole start page fits in ${lang} at ${w}x${h}`);
+    await home.click("#library");
+    await until("the project shelf", () => home.eval("!!document.querySelector('#project-list button')?.offsetWidth"));
+    assert.ok(await home.eval("document.querySelector('#project-visit').getBoundingClientRect().bottom <= innerHeight"));
+    await shot(home, `archive-${lang}-${w}x${h}`);
+    await home.click("#project-new");
+    await until("a new project", () => home.eval("!!document.querySelector('#project-name').offsetWidth"));
+    assert.ok(await home.eval("document.querySelector('#project-create').getBoundingClientRect().bottom <= innerHeight"));
+    await shot(home, `new-project-${lang}-${w}x${h}`);
+    await home.click("#project-back");
+    await until("the title", () => home.eval("!!document.getElementById('practice').offsetWidth"));
   }
 }
 async function checkLanguage(home, game, lang) {
@@ -174,15 +184,29 @@ const windowPid = await until("the window", () => Number(powershell("Get-CimInst
 execFileSync("taskkill", ["/F", "/T", "/PID", String(windowPid)]);
 
 step("Practice guild");
+// Moving a shortcut between shelves must leave the project and its guild intact.
+await home.click("#library");
+await until("the sample project", () => home.eval("!!document.querySelector('#project-list button')"));
+await home.click("#project-pin");
+await until("a pinned project", () => home.eval("document.querySelector('#project-list').textContent.includes('★')"));
+await home.click("#project-archive");
+await until("the empty active shelf", () => home.eval("!document.querySelector('#project-list button')"));
+await home.click("#project-archived");
+await until("the archived shortcut", () => home.eval("!!document.querySelector('#project-list button')"));
+await home.click("#project-archive");
+await until("the restored shortcut", () => home.eval("!!document.querySelector('#recent li button')"));
+await home.click("#project-back");
+await until("return to the title", () => home.eval("!!document.getElementById('practice').offsetWidth"));
+assert.ok(existsSync(join(project, ".fcrpg", "world.json")));
 await home.click("#practice");
 let game = await app.game();
 await wait(3000);
 await checkLanguage(home, game, "ja");
-assert.match(await game.text(".title-menu button"), /つづきから/);
+assert.match(await game.text(".title-menu button"), /はじめから/);
 await shot(game, "2-practice");
 await game.click(".title-lang");
 await checkLanguage(home, game, "en");
-assert.match(await game.text(".title-menu button"), /CONTINUE/i);
+assert.match(await game.text(".title-menu button"), /NEW GAME/i);
 assert.equal(await game.eval("typeof window.desk + typeof require + typeof process"), "undefinedundefinedundefined");
 assert.match(await game.eval("navigator.clipboard.readText().then(() => 'read', () => 'refused')", true), /refused/);
 const call = async (g, body) => {

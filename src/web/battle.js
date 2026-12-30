@@ -668,6 +668,6 @@
     });
     cpEl = el('div'); cpEl.appendChild(shade); cpEl.appendChild(w); G.stage.appendChild(cpEl);
     cpId = cp.id; G.question(cpId, live);
-    if (G.guided()) m.el.querySelector('.sel')?.focus();
+    if (G.guided() || document.activeElement?.classList.contains('journey-launch')) m.el.querySelector('.sel')?.focus();
   };
 })();

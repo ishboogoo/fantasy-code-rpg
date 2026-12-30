@@ -7,7 +7,7 @@ import { chooseJudges } from "./battle.ts";
 import { textReviewerRoute } from "./consult.ts";
 import { canAfford, spend } from "./economy.ts";
 import { gitNotYours, runGit } from "./git.ts";
-import { integrationState } from "./instance.ts";
+import { integrationState, instanceDir } from "./instance.ts";
 import { preflightParty } from "./providers.ts";
 import { prerequisiteContext } from "./queue.ts";
 import { permissionsFor } from "./rules.ts";
@@ -61,7 +61,7 @@ async function prepare(w: World, store: Store, id: string, cwd: string, other: b
   const authors = w.party.filter(c => ids.has(c.id));
   if (!ids.size || authors.length !== ids.size || new Set(w.party.map(c => c.id)).size !== w.party.length) throw new Error(unavailable);
   const goals = view.goals.filter(g => g.independent);
-  const diff = await runGit(["diff", "--no-color", original.base, view.revision!, "--"], { cwd, timeoutMs: 30_000 });
+  const diff = await runGit(["diff", "--relative", "--no-color", original.base, view.revision!, "--"], { cwd, timeoutMs: 30_000 });
   if (diff.code !== 0 || /^(Binary files |GIT binary patch)/m.test(diff.stdout) || diff.stdout.includes("\uFFFD")) throw new Error(tooLarge);
   const data = {
     checks: view.goals.filter(g => g.check).map(g => ({ goal: g.text, passed: g.passed })),
@@ -156,7 +156,7 @@ export async function reassess(w: World, store: Store, id: string, cwd: string, 
     store.save(w);
     let result: AdapterResult | undefined;
     try {
-      result = await ADAPTERS[hero.adapter].run({ character: hero, prompt: quote.prompt, cwd: inst.path,
+      result = await ADAPTERS[hero.adapter].run({ character: hero, prompt: quote.prompt, cwd: instanceDir(inst),
         permissions: permissionsFor(0), desk: true, home: store.root, maxTurns: hero.adapter === "claude-code" ? 3 : 1,
         goldLimit: seat.gold, tavernTokens: api ? tokens : undefined });
     } catch { /* Never repeat an ambiguous request or display provider details. */ }

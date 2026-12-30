@@ -3,9 +3,9 @@
 // never collide. A save point (commit) is made after each hero's turn, so any step
 // can be undone. At the Treasure Vault you keep the result (merge) or undo it (discard).
 
-import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, appendFileSync, realpathSync, lstatSync } from "node:fs";
 import { runGit } from "./git.ts";
-import { basename, join, resolve } from "node:path";
+import { basename, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 import type { InstanceInfo } from "./types.ts";
@@ -50,9 +50,32 @@ export function instancesHome(repoRoot: string): string {
   return join(base, `${basename(repoRoot)}-${tag}`);
 }
 
+/** Derive the project from the player's current folder, never from a saved path. */
+function projectFolder(root: string, dir: string): string | undefined {
+  if (resolve(root) === resolve(dir)) return;
+  const sub = relative(realpathSync.native(root), realpathSync.native(dir));
+  if (isAbsolute(sub) || sub === ".." || sub.startsWith(".." + sep)) throw new Error(changedDraft);
+  return sub.split(sep).join("/") || undefined;
+}
+
+/** Only Git operates at the root. Never substitute it for a missing project
+ * or follow a link in a different checkout of the selected folder. */
+export function instanceDir(inst: InstanceInfo): string {
+  if (inst.project === undefined) return inst.path;
+  let dir = inst.path;
+  for (const name of inst.project.split("/")) {
+    if (!name || name === "." || name === ".." || name.includes(sep) || isAbsolute(name)) throw new Error(changedDraft);
+    dir = join(dir, name);
+    if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory())
+      throw new Error("The selected folder is missing from the saved project. Commit a file there before starting a battle.");
+  }
+  return dir;
+}
+
 /** With `from`, the copy carries on from another battle's work and still counts its changes from where that one began. */
 export async function createInstance(projectDir: string, battleId: string, from?: InstanceInfo): Promise<InstanceInfo> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
+  const project = projectFolder(root, projectDir);
   const gitDir = await must(root, "rev-parse", "--absolute-git-dir");
   excludeHarness(root, gitDir);
   const base = from?.base ?? await must(root, "rev-parse", "HEAD");
@@ -61,7 +84,14 @@ export async function createInstance(projectDir: string, battleId: string, from?
   const path = join(home, battleId);
   mkdirSync(home, { recursive: true });
   await must(root, "worktree", "add", "-b", branch, path, from ? await must(root, "rev-parse", from.branch) : base);
-  return { branch, path, base, savePoints: [...(from?.savePoints ?? [])] };
+  const inst = { branch, path, base, ...(project && { project }), savePoints: [...(from?.savePoints ?? [])] };
+  try {
+    instanceDir(inst);
+    return inst;
+  } catch (err) {
+    await discard(root, inst);
+    throw err;
+  }
 }
 
 /** Commit whatever changed since the last save point. Returns the new commit, or null if nothing changed. */
@@ -100,12 +130,27 @@ export function splitGitZ(out: string): string[] {
   return out.split("\0").filter(Boolean);
 }
 
+/** Keep both sides of moves across the project boundary. A plain --relative
+ * diff would hide sibling changes from the battlefield and Keep. */
+async function changedFiles(inst: InstanceInfo, revision = "HEAD"): Promise<string[]> {
+  const args = ["diff", "--no-relative", "--name-only", "-z"];
+  if (inst.project) args.push("--no-renames");
+  const named = await runGit([...args, `${inst.base}..${revision}`, "--"], { cwd: inst.path, timeoutMs: 120_000 });
+  if (named.code !== 0 || named.stdout && !named.stdout.endsWith("\0"))
+    throw new Error(`git diff --name-only failed: ${named.stderr.trim()}`);
+  const files = splitGitZ(named.stdout);
+  return projectFiles(files, inst.project);
+}
+
+export function projectFiles(files: string[], project?: string): string[] {
+  if (!project) return files;
+  const prefix = project + "/";
+  return files.map(file => file.startsWith(prefix) ? file.slice(prefix.length) : posix.relative("/" + project, "/" + file));
+}
+
 /** Plain-language summary of what the battle changed, for the Treasure Vault. */
 export async function changes(inst: InstanceInfo): Promise<{ files: string[]; stat: string }> {
-  // `-z` keeps names such as src/日本語.ts intact. Default Git quoting would wrap them in octal escapes.
-  const named = await runGit(["diff", "--name-only", "-z", `${inst.base}..HEAD`], { cwd: inst.path, timeoutMs: 120_000 });
-  if (named.code !== 0) throw new Error(`git diff --name-only failed: ${named.stderr.trim() || named.stdout.trim()}`);
-  const files = splitGitZ(named.stdout);
+  const files = await changedFiles(inst);
   const stat = await must(inst.path, "diff", "--shortstat", `${inst.base}..HEAD`);
   return { files, stat };
 }
@@ -139,12 +184,16 @@ async function registered(root: string, inst: InstanceInfo, tip: string) {
 
 async function verifiedDraft(projectDir: string, inst: InstanceInfo) {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
+  if (projectFolder(root, projectDir) !== inst.project) throw new Error(changedDraft);
   const tip = recordedTip(inst);
   if ((await git(root, "merge-base", "--is-ancestor", inst.base, tip)).code) throw new Error(changedDraft);
   // A review with no save points can outlive its already discarded worktree.
   const present = existsSync(inst.path);
   if (inst.savePoints.length || present) {
     if (!present || !await registered(root, inst, tip)) throw new Error(changedDraft);
+    instanceDir(inst);
+    if (inst.project && (await changedFiles(inst, tip)).some(f => !f || f === ".." || f.startsWith("../")))
+      throw new Error(changedDraft);
     await requireClean(inst.path, changedDraft);
   }
   await requireClean(root, dirtyProject);
@@ -162,7 +211,7 @@ export async function integrationState(projectDir: string, inst: InstanceInfo): 
 export async function combineInstance(projectDir: string, inst: InstanceInfo): Promise<InstanceInfo> {
   const { root, head, tip } = await verifiedDraft(projectDir, inst);
   const id = "review-" + randomUUID();
-  const copy = await createInstance(root, id);
+  const copy = await createInstance(projectDir, id);
   try {
     if (head !== copy.base) throw new Error(changedProject);
     if (inst.savePoints.length) {
@@ -176,7 +225,7 @@ export async function combineInstance(projectDir: string, inst: InstanceInfo): P
       if ((await git(root, "merge-base", "--is-ancestor", tip, revision)).code) throw new Error(changedDraft);
       if (revision !== copy.base) copy.savePoints.push(revision);
     }
-    if (await integrationState(root, copy) !== "current") throw new Error(changedProject);
+    if (await integrationState(projectDir, copy) !== "current") throw new Error(changedProject);
     return copy;
   } catch (err) {
     await discard(root, copy);

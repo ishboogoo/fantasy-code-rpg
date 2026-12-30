@@ -79,8 +79,19 @@ async function unsaved(dir, git) {
 async function makeSavePoint(dir, git, message = 'Save point (Fantasy Code RPG)') {
   const own = await git.ownFilters(dir);
   if (own.length) throw new Error(`This project changes files as it saves them, with Git filters of its own (${own.join(', ')}). Save your changes with the Git tool you normally use, then open the project again.`);
+  // A partial commit still replaces the selected paths in Git's index. Don't
+  // overwrite a separately staged version. v2 preserves both status columns
+  // when command output is trimmed. NUL separates paths even with newlines.
+  const status = await must(git, dir, ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=no', ...ALL_BUT_SECRETS]);
+  if (status.split('\0').some((line) => /^(?:u |1 [^.][^.])/.test(line))) {
+    throw Object.assign(new Error('Review staged and unsaved edits in Git before creating a save point.'), { code: 'MIXED_EDITS' });
+  }
   await must(git, dir, ['add', '-A', ...ALL_BUT_SECRETS]);
-  await must(git, dir, ['-c', 'user.name=Fantasy Code RPG', '-c', 'user.email=fcrpg@localhost', 'commit', '-q', '--allow-empty', '-m', message]);
+  // A plain commit would include anything the player staged elsewhere, including
+  // excluded files. --only also works without paths for an empty first save.
+  const changes = await must(git, dir, ['diff', '--cached', '--name-only', '-z', ...ALL_BUT_SECRETS]);
+  await must(git, dir, ['-c', 'user.name=Fantasy Code RPG', '-c', 'user.email=fcrpg@localhost',
+    'commit', '-q', '--only', '--allow-empty', '-m', message, ...(changes ? ALL_BUT_SECRETS : [])]);
 }
 
 /** Turn on Git in the folder and make the first save point. */
