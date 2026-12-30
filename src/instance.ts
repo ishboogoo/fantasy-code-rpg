@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
 import { runGit } from "./git.ts";
 import { removeOldCode } from "./old-code.ts";
-import { basename, join } from "node:path";
+import { rm } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { InstanceInfo } from "./types.ts";
@@ -137,8 +138,11 @@ export async function keep(projectDir: string, inst: InstanceInfo): Promise<stri
 /** Undo: throw the battle's copy away. Your project never saw the changes. */
 export async function discard(projectDir: string, inst: InstanceInfo, deleteBranch = true): Promise<void> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  if (existsSync(inst.path)) await removeOldCode(inst);
+  const ours = resolve(dirname(inst.path)) === resolve(instancesHome(root)); // only a folder the game made itself is ever deleted by hand
+  if (ours && existsSync(inst.path)) await removeOldCode(inst);
   await git(root, "worktree", "remove", "--force", inst.path);
+  // On Windows git stops at the first linked package and leaves the folder. Links are removed here, never followed.
+  if (ours) await rm(inst.path, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   await git(root, "worktree", "prune");
   await git(root, "branch", deleteBranch ? "-D" : "-d", inst.branch);
 }

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlink
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { battle } from "../src/battle.ts";
-import { changes, createInstance, rollback, savePoint } from "../src/instance.ts";
+import { changes, createInstance, discard, rollback, savePoint } from "../src/instance.ts";
 import { bringPackages, missingNote } from "../src/packages.ts";
 import { Store } from "../src/store.ts";
 import { libraScout } from "../src/tactics.ts";
@@ -59,6 +59,37 @@ test("links stay links, and what leads back to the project leads to the copy", s
   assert.equal(readFileSync(join(copy, ".venv/lib/site-packages/app.pth"), "utf8"), `${copy}/lib\n`);
   assert.equal(readFileSync(join(copy, ".venv/lib/site-packages/words.py"), "utf8"), `${p.dir}\n`, "only the files Python looks paths up in");
   assert.equal(existsSync(join(copy, "node_modules/.cache")), false);
+});
+
+test("throwing a copy away leaves nothing behind, and nothing it linked to is touched", async () => {
+  const p = project({ "lib/a.js": "1" }), other = mkdtempSync(join(tmpdir(), "sp-pack-o-")), mine = mkdtempSync(join(tmpdir(), "sp-pack-m-"));
+  p.put("node_modules/x", "1"); writeFileSync(join(other, "a.txt"), "1"); writeFileSync(join(mine, "a.txt"), "1");
+  symlinkSync(join(p.dir, "lib"), join(p.dir, "node_modules/lib"), "junction"); symlinkSync(other, join(p.dir, "node_modules/other"), "junction");
+  const inst = await createInstance(p.dir, "b6");
+  inst.packages = (await bringPackages(p.dir, inst.path)).brought;
+  writeFileSync(join(inst.path, "node_modules/lib/b.js"), "2");
+  assert.equal(existsSync(join(inst.path, "lib/b.js")), true, "the link leads to the copy");
+  assert.equal(existsSync(join(p.dir, "lib/b.js")), false);
+  await discard(p.dir, inst);
+  assert.equal(existsSync(inst.path), false);
+  for (const f of [join(other, "a.txt"), join(p.dir, "lib/a.js"), join(p.dir, "node_modules/x")]) assert.equal(existsSync(f), true, f);
+  await discard(p.dir, { ...inst, path: mine });
+  assert.equal(existsSync(join(mine, "a.txt")), true, "a folder the game didn't make stays");
+});
+
+test("a project reached through a link is still the same project", sh, async () => {
+  const p = project({ "lib/a.js": "1", "game/a.js": "1" }), way = join(mkdtempSync(join(tmpdir(), "sp-pack-w-")), "way");
+  symlinkSync(p.dir, way);
+  p.put(".venv/bin/one", `#!${way}/.venv/bin/python\n`); p.put(".venv/bin/two", `#!${p.dir}/.venv/bin/python\n`); p.put("node_modules/x", "1");
+  symlinkSync(join(way, "lib"), join(p.dir, "node_modules/one")); symlinkSync(join(p.dir, "lib"), join(p.dir, "node_modules/two"));
+  for (const [i, from] of [way, p.dir, join(way, "game")].entries()) {
+    const copy = (await createInstance(p.dir, `w${i}`)).path;
+    await bringPackages(from, copy);
+    for (const n of ["one", "two"]) {
+      assert.equal(readlinkSync(join(copy, "node_modules", n)), join(copy, "lib"), `${from}: ${n}`);
+      if (n === "two" || from !== p.dir) assert.equal(readFileSync(join(copy, ".venv/bin", n), "utf8"), `#!${copy}/.venv/bin/python\n`, `${from}: ${n}`);
+    }
+  }
 });
 
 test("a folder of packages kept outside the project is copied, not linked to", sh, async () => {
