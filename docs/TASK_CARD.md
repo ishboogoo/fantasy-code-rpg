@@ -32,4 +32,4 @@ Copy this into a separate, reviewed handoff or a draft issue. Use a short role l
 
 ### Example
 
-> H01 · A writer changed the wording for a permission prompt. A reviewer on another device should first verify the expected commit, then check in both languages that No is initially selected. A new edit after review needs another check. The current draft has no approval to run real commands, post or merge.
+> H01 · A writer proposes a mock permission prompt with No selected by default. A reviewer on another device should first verify the expected commit, then check that proposal in both languages with a harmless mock. Record the current behavior separately. A new edit after review needs another check. The current draft has no approval to run real commands, post or merge.

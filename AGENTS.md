@@ -17,7 +17,9 @@
 
 ## Verify locally
 
-Use Node.js 22.18 or newer. Run these commands from the root of a fresh worktree with temporary game and CLI configuration. On Windows, point `GH_CONFIG_DIR` at an empty temporary directory and unset `GH_TOKEN` and `GITHUB_TOKEN` in the test process. The shell fixture in `test/hooks.test.ts` can resolve the installed GitHub CLI on Windows.
+Before installing dependencies or running outside contributions, inspect the diff, scripts, dependencies and workflows. Wait for the maintainer to approve the run. Use a disposable environment without account access, credentials or publishing permissions. See [outside contributions](docs/COOPERATION.md).
+
+Use Node.js 22.18 or newer. Run these commands from the root of a fresh worktree with temporary game and CLI configuration. On Windows, point `GH_CONFIG_DIR` at an empty temporary directory and unset `GH_TOKEN` and `GITHUB_TOKEN` in the test process. Keep CLI credentials isolated even when a test uses a stand-in.
 
 ```sh
 npm ci
@@ -28,7 +30,7 @@ npm --prefix desktop test
 ```
 
 - Use temporary game data and mock heroes by default. Report failures, skips and the platform tested. Check relevant failures against the unchanged base before attributing them to a patch.
-- On Windows, record the default test result first. Some fixtures use Unix commands such as `true` and `test -f`. For diagnosis only, append Git for Windows' `usr/bin` to the test process's `PATH` and report that result separately. Leave machine settings unchanged.
+- On Windows, record the default test result first. Older fixtures may use Unix commands such as `true` and `test -f`. For diagnosis only, append Git for Windows' `usr/bin` to the test process's `PATH` and report that result separately. Leave machine settings unchanged.
 - Exercise the entry point the player uses. For CLI packaging, run `npm pack`, install the local tarball in a temporary directory and run its local `fcrpg demo --battles 5`. For browser work, use `node src/cli.ts play --demo`. For desktop work, verify the Windows app itself in addition to its unit tests.
 - For UI changes, capture before and after screenshots in English and Japanese at 1152x648, 1280x800 and 1920x1080. Check applicable CI jobs, including the Windows app, before merge.
 - CLI fixtures and help output do not prove a live battle works. Follow [the CLI checklist](docs/CLI_VERIFICATION.md) only when a live run is authorized.
