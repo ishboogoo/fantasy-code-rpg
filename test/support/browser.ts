@@ -1,6 +1,6 @@
 // A real browser for the screen tests: no packages, just Chrome's own remote-control protocol.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,30 +16,36 @@ export async function waitFor(fn: () => Promise<boolean>, ms: number, label: str
   throw new Error(`timed out waiting for ${label}`);
 }
 
-/** A tiny Chrome DevTools client: open the game, run page script, read the screen. */
-export async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>): Promise<void> {
-  const port = 9300 + Math.floor(Math.random() * 500);
+/** A tiny Chrome DevTools client: open the game, run page script, read the screen.
+    A question Chrome doesn't answer within answerMs fails the test, so one lost answer can't hold up the whole run. */
+export async function withGame(url: string, run: (evalPage: (expression: string) => Promise<unknown>) => Promise<void>, answerMs = 30000): Promise<void> {
   const profile = mkdtempSync(join(tmpdir(), "fcrpg-chrome-"));
   const chrome: ChildProcess = spawn(chromeBin!, [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
-    `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank",
+    "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore" });
   try {
+    // Chrome picks a free port itself and writes it here: test files run side by side, and each must reach its own Chrome.
+    let port = 0;
     await waitFor(async () => {
-      try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
+      try { port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch { return false; }
+      try { return port > 0 && (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
     }, 30000, "Chrome");
     const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string };
     const ws = new WebSocket(version.webSocketDebuggerUrl);
     await new Promise<void>((resolve, reject) => { ws.addEventListener("open", () => resolve()); ws.addEventListener("error", () => reject(new Error("Chrome socket"))); });
     let nextId = 0;
     const pending = new Map<number, (msg: { error?: unknown; result?: Record<string, unknown> }) => void>();
+    ws.addEventListener("close", () => { for (const answer of [...pending.values()]) answer({ error: "Chrome closed the connection" }); });
     ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(String(ev.data)) as { id?: number; error?: unknown; result?: Record<string, unknown> };
       if (msg.id && pending.has(msg.id)) pending.get(msg.id)!(msg);
     });
     const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
       const id = ++nextId;
+      const late = setTimeout(() => pending.get(id)?.({ error: `no answer from Chrome in ${answerMs / 1000} s` }), answerMs);
       pending.set(id, (msg) => {
+        clearTimeout(late);
         pending.delete(id);
         if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
         else resolve(msg.result ?? {});
