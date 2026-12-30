@@ -335,7 +335,7 @@ async function pingApi(spec: typeof PROVIDERS[number], probe: Probe): Promise<{ 
 }
 
 // A rescan is local. Never turn an unsuccessful test back into a recommendation
-// just because a key still exists. Persist only a status and random attempt ID
+// just because a key or local login exists. Persist only a status and random attempt ID
 // per project and provider. No keys, fingerprints, URLs or replies go to disk.
 const verified = new Map<string, string>();
 function checkFile(probe: Probe, id: string): string | undefined {
@@ -369,7 +369,7 @@ function checkIdentity(attempt: string, secret: string): string {
 
 function failedCheck(record: string): ProviderStatus | undefined {
   if (!record || /^ready [0-9a-f-]{36}$/.test(record)) return;
-  if (record === "invalid-key" || record === "quota") return record;
+  if (record === "invalid-key" || record === "quota" || record === "needs-login") return record;
   return "unreachable"; // includes interrupted tests and unreadable records
 }
 
@@ -445,29 +445,56 @@ function cardOf(spec: typeof PROVIDERS[number], status: ProviderStatus, reason: 
 
 async function inspect(spec: typeof PROVIDERS[number], probe: Probe, live: boolean): Promise<ProviderCard> {
   if (spec.kind === "cli") {
+    // Claim explicit checks before the first await. A slow PATH or login
+    // probe must not let an older request overwrite a newer version result.
+    const file = live ? checkFile(probe, spec.id) : undefined;
+    const attempt = file ? randomUUID() : undefined;
+    const prior = failedCheck(lastCheck(file));
+    if (file && attempt) recordCheck(file, attempt);
+    function checked(card: ProviderCard, waitingForSetup = false) {
+      if (!file) return card;
+      if (lastCheck(file) !== attempt) return inspect(spec, probe, false);
+      if (waitingForSetup) {
+        // Ordinary setup can install or sign in without a version check.
+        // Keep any earlier failure until the player successfully retries.
+        if (prior) recordCheck(file, prior);
+        else rmSync(file, { force: true });
+      } else {
+        recordCheck(file, card.status === "ready" ? "ready " + attempt : card.status);
+      }
+      return card;
+    }
     const path = spec.bin ? await probe.findProgram(spec.bin) : null;
     if (!path) {
       const extra = spec.id === "codex" ? " Then run `codex login`, or set CODEX_API_KEY."
         : spec.id === "gemini-cli" ? " Then run `gemini` and sign in, or set GEMINI_API_KEY."
         : spec.id === "claude-code" ? " Then run `claude auth login`."
         : "";
-      return cardOf(spec, "missing", `${spec.label} is not on PATH.`, `Install it: ${commandFor(spec.commands, probe.platform)}.${extra}`, false, probe);
+      return checked(cardOf(spec, "missing", `${spec.label} is not on PATH.`, `Install it: ${commandFor(spec.commands, probe.platform)}.${extra}`, false, probe), true);
     }
     const auth = await cliAuth(spec, probe);
-    if (!live || auth.status !== "ready") return { ...cardOf(spec, auth.status, auth.reason, auth.nextStep, false, probe), signedIn: auth.signedIn };
+    if (!live || auth.status !== "ready") {
+      // Local discovery can diagnose a missing login, but it doesn't test the
+      // executable. Only an explicit successful check clears a failed one.
+      if (auth.status === "ready") {
+        const failure = failedCheck(lastCheck(checkFile(probe, spec.id)));
+        if (failure) return cardOf(spec, failure, "The last connection check did not succeed.", "Run Test Connection again.", false, probe);
+      }
+      return checked({ ...cardOf(spec, auth.status, auth.reason, auth.nextStep, false, probe), signedIn: auth.signedIn }, auth.status === "needs-login");
+    }
     const ver = await probe.run(spec.bin!, ["--version"], 8000);
     const verText = `${ver.stdout}\n${ver.stderr}`;
     if (/quota|rate limit|usage limit|429|too many requests/i.test(verText)) {
-      return cardOf(spec, "quota", `${spec.label} hit a usage limit.`, "Wait for the quota to refill, then Test Connection.", false, probe);
+      return checked(cardOf(spec, "quota", `${spec.label} hit a usage limit.`, "Wait for the quota to refill, then Test Connection.", false, probe));
     }
     if (/not logged in|not signed in|unauthenticated|please log ?in|login required/i.test(verText)) {
       const login = spec.login ? commandFor(spec.login, probe.platform) : spec.label;
-      return cardOf(spec, "needs-login", `${spec.label} is installed but not signed in.`, `Run: ${login}`, false, probe);
+      return checked(cardOf(spec, "needs-login", `${spec.label} is installed but not signed in.`, `Run: ${login}`, false, probe));
     }
-    if (ver.code !== 0 && ver.code !== 127) {
-      return cardOf(spec, "unreachable", `${spec.label} is installed but did not answer --version.`, "Reinstall the CLI, then Test Connection.", false, probe);
+    if (ver.code !== 0) {
+      return checked(cardOf(spec, "unreachable", `${spec.label} is installed but did not answer --version.`, "Reinstall the CLI, then Test Connection.", false, probe));
     }
-    return { ...cardOf(spec, "ready", `${auth.reason} Version check passed; no model tokens were used.`, auth.nextStep, false, probe), signedIn: auth.signedIn };
+    return checked({ ...cardOf(spec, "ready", `${auth.reason} Version check passed; no model tokens were used.`, auth.nextStep, false, probe), signedIn: auth.signedIn });
   }
   const key = keyOf(spec, probe.env);
   if (!key.present) {

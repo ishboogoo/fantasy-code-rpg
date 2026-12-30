@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { gitNotYours, runGit } from "./git.ts";
-import { instancesHome } from "./instance.ts";
+import { instancesHome, projectFolder } from "./instance.ts";
 import { activeBattle, ownsBattle } from "./project.ts";
 import { refillMp, spend } from "./economy.ts";
 import { AskBook } from "./asks.ts";
@@ -28,6 +28,8 @@ export interface Interrupted {
     costs: { gold: number; mp: number }[];
   };
   base?: string;
+  /** Repository-relative folder selected at the start of the interrupted battle. */
+  project?: string;
   revision?: string;
   participants: string[];
   completed: string[];
@@ -130,10 +132,11 @@ export function recoveryText(r: Interrupted) {
 /** Save the known cost with the cursor, never the live mutable quest, trial
  * records or rewards. Other sessions can still change language or pause. */
 export function journal(store: Store, world: World, q: Enemy, id: string, kind: Interrupted["kind"],
-    base: string | undefined, participants: Set<string>, prior?: Interrupted, siegeParty?: string[]) {
+    instance: InstanceInfo | undefined, participants: Set<string>, prior?: Interrupted, siegeParty?: string[]) {
   if (!world.id || !ownsBattle(store.root, q.id)) return;
+  const base = instance?.base;
   const rec: Interrupted = {
-    id, quest: q.id, guild: world.id, plan: planId(q), kind, at: "", base,
+    id, quest: q.id, guild: world.id, plan: planId(q), kind, at: "", base, project: instance?.project,
     revision: prior?.revision, completed: prior?.completed.slice() ?? [], participants: [],
     pending: [], files: prior?.files.slice() ?? [], gold: prior?.gold ?? 0, mp: prior?.mp ?? 0,
     requests: prior?.requests.slice() ?? [], uncertain: !!prior && recoveryView(prior).uncertain,
@@ -234,6 +237,7 @@ export async function resumeSource(store: Store, q: Enemy, r: Interrupted): Prom
   if (!recoveryView(r).resumable || planId(q) !== r.plan)
     throw new Error("The plan changed or this draft cannot resume. Inspect it in the Vault.");
   const copy = await locate(store, r);
+  const project = projectFolder(copy.root, dirname(store.root), r);
   if (await git(copy.root, "rev-parse", "HEAD") !== copy.base)
     throw new Error("The project moved since the save point. Inspect the draft before starting over.");
   for (const job of r.siege?.jobs ?? []) {
@@ -246,7 +250,7 @@ export async function resumeSource(store: Store, q: Enemy, r: Interrupted): Prom
     await git(copy.root, "merge-base", "--is-ancestor", job.revision, copy.head);
   }
   // Pin the actual commit. Any unfinished edits remain in the old worktree.
-  return { path: copy.path, branch: copy.head, base: copy.base, savePoints: [copy.head] };
+  return { path: copy.path, branch: copy.head, base: copy.base, project, savePoints: [copy.head] };
 }
 
 export async function dismissRecovery(store: Store, w: World, quest: string, id: string, discard: boolean) {
@@ -256,6 +260,7 @@ export async function dismissRecovery(store: Store, w: World, quest: string, id:
   if (discard) {
     if (r.kind !== "relay") throw new Error("This draft has no usable private copy.");
     const { root, ref, path, head } = await locate(store, r);
+    projectFolder(root, dirname(store.root), r);
     if ((await inspectRecovery(store, r)).dirty) throw new Error("Unfinished edits remain in the private copy. Set it aside to preserve them.");
     await git(root, "worktree", "remove", path);
     await git(root, "update-ref", "-d", ref, head);

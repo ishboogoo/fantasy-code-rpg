@@ -51,11 +51,13 @@ export function instancesHome(repoRoot: string): string {
 }
 
 /** Derive the project from the player's current folder, never from a saved path. */
-function projectFolder(root: string, dir: string): string | undefined {
-  if (resolve(root) === resolve(dir)) return;
-  const sub = relative(realpathSync.native(root), realpathSync.native(dir));
+export function projectFolder(root: string, dir: string, source?: Pick<InstanceInfo, "project">): string | undefined {
+  const sub = resolve(root) === resolve(dir) ? "" : relative(realpathSync.native(root), realpathSync.native(dir));
   if (isAbsolute(sub) || sub === ".." || sub.startsWith(".." + sep)) throw new Error(changedDraft);
-  return sub.split(sep).join("/") || undefined;
+  const project = sub.split(sep).join("/") || undefined;
+  // A legacy draft without a prefix can only establish scope at the root.
+  if (source && source.project !== project) throw new Error(changedDraft);
+  return project;
 }
 
 /** Only Git operates at the root. Never substitute it for a missing project
@@ -75,7 +77,7 @@ export function instanceDir(inst: InstanceInfo): string {
 /** With `from`, the copy carries on from another battle's work and still counts its changes from where that one began. */
 export async function createInstance(projectDir: string, battleId: string, from?: InstanceInfo): Promise<InstanceInfo> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  const project = projectFolder(root, projectDir);
+  const project = projectFolder(root, projectDir, from);
   const gitDir = await must(root, "rev-parse", "--absolute-git-dir");
   excludeHarness(root, gitDir);
   const base = from?.base ?? await must(root, "rev-parse", "HEAD");
@@ -184,7 +186,7 @@ async function registered(root: string, inst: InstanceInfo, tip: string) {
 
 async function verifiedDraft(projectDir: string, inst: InstanceInfo) {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  if (projectFolder(root, projectDir) !== inst.project) throw new Error(changedDraft);
+  projectFolder(root, projectDir, inst);
   const tip = recordedTip(inst);
   if ((await git(root, "merge-base", "--is-ancestor", inst.base, tip)).code) throw new Error(changedDraft);
   // A review with no save points can outlive its already discarded worktree.

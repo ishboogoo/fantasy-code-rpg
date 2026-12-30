@@ -542,13 +542,13 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     ? `Siege needs the quest split into parts first: fcrpg split ${enemy.id} --part "name: c1,c2" --part "name: c3" (the War Room suggests splits too).`
     : "Siege needs a git project with a commit (each part runs in its own copy).");
   let inst: InstanceInfo | undefined;
-  if (prior && !isolate) throw new Error("This draft has no usable private copy.");
+  if ((prior || earlier) && !isolate) throw new Error("This draft has no usable private copy.");
   const source = prior ? await resumeSource(store, enemy, prior) : earlier?.instance;
   if (prior) await retirePrompts(store, prior);
   if (isolate) inst = await createInstance(cwd, battleId, source);
   const recovery = journal(store, world, enemy, battleId, !inst ? "inPlace" : earlier ? "revision" :
     opts.overdrive || opts.formation === "pincer" ? "split" : opts.formation === "siege" ? "siege" : "relay",
-    inst?.base, participants, prior, party.map((c) => c.id));
+    inst, participants, prior, party.map((c) => c.id));
   // In-place: remember the folder as it was, so later dirt is not blamed on the hero.
   const inPlaceBefore = !inst && enemy.battlefield ? await dirtySnapshot(cwd) : null;
   const workdir = inst ? instanceDir(inst) : cwd;

@@ -133,8 +133,7 @@ function open() {
   for (const e of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) win.on(e, layout);
   win.on('close', (e) => {
     if (!shutdown.request(e) || win.isMaximized() || win.isFullScreen()) return;
-    const size = win.getSize();
-    if (size.some((value, i) => value !== settings.data.size?.[i])) settings.set({ size });
+    settings.rememberSize(win.getSize());
   });
   // Coming back from an installer or a sign-in window: look again.
   win.on('focus', () => { if (!playing && Date.now() - checkedAt > 5000) void check(); });

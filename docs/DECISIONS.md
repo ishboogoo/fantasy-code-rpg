@@ -4,6 +4,7 @@ Every decision that shapes Fantasy Code RPG, newest first. When a decision chang
 
 | Date | Decision | Why | Replaces |
 |---|---|---|---|
+| 2026-12-31 | **Match the original project before starting again.** Check the folder on revision and recovery before sending any work. Keep a failed CLI test visible until a successful retry. | Trusting a moved guild does not change where an existing draft belongs. A local login does not prove the program works. | Rechecking only at the Vault or relying on sign-in alone |
 | 2026-12-30 | **Protect work already staged in Git.** Leave staged siblings and excluded paths out of local save points. Stop if a selected file also has separate edits. | Saving the working copy can discard a staged draft. | Including the full index in every save |
 | 2026-12-30 | **Invite players starting an empty project too.** Offer guidance before choosing a project home. Highlight local storage first. | A new player may skip practice entirely. | Assuming an empty guild already knows the controls |
 | 2026-12-30 | **Respect the selected folder throughout a battle.** Run work and checks in the corresponding folder in each copy. Stop if it is missing, scope changes or work crosses into a sibling. | Testing or keeping the wrong app can appear to satisfy a goal. | Treating the repository root as the project |

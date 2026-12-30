@@ -72,6 +72,7 @@
     ['{a} is set. Test Connection verifies it without spending tokens.', '{a}は設定済みです。接続テストなら、AIの利用量を使わずに確かめられます。'],
     ['The key was rejected.', 'キーが受け付けられませんでした。'],
     ['The last connection check did not succeed.', '前回の接続テストは成功しませんでした。'],
+    ['Run Test Connection again.', '「接続テスト」をもう一度実行してください。'],
     ['Could not reach {a}.', '{a}に接続できませんでした。'],
     ['The provider says the quota or rate limit is used up.', '接続先によると、利用枠か回数の上限に達しています。'],
     ['The provider returned HTTP {a}.', '接続先からエラー（HTTP {a}）が返りました。'],

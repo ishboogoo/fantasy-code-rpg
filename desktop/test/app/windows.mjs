@@ -8,6 +8,7 @@ import { cpus, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { App, listProcesses, until, wait } from "./drive.mjs";
+import { closeAndMeasure } from "./close.mjs";
 import { MB, finish, folderSize, measure } from "./measure.mjs";
 
 const [setup, pictures] = process.argv.slice(2).map((p) => resolve(p));
@@ -282,9 +283,8 @@ function loadDuring(a, b) {
 async function closeAndCheck(label, before) {
   const atRequest = cpuSample();
   const start = performance.now();
-  press();
   try {
-    await app.closed(30_000);
+    await closeAndMeasure(app, label);
   } finally {
     console.log(`${label} CPU (${atRequest.cores} logical processors) before close ${loadDuring(before, atRequest)}, during close ${loadDuring(atRequest, cpuSample())}`);
   }

@@ -39,6 +39,15 @@ class Settings {
     this.data = next;
   }
 
+  // Only window geometry is optional. A busy profile at shutdown must not
+  // interrupt an already approved close. Project edits still report errors.
+  rememberSize(size) {
+    if (size.every((value, i) => value === this.data.size?.[i])) return;
+    try { this.set({ size }); } catch (error) {
+      if (!['EACCES', 'EBUSY', 'EPERM', 'ENOSPC', 'EROFS', 'EIO'].includes(error.code)) throw error;
+    }
+  }
+
   find(dir) { return this.data.projects.find((p) => key(p.dir) === key(dir)); }
   remember(dir, opened = Date.now()) {
     const old = this.find(dir);

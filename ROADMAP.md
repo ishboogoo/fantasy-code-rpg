@@ -2,6 +2,9 @@
 
 ## In review after 0.5.0
 
+- **Review follow-up.** Check the original project before restarting a draft, even after a trusted move. Keep failed command-line tool tests out of recommendations. Compare time until the Windows app disappears with process exit and cleanup.
+- **レビュー後の対応**　移動後の再開前に元のフォルダーを照合し、接続テストに失敗したツールは再確認まで推薦しません。Windows では画面が閉じる時間と処理の終了を分けて測ります。
+
 - **Reliability for 0.5.1.** Check the selected app in nested repositories. Preserve failed provider checks, explain practice costs, return from Party to the selected quest and bound stalled browser tests. Keep the native Windows exit check at 30 seconds and collect timings under ordinary load.
 - **First adventure.** Start practice at step one. Meet Mira, choose the amount of help directly or try three optional questions, then use the real War Room and Treasure Vault. A goal answer and Keep remain separate.
 - **Guild archive.** Create a local project inside a chosen parent, search shortcuts and restore archived projects. A private GitHub copy is still optional. Automatic sync and permanent deletion are outside this change.

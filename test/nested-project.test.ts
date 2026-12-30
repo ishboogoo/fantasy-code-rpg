@@ -8,9 +8,12 @@ import { ADAPTERS, type AdapterRequest } from "../src/adapters/index.ts";
 import { battle, keepBattle } from "../src/battle.ts";
 import { createInstance, instanceDir, keepVerified, savePoint } from "../src/instance.ts";
 import { isMass, lossesOf } from "../src/losses.ts";
+import { editProject } from "../src/project.ts";
 import { prerequisiteContext } from "../src/queue.ts";
+import { dismissRecovery, inspectRecovery } from "../src/recovery.ts";
 import { newCharacter } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
+import { setTrust } from "../src/trust.ts";
 import { recheckBattle, vaultView } from "../src/vault.ts";
 import { testEnv } from "./support/fake-cli.ts";
 
@@ -18,6 +21,7 @@ function project(t: TestContext, subdir: string) {
   const box = mkdtempSync(join(tmpdir(), "fcrpg-nested-"));
   t.after(() => rmSync(box, { recursive: true, force: true, maxRetries: 6 }));
   testEnv(t, "FCRPG_INSTANCES", join(box, "copies"));
+  testEnv(t, "FCRPG_CONFIG", join(box, "config"));
   const root = join(box, "repo");
   const cwd = join(root, subdir);
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
@@ -119,6 +123,69 @@ test("resuming a pinned save point reselects the project, and Keep independently
   await savePoint(copy, "sibling");
   await assert.rejects(keepVerified(cwd, copy), /draft/);
   assert.equal(git("rev-parse", "HEAD"), first.base);
+});
+
+test("sending work back cannot dispatch a hero from another folder or a legacy nested draft", async t => {
+  const { cwd, root, world, store, fight, git } = project(t, "apps/shop");
+  const worker = t.mock.method(ADAPTERS.mock, "run", async (req: AdapterRequest) => {
+    writeFileSync(join(req.cwd, "result"), "ok");
+    return { output: "Done", turns: 1, costGold: 0, costMp: 0 };
+  });
+  const report = await fight();
+  const sibling = join(root, "apps/shop-other");
+  const moved = new Store(sibling);
+  moved.init();
+  moved.save(world);
+  setTrust(sibling, true);
+  const opts = { enemyId: "shop", partyIds: ["maker"], judge: { kind: "tests" as const }, again: { battle: report.id, notes: [] } };
+  const branches = git("branch", "--list", "fcrpg/*");
+  await assert.rejects(battle({ ...opts, world: moved.load(), cwd: sibling, store: moved }), /original draft/);
+  await assert.rejects(battle({ ...opts, world, cwd, store, isolate: false }), /private copy/);
+  delete report.instance!.project;
+  await assert.rejects(battle({ ...opts, world, cwd, store }), /original draft/);
+  assert.equal(worker.mock.callCount(), 1);
+  assert.equal(git("branch", "--list", "fcrpg/*"), branches);
+  assert.equal(report.review, "pending");
+});
+
+test("a nested recovery resumes only in its original folder and preserves ambiguous drafts", async t => {
+  const { cwd, root, world, store } = project(t, "apps/shop");
+  world.party.push(newCharacter("Reader", "mock", "fighter", { tier: 2, level: 8 }));
+  world.enemies[0].criteria.push({ id: "style", description: "Looks right", proof: "human", owner: "reader", met: false });
+  store.save(world);
+  const opts = { cwd, store, enemyId: "shop", judge: { kind: "tests" as const } };
+  const first = t.mock.method(ADAPTERS.mock, "run", async (req: AdapterRequest) => {
+    if (req.character.id === "reader") throw new Error("simulated interruption");
+    writeFileSync(join(req.cwd, "result"), "ok");
+    return { output: "Done", turns: 1, costGold: 0, costMp: 0 };
+  });
+  await assert.rejects(editProject(store.root, () => battle({ ...opts, world, partyIds: ["maker", "reader"] }), "shop"),
+    /simulated interruption/);
+  first.mock.restore();
+  const saved = store.load(), r = saved.recoveries![0];
+  assert.equal(r.project, "apps/shop");
+  const sibling = join(root, "apps/shop-other");
+  const moved = new Store(sibling);
+  moved.init();
+  moved.save(saved);
+  setTrust(sibling, true);
+  const resume = { ...opts, partyIds: ["reader"], recover: r.id };
+  const worker = t.mock.method(ADAPTERS.mock, "run", async (req: AdapterRequest) => {
+    assert.equal(readFileSync(join(req.cwd, "marker"), "utf8"), "apps/shop");
+    assert.equal(readFileSync(join(req.cwd, "result"), "utf8"), "ok");
+    return { output: "Done", turns: 1, costGold: 0, costMp: 0 };
+  });
+  await assert.rejects(battle({ ...resume, world: moved.load(), cwd: sibling, store: moved }), /original draft/);
+  await assert.rejects(dismissRecovery(moved, moved.load(), r.quest, r.id, true), /original draft/);
+  const legacy = store.load();
+  delete legacy.recoveries![0].project;
+  await assert.rejects(battle({ ...resume, world: legacy }), /original draft/);
+  assert.equal(worker.mock.callCount(), 0);
+  assert.match((await inspectRecovery(store, r)).summary, /result/);
+  const report = await editProject(store.root, () => battle({ ...resume, world: saved }), "shop");
+  assert.equal(worker.mock.callCount(), 1);
+  assert.equal(report.instance?.project, "apps/shop");
+  assert.equal(report.instance?.savePoints[0], r.revision);
 });
 
 test("the mass-loss gate counts the selected project's files, not unrelated sibling files", async t => {

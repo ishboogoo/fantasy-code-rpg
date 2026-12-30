@@ -124,6 +124,61 @@ test("starter party prefers cross-company CLIs and explains MP vs Gold", () => {
   assert.ok(plan.notes.some((n) => /Council|Pincer|company/.test(n)));
 });
 
+test("failed CLI tests persist across scans and block recruitment and preflight until a successful recheck", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sp-cli-check-"));
+  const env = { FCRPG_CONFIG: join(cwd, "profile") };
+  const ok = { code: 0, stdout: "Logged in", stderr: "" };
+  const runs = { "codex login status": ok, "codex --version": ok };
+  const fresh = (dir = cwd) => probe({ env, cwd: dir, bins: { codex: "codex" }, runs });
+  const hero: Character = { id: "aria", name: "Aria", adapter: "codex", job: "fighter", tier: 1, level: 1, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" };
+  const status = async (p = fresh()) => (await discoverProviders({ probe: p })).find(c => c.id === "codex")!.status;
+  runs["codex login status"] = { code: 1, stdout: "", stderr: "Not logged in" };
+  assert.equal(await status(), "needs-login");
+  assert.equal((await testProvider("codex", { probe: fresh() })).status, "needs-login");
+  runs["codex login status"] = ok;
+  assert.equal(await status(), "ready", "ordinary discovery must not record failed tests");
+  for (const [code, stderr, expected] of [[1, "private example", "unreachable"], [127, "", "unreachable"], [1, "quota", "quota"]] as const) {
+    runs["codex --version"] = { code, stdout: "", stderr };
+    const card = await testProvider("codex", { probe: fresh() });
+    assert.equal(card.status, expected);
+    assert.doesNotMatch(JSON.stringify(card), /private example/);
+    runs["codex --version"] = ok;
+    assert.equal(await status(), expected);
+    assert.equal(proposeStarterParty(await discoverProviders({ probe: fresh() })).practice, true);
+    await assert.rejects(tavernRecruit("codex", { probe: fresh() }), /unavailable/);
+    assert.match(String(await preflightHero(hero, { probe: fresh() })), /cannot fight/);
+    assert.equal(await status(fresh(join(cwd, "sibling"))), "ready");
+    assert.equal((await testProvider("codex", { probe: fresh() })).status, "ready");
+    assert.equal(await status(), "ready");
+    assert.equal(await preflightHero(hero, { probe: fresh() }), null);
+  }
+});
+
+test("a slow CLI failure cannot replace a newer successful test", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sp-late-cli-"));
+  const env = { FCRPG_CONFIG: join(cwd, "profile") };
+  const ok = { code: 0, stdout: "Logged in", stderr: "" };
+  const current = probe({ env, cwd, bins: { codex: "codex" }, runs: { "codex login status": ok, "codex --version": ok } });
+  let release!: (result: typeof ok) => void, running!: () => void;
+  const pending = new Promise<typeof ok>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { running = resolve; });
+  const older: Probe = { ...current, run: async (_, args) => {
+    if (args[0] !== "--version") return ok;
+    running();
+    return pending;
+  } };
+  const slow = testProvider("codex", { probe: older });
+  await started;
+  assert.equal((await testProvider("codex", { probe: current })).status, "ready");
+  release({ code: 1, stdout: "", stderr: "failed" });
+  assert.equal((await slow).status, "ready");
+  assert.equal((await tavernRecruit("codex", { probe: current })).adapter, "codex");
+  // Even if both login checks start together, only the newest test counts.
+  const fails: Probe = { ...current, run: async (_, args) => args[0] === "--version" ? { ...ok, code: 127 } : ok };
+  await Promise.all([testProvider("codex", { probe: fails }), testProvider("codex", { probe: current })]);
+  assert.equal((await tavernRecruit("codex", { probe: current })).adapter, "codex");
+});
+
 test("API failures survive local discovery, block fallback recruitment and require a successful retest", async () => {
   const root = mkdtempSync(join(tmpdir(), "sp-health-"));
   const env = { FCRPG_CONFIG: join(root, "profile"), OPENAI_API_KEY: "offline-sample" };
