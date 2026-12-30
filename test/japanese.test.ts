@@ -42,6 +42,7 @@ test("a result, a setup card and a short message read as Japanese", () => {
   assert.equal(ja.tEngine("Sharing isn't open yet."), "共有はまだ開いていません。");
   assert.equal(ja.tEngine("Trying the new tests on the old code…"), "新しいテストを、変更前のコードで試しています…");
   assert.equal(en.tEngine("Tests confirmed: c1."), "Tests confirmed: c1.");
+  for (const f of readdirSync(join(SRC, "web")).filter((n) => n.endsWith(".js"))) assert.doesNotMatch(web(f), /\bG\.tEngine\b/, `${f}: it lives on window, so this would stop the page`);
 });
 
 test("every piece of gear and every trait has Japanese, in plain words and in working terms", () => {

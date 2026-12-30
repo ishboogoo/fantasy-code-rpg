@@ -538,7 +538,7 @@
       } else if (e.type === 'say' && /Treasure Vault|thrown away|Not a git|📖|🤝/.test(e.text || '')) {
         say(e.text, 'quiet');
       } else if (e.type === 'say' && /^🧪/.test(e.text || '')) {
-        say('🧪 ' + G.tEngine(e.text.replace(/^🧪\s*/, '')), 'quiet');
+        say('🧪 ' + window.tEngine(e.text.replace(/^🧪\s*/, '')), 'quiet');
       }
       if (e.type === 'turn') b.last = e.hero;
     }, true);
