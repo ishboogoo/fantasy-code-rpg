@@ -63,7 +63,7 @@ One merge does both. When `main` gets a new version, the Release workflow publis
 
 If the repository secret `DESKTOP_UPDATE_SIGNING_KEY` is set (a PKCS#8 Ed25519 PEM, or a base64 32-byte seed), CI signs `Fantasy-Code-RPG-Setup.exe`, its blockmap and `latest.yml` with minisign-compatible Ed25519 signatures and attaches the `.minisig` files. If the secret is absent, signing is skipped and the rest of the release is unchanged. Put the matching public key in `desktop/src/update-key.pub` before turning `AUTO_INSTALL` on. Do not create the secret from a pull request; add it in the repository settings when you are ready.
 
-See [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md) for the SignPath Foundation policy. The SignPath GitHub Action is present only as a commented placeholder in `.github/workflows/desktop.yml`.
+No signing service is set up yet; [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md) has the plan. The SignPath GitHub Action is present only as a commented placeholder in `.github/workflows/desktop.yml`.
 
 If the app part fails, npm is already out and players' apps simply stay on the version they have: open the run on GitHub and choose **Re-run failed jobs**.
 

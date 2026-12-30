@@ -58,6 +58,18 @@ test("work beside the project's folder is seen, and never counts as the project'
   assert.match(await changesText(inst), /lib\/shared\.txt/, "the judges see it too");
 });
 
+test("a new test in that folder is tried there on the old code too", sh, async () => {
+  const test = (body: string) => `${FIX}; mkdir -p test; echo "${body}" > test/sum.test.cjs`;
+  for (const [body, notices] of [["if (require('../sum.cjs').add(2, 2) !== 4) process.exit(1);", true], ["require('../sum.cjs');", false]] as const) {
+    const g = guild([test(body)]);
+    writeFileSync(join(g.shop, "check.cjs"), "const f = require('path').resolve('test/sum.test.cjs'); if (!require('fs').existsSync(f)) process.exit(1); require(f);\n");
+    g.git("commit", "-qam", "run the test");
+    const r = await g.fight();
+    assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
+    if (notices) assert.doesNotMatch(r.verdict.notes, /old code/); else assert.match(r.verdict.notes, /also pass on the old code with the new or changed tests \(test\/sum\.test\.cjs\)/);
+  }
+});
+
 test("a Pincer compares both approaches in that folder", sh, async () => {
   const g = guild(["echo nothing > note.txt", FIX]);
   const r = await g.fight("pincer");

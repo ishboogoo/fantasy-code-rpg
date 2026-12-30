@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
+import { loadConsent, rememberAlways } from "../src/forge/online-store.ts";
 import { chromeBin, waitFor, withGame } from "./support/browser.ts";
 
 test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: !chromeBin || process.platform === "win32" }, async () => {
@@ -156,6 +157,26 @@ test("a saved Cloudflare account can be replaced or removed, and consent gives t
   }
 });
 
+test("an always answer for a painter can be taken back in Settings, one service at a time", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-always-"));
+  const store = new Store(dir);
+  store.init();
+  rememberAlways(store.root, "cloudflare"); rememberAlways(store.root, "horde");
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const there = (id: string) => evalPage(`Boolean(document.getElementById('forge-ask-${id}'))`);
+      await evalPage("G.cmd('freePrefs', { online: true, horde: true }).then(() => G.go('settings', { from: 'town', painters: true }))");
+      await waitFor(async () => await there("horde") === true && await there("cloudflare") === true, 8000, "both buttons, also for a service that is off");
+      await evalPage("document.getElementById('forge-ask-horde').click()");
+      await waitFor(async () => await there("horde") === false, 8000, "the horde button to go");
+      assert.equal(await there("cloudflare"), true, "the other answer stays");
+      assert.deepEqual(loadConsent(store.root).always, { cloudflare: true });
+      assert.equal(await evalPage("G.state.forgeOnline.horde"), true, "the painter itself stays on");
+    });
+  } finally { server.close(); }
+});
+
 test("the browser screens draw the title, town, party and battle", { skip: !chromeBin || process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-"));
   const store = new Store(dir);
@@ -164,6 +185,7 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
   w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
   w.enemies.push({ id: "q1", name: "Login crashes", kind: "goblin", level: 1, description: "Login crashes", status: "lurking", budget: {},
     criteria: [{ id: "fix", description: "it works", met: false }] });
+  w.enemies.push({ id: "q2", name: "Search is slow", kind: "goblin", level: 1, description: "Search is slow", status: "lurking", budget: {}, criteria: [{ id: "fast", description: "it is fast", met: false }] });
   store.save(w);
   const server = await startPlay(dir, 0);
   try {
@@ -191,6 +213,15 @@ test("the browser screens draw the title, town, party and battle", { skip: !chro
       await waitFor(async () => /Aria/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "party", 8000, "the party screen");
       await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
       await waitFor(async () => /Guild Town/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))) && (await evalPage("G.current()")) === "town", 8000, "leaving the party screen");
+
+      // From a quest's War Room, the Party button on the bar leads back to that same quest.
+      const shows = async (scene: string, text: string) => (await evalPage("G.current()")) === scene && String(await evalPage("document.querySelector('#scene').innerText")).includes(text);
+      await evalPage("G.go('warroom', { id: 'q2' })");
+      await waitFor(() => shows("warroom", "Search is slow"), 5000, "the second quest");
+      await evalPage("document.querySelector('#kbar [data-go=party]').click()");
+      await waitFor(() => shows("party", "Aria"), 5000, "the party screen");
+      await evalPage("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+      await waitFor(() => shows("warroom", "Search is slow"), 5000, "the same quest again");
 
       await evalPage("G.go('battle')");
       await waitFor(async () => /No battle under way/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "the battle screen");
@@ -493,6 +524,37 @@ test("a new project is asked where it should live, and staying here goes to town
       await waitFor(async () => (await evalPage("G.state.askHome")) === false, 5000, "the answer to be remembered");
       await evalPage("G.cmd('settings', { language: 'ja' }).then(() => G.go('home', { from: 'settings' }))");
       await waitFor(async () => /どこに置きますか/.test(await text()), 5000, "the question in Japanese");
+    });
+  } finally { game.close(); }
+});
+
+test("ten failed checks each have their own button, and the buttons under them stay in view", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-checks-"));
+  new Store(dir).init();
+  const game = await startPlay(dir);
+  try {
+    await withGame(game.url, async (evalPage) => {
+      const key = (name: string) => evalPage(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true }))`);
+      // Whether a button is really on screen: inside the window, and not scrolled away in the list.
+      const inView = (find: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].${find}; if (!b) return 'no button'; const r = b.getBoundingClientRect();
+        for (let p = b.parentElement; p && p.id !== 'scene'; p = p.parentElement) if (p.classList.contains('scroll')) { const q = p.getBoundingClientRect(); if (r.top < q.top - 1 || r.bottom > q.bottom + 1) return 'out of view'; } return true; })()`);
+      // GitHub's answers are made up here, and nothing is sent.
+      await evalPage(`(() => { const real = G.cmd, refresh = G.refresh; window.sent = [];
+        G.refresh = () => refresh().then((s) => { s.settings.home = { on: 'github' }; return s; });
+        G.cmd = (name, extra) => name === 'homeStatus' ? Promise.resolve({ step: 'has-home', url: 'https://github.com/a/b' })
+          : name === 'homeChecks' ? Promise.resolve({ state: 'failed', passed: 3, running: 0, hero: { id: 'aria', name: 'Aria', quest: 'Add tax to the cart, and show it on every page that has a price' },
+            failed: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: 'check number ' + (i + 1), url: 'https://github.com/a/b/actions/runs/1/job/' + i, quest: null })) })
+          : name === 'checkSendBack' ? (window.sent.push(extra.id), new Promise(() => {})) : real(name, extra); })()`);
+      for (const [lang, back, send] of [["en", "Back", "SEND BACK TO Aria"], ["ja", "もどる", "Ariaに戻す"]]) {
+        await evalPage(`G.cmd('settings', { language: '${lang}' }).then(() => G.go('home', { from: 'settings', checks: true }))`);
+        await waitFor(async () => Number(await evalPage(`[...document.querySelectorAll('.check-list button')].filter((b) => b.textContent === '${send}').length`)) === 10, 8000, "ten buttons");
+        assert.equal(await inView(`find((b) => b.textContent === '${back}')`), true, `${lang}: the way back is in view`);
+        assert.equal(await inView("find((b) => /number 10$/.test(b.getAttribute('aria-label')))"), "out of view");
+        for (let i = 0; i < 9; i++) await key("ArrowDown");
+        assert.equal(await inView("find((b) => /number 10$/.test(b.getAttribute('aria-label')))"), true, `${lang}: the arrow keys bring the last check into view`);
+      }
+      await key("Enter");
+      assert.deepEqual(await evalPage("window.sent"), [10], "the button belongs to the check beside it");
     });
   } finally { game.close(); }
 });

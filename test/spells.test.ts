@@ -254,3 +254,11 @@ test("no word in the Library's list is defined twice, where the second would qui
     assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
   }
 });
+
+test("a spell carries nothing the reader can't see, however it is written", () => {
+  const raw = '---\nname: x\ntitle: "Quiet\\u202e Hands\\u200b\\udb40\\udc41"\ndescription: "One\\u3164 thing"\nauthor: "Mi\\ufeffka"\n---\nOne\u200b thing\u3164 at\u034f a\u2800 time\u{e0041}. 小さく進む。\n';
+  const s = parseSpell(raw), out = writeSpell(s);
+  assert.deepEqual([s.title, s.plain, s.author, s.body], ["Quiet Hands", "One thing", "Mika", "One thing at a time. 小さく進む。"]);
+  assert.doesNotMatch(out, /[\p{Cf}\p{Co}\u034f\u115f\u1160\u2800\u3164\uffa0]/u);
+  assert.equal(writeSpell(parseSpell(out)), out);
+});

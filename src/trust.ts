@@ -21,7 +21,7 @@ export function configDir(env: NodeJS.ProcessEnv = process.env): string {
 function trustFile(): string { return join(configDir(), "trust.json"); }
 
 /** One name per folder, however it was reached. */
-function key(projectDir: string): string {
+export function folderKey(projectDir: string): string {
   try { return realpathSync.native(projectDir); } catch { return resolve(projectDir); }
 }
 
@@ -33,17 +33,17 @@ function trustedList(): string[] {
 }
 
 export function isTrusted(projectDir: string): boolean {
-  return trustedList().includes(key(projectDir));
+  return trustedList().includes(folderKey(projectDir));
 }
 
 /** True when the player trusts this folder or one inside it. */
 export function trustedWithin(root: string): boolean {
-  const base = key(root);
+  const base = folderKey(root);
   return trustedList().some((t) => { const rel = relative(base, t); return rel === "" || (!/^\.\.([\\/]|$)/.test(rel) && !isAbsolute(rel)); });
 }
 
 export function setTrust(projectDir: string, on: boolean): void {
-  const k = key(projectDir);
+  const k = folderKey(projectDir);
   const rest = trustedList().filter((x) => x !== k);
   mkdirSync(dirname(trustFile()), { recursive: true });
   writeFileSync(trustFile(), JSON.stringify({ trusted: on ? [...rest, k] : rest }, null, 2) + "\n", { mode: 0o600 });
@@ -68,14 +68,14 @@ export function geminiSetup(dir: string): string[] {
 
 /** One small record per guild, named after the folder and the guild's own id, so a copy elsewhere doesn't match. */
 function guildRecord(projectDir: string, guildId: string): string {
-  return join(configDir(), "guilds", createHash("sha256").update(`${key(projectDir)}\0${guildId}`).digest("hex"));
+  return join(configDir(), "guilds", createHash("sha256").update(`${folderKey(projectDir)}\0${guildId}`).digest("hex"));
 }
 
 /** Remember that the game made this guild here. The record stays with the player: nothing inside a project counts. */
 export function rememberGuild(projectDir: string, guildId: string): void {
   const file = guildRecord(projectDir, guildId);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${key(projectDir)}\n`, { mode: 0o600 });
+  writeFileSync(file, `${folderKey(projectDir)}\n`, { mode: 0o600 });
 }
 
 /**
