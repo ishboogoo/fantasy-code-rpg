@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { fileCheck } from "./support/checks.ts";
+import { findOnPath } from "../src/adapters/adapter.ts";
 import { decideTool, denyOutput, keepGoingOutput, stopGate, codexHookArgs, MAX_PUSHES } from "../src/hooks.ts";
 import { permissionsFor } from "../src/rules.ts";
 import { Store } from "../src/store.ts";
@@ -48,7 +49,7 @@ test("no proof, no victory: a hero can't stop while a check fails, at most three
   const home = mkdtempSync(join(tmpdir(), "sp-home-"));
   const work = mkdtempSync(join(tmpdir(), "sp-work-"));
   const quest: Enemy = { id: "q1", name: "x", kind: "slime", level: 1, description: "", status: "engaged", budget: {},
-    criteria: [{ id: "file", description: "out.txt exists", check: "test -f out.txt", met: false }] };
+    criteria: [{ id: "file", description: "out.txt exists", check: fileCheck("out.txt"), met: false }] };
   for (let i = 0; i < MAX_PUSHES; i++) {
     const r = await stopGate({ home, quest, characterId: "aria", cwd: work });
     assert.equal(r.keepGoing, true);
@@ -74,11 +75,17 @@ test("open GitHub issues become quests, once each", async () => {
   mkdirSync(bin);
   const issues = [{ number: 7, title: "Checkout fails for some users", body: "Steps...", url: "https://github.com/o/r/issues/7", labels: [{ name: "bug" }] },
     { number: 8, title: "Update the setup guide", body: "", url: "https://github.com/o/r/issues/8", labels: [] }];
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho '${JSON.stringify(issues)}'\n`);
-  chmodSync(join(bin, "gh"), 0o755);
+  const script = join(bin, "issues.cjs");
+  writeFileSync(script, `if (process.argv[2] !== "issue" || process.argv[3] !== "list") process.exit(1);
+console.log(JSON.stringify(${JSON.stringify(issues)}));`);
+  // Use the npm-style wrapper the Windows adapter resolves. Never fall back to an installed gh.
+  const win = process.platform === "win32";
+  const gh = join(bin, win ? "gh.cmd" : "gh");
+  writeFileSync(gh, win ? '@node "%dp0%\\issues.cjs" %*\r\n' : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
   const oldPath = process.env.PATH;
-  process.env.PATH = `${bin}:${oldPath}`;
+  process.env.PATH = bin;
   try {
+    assert.deepEqual(findOnPath("gh"), [gh]);
     const store = new Store(dir);
     store.init();
     const w = store.load();
@@ -93,7 +100,7 @@ test("open GitHub issues become quests, once each", async () => {
     assert.equal(again.added.length, 0);
     assert.equal(again.skipped, 2);
   } finally {
-    process.env.PATH = oldPath;
+    if (oldPath === undefined) delete process.env.PATH;
+    else process.env.PATH = oldPath;
   }
-  void execFileSync;
 });

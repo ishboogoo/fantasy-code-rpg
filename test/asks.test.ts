@@ -4,6 +4,7 @@ import { mkdtempSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { passCheck } from "./support/checks.ts";
 import { AskBook } from "../src/asks.ts";
 import { Store } from "../src/store.ts";
 import { battle } from "../src/battle.ts";
@@ -87,15 +88,14 @@ test("a job you hand over passes to the chosen hero in the same battle", async (
   store.init();
   const w = store.load();
   w.treasury.gold = 5;
-  const asks = join(dir, ".fcrpg", "chronicle", "asks");
   // A shell hero that, mid-turn, needs something it may not do; you hand the job to Cass.
-  const cmd = `mkdir -p ${asks} && printf '{"id":"h1","hero":"smith","quest":"q1","tool":"Bash","move":"CAST","target":"git push","need":"openPr","reason":"x","status":"decided","decision":"handoff","to":"cass","at":"%s"}' "$(date -u +%Y-%m-%dT%H:%M:%S.999Z)" > ${asks}/h1.json`;
+  const cmd = `"${process.execPath}" "${join(import.meta.dirname, "support", "handoff.ts")}"`;
   w.party.push(
     { id: "smith", name: "Smith", adapter: "shell", job: "fighter", tier: 2, level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "", adapterConfig: { command: cmd } },
     { id: "cass", name: "Cass", adapter: "mock", job: "cleric", tier: 3, level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "", adapterConfig: { skill: "1", seed: "t" } },
   );
   w.enemies.push({ id: "q1", name: "Ship it", kind: "slime", level: 1, description: "", status: "lurking", budget: { gold: 1 },
-    criteria: [{ id: "ok", description: "done", check: "true", met: false }] });
+    criteria: [{ id: "ok", description: "done", check: passCheck, met: false }] });
   const lines: string[] = [];
   const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, isolate: false, onEvent: (l) => lines.push(l) });
   assert.deepEqual(r.party.map((p) => p.characterId), ["smith", "cass"]);

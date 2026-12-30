@@ -43,7 +43,7 @@ let asking = null;        // the question on screen, if any
 let question = 0;
 let checks = { git: null, ais: null, busy: false };
 let checkedAt = 0;
-let playing = null;       // { name, practice }
+let playing = null;       // { name, practice, language }
 let opening = false;
 
 const game = new Game(where, { onExit: (reason) => { closeView(); void tell('crashTitle', 'crashBody', reason); } });
@@ -62,7 +62,7 @@ const updates = new Updates({
   changed: push,
 });
 
-const lang = () => settings.data.lang ?? (app.getLocale().startsWith('ja') ? 'ja' : 'en');
+const lang = () => playing?.language ?? settings.data.lang ?? (app.getLocale().startsWith('ja') ? 'ja' : 'en');
 const t = (key, vars) => say(lang(), key, vars);
 
 // ---------- what the app's page shows ----------
@@ -183,6 +183,17 @@ function showView(link) {
     done(view && request.frame === view.webContents.mainFrame ? { video: request.frame } : {});
   });
   view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
+  // Follow the guild's language without giving the game's page a bridge to Electron.
+  // The app's own start-screen preference stays separate.
+  ses.webRequest.onCompleted((response) => {
+    if (!playing || response.webContentsId !== view?.webContents.id ||
+        response.url !== link.origin + '/api/state' || response.statusCode !== 200) return;
+    const language = response.responseHeaders?.['content-language']?.[0];
+    if ((language === 'en' || language === 'ja') && language !== playing.language) {
+      playing.language = language;
+      push();
+    }
+  });
   view.setBackgroundColor('#090d1a');
   keepIn(view.webContents, ours);
   win.contentView.addChildView(view);
@@ -193,6 +204,7 @@ function showView(link) {
 function closeView() {
   playing = null;
   if (view) {
+    view.webContents.session.webRequest.onCompleted(null);
     if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
     view.webContents.close();
     view = null;
@@ -215,8 +227,9 @@ async function start(dir, practice) {
   opening = true;
   push();
   try {
-    const link = await game.start({ dir, practice });
-    playing = { name: practice ? null : path.basename(dir), practice };
+    const language = lang();
+    const link = await game.start({ dir, practice, language });
+    playing = { name: practice ? null : path.basename(dir), practice, language };
     if (!practice) settings.remember(dir);
     await showView(link);
   } catch (e) {
@@ -305,7 +318,7 @@ const ACTIONS = {
   git: () => getGit(),
   install: () => setUp('install'),
   login: () => setUp('login'),
-  lang: () => settings.set({ lang: lang() === 'ja' ? 'en' : 'ja' }),
+  lang: () => { if (!playing && !opening) settings.set({ lang: lang() === 'ja' ? 'en' : 'ja' }); },
   update: async () => {
     if (!AUTO_INSTALL) {
       if (updates.state.status === 'available' && updates.state.url) return shell.openExternal(updates.state.url);

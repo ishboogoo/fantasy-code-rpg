@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileCheck, passCheck } from "./support/checks.ts";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
 import { battle, keepBattle, undoBattle } from "../src/battle.ts";
@@ -29,7 +30,7 @@ function smith(command: string): Character {
 
 function quest(id = "q1"): Enemy {
   return { id, name: "Missing file", kind: "slime", questType: "fix", level: 1, description: "", status: "lurking",
-    criteria: [{ id: "file", description: "out.txt exists", check: "test -f out.txt", met: false }], budget: { gold: 1 } };
+    criteria: [{ id: "file", description: "out.txt exists", check: fileCheck("out.txt"), met: false }], budget: { gold: 1 } };
 }
 
 function report(partial: Partial<BattleReport> & Pick<BattleReport, "id" | "enemyId">): BattleReport {
@@ -102,7 +103,7 @@ test("a failed fight with nothing to review leaves the enemy enraged, and three 
   store.init();
   const world = store.load();
   world.treasury.gold = 10;
-  world.party.push(smith("true"));
+  world.party.push(smith(passCheck));
   world.enemies.push(quest());
   for (let i = 1; i <= MAX_FAILED_ATTEMPTS; i++) {
     const r = await battle({ world, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "tests" }, cwd: dir, isolate: false });

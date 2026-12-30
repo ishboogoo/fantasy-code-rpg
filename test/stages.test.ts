@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { passCheck } from "./support/checks.ts";
 import { Store } from "../src/store.ts";
 import { Council } from "../src/council.ts";
 import { request, warRoom, safeCheck, setPlayStyle, adventurerOffer } from "../src/stages.ts";
@@ -92,7 +93,7 @@ test("conditions only you can judge wait at the Treasure Vault and are met when 
   git("init", "-q", "-b", "main"); writeFileSync(join(dir, "a.txt"), "a\n"); git("add", "-A"); git("commit", "-q", "-m", "init");
   const { store, w } = world(dir);
   w.enemies.push({ id: "h1", name: "Pick a colour", kind: "slime", level: 1, description: "", status: "lurking", budget: { gold: 1 },
-    criteria: [{ id: "taste", description: "The colour looks right", proof: "human", met: false }, { id: "ok", description: "builds", check: "true", met: false }] });
+    criteria: [{ id: "taste", description: "The colour looks right", proof: "human", met: false }, { id: "ok", description: "builds", check: passCheck, met: false }] });
   const r = await battle({ world: w, store, enemyId: "h1", partyIds: ["aria"], judge: { kind: "auto" }, cwd: dir });
   assert.equal(r.verdict.outcome, "victory");
   assert.deepEqual(r.awaitingYou, ["taste"]);

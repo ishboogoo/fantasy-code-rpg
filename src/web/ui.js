@@ -110,7 +110,13 @@
     var b = Object.assign({ cmd: cmd }, extra || {});
     return G.api('/api/cmd', b).then(function (r) { if (!r.ok) { G.toast(r.message, true); throw new Error(r.message); } return r; });
   };
-  G.refresh = function () { return G.api('/api/state').then(function (s) { G.state = s; return s; }); };
+  G.refresh = function () {
+    return G.api('/api/state').then(function (s) {
+      G.state = s;
+      document.documentElement.lang = G.lang();
+      return s;
+    });
+  };
   G.hero = function (id) { return G.state && G.state.party.filter(function (c) { return c.id === id; })[0]; };
   G.quest = function (id) { return G.state && G.state.quests.filter(function (q) { return q.id === id; })[0]; };
 

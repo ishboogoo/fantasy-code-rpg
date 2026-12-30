@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { claudeHooks, codexHookArgs } from "../src/hooks.ts";
 import { newCharacter } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
@@ -44,12 +45,13 @@ test("apps that can are told that no verdict means no", () => {
 });
 
 test("the Gatekeeper refuses when a promise breaks, not only when it throws", () => {
-  const inject = join(mkdtempSync(join(tmpdir(), "sp-guard-reject-")), "reject.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "sp-guard-reject-"));
+  const inject = join(dir, "reject.mjs");
   writeFileSync(inject, "setTimeout(() => { Promise.reject(new Error('boom')); }, 30);\n");
-  const r = spawnSync(process.execPath, ["--import", inject, CLI, "gate", "--cli", "claude"], {
+  const r = spawnSync(process.execPath, ["--import", pathToFileURL(inject).href, CLI, "gate", "--cli", "claude"], {
     encoding: "utf8",
     input: JSON.stringify({ tool_name: "Read", tool_input: { file_path: "a.txt" } }),
-    env: { ...process.env, FCRPG_CHARACTER: "aria", FCRPG_HOME: "/no/such/guild", FCRPG_CWD: tmpdir() },
+    env: { ...process.env, FCRPG_CHARACTER: "aria", FCRPG_HOME: join(dir, "missing"), FCRPG_CWD: dir },
   });
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /Gatekeeper itself failed.*boom/);

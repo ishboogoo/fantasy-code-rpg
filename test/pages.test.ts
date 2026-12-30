@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -11,7 +12,7 @@ import { browserArgs, describeLook, dropPictures, findBrowser, lookAtPages, need
 import { startPlay } from "../src/play.ts";
 import { Store } from "../src/store.ts";
 import type { BattleReport, Enemy, PageLook } from "../src/types.ts";
-import { chromeBin, waitFor, withGame } from "./support/browser.ts";
+import { chromeBin, skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
 /** A 16×10 picture. */
 const TINY = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAKABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDJooorUR//2Q==";
@@ -227,7 +228,18 @@ test("a waiting result from before notes still counts as one piece of work, and 
   }
 });
 
-test("a real browser sees what a player would: errors, missing files, an empty page and a page too wide for a phone", { skip: !chromeBin }, async () => {
+test("a real browser sees what a player would: errors, missing files, an empty page and a page too wide for a phone", { skip: skipBrowser }, async (t) => {
+  // Only check this test's profiles. The system temp folder can contain other games' active browsers.
+  const temp = mkdtempSync(join(tmpdir(), "sp-page-check-"));
+  const previous = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+  t.after(async () => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  Object.assign(process.env, { TMPDIR: temp, TEMP: temp, TMP: temp });
   const dir = site({
     "index.html": '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="gone.css"><h1>Prices</h1><table class="prices" style="width:900px"><tr><td>1</td></tr></table><script>nope()</script>',
     "fine.html": '<!doctype html><meta name="viewport" content="width=device-width"><h1>Hello</h1>',
@@ -248,8 +260,7 @@ test("a real browser sees what a player would: errors, missing files, an empty p
   const cdn = await at("cdn.html");
   assert.deepEqual([cdn.outside, cdn.problems], [["cdn.example.com"], []], "offline, a missing library is our doing");
   assert.ok((await at("steal.html")).problems.some((p) => p.kind === "missing" && p.detail === "/.env"));
-  assert.deepEqual(readdirSync(tmpdir()).filter((f) => f.startsWith("fcrpg-page-")), [], "the throwaway profile is gone");
-  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(readdirSync(temp).filter((f) => f.startsWith("fcrpg-page-")), [], "the throwaway profile is gone");
 });
 
 test("a battle that makes a page keeps its picture at the Treasure Vault until you decide", async () => {
@@ -263,7 +274,7 @@ test("a battle that makes a page keeps its picture at the Treasure Vault until y
     criteria: [{ id: "c1", description: "the page exists", met: false, check: `node -e "require('fs').accessSync('index.html')"` }] });
   const before = process.env.FCRPG_BROWSER, home = process.env.FCRPG_INSTANCES;
   process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-pages-inst-"));
-  if (!chromeBin) process.env.FCRPG_BROWSER = "off";
+  process.env.FCRPG_BROWSER = chromeBin ?? "off";
   try {
     const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["aria"], judge: { kind: "tests" }, cwd: dir });
     assert.equal(r.verdict.outcome, "victory", r.verdict.notes);
@@ -282,7 +293,7 @@ test("a battle that makes a page keeps its picture at the Treasure Vault until y
   }
 });
 
-test("the Treasure Vault shows the picture and what the browser noticed, in both languages", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("the Treasure Vault shows the picture and what the browser noticed, in both languages", { skip: skipBrowser }, async () => {
   const dir = site({}), store = new Store(dir);
   store.init();
   mkdirSync(join(store.root, "pages"), { recursive: true });

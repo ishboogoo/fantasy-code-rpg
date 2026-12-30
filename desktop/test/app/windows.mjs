@@ -88,14 +88,44 @@ writeFileSync(join(data, "settings.json"), JSON.stringify({ recent: [project], l
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === "path");
 const env = { [pathKey]: `${tools};${process.env[pathKey]}`, STAND_IN_LOG: log, FCRPG_RELEASES_URL: "http://127.0.0.1:8199/releases/latest" };
 
-const SIZES = [[768, 432], [1152, 648], [1920, 1080]];
+const SIZES = [[768, 432], [1152, 648], [1280, 800], [1920, 1080]];
 async function layoutShots(app, home, kind) {
+  await home.eval("document.fonts.ready.then(() => true)");
   for (const [w, h] of SIZES) {
     await app.resize(w, h);
     await wait(400);
     const lang = await home.eval("document.documentElement.lang");
     await shot(home, `${kind}-${lang}-${w}x${h}`);
+    assert.ok(await home.eval(`(() => {
+      const page = document.querySelector('#home'), logo = document.querySelector('#logo');
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      return page.scrollHeight === page.clientHeight && page.scrollWidth === page.clientWidth &&
+        logo.naturalWidth > 0 && box('#logo').height > 0 && box('#logo').top >= 0 &&
+        box('#logo').bottom <= box('.panels').top && box('.panels').bottom <= box('footer').top &&
+        box('#lang').bottom <= innerHeight;
+    })()`), `the whole start page fits in ${lang} at ${w}x${h}`);
   }
+}
+async function checkLanguage(home, game, lang) {
+  await until(`the app and the game in ${lang}`, async () =>
+    await home.eval("document.documentElement.lang") === lang &&
+    await game.eval("window.G && G.lang() === document.documentElement.lang && G.lang()") === lang);
+  assert.match(await home.text("#leave"), lang === "ja" ? /プロジェクトを変える/ : /Change project/);
+  assert.match(await home.text("#bar-update"), lang === "ja" ? /バージョン 99\.0\.0/ : /Version 99\.0\.0/);
+}
+async function battleShots(app, home, game, lang) {
+  await game.eval("dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }))");
+  await until("the battle screen", () => game.eval("!!document.querySelector('.battle-field')"));
+  await checkLanguage(home, game, lang);
+  assert.match(await game.text("#kbar"), lang === "ja" ? /戦闘/ : /Battle/i);
+  for (const [w, h] of SIZES) {
+    await app.resize(w, h);
+    await wait(400);
+    await shot(game, `battle-${lang}-${w}x${h}`);
+    await shot(home, `battle-notice-${lang}-${w}x${h}`);
+    battleNotice(lang, w, h);
+  }
+  await app.resize(1240, 740);
 }
 function battleNotice(lang, w, h) {
   const shell = join(pictures, `battle-notice-${lang}-${w}x${h}.png`);
@@ -120,12 +150,12 @@ let home = await app.home();
 await until("the checks", () => home.eval("['need-git','need-claude'].every((n) => document.getElementById(n).dataset.is !== 'wait')"));
 await wait(1500);
 await shot(home, "1-start");
+if (!(await home.eval("document.getElementById('update').classList.contains('ready')"))) await home.click("#update");
+await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
 await layoutShots(app, home, "start");
 await home.click("#lang");
 await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
 await layoutShots(app, home, "start");
-await home.click("#lang");
-await until("English", () => home.eval("document.documentElement.lang === 'en'"));
 await app.resize(1240, 740);
 console.log(await home.text("#needs"));
 assert.equal(await home.eval("document.getElementById('need-git').dataset.is"), "ready");
@@ -142,7 +172,12 @@ step("Practice guild");
 await home.click("#practice");
 let game = await app.game();
 await wait(3000);
+await checkLanguage(home, game, "ja");
+assert.match(await game.text(".title-menu button"), /つづきから/);
 await shot(game, "2-practice");
+await game.click(".title-lang");
+await checkLanguage(home, game, "en");
+assert.match(await game.text(".title-menu button"), /CONTINUE/i);
 assert.equal(await game.eval("typeof window.desk + typeof require + typeof process"), "undefinedundefinedundefined");
 assert.match(await game.eval("navigator.clipboard.readText().then(() => 'read', () => 'refused')", true), /refused/);
 const call = (g, body) => g.eval(`fetch('/api/cmd', { method: 'POST', headers: { 'content-type': 'application/json', 'x-fcrpg-token': new URL(location.href).searchParams.get('t') }, body: ${JSON.stringify(JSON.stringify(body))} }).then((r) => r.json())`);
@@ -154,6 +189,9 @@ console.log("practice battle finished");
 game.close();
 await home.click("#leave");
 await atHome(home);
+assert.equal(await home.eval("document.documentElement.lang"), "ja", "practice left the start page preference alone");
+await home.click("#lang");
+await until("English", () => home.eval("document.documentElement.lang === 'en'"));
 await noNode();
 
 step("A real project: the Gatekeeper answers through Git Bash, from the Node inside the app");
@@ -176,8 +214,6 @@ assert.equal(hero.node.toLowerCase(), node.toLowerCase());
 assert.deepEqual([opened, count()], [{ app: 0, game: 0 }, { app: 0, game: 0 }], "the stand-in stayed silent, in the app and in the game");
 
 step("A new release is only a notice: version and a link, nothing downloaded");
-await home.click("#update");
-await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
 console.log(await home.text("#update"));
 assert.match(await home.text("#update"), /99\.0\.0/);
 assert.match(await home.text("#bar-update"), /99\.0\.0/);
@@ -185,27 +221,7 @@ await shot(home, "4-update-ready");
 assert.equal(versionOf(exe), first, "the installed app stays on this version");
 assert.ok(asked > 0, "the app asked for the latest release");
 assert.ok(await fighting(game));
-await game.eval("dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }))");
-await until("the battle screen", () => game.eval("!!document.querySelector('.battle-field')"));
-for (const [w, h] of SIZES) {
-  await app.resize(w, h);
-  await wait(400);
-  await shot(game, `battle-en-${w}x${h}`);
-  await shot(home, `battle-notice-en-${w}x${h}`);
-  battleNotice("en", w, h);
-}
-await home.click("#lang");
-await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
-for (const [w, h] of SIZES) {
-  await app.resize(w, h);
-  await wait(400);
-  await shot(game, `battle-ja-${w}x${h}`);
-  await shot(home, `battle-notice-ja-${w}x${h}`);
-  battleNotice("ja", w, h);
-}
-await home.click("#lang");
-await until("English", () => home.eval("document.documentElement.lang === 'en'"));
-await app.resize(1240, 740);
+await battleShots(app, home, game, "en");
 
 step("Closing during a battle asks first; 'Keep playing' keeps playing");
 const press = () => spawnSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${app.child.pid}).CloseMainWindow()`]);
@@ -227,6 +243,8 @@ await noNode();
 
 step("End task on the app during a battle: the heroes stop too");
 rmSync(log);
+await home.click("#lang");
+await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
 await home.click("#recent li button");
 game = await app.game();
 await wait(1500);
@@ -234,6 +252,7 @@ await call(game, { cmd: "battle", id: "q1", party: ["aria"], interactive: false 
 await until("the hero to start", () => existsSync(log) && readFileSync(log, "utf8"), 60_000).catch((e) => { console.log("stand-in, in the battle:", count(), existsSync(log) ? "log written" : "no hero log"); throw e; });
 await wait(500);
 hero = JSON.parse(readFileSync(log, "utf8"));
+await battleShots(app, home, game, "ja");
 execFileSync("taskkill", ["/F", "/PID", String(app.child.pid)]);
 for (const pid of [hero.pid, hero.helper]) await until(`process ${pid} to stop`, async () => !(await alive(pid)), 40_000);
 await until("everything to stop", () => ours(dir).length === 0, 40_000);

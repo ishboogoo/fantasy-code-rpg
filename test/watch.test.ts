@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileCheck, passCheck } from "./support/checks.ts";
 import { Store } from "../src/store.ts";
 import { Council } from "../src/council.ts";
 import { battle } from "../src/battle.ts";
@@ -21,7 +22,7 @@ function setup(heroes: Array<[string, string, Tier?]>) {
   for (const [id, cmd, tier] of heroes) w.party.push({ id, name: id[0].toUpperCase() + id.slice(1), adapter: "shell", job: "fighter", tier: tier ?? 2,
     level: 8, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "", adapterConfig: { command: cmd } } as Character);
   const q: Enemy = { id: "q1", name: "Add a greeting", kind: "slime", questType: "build", level: 1, description: "", status: "lurking", budget: { gold: 2 },
-    criteria: [{ id: "file", description: "hello.txt exists", check: "test -f hello.txt", met: false }] };
+    criteria: [{ id: "file", description: "hello.txt exists", check: fileCheck("hello.txt"), met: false }] };
   w.enemies.push(q);
   return { dir, store, w, q, council: new Council(store.chronicleDir) };
 }
@@ -48,7 +49,7 @@ test("risk: costly words, a past defeat, or an unsure call make a quest risky", 
 });
 
 test("stuck: two idle turns bring in a stronger hero, who takes the next turn", async () => {
-  const { dir, store, w, council } = setup([["anna", "true"], ["bo", "true"], ["cass", "true"], ["dee", "echo hi > hello.txt", 3]]);
+  const { dir, store, w, council } = setup([["anna", passCheck], ["bo", passCheck], ["cass", passCheck], ["dee", "echo hi > hello.txt", 3]]);
   const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["anna", "bo", "cass"], judge: { kind: "tests" }, cwd: dir, council });
   assert.equal(r.verdict.outcome, "victory");
   assert.deepEqual(r.party.map((p) => p.characterId), ["anna", "bo", "dee"], "Cass never needed a turn");
@@ -56,7 +57,7 @@ test("stuck: two idle turns bring in a stronger hero, who takes the next turn", 
 });
 
 test("stuck: with nobody stronger free, two idle turns end in a retreat", async () => {
-  const { dir, store, w, council } = setup([["anna", "true"], ["bo", "true"], ["cass", "echo hi > hello.txt"]]);
+  const { dir, store, w, council } = setup([["anna", passCheck], ["bo", passCheck], ["cass", "echo hi > hello.txt"]]);
   const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["anna", "bo", "cass"], judge: { kind: "tests" }, cwd: dir, council });
   assert.notEqual(r.verdict.outcome, "victory");
   assert.equal(r.party.length, 2, "Cass never fought, so she isn't blamed");

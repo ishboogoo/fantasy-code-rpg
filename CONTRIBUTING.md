@@ -32,6 +32,8 @@ node src/cli.ts play --demo   # the browser game
 
 Node ≥ 22.18 runs TypeScript directly, so during development there's no build step. Some tests skip themselves when Chrome, Claude Code, Codex or Gemini CLI isn't installed, which is fine. Keep TypeScript **erasable** (no enums, no parameter properties, no namespaces), so `node src/cli.ts` keeps working. The published package is compiled to plain JavaScript (`npm run build` → `dist/`), because Node won't run TypeScript from inside `node_modules`. The Windows desktop app lives in `desktop/` and has its own tests.
 
+Screen tests look for Chrome on Windows, macOS and Linux, or Chromium on Linux. Set `CHROME_BIN` to the browser executable to use a different location. The screen tests skip when the selected browser is unavailable. Each run uses a temporary browser profile.
+
 ## House rules for code
 
 - **`rules.ts`, `economy.ts` and `gate.ts` stay pure.** No I/O. Every balance change ships with a test that shows the intended effect.

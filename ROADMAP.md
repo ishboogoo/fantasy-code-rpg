@@ -20,7 +20,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 
 | Quest | Size | Notes |
 |---|---|---|
-| ✅ Verify Claude Code flags + a `--help` contract test | 🟢 | `test/claude-help.test.ts`; skipped where Claude Code isn't installed. Known: Claude Code 2.1.358 no longer lists `--max-turns` in its help, so the test fails there |
+| ✅ Verify Claude Code flags + a `--help` contract test | 🟢 | `test/claude-help.test.ts` checks every adapter flag in source. The installed CLI check skips when Claude Code is absent and allows only `--max-turns` to be hidden from help ([#82](https://github.com/ishboogoo/fantasy-code-rpg/issues/82)). |
 | **Real battles on real installs: Codex and Gemini CLI** | 🐗 | [#3](https://github.com/ishboogoo/fantasy-code-rpg/issues/3) and [#4](https://github.com/ishboogoo/fantasy-code-rpg/issues/4); follow [docs/CLI_VERIFICATION.md](docs/CLI_VERIFICATION.md) |
 | ✅ Verify Codex sandbox flags | 🟢 | Checked against Codex CLI 0.179.0 `codex exec --help` |
 | ✅ Verify Gemini CLI approval-mode flags | 🟢 | Checked against Gemini CLI 0.74.1 `gemini --help` |
@@ -60,7 +60,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Mass-deletion alarm before Keep | 👺 | A second yes when a battle takes many files away |
 | ✅ Guild pane beside the Claude Code chat | 👺 | Shows the guild; it does not answer heroes |
 | ✅ Private GitHub home, and a failed GitHub check sent back to the hero | 🐗 | [docs/GITHUB_HOME.md](docs/GITHUB_HOME.md) |
-| ✅ Windows desktop app | 🐗 | Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
+| ✅ Windows desktop app | 🐗 | The start page fits at 768×432. Practice uses the start page language, and app notices follow the open guild’s language. Notify-only updates until code-signed. [desktop/README.md](desktop/README.md), [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) |
 | ✅ Comparison test kit: the game against Claude Code alone | 🐗 | [bench/README.md](bench/README.md). No results yet |
 | Audit sampling at T4 | 👺 | 1-in-N victories go to a human judge |
 | Scroll injection defences | 👺 | Treat scroll text as data; T3+ to write lore |

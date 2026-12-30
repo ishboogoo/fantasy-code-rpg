@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { keepBattle } from "../src/battle.ts";
 import { createInstance, savePoint } from "../src/instance.ts";
 import { MassLoss, emptied, groupLosses, isMass, lossesOf } from "../src/losses.ts";
@@ -67,7 +68,12 @@ async function waiting(n: number, work: (dir: string) => void): Promise<{ dir: s
   return { dir, store, world };
 }
 const wreck = (d: string): void => {
-  rmSync(join(d, "docs", "ファイル 0.txt")); rmSync(join(d, "docs", "ファイル 2.txt"));
+  // On Windows, Node 24.12 can leave these names in place after rmSync.
+  for (const i of [0, 2]) {
+    const file = join(d, "docs", `ファイル ${i}.txt`);
+    unlinkSync(file);
+    assert.equal(existsSync(file), false, `fixture should remove ${file}`);
+  }
   writeFileSync(join(d, "src", "ファイル 1.txt"), "");
   mkdirSync(join(d, "attic")); renameSync(join(d, "src", "ファイル 3.txt"), join(d, "attic", "three.txt"));
 };
@@ -92,8 +98,9 @@ test("keeping such work waits for a yes to that very number, and changes nothing
 });
 
 test("ordinary work is kept without another question", async () => {
-  const { dir, store, world } = await waiting(12, (d) => { rmSync(join(d, "docs", "ファイル 0.txt")); writeFileSync(join(d, "new.txt"), "new"); });
+  const { dir, store, world } = await waiting(12, (d) => { unlinkSync(join(d, "docs", "ファイル 0.txt")); writeFileSync(join(d, "new.txt"), "new"); });
   await keepBattle(world, store, "b1", dir);
+  assert.equal(existsSync(join(dir, "docs", "ファイル 0.txt")), false);
   assert.ok(existsSync(join(dir, "new.txt")));
 });
 
@@ -113,7 +120,7 @@ test("the browser gets the list instead of a merge, and a hero can't say yes", a
     assert.equal((await cmd({ cmd: "keep", id: "b1" })).losses?.total, 4);
     assert.equal(store.load().battles[0].review, "pending");
 
-    const cli = new URL("../src/cli.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+    const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
     const run = (env: Record<string, string>, ...a: string[]) => { const r = spawnSync(process.execPath, [cli, "keep", "b1", ...a], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } }); return r.stdout + r.stderr; };
     assert.match(run({}), /--loses 4/);
     assert.match(run({ FCRPG_CHARACTER: "aria" }, "--loses", "4"), /Only the player/);

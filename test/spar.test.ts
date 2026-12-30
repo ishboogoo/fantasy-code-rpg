@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { runShell } from "../src/adapters/adapter.ts";
 import { startPlay } from "../src/play.ts";
 import { PELL, cantSpar, compare, pastMatches, planMatch, readyMatch, runMatch, sparQuests, type MatchPick, type PastCorner } from "../src/spar.ts";
-import { chromeBin, waitFor, withGame } from "./support/browser.ts";
+import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 import { GROUND, guild, hero, posix, starts } from "./support/spar.ts";
 
 test("every sparring quest starts unsolved, the half-right change fails, and the prepared fight ends in a win", async () => {
@@ -120,7 +120,7 @@ test("in the browser game a match starts only for the number of AI runs shown, a
   } finally { server.close(); }
 });
 
-test("a new player walks up to the training dummy and wins a first fight with the keyboard alone", { skip: !chromeBin || !posix }, async () => {
+test("a new player walks up to the training dummy and wins a first fight with the keyboard alone", { skip: skipBrowser }, async () => {
   const { dir } = guild(), server = await startPlay(dir, 0);
   const press = (key: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }))`;
   try {

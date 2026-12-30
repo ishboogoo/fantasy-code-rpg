@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { failCheck, passCheck } from "./support/checks.ts";
+import { ADAPTERS } from "../src/adapters/index.ts";
 import { Store } from "../src/store.ts";
 import { battle } from "../src/battle.ts";
 import type { Character, World } from "../src/types.ts";
@@ -47,20 +49,18 @@ test("a character cannot judge its own battle", async () => {
 test("test-based checks decide correctness without any judge", async () => {
   const { world, store, dir } = setup();
   world.enemies.push({ id: "s1", name: "Slime", kind: "slime", level: 1, description: "", status: "lurking",
-    criteria: [{ id: "ok", description: "passes", check: "true", met: false }, { id: "no", description: "fails", check: "false", met: false }],
+    criteria: [{ id: "ok", description: "passes", check: passCheck, met: false }, { id: "no", description: "fails", check: failCheck, met: false }],
     budget: { gold: 1 } });
   const r = await battle({ world, store, enemyId: "s1", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
-  if (r.verdict.outcome !== "critical") {
-    assert.equal(r.verdict.outcome, "retreat");
-    assert.equal(r.verdict.correctness, 0.5);
-  }
+  assert.equal(r.verdict.outcome, "retreat");
+  assert.equal(r.verdict.correctness, 0.5);
 });
 
 test("the battle log records model, tokens and duration from the mock adapter", async () => {
   const { world, store, dir } = setup();
   world.party[0].model = "mock-hero";
   world.enemies.push({ id: "log1", name: "Slime", kind: "slime", level: 1, description: "", status: "lurking",
-    criteria: [{ id: "ok", description: "passes", check: "true", met: false }], budget: { gold: 1 } });
+    criteria: [{ id: "ok", description: "passes", check: passCheck, met: false }], budget: { gold: 1 } });
   await battle({ world, store, enemyId: "log1", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
   const lines = readFileSync(join(store.chronicleDir, "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
   const end = lines.find((l) => l.type === "battle_end");
@@ -82,7 +82,7 @@ test("the battle log records model, tokens and duration from the mock adapter", 
 test("unknown battle-log fields are omitted rather than written as null or 0", async () => {
   const { world, store, dir } = setup();
   world.enemies.push({ id: "log2", name: "Slime", kind: "slime", level: 1, description: "", status: "lurking",
-    criteria: [{ id: "ok", description: "passes", check: "true", met: false }], budget: { gold: 1 } });
+    criteria: [{ id: "ok", description: "passes", check: passCheck, met: false }], budget: { gold: 1 } });
   await battle({ world, store, enemyId: "log2", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
   const end = readFileSync(join(store.chronicleDir, "log.jsonl"), "utf8").trim().split("\n")
     .map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.type === "battle_end")!;
@@ -119,23 +119,27 @@ test("API adapters record the model the response actually used", async () => {
 test("a failing guard turns the battle into a critical failure", async () => {
   const { world, store, dir } = setup();
   world.enemies.push({ id: "s2", name: "Slime", kind: "slime", level: 1, description: "", status: "lurking",
-    criteria: [{ id: "ok", description: "passes", check: "true", met: false }], guard: "false", budget: { gold: 1 } });
+    criteria: [{ id: "ok", description: "passes", check: passCheck, met: false }], guard: failCheck, budget: { gold: 1 } });
   const r = await battle({ world, store, enemyId: "s2", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
   assert.equal(r.verdict.outcome, "critical");
   assert.equal(r.xpAwarded.hero, 0);
 });
 
-test("losing first doesn't make the win pay more", async () => {
+test("losing first doesn't make the win pay more", async (t) => {
+  // XP rewards speed and thrift. Compare the same performance regardless of earlier mock calls.
+  t.mock.method(ADAPTERS.mock, "run", async () => ({ output: "DONE: ok", turns: 2, costGold: 0.02, costMp: 0 }));
   const win = async (losses: number): Promise<{ xp: number; level: number }> => {
     const { world, store, dir } = setup();
     const quest: World["enemies"][number] = { id: "again", name: "Fix typo", kind: "orc", level: 1, description: "", status: "lurking",
-      criteria: [{ id: "ok", description: "passes", check: "false", met: false }], budget: { gold: 1, maxTurns: 12 } };
+      criteria: [{ id: "ok", description: "passes", check: failCheck, met: false }], budget: { gold: 1, maxTurns: 12 } };
     world.enemies.push(quest);
     const fight = () => battle({ world, store, enemyId: "again", partyIds: ["hero"], judge: { kind: "tests" }, cwd: dir });
     for (let i = 0; i < losses; i++) assert.equal((await fight()).verdict.outcome, "defeat");
-    quest.criteria[0]!.check = "true";
+    quest.criteria[0]!.check = passCheck;
     const r = await fight();
     assert.equal(r.verdict.outcome, "victory");
+    assert.equal(r.turns, 2);
+    assert.equal(r.costGold, 0.02);
     return { xp: r.xpAwarded.hero!, level: quest.level };
   };
   const first = await win(0), third = await win(2);

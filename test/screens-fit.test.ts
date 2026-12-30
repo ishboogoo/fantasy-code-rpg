@@ -7,7 +7,7 @@ import { makeSpell } from "../src/spells.ts";
 import { Store } from "../src/store.ts";
 import { startPlay } from "../src/play.ts";
 import { CheckpointBook } from "../src/commands.ts";
-import { chromeBin, waitFor, withGame } from "./support/browser.ts";
+import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
 /** A guild with four heroes and quests that carry weak and armor lines, for checks on layout. */
 function fullGuild(prefix: string): { dir: string; store: Store } {
@@ -27,7 +27,7 @@ function fullGuild(prefix: string): { dir: string; store: Store } {
   return { dir, store };
 }
 
-test("every screen keeps its windows, buttons and quest names in view, in both languages", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("every screen keeps its windows, buttons and quest names in view, in both languages", { skip: skipBrowser }, async () => {
   const { dir, store } = fullGuild("sp-screens-fit-");
   for (const word of ["pages", "tests", "words"]) makeSpell(store.root, { title: "", plain: "", body: `Only for ${word}.`, changes: `Only for ${word}` }, "feather-step");
   const server = await startPlay(dir, 0);
@@ -74,7 +74,7 @@ test("every screen keeps its windows, buttons and quest names in view, in both l
   }
 });
 
-test("two quick key presses open one screen, and a save point keeps the keyboard on any screen", { skip: !chromeBin || process.platform === "win32" }, async () => {
+test("two quick key presses open one screen, and a save point keeps the keyboard on any screen", { skip: skipBrowser }, async () => {
   const { dir, store } = fullGuild("sp-screens-keys-");
   const server = await startPlay(dir, 0);
   const press = (key: string) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }))`;
