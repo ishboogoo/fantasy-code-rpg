@@ -205,6 +205,8 @@ body.battle-fast .spark { animation-duration: .28s; }
 .kbar { position: absolute; left: 0; top: 0; width: 1152px; height: 32px; z-index: 30; display: flex; justify-content: center; align-items: center; gap: 6px;
         background: linear-gradient(180deg, #15204a 0%, #0a1026 100%); border-bottom: 2px solid #c8a45c; }
 .kbar button { font: inherit; font-size: 13px; background: rgba(10,16,38,.75); color: var(--silver); border: 2px solid #c8a45c; border-radius: 3px; cursor: pointer; padding: 2px 6px; }
+.log-skip { font: inherit; font-size: 16px; line-height: 20px; margin: 4px 0; padding: 2px 8px; background: rgba(10,16,38,.75); color: var(--gold); border: 2px solid #c8a45c; border-radius: 3px; cursor: pointer; }
+.log-skip[disabled] { opacity: .5; cursor: default; }
 .kbar button.sel { color: var(--gold); border-color: var(--gold); background: rgba(21,32,74,.95); }
 .kbar button.waits { color: var(--gold); }
 .kbar button.aside { border-color: #4a5a8a; }

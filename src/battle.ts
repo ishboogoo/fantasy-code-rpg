@@ -34,6 +34,7 @@ import { comboBanner, comboForTurn, comboPrompt, eligibleCombos, scoreAdversaria
 import { CheckpointBook, answerFrom, commandWord, type BattleCommand } from "./commands.ts";
 import { accessoryPrompt, armorLimits, maybeDropRelic, weaponCheck } from "./gear.ts";
 import { fitDiff, reasonsFor } from "./judging.ts";
+import { bringPackages, missingNote } from "./packages.ts";
 import { oldCodeEvidence, oldCodeNote, tryOnOldCode } from "./old-code.ts";
 import { knowledgeOf, summaryStyle, explainAffinity, explainTelegraph, explainStatus, explainCombo, explainCommand, explainCouncil } from "./knowledge.ts";
 import { canSpendOverdrive, chargeForTurn, chargeForWin, councilPincerParty, overdriveOf, spendOverdrive } from "./overdrive.ts";
@@ -241,7 +242,7 @@ export function chooseJudges(world: World, fighters: Character[], spec: JudgeSpe
   return picked;
 }
 
-async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Character[], cwd: string, inst?: InstanceInfo, pages: PageLook[] = [], say: (line: string) => void = () => {}): Promise<Verdict & { costGold: number; awaitingYou: string[] }> {
+async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Character[], cwd: string, inst?: InstanceInfo, pages: PageLook[] = [], say: (line: string) => void = () => {}, missing = ""): Promise<Verdict & { costGold: number; awaitingYou: string[] }> {
   const { world, store, judge, council } = opts;
   // 1. Run it: checks decide whatever they can, before any judge is asked.
   const met = await runChecks(enemy, cwd, inst?.base);
@@ -250,6 +251,7 @@ async function judgeBattle(opts: BattleOptions, enemy: Enemy, fighters: Characte
   // Tests written in this battle are tried on the code from before it: a test that can't fail proves nothing.
   const tries = await tryOnOldCode(enemy, inst, met, () => say("  🧪 Trying the new tests on the old code…"));
   let notes = met.size ? `Tests confirmed: ${[...met].join(", ")}.${oldCodeNote(tries)}` : "";
+  if (missing && enemy.criteria.some((k) => k.check && !k.met && !met.has(k.id))) notes += missing;
   const judgedBy: string[] = enemy.criteria.some((k) => k.check) ? ["tests"] : [];
   let costGold = 0;
   const qualities: number[] = [];
@@ -441,6 +443,22 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   store.log({ type: "battle_start", battle: battleId, enemy: enemy.id, party: party.map((c) => c.id), base: inst?.base ?? null, workdir });
   say(`${enemy.name} appears! (Lv ${enemy.level}, ${enemy.criteria.filter((k) => !k.met).length} HP)`);
   if (inst) say(`💾 Save point ${inst.base.slice(0, 8)} · the party fights in its own copy of the project`);
+  // Installed packages come along, so checks can use them. When that takes long, the player may go on without them.
+  let leftBehind: string[] = [];
+  const leave = join(store.root, "hooks", "leave-packages");
+  rmSync(leave, { force: true });
+  const outfit = async (copy: InstanceInfo): Promise<InstanceInfo> => {
+    const began = Date.now(); let told = copy !== inst;
+    const { brought, left } = await bringPackages(cwd, copy.path, () => { if (copy === inst) say("📦 Bringing the installed packages along…"); }, (files) => {
+      if (existsSync(leave)) throw new Error("the player goes on without them");
+      if (told || Date.now() - began < 15_000) return;
+      told = true; say(`📦 Still bringing them: ${files} files so far. After 3 minutes the battle goes on without them.`); emit({ type: "packages_slow", files });
+    });
+    if (brought.length) copy.packages = brought;
+    if (left.length && copy === inst) { leftBehind = left; say(`⚠ These packages couldn't come along, so a check that needs them will fail: ${left.join(", ")}`); }
+    return copy;
+  };
+  if (inst) await outfit(inst);
   else say("⚠ Not a git project with a commit, so the party works in your folder directly and nothing can be undone.");
   const setup = projectSetup(workdir);
   if (setup.length && !isTrusted(cwd)) say(`🔒 This project brings its own setup for AI apps (${setup.join(", ")}). Heroes don't use it until you trust the project: fcrpg trust, or Settings.`);
@@ -528,7 +546,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
       say(`  ⚡ Rally: 3-API Council Pincer — ${leads.map((c) => c.name).join(", ")}`);
       emit({ type: "overdrive", value: 0, spent: true, heroes: leads.map((c) => c.id) });
       const copies: InstanceInfo[] = [inst];
-      for (let i = 1; i < leads.length; i++) copies.push(await createInstance(cwd, `${battleId}-od${i}`));
+      for (let i = 1; i < leads.length; i++) copies.push(await outfit(await createInstance(cwd, `${battleId}-od${i}`)));
       const goldEach = budgetGold / Math.max(1, leads.length);
       const results = await Promise.all(leads.map(async (c, i) => {
         const where = copies[i];
@@ -564,7 +582,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     if (party.length < 2) throw new Error("Pincer needs two heroes to try two approaches.");
     const [a, b2] = party;
     party.length = 2; // supports sit this one out
-    const instB = await createInstance(cwd, `${battleId}-b`);
+    const instB = await outfit(await createInstance(cwd, `${battleId}-b`));
     say(`  ⚔ Pincer: ${a.name} and ${b2.name} each try their own approach.`);
     const runOne = async (c: Character, where: InstanceInfo, label: string) => {
       const perms = permissionsFor(store.isPaused() ? 0 : c.tier);
@@ -608,7 +626,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     say(`  🏰 Siege: ${assign.map((a) => `${a.hero.name} takes ${a.part.name}`).join(" · ")}`);
     // Copies are made one at a time (git locks), then every part is fought at once.
     const copies: InstanceInfo[] = [];
-    for (let i = 0; i < assign.length; i++) copies.push(await createInstance(cwd, `${battleId}-p${i + 1}`));
+    for (let i = 0; i < assign.length; i++) copies.push(await outfit(await createInstance(cwd, `${battleId}-p${i + 1}`)));
     const goldEach = budgetGold / assign.length;
     const results = await Promise.all(assign.map(async ({ part, hero }, i) => {
       const where = copies[i];
@@ -938,7 +956,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   // Web pages are opened in the player's own browser: a picture for the Treasure Vault, and plain facts for the judges.
   const pages = inst?.savePoints.length ? await lookAtPages({ dir: fightDir, files: (await changes(inst)).files, into: join(store.root, "pages"), name: battleId, online: party.every((c) => permissionsFor(c.tier).network) }) : [];
   for (const l of pages) say(`  🖼 ${l.skipped === "no-browser" ? `No picture of ${l.page}: this computer has no Chrome, Edge, Chromium or Brave.` : l.skipped === "needs-build" ? `No picture of ${l.page}: it only works after its own build step.` : l.skipped ? `No picture of ${l.page}: it couldn't be opened.` : describeLook(l)}`);
-  const verdict = await judgeBattle(opts, enemy, party, fightDir, inst, pages, say);
+  const verdict = await judgeBattle(opts, enemy, party, fightDir, inst, pages, say, inst ? missingNote(cwd, fightDir, leftBehind, inst.path) : "");
   const judgeGold = verdict.costGold; // the referee's fee doesn't count against the party's budget
 
   if (!critical && enemy.guard) {

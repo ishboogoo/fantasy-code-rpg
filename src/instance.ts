@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
 import { runGit } from "./git.ts";
 import { removeOldCode } from "./old-code.ts";
-import { basename, join, posix } from "node:path";
+import { rm } from "node:fs/promises";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { InstanceInfo } from "./types.ts";
@@ -81,9 +82,12 @@ export async function createInstance(projectDir: string, battleId: string, from?
 
 /** Commit whatever changed since the last save point. Returns the new commit, or null if nothing changed. */
 export async function savePoint(inst: InstanceInfo, label: string): Promise<string | null> {
-  const status = await must(inst.path, "status", "--porcelain");
+  // Packages the game brought along stay out, even when a hero's change makes git stop ignoring them.
+  const work = ["."];
+  for (const p of inst.packages ?? []) if ((await git(inst.path, "check-ignore", "-q", "--", p)).code !== 0) work.push(`:(exclude,top,literal)${p}`);
+  const status = await must(inst.path, "status", "--porcelain", "--", ...work);
   if (!status) return null;
-  await must(inst.path, "add", "-A");
+  await must(inst.path, "add", "-A", "--", ...work);
   await must(inst.path, ...GIT_ID, "commit", "-q", "-m", `fcrpg: ${label}`);
   const sha = await must(inst.path, "rev-parse", "HEAD");
   inst.savePoints.push(sha);
@@ -105,7 +109,7 @@ export async function mergeInto(inst: InstanceInfo, part: InstanceInfo, label: s
 /** Roll the instance back to an earlier save point (or the start). Later work is discarded. */
 export async function rollback(inst: InstanceInfo, to: string = inst.base): Promise<void> {
   await must(inst.path, "reset", "-q", "--hard", to);
-  await must(inst.path, "clean", "-qfd");
+  await must(inst.path, "clean", "-qfd", ...(inst.packages ?? []).flatMap((p) => ["-e", `/${p}`]));
   mkdirSync(workFolder(inst), { recursive: true });
   const i = inst.savePoints.indexOf(to);
   inst.savePoints = i >= 0 ? inst.savePoints.slice(0, i + 1) : [];
@@ -155,8 +159,11 @@ export async function keep(projectDir: string, inst: InstanceInfo): Promise<stri
 /** Undo: throw the battle's copy away. Your project never saw the changes. */
 export async function discard(projectDir: string, inst: InstanceInfo, deleteBranch = true): Promise<void> {
   const root = await must(projectDir, "rev-parse", "--show-toplevel");
-  if (existsSync(inst.path)) await removeOldCode(inst);
+  const ours = resolve(dirname(inst.path)) === resolve(instancesHome(root)); // only a folder the game made itself is ever deleted by hand
+  if (ours && existsSync(inst.path)) await removeOldCode(inst);
   await git(root, "worktree", "remove", "--force", inst.path);
+  // On Windows git stops at the first linked package and leaves the folder. Links are removed here, never followed.
+  if (ours) await rm(inst.path, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   await git(root, "worktree", "prune");
   await git(root, "branch", deleteBranch ? "-D" : "-d", inst.branch);
 }

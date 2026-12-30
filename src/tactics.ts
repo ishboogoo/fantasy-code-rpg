@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runShell } from "./adapters/adapter.ts";
-import { runGit } from "./git.ts";
+import { gitTrusted, runGit } from "./git.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
 import { changes, folderIn, namesFrom } from "./instance.ts";
 
@@ -87,7 +87,8 @@ export async function libraScout(enemy: Enemy, cwd: string, inst?: InstanceInfo)
   }
   let typecheck = "skip";
   let tscCode = 0;
-  if (existsSync(join(cwd, "tsconfig.json"))) {
+  // The type check is the project's own program, and you didn't ask for it here, so only in a project you trust.
+  if (existsSync(join(cwd, "tsconfig.json")) && gitTrusted(cwd)) {
     const tsc = await runShell("npx --no-install tsc --noEmit --pretty false", { cwd, timeoutMs: 60_000 });
     tscCode = tsc.code ?? 1;
     typecheck = tscCode === 0 ? "ok" : `fail:${tscCode}`;

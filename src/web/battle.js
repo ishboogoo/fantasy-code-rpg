@@ -204,6 +204,7 @@
     G.cleanup(function () { hint.remove(); });
 
     var b = null; // the battle on screen
+    var skip = null; // the button that goes on without packages
     var VIT_HP = 5;   // a hero's HP: tries left this battle (a Gatekeeper block or an error costs one)
     function say(text, cls) {
       var d = el('div', cls || '', window.tBattle ? tBattle(text) : text);
@@ -408,6 +409,7 @@
 
     var off = G.onEvent(function (e) {
       var live = !e.replay;
+      if (skip) { skip.remove(); skip = null; }
       if (e.type === 'battle_start') {
         b = { id: e.battle, q: e.quest, party: e.party, hp: e.quest.hp, maxHp: e.quest.maxHp, copies: {}, vit: {} };
         G.refresh().then(function () { drawParty(); drawHeroes(); });
@@ -532,13 +534,19 @@
           gold.firstChild.textContent = G.state.treasury.gold;
         });
         if (live && e.review === 'pending') setTimeout(function () { if (G.current() === 'battle') G.go('vault'); }, pace(4200));
+      } else if (e.type === 'packages_slow') {
+        // The choice stands until the next thing happens: by then the packages are there, or left behind.
+        skip = el('button', 'log-skip', t('leavePackages')); skip.type = 'button';
+        skip.addEventListener('click', function () { this.disabled = true; G.cmd('leavePackages').then(function (r) { G.toast(window.tEngine(r.message)); }); });
+        log.appendChild(skip); log.scrollTop = log.scrollHeight;
       } else if (e.type === 'say' && /✖/.test(e.text || '')) {
         say(e.text, 'quiet');
         var m = /^\s*✖/.test(e.text) && b.last; if (m) hurtHero(m, live);
       } else if (e.type === 'say' && /Treasure Vault|thrown away|Not a git|📖|🤝/.test(e.text || '')) {
         say(e.text, 'quiet');
-      } else if (e.type === 'say' && /^🧪/.test(e.text || '')) {
-        say('🧪 ' + window.tEngine(e.text.replace(/^🧪\s*/, '')), 'quiet');
+      } else if (e.type === 'say' && /^(🧪|📦 Bringing|📦 Still|⚠ These packages)/.test(e.text || '')) {
+        var sign = e.text.split(' ')[0];
+        say(sign + ' ' + window.tEngine(e.text.slice(sign.length + 1)), 'quiet');
       }
       if (e.type === 'turn') b.last = e.hero;
     }, true);

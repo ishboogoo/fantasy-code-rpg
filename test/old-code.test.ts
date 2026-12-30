@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { ADAPTERS } from "../src/adapters/index.ts";
 import { battle } from "../src/battle.ts";
 import { isTestFile } from "../src/check-ground.ts";
-import { discard } from "../src/instance.ts";
+import { discard, instancesHome } from "../src/instance.ts";
 import { oldCodeEvidence, oldCodeFolder, oldCodeNote, tryOnOldCode } from "../src/old-code.ts";
 import { Store } from "../src/store.ts";
 import type { Enemy, InstanceInfo } from "../src/types.ts";
@@ -120,23 +120,28 @@ test("no remark when the answer couldn't be trusted", async () => {
   const stale = copy({ "sum.cjs": OLD, ".gitignore": IGNORE }, { "sum.cjs": NEW, "test/sum.t.cjs": "if (require('../dist/sum.cjs').add(2, 2) !== 4) process.exit(1);" });
   put(stale, "dist/sum.cjs", NEW);
   assert.deepEqual(await tryOnOldCode(quest(), stale.inst, met), []);
-  // A package that Python installed from the battle's own folder would run the new code.
-  const linked = withTool();
-  put(linked, "node_modules/tool/index.js", "1"); put(linked, ".venv/lib/site-packages/app.pth", linked.path);
-  assert.deepEqual(await tryOnOldCode(quest(), linked.inst, met), []);
-  for (const c of [stale, linked]) untouched(c, listed(c));
+  untouched(stale, listed(stale));
+});
+
+test("a package that leads back to the battle's folder leads to the throwaway copy instead", { skip: process.platform === "win32" }, async () => {
+  const c = copy({ "sum.cjs": OLD, ".gitignore": IGNORE }, { "sum.cjs": NEW, "test/sum.t.cjs": "if (require('app').add(2, 2) !== 4) process.exit(1);" });
+  mkdirSync(join(c.path, "node_modules")); symlinkSync(join(c.path, "sum.cjs"), join(c.path, "node_modules", "app.js"));
+  const before = listed(c);
+  assert.deepEqual((await tryOnOldCode(quest(), c.inst, met)).map((t) => t.passesOnOldCode), [false], "the old code was tried, not the new");
+  untouched(c, before);
 });
 
 test("a copy left by a game that was closed is replaced, and goes when the battle's copy goes", async () => {
+  process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-old-i-"));
   const c = copy({ "sum.cjs": OLD }, { "sum.cjs": NEW, "test/sum.t.cjs": GOOD });
-  const battle = { ...c.inst, branch: "fcrpg/x", path: join(dirname(c.path), "battle") };
+  const battle = { ...c.inst, branch: "fcrpg/x", path: join(instancesHome(c.git("rev-parse", "--show-toplevel")), "battle") };
   c.git("worktree", "add", "-q", "-b", battle.branch, battle.path, c.head);
   c.git("worktree", "add", "-q", "--detach", oldCodeFolder(battle), c.inst.base);
   assert.equal((await tryOnOldCode(quest(), battle, met))[0]!.passesOnOldCode, false);
   assert.equal(existsSync(oldCodeFolder(battle)), false);
   c.git("worktree", "add", "-q", "--detach", oldCodeFolder(battle), c.inst.base);
   await discard(c.path, battle);
-  assert.deepEqual(readdirSync(dirname(c.path)), ["copy"]);
+  assert.deepEqual(readdirSync(dirname(battle.path)), []);
   assert.equal(c.git("worktree", "list").split("\n").length, 1);
 });
 

@@ -5,13 +5,13 @@
 // rebuilt pass on the old code by design. It happens in a copy of its own that is thrown away afterwards,
 // so nothing it does can reach the battle's work. Whenever anything goes wrong, there is simply no remark.
 
-import { constants, existsSync } from "node:fs";
-import { cp, readFile, readlink, rm } from "node:fs/promises";
-import { basename, isAbsolute, join, relative } from "node:path";
+import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { runShell } from "./adapters/adapter.ts";
 import { isTestFile } from "./check-ground.ts";
 import { runGit } from "./git.ts";
 import { namesFrom, workFolder } from "./instance.ts";
+import { copyTree, ignoredIn } from "./packages.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
 
 export interface OldCodeTry { check: string; tests: string[]; passesOnOldCode: boolean }
@@ -21,9 +21,6 @@ const WORDS_ONLY = /\.(md|mdx|txt|rst|adoc)$|(^|\/)(LICENSE|CHANGELOG|\.gitignor
 const MAX_CHECKS = 3;
 /** What git ignores but a check needs: installed packages and settings. Anything else there (dist/, say) was built from the new code. */
 const NEEDED = /^(node_modules|\.venv|venv|vendor|\.yarn|\.pnp\..+|\.env.*)$/;
-/** Where Python notes the folder a project was installed from. */
-const PYTHON_LINK = /\.(pth|egg-link)$|^__editable__.*\.py$/;
-
 /** The folder the old code is tried in: beside the battle's own copy. */
 export const oldCodeFolder = (inst: InstanceInfo): string => `${inst.path}-old`;
 
@@ -62,9 +59,7 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
     await removeOldCode(inst); // left by a game that was closed in the middle of this
     made = true;
     await git(inst.path, "worktree", "add", "-q", "--detach", at, head);
-    const ignored = (await git(inst.path, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")).split("\0").filter(Boolean);
-    const filter = async (from: string) => { left(); return !from.endsWith(".cache") && !(await leadsBack(from, inst.path)); };
-    for (const f of ignored) if (NEEDED.test(basename(f))) await cp(join(inst.path, f), join(at, f), { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE, filter });
+    for (const f of await ignoredIn(inst.path, NEEDED)) await copyTree(f, inst.path, at, () => { left(); });
 
     const run = async (check: string) => {
       const r = await runShell(check, { cwd: workFolder({ path: at, folder: inst.folder }), timeoutMs: left(), env: { ...process.env, FCRPG_BASE: inst.base } });
@@ -85,15 +80,6 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
   } finally {
     if (made) await removeOldCode(inst);
   }
-}
-
-/** An installed package can point at the battle's own folder (a linked package, say). The try would then run the new code and call it old, so it stops. */
-async function leadsBack(file: string, battle: string): Promise<boolean> {
-  let to = "";
-  try { to = await readlink(file); } catch { /* not a link */ }
-  const inside = to ? isAbsolute(to) && !relative(battle, to).startsWith("..") && !isAbsolute(relative(battle, to)) : PYTHON_LINK.test(basename(file)) && (await readFile(file, "utf8")).includes(battle);
-  if (inside) throw new Error("an installed package leads back to the battle's own code");
-  return false;
 }
 
 const some = (files: string[]): string => files.slice(0, 3).join(", ") + (files.length > 3 ? ` and ${files.length - 3} more` : "");
