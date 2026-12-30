@@ -358,7 +358,7 @@
   var NAV = [
     { id: 'town', scenes: ['town'] },
     { id: 'board', scenes: ['board', 'counter', 'warroom'] },
-    { id: 'party', scenes: ['party', 'card', 'gear', 'tavern'] },
+    { id: 'party', scenes: ['party', 'card', 'gear', 'tavern', 'table'] },
     { id: 'battle', scenes: ['battle'], when: function () { return G.state.fighting; } },
     { id: 'vault', scenes: ['vault'] },
     { id: 'worldmap', scenes: ['worldmap'] },

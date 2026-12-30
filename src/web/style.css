@@ -28,6 +28,57 @@ canvas.px, img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
 #rain { position: absolute; left: 0; top: 0; width: 1152px; height: 648px; opacity: .28; pointer-events: none; }
 #scene { position: absolute; inset: 0; }
 body.kbar-on #scene { top: 32px; height: 592px; }
+.table-open { align-self: flex-start; }
+.scroll > .table-open { float: right; margin: 2px; }
+.table-notice:empty { display: none; }
+.rt { display: flex; flex-direction: column; gap: 10px; }
+.rt-head, .rt-row, .rt-seats { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.rt-head { flex-direction: row; }
+.rt-head .h1, .rt-head .quiet { white-space: nowrap; }
+.rt-title { flex: 1; color: var(--gold); font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-btn { font: inherit; background: var(--night0); color: var(--cream); border: 2px solid #63729a; padding: 4px 10px; cursor: pointer; }
+.rt-btn:hover, .rt-btn[aria-pressed=true] { color: var(--gold); background: #203675; border-color: var(--gold); }
+.rt-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.rt-btn:disabled { opacity: .65; }
+.rt-main { border-color: var(--gold); color: var(--gold); background: #1b3269; }
+.rt-main::before { content: '▶ '; }
+.rt-link { color: var(--silver); background: transparent; border: none; padding: 3px; text-decoration: underline; text-underline-offset: 4px; }
+.rt-seats { justify-content: space-around; gap: 7px; padding: 4px 0; }
+.rt-seat { flex: 1; padding: 6px 0 2px; min-width: 0; line-height: 24px; }
+.rt-seat .portrait { display: block; width: 56px; height: 56px; margin: 0 auto 5px; box-shadow: none; }
+.rt .quiet { font-size: 15px; line-height: 21px; }
+.rt-left textarea { height: 79px; flex: none; }
+.rt-row select { min-width: 0; padding: 3px 6px; }
+.rt-lines, .rt-voice { min-height: 0; flex: 1; padding: 4px; }
+.rt-voice { background: #09132f; border-left: 3px solid var(--gold); padding: 9px 12px; }
+.rt-question { font-size: 18px; line-height: 26px; margin-bottom: 3px; }
+.rt-follow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #92e5cc; font-size: 15px; line-height: 20px; }
+.rt-entry, .rt-plan { display: block; background: var(--night0); border: 2px solid #3c507d; padding: 7px 12px; margin-bottom: 8px; width: 100%; text-align: left; }
+.rt-plan .quiet { display: block; margin-top: 4px; }
+.rt-entry.pinned { border-color: #78d9c2; }
+.rt-entry.pinned .gold { color: #92e5cc; }
+.rt-entry.earlier { color: var(--silver); }
+.rt-entry .rt-row { margin-bottom: 4px; justify-content: flex-end; }
+.rt-entry .gold { margin-right: auto; }
+.rt-entry .rt-btn { padding: 0 8px; }
+.rt-message { white-space: pre-wrap; }
+.rt-sharing .rt-follow { display: none; }
+.rt-empty { color: var(--silver); border-left: 3px solid var(--gold); padding: 6px 10px; }
+.rt-left > label input { margin-top: 5px; }
+.rt-left > .rt-link { align-self: flex-start; }
+.advisor { overflow-wrap: anywhere; }
+.advisor textarea { height: 84px; flex: none; }
+.advisor-hero, .advisor-note { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; margin-bottom: 6px; padding: 7px 10px; }
+.advisor-hero .portrait { width: 48px; height: 48px; flex: none; }
+.advisor-note { cursor: pointer; background: #09132f; border-left: 3px solid #63729a; }
+.advisor-note:has(:checked) { border-color: #92e5cc; color: #92e5cc; }
+.advisor-note input { width: 22px; height: 22px; accent-color: var(--gold); flex: none; }
+.advisor-rates label { flex: 1; min-width: 0; color: var(--gold); }
+.advisor-rates input, .advisor-rates select { margin-top: 4px; height: 40px; }
+.advisor-reserve { color: #92e5cc; margin: 12px 0; padding: 8px; background: #09132f; }
+.advisor-reserve ~ .quiet { margin-top: 12px; }
+.rt-entry .rt-row .rt-btn { flex: none; }
+.rt-entry { overflow-wrap: anywhere; }
 .quest-brief { margin: 8px 0; padding: 4px 10px; border-left: 3px solid var(--gold); background: #0a132b; overflow-wrap: anywhere; }
 .quest-brief summary { cursor: pointer; }
 .quest-brief summary:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }

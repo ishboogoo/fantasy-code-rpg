@@ -481,6 +481,13 @@
     var left = G.win(12, 140, 540, 496); left.style.display = 'flex'; left.style.flexDirection = 'column'; left.style.gap = '10px';
     left.appendChild(el('div', 'label', t('yourRequest')));
     var ta = el('textarea'); ta.rows = 6; ta.setAttribute('aria-label', t('yourRequest')); left.appendChild(ta);
+    if (params.draft) ta.value = params.draft;
+    var tableLink = smallButton(t('table.open'), function () {
+      G.go('table', { from: 'counter', plan: params.plan, request: ta.value });
+    }, 'note-btn table-open');
+    left.appendChild(tableLink);
+    var notice = el('div', 'quiet table-notice', params.plan ? t('table.sendNote') : '');
+    left.appendChild(notice);
     var sendBox = el('div'); left.appendChild(sendBox);
     var right = G.win(568, 140, 572, 496, 'scroll');
 
@@ -514,14 +521,18 @@
       { label: t('send'), action: function () {
         if (!ta.value.trim()) { ta.focus(); return; }
         line.textContent = t('clerkWorking');
-        G.cmd('request', { text: ta.value }).then(function (r) {
+        if (sending) return;
+        sending = true;
+        G.cmd('request', { text: ta.value, plan: params.plan }).then(function (r) {
+          params.plan = null; notice.textContent = ''; sending = false;
           ta.value = ''; return G.refresh().then(function () {
             var q = G.quest(r.quest); line.textContent = q.questions.length ? t('clerkQuestions') : t('clerkDone'); showQuest(q);
           });
-        }).catch(function () { line.textContent = t('clerkHello'); });
+        }).catch(function () { sending = false; line.textContent = t('clerkHello'); });
       } },
       { label: t('toTown'), action: function () { G.go('town'); } },
     ], { small: true, row: true });
+    var sending = false;
     if (params.id && G.quest(params.id)) showQuest(G.quest(params.id)); else showOpen();
     ta.focus();
   };
@@ -627,6 +638,7 @@
       if (row.state === 'ready' || row.state === 'approval') action('warroom', function () { G.go('warroom', { id: row.id }); });
       if (!queue.busy && ['ready', 'blocked', 'questions', 'approval'].indexOf(row.state) >= 0)
         action('queue.edit', function () { edit(row); }, 'queue-edit');
+      action('table.open', function () { G.go('table', { from: 'queue', id: row.id }); }, 'queue-table');
       panel.appendChild(el('div', 'queue-label', t('queue.inputs')));
       if (!row.requires.length) panel.appendChild(el('div', 'quiet', t('queue.independent')));
       row.requires.forEach(function (id) {
@@ -1224,6 +1236,7 @@
   S.tavern = function (params) {
     paintBackdrop('tavern');
     var list = G.win(12, 8, 560, 576, 'scroll');
+    list.appendChild(smallButton(t('table.open'), function () { G.go('table', { from: 'tavern' }); }, 'note-btn table-open'));
     list.appendChild(el('div', 'h1', t('tavern')));
     if (!G.state.party.length) list.appendChild(el('div', 'quiet', t('tavernEmpty')));
     if (G.state.party.length) list.appendChild(el('div', 'quiet', t('cardHint')));

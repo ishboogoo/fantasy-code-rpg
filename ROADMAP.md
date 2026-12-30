@@ -50,6 +50,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 
 | Quest | Size | Notes |
 |---|---|---|
+| **Tavern Round Table** | 🐗 | In local review. Offline planning, private notebooks, optional text-only specialist invitations, per-question sharing and Gold controls, and an editable handoff to the Counter. Local stand-ins cover the invitation flow. Live provider trials, diagrams and guides for outside tasks are pending. |
 | ✅ **Walk around Guild Town** (headline of 0.3): your party leader is a sprite you walk through town Chrono Trigger-style, the party follows, doors open as you walk in; arrows, WASD, mouse-click to walk there. The building cursor stays as the accessible shortcut | 🐲 | Asked for by the maintainer after the first real playthrough |
 | **Chronicle MCP server** | 🐗 | Read-only `party_status` for one quest is in local review. Provider setup, lore and scroll tools remain future work. |
 | ✅ Codex and Gemini gatekeepers via their hook systems | 🐗 | `src/hooks.ts`. Verify on real installs (see VERIFY notes) |

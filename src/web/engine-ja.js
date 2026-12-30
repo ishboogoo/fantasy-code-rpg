@@ -4,6 +4,18 @@
 (function () {
   // [English, Japanese]. In the English, {x} is any run of words kept as it is; the Japanese puts it where it belongs.
   var SAYS = [
+    ['This plan changed. Reload the notebook before trying again.', '計画が更新されました。ノートを読み込み直してください。'],
+    ['Choose an available text-only specialist in a trusted guild.', '信頼済みで稼働中のギルドから、相談できるテキスト専用の仲間を選んでください。'],
+    ['Check the question, the selected notes and the reply length.', '質問、選んだメモ（20件、合計4000文字まで）、返答上限を確認してください。'],
+    ['Enter both token prices and a plan limit in Gold.', '入出力の単価と計画の上限をゴールドで入力してください。'],
+    ['This invitation exceeds the plan limit or the guild treasury.', '計画の上限またはギルドの残高を超えています。'],
+    ['Invitation expired or changed. Review it again.', '招待の期限が切れたか内容が変わりました。もう一度確認してください。'],
+    ['Only the player can use the notebook.', 'ノートを使えるのはプレイヤーだけです。'],
+    ['Cannot read this notebook.', 'ノートを読み込めません。'],
+    ['Check the length and type of the note.', 'メモの長さと種類を確認してください。'],
+    ['Pin a note before preparing a draft.', '下書きを作る前にメモをピン留めしてください。'],
+    ['The draft is too long. Unpin a few notes first.', '下書きが長すぎます。ピンをいくつか外してください。'],
+    ['Notebook full. Remove a plan to make room.', 'ノートがいっぱいです。不要な計画を削除してください。'],
     // The result of a battle
     ['Tests confirmed: {a}.', 'チェックで確認済み：{a}。'],
     ['No judge is free (heroes never grade their own work), so you decide {a}.', '手の空いた審判がいないため（自分の仕事は自分で採点しません）、{a}はあなたが判断します。'],

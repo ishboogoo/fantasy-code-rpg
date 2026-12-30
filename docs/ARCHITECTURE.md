@@ -117,6 +117,26 @@ The Chronicle is just files in `.fcrpg/chronicle/`. That's deliberate:
 - The engine budgets 12,000 UTF-16 code units for a brief before adapter options. This leaves room for Windows command lines. Long optional sections carry an omission marker. Oversized required instructions are rejected. No model call is needed to summarize a turn.
 - Rewind removes later claims and rechecks the restored copy. Alternate selection switches to its own check results. A replacement draft gets a fresh debrief. Pending skills and lessons take effect on Keep of that draft, and are dropped on Undo or selection of the other approach. A battle with no pending review still debriefs immediately.
 
+### The Tavern Round Table
+
+The Tavern, Guild Counter and Quest Queue open the same optional planning scene. The Counter still takes a request directly. Five offline practice companions offer questions by role and topic, with editable suggestions and a local explanation level. No party, model, command, project scan or payment is needed. Players can select a brief for another specialist and paste outside advice back themselves.
+
+`src/notebook.ts` keeps versioned plans in the player's configuration directory. Personal ideas are available across guilds on that profile, including a temporary practice guild. The regular guild notebook uses the real project path and guild ID together. A discussion started from the queue copies just the quest ID and name on creation. It changes no dependencies, work or approvals. Added turns persist. Unsubmitted text is temporary. Keep the profile private. Notes are local plaintext.
+
+Only explicit player commands behind the game key access the notebook. The normal state, guild pane, hero brief and Chronicle never load it. A directory lock and atomic replacement serialize edits across windows and projects. Stale revisions are rejected. A revision keeps the old history and requires a fresh pin. Reload picks up another window's changes.
+
+Review handoff includes only pinned entries in conversation order. A proposed check is plain text. Shorten an oversized draft explicitly. The player can open it at the Counter and edit the exact request. Send checks the plan revision again under the project writer before the ordinary Clerk and Council flow. That flow can use configured AI. It creates a new quest and all normal costs and review rules apply. No automatic dispatch.
+
+#### Inviting a specialist
+
+In a regular guild, open a plan and choose **Invite a specialist**. Pick one available API hero, enter a question and check any current notes or previous replies to include. Even pinned notes start unchecked. Choose the explanation level at the table. Fill in your prices in Gold per million tokens, a total limit for the plan and a reply length. **Review invitation** shows the exact message, recipient, model and reservation. Only **Send once** contacts the service. The manual copy and paste path remains available, including in Practice.
+
+`src/consult.ts` allows text-only heroes with a recognized API connection and its matching configured key, or a keyless OpenAI-compatible server at `http://127.0.0.1:PORT/v1`. A local proxy could forward requests elsewhere. Trust the service before sending. The player supplies prices and can explicitly enter zero for a free local service. The role, language and detail instructions accompany the question and selected text. No automatic history, plan title, files, tools, lore, project path or other heroes travel with it. Nothing invites another hero automatically.
+
+The server keeps single-use previews for up to five minutes. On send it checks the current notebook revision, recipient, connection, account, price estimate and limits again under the project and notebook writers. It saves a private pending receipt and reserves Gold before requesting a single capped response. Redirects and automatic retries are disabled. Treat advice as untrusted plain text. The notebook stores the question, selected entry IDs, recipient, estimate or metered charge and any complete reply. Only a separate pin adds text to a handoff.
+
+The plan limit counts prior charges and outstanding reservations across the plan, even if a player switches guilds with a personal idea. The current guild also needs enough Gold. The reservation estimates one input token per UTF-8 byte plus 512 for framing and the full reply allowance. Reported token counts settle the amount at the entered rates, including an overage. If usage is unknown the reservation remains. A crash between the two file saves may leave an unsettled receipt. Check the provider's records before considering another invitation. The limit controls in-game dispatch and cannot guarantee a provider invoice.
+
 ### Quest Queue
 
 Choose **Quest Queue** on the Quest Board or press **Q** there. Select a quest and **Edit prerequisites** to link it to earlier work. The list includes all quests and puts ready work first in board order. Refresh to pick up changes from another session. Review opens the selected draft in the Vault. The player decides when to depart. The queue never schedules background calls or accepts work.

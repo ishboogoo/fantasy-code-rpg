@@ -26,6 +26,8 @@ import {
 } from "./spells.ts";
 import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, sharingOpen, shelfCopy, shelfOnline } from "./shelf.ts";
 import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
+import { notebook } from "./notebook.ts";
+import { consultations } from "./consult.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainCombo, explainGear, knowledgeBanner, knowledgeOf } from "./knowledge.ts";
 import { overdriveOf } from "./overdrive.ts";
@@ -244,6 +246,7 @@ export interface PlayServer { url: string; close(): void }
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
   const store = new Store(projectDir);
+  const tavern = consultations(projectDir, store);
   /** Signing in to GitHub, one at a time. The page asks how it goes. */
   let signing: ReturnType<typeof signIn> | undefined;
   /** What GitHub's checks said last. Followed for a while after an upload, because they take minutes. */
@@ -426,7 +429,23 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { message: done ? `${q.name} is marked done.` : `${q.name} was dropped.` };
       });
       case "answer": return change(async (w) => { answer(quest(w), String(b.text ?? "").slice(0, 2000)); return { message: "Noted." }; });
+      case "advisors": return tavern.roster(store.load(), b);
+      case "consultPreview": return tavern.review(store.load(), b);
+      case "consultSend": return change(async w => {
+        if (sparring) throw new Error("A match is already on.");
+        return tavern.send(w, b.ticket);
+      });
+      case "notebook": {
+        const world = store.load();
+        return notebook(projectDir, world, b, playLanguage(world));
+      }
       case "request": return change(async (w) => {
+        if (b.plan) {
+          // Recheck the revision after claiming the writer, before asking the Clerk.
+          const plan = b.plan as Record<string, unknown>;
+          notebook(projectDir, w, { ...plan, action: "draft" }, playLanguage(w));
+          if (typeof b.text !== "string" || b.text.length > 4000) throw new Error("The draft is too long. Unpin a few notes first.");
+        }
         const text = String(b.text ?? "").trim().slice(0, 4000);
         if (!text) throw new Error("Tell the Clerk what you want first.");
         const r = await request(w, store, council, text, projectDir);

@@ -17,21 +17,23 @@ function cost(inTok: number, outTok: number, [pin, pout]: [number, number]): num
 
 export const anthropicApi: Adapter = {
   kind: "anthropic-api",
-  enforcement: "Text only — no file or shell access at any tier (yet)",
+  enforcement: "Text only — no file or shell access. Tavern requests cap reply tokens, not provider billing.",
   async run(req): Promise<AdapterResult> {
     const key = process.env.ANTHROPIC_API_KEY;
     if (!key) return { output: "", costGold: 0, costMp: 0, turns: 0, error: "ANTHROPIC_API_KEY is not set" };
     const res = await fetch("https://api.anthropic.com/v1/messages", {
+      ...(req.tavernTokens ? { signal: AbortSignal.timeout(45000), redirect: "error" } as const : {}),
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
         model: req.character.model ?? "claude-sonnet-5-5",
-        max_tokens: 4096,
+        max_tokens: req.tavernTokens ?? 4096,
         messages: [{ role: "user", content: req.prompt }],
       }),
     });
     const j = await res.json() as {
       content?: Array<{ type: string; text?: string }>;
+      stop_reason?: string;
       usage?: { input_tokens: number; output_tokens: number };
       model?: string;
       error?: { message: string };
@@ -42,6 +44,8 @@ export const anthropicApi: Adapter = {
     const input = u?.input_tokens, output = u?.output_tokens;
     return {
       output: text,
+      ...(req.tavernTokens && (j.stop_reason !== "end_turn" || j.content?.some(b => b.type !== "text"))
+        ? { error: "Incomplete Tavern reply." } : {}),
       costGold: cost(input ?? 0, output ?? 0, prices(req, 3, 15)),
       costMp: 0,
       turns: 1,
@@ -54,7 +58,7 @@ export const anthropicApi: Adapter = {
 /** Anything that speaks /chat/completions: OpenAI, OpenRouter, LiteLLM proxy, Ollama, vLLM… */
 export const openaiCompatible: Adapter = {
   kind: "openai-compatible",
-  enforcement: "Text only — no file or shell access at any tier (yet)",
+  enforcement: "Text only — no file or shell access. Tavern requests cap reply tokens, not provider billing.",
   async run(req): Promise<AdapterResult> {
     const cfg = req.character.adapterConfig ?? {};
     const standard = "https://api.openai.com/v1";
@@ -65,12 +69,16 @@ export const openaiCompatible: Adapter = {
     const key = keyName && process.env[keyName];
     if (cfg.keyEnv && !key) return { output: "", costGold: 0, costMp: 0, turns: 0, error: "The selected API key is not set." };
     const res = await fetch(`${base}/chat/completions`, {
+      ...(req.tavernTokens ? { signal: AbortSignal.timeout(45000), redirect: "error" } as const : {}),
       method: "POST",
       headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
-      body: JSON.stringify({ model: req.character.model, messages: [{ role: "user", content: req.prompt }] }),
+      body: JSON.stringify({
+        model: req.character.model, messages: [{ role: "user", content: req.prompt }],
+        ...(req.tavernTokens ? { [base === standard ? "max_completion_tokens" : "max_tokens"]: req.tavernTokens } : {}),
+      }),
     });
     const j = await res.json() as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ finish_reason?: string; message?: { content?: string; tool_calls?: unknown; function_call?: unknown } }>;
       usage?: { prompt_tokens: number; completion_tokens: number };
       model?: string;
       error?: { message: string };
@@ -80,6 +88,8 @@ export const openaiCompatible: Adapter = {
     const input = u?.prompt_tokens, output = u?.completion_tokens;
     return {
       output: j.choices?.[0]?.message?.content ?? "",
+      ...(req.tavernTokens && (j.choices?.length !== 1 || j.choices[0].finish_reason !== "stop" ||
+        j.choices[0].message?.tool_calls || j.choices[0].message?.function_call) ? { error: "Incomplete Tavern reply." } : {}),
       costGold: cost(input ?? 0, output ?? 0, prices(req, 0, 0)),
       costMp: 0,
       turns: 1,
