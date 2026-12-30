@@ -74,6 +74,28 @@ test("every screen keeps its windows, buttons and quest names in view, in both l
   }
 });
 
+test("S opens the party from every screen, and S again goes back", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const server = await startPlay(fullGuild("sp-screens-s-").dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const press = (key: string) => evalPage(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }))`);
+      const at = async (name: string, from: string) => waitFor(async () => (await evalPage("G.current()")) === name, 5000, `${name} after ${from}`);
+      for (const scene of ["counter", "board", "warroom", "vault", "tavern", "card", "gear", "library", "spar", "settings", "forge", "home", "worldmap", "trophies", "raids", "battle"]) {
+        await evalPage(`G.go('${scene}', ${JSON.stringify(scene === "card" || scene === "gear" ? { id: "aria" } : {})})`);
+        await press("s"); await at("party", scene);
+        await waitFor(async () => Boolean(await evalPage("document.querySelector('.party-list')")), 5000, "the party's list");
+        await press("s"); await at(scene, "party");
+      }
+      // On the title screen and in town, W and S belong to the cursor and the walk.
+      for (const scene of ["title", "town"]) {
+        await evalPage(`G.go('${scene}')`); await press("s");
+        await new Promise((r) => setTimeout(r, 200));
+        assert.equal(await evalPage("G.current()"), scene);
+      }
+    });
+  } finally { server.close(); }
+});
+
 test("two quick key presses open one screen, and a save point keeps the keyboard on any screen", { skip: !chromeBin || process.platform === "win32" }, async () => {
   const { dir, store } = fullGuild("sp-screens-keys-");
   const server = await startPlay(dir, 0);
