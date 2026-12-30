@@ -146,7 +146,7 @@ The browser game plays with the keyboard, like an old console RPG. The mouse wor
 
 ## Code signing policy
 
-See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided by SignPath.io, certificate by SignPath Foundation — not in place yet; the Windows app is unsigned.
+The Windows app is not signed yet, so Windows may warn before it opens the installer. The plan, and what the app contacts, are in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ## Status and safety
 
