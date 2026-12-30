@@ -242,7 +242,8 @@ export async function sendHome(dir: string, url: string, looked = false, run: Ru
   if (warn.length && !looked) return { state: "look", files: w.files, url: remote, message: `Nothing was sent yet. ${warn.join(" ")}` };
   await push(cwd, run);
   const loose = listed(await run("git", ["status", "--porcelain", "-z"], at)).length;
-  return { state: "sent", url: remote, message: `GitHub has your latest save point.${loose ? ` ${loose} changed file${loose === 1 ? " is" : "s are"} not in a save point yet, so ${loose === 1 ? "it stays" : "they stay"} here.` : ""}` };
+  const left = !loose ? "" : loose === 1 ? " 1 changed file is not in a save point yet, so it stays here." : ` ${loose} changed files are not in a save point yet, so they stay here.`;
+  return { state: "sent", url: remote, message: `GitHub has your latest save point.${left}` };
 }
 
 export interface SignIn { code?: string; done?: boolean; failed?: string }
