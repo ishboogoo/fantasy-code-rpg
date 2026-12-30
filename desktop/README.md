@@ -41,13 +41,17 @@ The first time an unsigned installer is opened, Windows may say **"Windows prote
 
 ## Working on it
 
+Use the Node version in `desktop/package.json` under `bundledNode` for desktop builds and tests. Install the root dependencies first with `npm ci`. The build tools require a newer Node patch than the game's minimum.
+
 ```bash
 cd desktop
-npm install
+npm ci
 npm start          # runs the game from ../src with your own Node
 npm test
 node test/app/measure.mjs --runs 3   # size, speed and memory
 ```
+
+The desktop overrides keep the build tools compatible. Keep `node-gyp` and `tar` together because the streaming extraction API changed in tar 8. Only the tools requesting minimatch 9 or 10 move to 11. Older consumers still call minimatch as a function. When updating the builder, run `npm ls node-gyp tar minimatch` and `npm test` here, then build the installer before retiring the overrides.
 
 `npm run prepare-game && npm run dist -- --win nsis --x64` builds the installer on Windows, with the Node version named in `package.json` (`bundledNode`). To move to a newer Node, change it there and in `.github/workflows/desktop.yml`.
 
