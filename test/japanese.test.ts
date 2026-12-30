@@ -20,11 +20,8 @@ const English = /[A-Za-z]{4,}/;
 
 test("every sentence we translate is one the game still says", () => {
   const engine = readdirSync(SRC).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(SRC, f), "utf8")).join("\n").replace(/\\"/g, '"').replace(/\\`/g, "`");
-  // The remark about new tests on the old code comes with the pull request that adds it.
-  const coming = /^The checks also pass on the old code/;
   const gone: string[] = [];
   for (const [text] of ja.ENGINE_SAYS as Array<[string, string]>) {
-    if (coming.test(text)) continue;
     const parts = text.replace(/(Not yet trusted to|unequips) .*/, "$1").split(/\{\w\}/).map((s) => s.trim().replace(/[.]$/, "")).filter((s) => s.length > 2);
     for (const p of parts) if (!engine.includes(p)) gone.push(`"${p}" (from "${text}")`);
   }
@@ -43,6 +40,7 @@ test("a result, a setup card and a short message read as Japanese", () => {
   assert.equal(ja.tEngine("Say what went wrong."), "何が起きたか書いてください。");
   assert.equal(ja.tEngine("Counted as a lost battle for Trap Sense."), "「Trap Sense」の負けとして数えました。");
   assert.equal(ja.tEngine("Sharing isn't open yet."), "共有はまだ開いていません。");
+  assert.equal(ja.tEngine("Trying the new tests on the old code…"), "新しいテストを、変更前のコードで試しています…");
   assert.equal(en.tEngine("Tests confirmed: c1."), "Tests confirmed: c1.");
 });
 

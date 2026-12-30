@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ADAPTERS } from "../src/adapters/index.ts";
 import { battle } from "../src/battle.ts";
 import { isTestFile } from "../src/check-ground.ts";
-import { oldCodeEvidence, oldCodeNote, tryOnOldCode } from "../src/old-code.ts";
+import { discard } from "../src/instance.ts";
+import { oldCodeEvidence, oldCodeFolder, oldCodeNote, tryOnOldCode } from "../src/old-code.ts";
 import { Store } from "../src/store.ts";
 import type { Enemy, InstanceInfo } from "../src/types.ts";
 
@@ -18,7 +19,7 @@ const quest = (check = CHECK) => ({ id: "q1", name: "x", criteria: [{ id: "works
 
 /** A battle's copy: `before` is the project, `work` is what the hero did to it (null deletes a file). */
 function copy(before: Record<string, string>, work: Record<string, string | null>) {
-  const path = mkdtempSync(join(tmpdir(), "sp-old-"));
+  const path = join(mkdtempSync(join(tmpdir(), "sp-old-")), "copy"); mkdirSync(path);
   const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: path, encoding: "utf8" }).trim();
   const put = (files: Record<string, string | null>) => { for (const [f, text] of Object.entries(files)) { if (text === null) { git("rm", "-q", f); continue; } mkdirSync(dirname(join(path, f)), { recursive: true }); writeFileSync(join(path, f), text); } };
   const save = () => { git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", "x"); return git("rev-parse", "HEAD"); };
@@ -68,11 +69,82 @@ test("a check that rebuilds an ignored folder leaves the battle's own build in p
   assert.equal(c.git("status", "--porcelain"), "");
 });
 
+/** The battle's copy, down to the files git ignores, and nothing beside it. */
+const untouched = (c: ReturnType<typeof copy>, before: string[]) => {
+  assert.deepEqual(readdirSync(c.path, { recursive: true }).map(String).filter((f) => !/^\.git\b/.test(f)).sort(), before);
+  assert.equal(c.git("status", "--porcelain"), "");
+  assert.deepEqual(readdirSync(dirname(c.path)), ["copy"], "the throwaway copy is gone");
+  assert.equal(c.git("worktree", "list").split("\n").length, 1);
+};
+const listed = (c: ReturnType<typeof copy>) => readdirSync(c.path, { recursive: true }).map(String).filter((f) => !/^\.git\b/.test(f)).sort();
+const put = (c: ReturnType<typeof copy>, f: string, text: string) => { mkdirSync(dirname(join(c.path, f)), { recursive: true }); writeFileSync(join(c.path, f), text); };
+/** A test that needs an installed package, as most projects' tests do. */
+const WITH_TOOL = "require('tool'); " + GOOD, IGNORE = "installed/\nnode_modules\ndist/\n.venv/\n";
+const withTool = () => copy({ "sum.cjs": OLD, ".gitignore": IGNORE }, { "sum.cjs": NEW, "test/sum.t.cjs": WITH_TOOL });
+
+test("installed packages come along, with npm's and pnpm's links, and the battle's copy isn't touched", { skip: process.platform === "win32" }, async () => {
+  const npm = withTool();
+  put(npm, "node_modules/tool/index.js", "1"); mkdirSync(join(npm.path, "node_modules/.bin")); symlinkSync("../tool/index.js", join(npm.path, "node_modules/.bin/tool"));
+  const pnpm = withTool();
+  put(pnpm, "node_modules/.pnpm/tool/index.js", "1"); symlinkSync(".pnpm/tool", join(pnpm.path, "node_modules/tool"));
+  for (const c of [npm, pnpm]) {
+    const before = listed(c);
+    assert.deepEqual((await tryOnOldCode(quest(), c.inst, met)).map((t) => t.passesOnOldCode), [false]);
+    untouched(c, before);
+  }
+  assert.equal(readlinkSync(join(npm.path, "node_modules/.bin/tool")), "../tool/index.js");
+  assert.equal(readlinkSync(join(pnpm.path, "node_modules/tool")), ".pnpm/tool");
+});
+
+test("another git project inside an ignored folder is left alone", async () => {
+  const c = withTool();
+  put(c, "node_modules/tool/index.js", "1"); put(c, "dist/inner/a.txt", "1");
+  execFileSync("git", ["init", "-q"], { cwd: join(c.path, "dist/inner") });
+  const before = listed(c);
+  assert.deepEqual((await tryOnOldCode(quest(), c.inst, met)).map((t) => t.passesOnOldCode), [false]);
+  untouched(c, before);
+});
+
+test("thousands of installed files never freeze the game", async () => {
+  const c = withTool();
+  put(c, "node_modules/tool/index.js", "1");
+  for (let d = 0; d < 40; d++) { mkdirSync(join(c.path, `node_modules/p${d}`)); for (let i = 0; i < 100; i++) writeFileSync(join(c.path, `node_modules/p${d}/${i}.js`), "x"); }
+  let longest = 0, last = performance.now();
+  const beat = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 10);
+  try { assert.deepEqual((await tryOnOldCode(quest(), c.inst, met)).map((t) => t.passesOnOldCode), [false]); } finally { clearInterval(beat); }
+  assert.ok(longest < 1000, `the longest pause was ${Math.round(longest)} ms`);
+});
+
+test("no remark when the answer couldn't be trusted", async () => {
+  // The check reads what the hero built and never builds it: in a fresh copy it can't run, and it would have read new code.
+  const stale = copy({ "sum.cjs": OLD, ".gitignore": IGNORE }, { "sum.cjs": NEW, "test/sum.t.cjs": "if (require('../dist/sum.cjs').add(2, 2) !== 4) process.exit(1);" });
+  put(stale, "dist/sum.cjs", NEW);
+  assert.deepEqual(await tryOnOldCode(quest(), stale.inst, met), []);
+  // A package that Python installed from the battle's own folder would run the new code.
+  const linked = withTool();
+  put(linked, "node_modules/tool/index.js", "1"); put(linked, ".venv/lib/site-packages/app.pth", linked.path);
+  assert.deepEqual(await tryOnOldCode(quest(), linked.inst, met), []);
+  for (const c of [stale, linked]) untouched(c, listed(c));
+});
+
+test("a copy left by a game that was closed is replaced, and goes when the battle's copy goes", async () => {
+  const c = copy({ "sum.cjs": OLD }, { "sum.cjs": NEW, "test/sum.t.cjs": GOOD });
+  const battle = { ...c.inst, branch: "fcrpg/x", path: join(dirname(c.path), "battle") };
+  c.git("worktree", "add", "-q", "-b", battle.branch, battle.path, c.head);
+  c.git("worktree", "add", "-q", "--detach", oldCodeFolder(battle), c.inst.base);
+  assert.equal((await tryOnOldCode(quest(), battle, met))[0]!.passesOnOldCode, false);
+  assert.equal(existsSync(oldCodeFolder(battle)), false);
+  c.git("worktree", "add", "-q", "--detach", oldCodeFolder(battle), c.inst.base);
+  await discard(c.path, battle);
+  assert.deepEqual(readdirSync(dirname(c.path)), ["copy"]);
+  assert.equal(c.git("worktree", "list").split("\n").length, 1);
+});
+
 test("one check that notices is enough, and a check that ran out of time says nothing", async () => {
   const c = copy({ "sum.cjs": OLD }, { "sum.cjs": NEW, "test/sum.t.cjs": GOOD });
   const q = quest(); q.criteria.push({ id: "lint", description: "lint", met: false, check: `"${process.execPath}" -e 0` });
   assert.equal(oldCodeNote(await tryOnOldCode(q, c.inst, new Set(["works", "lint"]))), "");
-  assert.deepEqual(await tryOnOldCode(quest(`"${process.execPath}" -e "setTimeout(() => {}, 9000)"`), c.inst, met, 0.005), []);
+  assert.deepEqual(await tryOnOldCode(quest(`"${process.execPath}" -e "setTimeout(() => {}, 9000)"`), c.inst, met, undefined, 0.02), []);
   assert.equal(c.git("status", "--porcelain"), "");
 });
 
@@ -102,7 +174,9 @@ test("the judge and the Treasure Vault both hear it, and the verdict stays as it
   let seen = "";
   mock.run = async (req) => { if (!req.prompt.includes("[JUDGE]")) return real.call(mock, req); seen = req.prompt; return { output: '{"verdicts":{"neat":true},"quality":0.9,"notes":"Fine."}', costGold: 0, costMp: 0, turns: 1 }; };
   try {
-    const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "character", id: "jude" }, cwd: c.path });
+    const lines: string[] = [];
+    const r = await battle({ world: w, store, enemyId: "q1", partyIds: ["smith"], judge: { kind: "character", id: "jude" }, cwd: c.path, onEvent: (l) => lines.push(l) });
+    assert.ok(lines.some((l) => l.includes("Trying the new tests on the old code…")), "the player is told while it runs");
     assert.match(seen, /## The new tests on the old code/);
     assert.match(r.verdict.notes, /Tests confirmed: works\. The checks also pass on the old code/);
     assert.equal(r.verdict.outcome, "victory");
