@@ -38,9 +38,9 @@ const WORDS = {
 const OURS = "%%fcrpg%%";
 const FOLDERS = ["quests", "heroes", "spells"] as const;
 
-/** Text from a quest, a hero or a spell, as words only. */
+/** Text from a quest, a hero or a spell, as words only. A bare web address is broken too, so it reads the same but can't be clicked. */
 export function plainWords(s: unknown): string {
-  return String(s ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]|\p{Cf}/gu, "").replace(/[\\`*_[\]<>#|~$%^{}]/g, "\\$&");
+  return String(s ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]|\p{Cf}/gu, "").replace(/[\\`*_[\]<>#|~$%^{}]/g, "\\$&").replace(/:\/\//g, ":\\//").replace(/\b(www)\./gi, "$1\\.");
 }
 const oneLine = (s: unknown): string => plainWords(s).replace(/\s+/g, " ").trim();
 

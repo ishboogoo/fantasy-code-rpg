@@ -47,7 +47,9 @@ test("names work as files on every computer, and two quests never share a note",
 test("words from a quest can't load a picture, make a link or run in a notes app", () => {
   const all = [...notebookPages(guild()).values()].join("\n");
   assert.doesNotMatch(all, /(?<!\\)<|!\[(?!\[)|(?<!\\)\]\(|(?<!\\)`/);
-  assert.equal(plainWords("![a](http://x) <b> #t `= 1` %%c%%\u202e"), "!\\[a\\](http://x) \\<b\\> \\#t \\`= 1\\` \\%\\%c\\%\\%");
+  assert.doesNotMatch(all, /:\/\/|\bwww\.\w/);
+  assert.equal(plainWords("See www.example.com"), "See www\\.example.com");
+  assert.equal(plainWords("![a](http://x) <b> #t `= 1` %%c%%\u202e"), "!\\[a\\](http:\\//x) \\<b\\> \\#t \\`= 1\\` \\%\\%c\\%\\%");
 });
 
 test("writing again changes only what is new and leaves the player's own notes alone", () => {
