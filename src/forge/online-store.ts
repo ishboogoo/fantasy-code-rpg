@@ -1,9 +1,12 @@
 // Local files for free online painters: opt-in, per-service consent, Cloudflare's daily cap, and a picture cache.
-// Everything stays under the guild folder on this computer. Nothing here talks to the internet.
+// Your switches and answers are kept in your own config folder, one entry per project, like trust.json. The count is
+// kept there too, for all projects together, because it is your one Cloudflare account that has the limit.
+// Only finished pictures are kept with the guild. Nothing here talks to the internet.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { configDir, folderKey } from "../trust.ts";
 
 export type FreeId = "cloudflare" | "horde";
 export type ConsentChoice = "once" | "always" | "cancel";
@@ -28,9 +31,8 @@ export interface ConsentBook {
 
 const DEFAULT_PREFS: OnlinePrefs = { online: false, cloudflare: false, horde: false, cloudflareCap: DEFAULT_CLOUDFLARE_CAP };
 
-function file(root: string, name: string): string {
-  return join(root, name);
-}
+const answersFile = (): string => join(configDir(), "forge-online.json");
+const dayFile = (): string => join(configDir(), "forge-cloudflare-day.json");
 
 function readJson(path: string): unknown {
   if (!existsSync(path)) return undefined;
@@ -39,7 +41,24 @@ function readJson(path: string): unknown {
 
 function writeJson(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true });
-  writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+  writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+}
+
+/** What the player chose for one guild. `root` is its .fcrpg folder. */
+type Answers = Partial<OnlinePrefs> & Partial<ConsentBook>;
+
+function allAnswers(): Record<string, Answers> {
+  const raw = readJson(answersFile());
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, Answers> : {};
+}
+
+function answers(root: string): Answers {
+  return allAnswers()[folderKey(dirname(root))] ?? {};
+}
+
+function keepAnswers(root: string, patch: Answers): void {
+  const all = allAnswers(), project = folderKey(dirname(root));
+  writeJson(answersFile(), { ...all, [project]: { ...all[project], ...patch } });
 }
 
 export function clampCloudflareCap(value: unknown, max = MAX_CLOUDFLARE_CAP): number {
@@ -49,12 +68,12 @@ export function clampCloudflareCap(value: unknown, max = MAX_CLOUDFLARE_CAP): nu
 }
 
 export function loadPrefs(root: string, capMax = MAX_CLOUDFLARE_CAP): OnlinePrefs {
-  const raw = readJson(file(root, "forge-online.json")) as Partial<OnlinePrefs> | undefined;
+  const raw = answers(root);
   return {
-    online: raw?.online === true,
-    cloudflare: raw?.cloudflare === true,
-    horde: raw?.horde === true,
-    cloudflareCap: clampCloudflareCap(raw?.cloudflareCap ?? DEFAULT_CLOUDFLARE_CAP, capMax),
+    online: raw.online === true,
+    cloudflare: raw.cloudflare === true,
+    horde: raw.horde === true,
+    cloudflareCap: clampCloudflareCap(raw.cloudflareCap ?? DEFAULT_CLOUDFLARE_CAP, capMax),
   };
 }
 
@@ -64,15 +83,15 @@ export function savePrefs(root: string, patch: Partial<OnlinePrefs>, capMax = MA
   next.cloudflare = next.cloudflare === true;
   next.horde = next.horde === true;
   next.cloudflareCap = clampCloudflareCap(next.cloudflareCap, capMax);
-  writeJson(file(root, "forge-online.json"), next);
+  keepAnswers(root, next);
   return next;
 }
 
 export function loadConsent(root: string): ConsentBook {
-  const raw = readJson(file(root, "forge-consent.json")) as ConsentBook | undefined;
+  const said = answers(root).always;
   const always: ConsentBook["always"] = {};
   for (const id of ["cloudflare", "horde"] as const) {
-    if (raw?.always?.[id] === true) always[id] = true;
+    if (said?.[id] === true) always[id] = true;
   }
   return { always };
 }
@@ -80,7 +99,7 @@ export function loadConsent(root: string): ConsentBook {
 export function rememberAlways(root: string, service: FreeId): ConsentBook {
   const book = loadConsent(root);
   book.always[service] = true;
-  writeJson(file(root, "forge-consent.json"), book);
+  keepAnswers(root, book);
   return book;
 }
 
@@ -88,7 +107,7 @@ export function forgetAlways(root: string, service?: FreeId): ConsentBook {
   const book = loadConsent(root);
   if (service) delete book.always[service];
   else book.always = {};
-  writeJson(file(root, "forge-consent.json"), book);
+  keepAnswers(root, book);
   return book;
 }
 
@@ -96,17 +115,17 @@ function utcDay(now = Date.now()): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
-export function cloudflareUsedToday(root: string, now = Date.now()): number {
-  const raw = readJson(file(root, "forge-cloudflare-day.json")) as { day?: string; count?: number } | undefined;
+export function cloudflareUsedToday(now = Date.now()): number {
+  const raw = readJson(dayFile()) as { day?: string; count?: number } | undefined;
   return raw?.day === utcDay(now) ? Math.max(0, Math.floor(Number(raw.count) || 0)) : 0;
 }
 
 /** Count one Cloudflare request. Returns the new total, or undefined if today's cap is already used. */
-export function takeCloudflareSlot(root: string, cap: number, now = Date.now()): number | undefined {
-  const used = cloudflareUsedToday(root, now);
+export function takeCloudflareSlot(cap: number, now = Date.now()): number | undefined {
+  const used = cloudflareUsedToday(now);
   if (used >= cap) return undefined;
   const count = used + 1;
-  writeJson(file(root, "forge-cloudflare-day.json"), { day: utcDay(now), count });
+  writeJson(dayFile(), { day: utcDay(now), count });
   return count;
 }
 
