@@ -144,14 +144,19 @@ function battleNotice(lang, w, h) {
   `]);
 }
 
+async function checkForNotice(home) {
+  // Check and click in a single turn. Once ready, this button opens a browser.
+  await home.eval("(() => { const b = document.getElementById('update'); if (!b.classList.contains('ready')) b.click(); })()", true);
+  await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+}
+
 step("First screen");
 let app = new App(exe, [], { env });
 let home = await app.home();
 await until("the checks", () => home.eval("['need-git','need-claude'].every((n) => document.getElementById(n).dataset.is !== 'wait')"));
 await wait(1500);
 await shot(home, "1-start");
-if (!(await home.eval("document.getElementById('update').classList.contains('ready')"))) await home.click("#update");
-await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+await checkForNotice(home);
 await layoutShots(app, home, "start");
 await home.click("#lang");
 await until("Japanese", () => home.eval("document.documentElement.lang === 'ja'"));
@@ -292,9 +297,11 @@ home = await app.home();
 await until("the checks", () => home.eval("document.getElementById('need-git').dataset.is !== 'wait'"));
 // A background refresh must leave keyboard focus on the same recent project.
 await home.eval("document.querySelector('#recent li button').focus()");
-await home.click("#update");
-await until("the update notice", () => home.eval("document.getElementById('update').classList.contains('ready')"), 30_000);
+assert.equal(await home.eval("window.desk.act('check').then(state => state.checks.busy)"), true);
+await until("the tool recheck", () => home.eval("!document.getElementById('again').disabled"));
 assert.equal(await home.eval("document.activeElement === document.querySelector('#recent li button')"), true, "recent project retained focus");
+
+await checkForNotice(home);
 await shot(home, "6-update-button");
 assert.equal(versionOf(exe), first);
 assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\.")));
