@@ -74,6 +74,21 @@ test("every screen keeps its windows, buttons and quest names in view, in both l
   }
 });
 
+test("a screen's background is painted once and kept", { skip: !chromeBin || process.platform === "win32" }, async () => {
+  const server = await startPlay(fullGuild("sp-screens-rooms-").dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const visit = async (scene: string) => { await evalPage(`G.go('${scene}')`); await waitFor(async () => Boolean(await evalPage(`G.current() === '${scene}' && document.querySelector('#scene canvas')`)), 5000, scene); };
+      for (const scene of ["board", "tavern", "battle"]) {
+        await visit(scene);
+        await evalPage("window.room = [...document.querySelectorAll('#scene canvas')].find((c) => c.width === 384); room.seen = room.toDataURL(); 1");
+        await visit("settings"); await visit(scene);
+        assert.equal(await evalPage("document.contains(room) && room.toDataURL() === room.seen && [...document.querySelectorAll('#scene canvas')].filter((c) => c.width === 384).length"), 1, scene);
+      }
+    });
+  } finally { server.close(); }
+});
+
 test("two quick key presses open one screen, and a save point keeps the keyboard on any screen", { skip: !chromeBin || process.platform === "win32" }, async () => {
   const { dir, store } = fullGuild("sp-screens-keys-");
   const server = await startPlay(dir, 0);

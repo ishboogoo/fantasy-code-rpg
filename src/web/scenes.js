@@ -4,10 +4,13 @@
 (function () {
   var S = G.scenes, t = G.t, el = G.el;
 
-  /** Native 384×216 pixel backdrop, scaled onto the stage behind windows. */
+  /** Native 384×216 pixel backdrop, scaled onto the stage behind windows. A room is painted once and kept: it is some
+   *  hundred thousand dots, and nothing in it changes. */
   G.paintBackdrop = paintBackdrop; // other files draw the same rooms
+  var rooms = {};
   function paintBackdrop(kind) {
-    var cv = el('canvas', 'px'); cv.width = 384; cv.height = 216;
+    if (rooms[kind]) { G.sceneEl.appendChild(rooms[kind]); return; }
+    var cv = rooms[kind] = el('canvas', 'px'); cv.width = 384; cv.height = 216;
     cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
     cv.setAttribute('aria-hidden', 'true');
     G.sceneEl.appendChild(cv);
@@ -25,10 +28,7 @@
     function rect(x0, y0, x1, y1, c) { ctx.fillStyle = c; ctx.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1); }
     function dith(x, y, f) { return f * 16 > BAYER[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5; }
     function sky() {
-      for (var y = 0; y < 216; y++) for (var x = 0; x < 384; x++) {
-        var c = y < 40 ? INK[0] : y < 90 ? NIGHT[0] : NIGHT[1];
-        px(x, y, c);
-      }
+      rect(0, 0, 383, 39, INK[0]); rect(0, 40, 383, 89, NIGHT[0]); rect(0, 90, 383, 215, NIGHT[1]);
       rect(48, 16, 60, 28, STEEL[2]); rect(50, 18, 58, 26, STEEL[3]);
       [[20, 10], [80, 22], [140, 8], [200, 18], [260, 12], [330, 20], [360, 9]].forEach(function (s) { px(s[0], s[1], STEEL[3]); });
     }
@@ -105,7 +105,6 @@
       floorBoards(160, false);
       lantern(40, 108); lantern(340, 108);
     }
-    return cv;
   }
 
   // ---------------- Title ----------------

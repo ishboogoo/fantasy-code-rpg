@@ -3,6 +3,7 @@
   var t = G.t, el = G.el;
   if (!window.Juice) window.Juice = { popupDamage: function (n) { return '-' + n; }, popupHeal: function (n) { return '+' + n; } };
 
+  var ground = null, groundZoom = 0; // the battlefield as it was last painted, kept for the next visit
   G.scenes.battle = function () {
     var root = G.sceneEl;
     var Cam = window.BattleCamera;
@@ -13,10 +14,13 @@
     var SPRITE_TOP = BANNER_TOP + BANNER_H + 4, SPRITE_H = PARTY_TOP - SPRITE_TOP - 26;
     var NATIVE_W = 384, NATIVE_H = Math.max(72, Math.round(NATIVE_W * FIELD_H / VIEW_W));
     // Full-bleed battlefield: the canvas always fills the arena between the HUD and the party windows.
-    var field = el('canvas', 'px battle-field'); field.width = NATIVE_W; field.height = NATIVE_H;
+    var field = ground || el('canvas', 'px battle-field'); ground = field;
+    if (!groundZoom) { field.width = NATIVE_W; field.height = NATIVE_H; }
     field.style.cssText = 'position:absolute;left:0;top:0;width:' + VIEW_W + 'px;height:' + FIELD_H + 'px';
     field.setAttribute('aria-hidden', 'true');
     function paintField(zoom) {
+      if (groundZoom === zoom) return;
+      groundZoom = zoom;
       var ctx = field.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       var W = field.width, H = field.height, z = zoom || 1;
