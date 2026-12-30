@@ -98,6 +98,21 @@ async function server(root: string, dir: string): Promise<Numbers> {
   } finally { s.close(); }
 }
 
+/** Time through the first painted frame, including the map's separate data request. */
+export async function timeScreen(evalPage: (expression: string) => Promise<unknown>, name: string): Promise<number> {
+  return Number(await evalPage(`new Promise((done, reject) => {
+    const name = ${JSON.stringify(name)}, t0 = performance.now();
+    function frame() {
+      if (name === 'worldmap') {
+        if (G.current() !== name) return reject(Error('World map failed to open'));
+        if (!G.sceneEl.querySelector('canvas.px')) return requestAnimationFrame(frame);
+      }
+      setTimeout(() => done(performance.now() - t0), 0);
+    }
+    G.go(name, { id: name === 'card' ? 'hero0' : '' }).then(() => requestAnimationFrame(frame), reject);
+  })`));
+}
+
 /** The page in a real browser: opening it, opening it again, each screen, and memory. */
 async function screens(root: string, dir: string): Promise<Numbers> {
   const { startPlay } = await import(pathToFileURL(join(root, "src", "play.ts")).href) as typeof import("../src/play.ts");
@@ -127,8 +142,7 @@ async function screens(root: string, dir: string): Promise<Numbers> {
       for (const name of names.filter((n) => !["setup", "inn"].includes(n))) {
         const took: number[] = [];
         for (let i = 0; i < 5; i++) {
-          took.push(Number(await evalPage(`new Promise((done) => { const t0 = performance.now();
-            G.go('${name}', { id: '${name === "card" ? "hero0" : ""}' }).then(() => requestAnimationFrame(() => setTimeout(() => done(performance.now() - t0), 0))); })`)));
+          took.push(await timeScreen(evalPage, name));
           await new Promise((r) => setTimeout(r, 60));
         }
         out[`screen_${name}_ms`] = round(median(took));

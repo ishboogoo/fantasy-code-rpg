@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
+import { timeScreen } from "../scripts/speed.ts";
 import { findChrome, skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
 test("screen waits expire even when a page never answers", { timeout: 3000 }, async () => {
@@ -194,7 +195,7 @@ test("a saved Cloudflare account can be replaced or removed, and consent gives t
   }
 });
 
-test("the browser screens draw the title, town, party and battle", { skip: skipBrowser }, async () => {
+test("the browser screens draw the title, town, party, battle and world map", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-"));
   const store = new Store(dir);
   store.init();
@@ -232,6 +233,20 @@ test("the browser screens draw the title, town, party and battle", { skip: skipB
 
       await evalPage("G.go('battle')");
       await waitFor(async () => /No battle under way/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "the battle screen");
+
+      // G.go resolves while the world map is still loading. Make the gap observable.
+      await evalPage(`(() => {
+        const api = G.api;
+        G.api = async (...args) => {
+          if (args[0] === '/api/world-map') {
+            G.api = api;
+            await new Promise(resolve => setTimeout(resolve, 150));
+          }
+          return api(...args);
+        };
+      })()`);
+      assert.ok(await timeScreen(evalPage, "worldmap") >= 140, "map timing includes the delayed response");
+      assert.equal(await evalPage("G.current() === 'worldmap' && !!G.sceneEl.querySelector('canvas.px')"), true);
     });
   } finally {
     server.close();
