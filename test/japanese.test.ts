@@ -17,16 +17,17 @@ function page(lang: "en" | "ja", knowledge = "adventurer") {
 }
 const ja = page("ja"), en = page("en");
 const English = /[A-Za-z]{4,}/;
+const forge = readdirSync(join(SRC, "forge")).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(SRC, "forge", f), "utf8")).join("\n");
 
 test("every sentence we translate is one the game still says", () => {
-  const engine = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(SRC, f), "utf8")).join("\n").replace(/\\"/g, '"').replace(/\\`/g, "`");
+  const engine = readdirSync(SRC).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(SRC, f), "utf8")).join("\n").replace(/\\"/g, '"').replace(/\\`/g, "`");
   // The remark about new tests on the old code comes with the pull request that adds it.
   const coming = /^The checks also pass on the old code/;
   const gone: string[] = [];
   for (const [text] of ja.ENGINE_SAYS as Array<[string, string]>) {
     if (coming.test(text)) continue;
     const parts = text.replace(/(Not yet trusted to|unequips) .*/, "$1").split(/\{\w\}/).map((s) => s.trim().replace(/[.]$/, "")).filter((s) => s.length > 2);
-    for (const p of parts) if (!engine.includes(p)) gone.push(`"${p}" (from "${text}")`);
+    for (const p of parts) if (!engine.includes(p) && !forge.includes(p)) gone.push(`"${p}" (from "${text}")`);
   }
   assert.deepEqual(gone, [], "nothing in src/ says these any more");
 });
