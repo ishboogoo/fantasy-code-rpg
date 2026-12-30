@@ -35,6 +35,25 @@ Alex can switch on a scheduled check that finds new pull requests, design submis
 2. Check the rules: original or public-domain folklore; adults only and nothing explicit; licence ticked (CC-BY-4.0 or CC0). Art files are PNG only (no SVG, which can carry code).
 3. Alex decides. Accepted designs get a quest issue so someone can build them; the builder's pull request adds the credit to the README or `assets/cards/manifest.json`.
 
+## Shared spells
+
+Closed for now. `.github/shelf/keeper.ts` is the automatic check, `.github/workflows/shared-shelf.yml` runs it, and the two forms wait in `.github/shelf/`.
+
+How it works once it is open:
+
+1. A player presses **Share with everyone** in the game, and Submit on GitHub.
+2. The keeper checks the spell and answers with every word of it and a one-time word such as `approve-1a2b3c4d`. The issue is locked, so nobody else can write there.
+3. Alex reads the text and comments that word. The spell goes on the shelf with its letter. To say no, Alex closes the issue. If the text changed after Alex read it, the word does nothing.
+4. A report hides a spell from every player at once. Alex answers with the `restore-…` or `withdraw-…` word from the keeper's comment. At most three spells can be hidden by reports at a time, and a spell Alex has put back isn't hidden by the next report.
+
+To open it (Alex's own steps, in this order):
+
+1. Make an empty branch called `shelf`. The keeper writes one file there, `shelf.json`, and nothing else.
+2. Settings → Secrets and variables → Actions → Variables: add `SHARED_SHELF` with the value `open`. Deleting it stops the keeper.
+3. A pull request moves the two forms to `.github/ISSUE_TEMPLATE/`. GitHub shows them to everybody from then on.
+4. Try it with a few invited players, who start the game with `FCRPG_SHARING=open`.
+5. A pull request sets `SHARING_OPEN` to true.
+
 ## Safeguards in place
 
 - `main` changes only through pull requests with passing checks (repository ruleset).

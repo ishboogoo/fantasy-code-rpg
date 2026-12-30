@@ -469,6 +469,7 @@
       if (G.current() !== 'library') return;
       var s = r.spell;
       wizard(t(r.blocked ? 'lib.sayingNotYet' : 'lib.sayingEveryone'), params);
+      var both = function (a, ja) { return ja && ja !== a ? (a ? a + ' / ' : '') + ja : a; }; // the Japanese becomes public too
       var right = G.win(340, 8, 800, 516, 'scroll');
       right.appendChild(el('div', 'h1', t('lib.everyone')));
       right.appendChild(el('div', 'label', t('lib.yourName')));
@@ -478,7 +479,7 @@
       name.addEventListener('change', again); hall.addEventListener('change', again);
       r.problems.forEach(function (p) { right.appendChild(el('div', 'warn lib-small', '⚠ ' + t('lib.problem.' + p))); });
       right.appendChild(el('div', 'label', t('lib.allPublic')));
-      [[t('lib.itsName'), s.title], [t('lib.inALine'), s.plain], [t('lib.isDifferent'), s.changes], [t('lib.from'), s.author], [t('lib.licence'), s.licence], [t('lib.alsoBy'), s.credits], [t('lib.source'), s.source]].forEach(function (x) { if (x[1]) right.appendChild(el('div', 'lib-small', x[0] + ': ' + x[1])); });
+      [[t('lib.itsName'), both(s.title, s.titleJa)], [t('lib.inALine'), both(s.plain, s.plainJa)], [t('lib.isDifferent'), both(s.changes, s.changesJa)], [t('lib.from'), s.author], [t('lib.licence'), s.licence], [t('lib.alsoBy'), s.credits], [t('lib.source'), s.source]].forEach(function (x) { if (x[1]) right.appendChild(el('div', 'lib-small', x[0] + ': ' + x[1])); });
       right.appendChild(lesson(s.body));
       right.appendChild(el('div', 'quiet lib-small', t(r.paste ? 'lib.formPaste' : 'lib.formHelp')));
       G.menu(G.win(340, 536, 800, null), [

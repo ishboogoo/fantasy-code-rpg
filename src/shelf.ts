@@ -48,6 +48,8 @@ export interface SharedSpell {
   /** Reported, and out of sight until a person has looked. */
   hidden?: true;
   withdrawn?: true;
+  /** Reported once, read by a person, and put back. */
+  cleared?: true;
   /** The GitHub account that gave it, by number: only that one may change it later. */
   by?: number;
   /** Its author wants to be thanked by name in the Hall of Helpers. */
@@ -77,6 +79,7 @@ export function parseShelf(raw: string): SharedShelf {
       try { if (parseSpell(v.text).key !== key) continue; } catch { continue; }
       s.text = v.text;
       if (v.hidden) s.hidden = true;
+      if (v.cleared === true) s.cleared = true;
     }
     seen.add(key); out.spells.push(s);
   }
@@ -91,12 +94,12 @@ export function nextLetter(shelf: SharedShelf, family: string): number {
 // ---------- The copy on this computer ----------
 
 const copyFile = (): string => join(configDir(), "shared-shelf.json");
-interface Copy { online: boolean; at?: string; shelf: SharedShelf }
+interface Copy { online: boolean; at?: string; shelf: SharedShelf; /** Spells that were hidden or withdrawn when the player went offline. */ gone?: string[] }
 
 export function shelfCopy(): Copy {
   try {
-    const j = JSON.parse(readFileSync(copyFile(), "utf8")) as { online?: unknown; at?: unknown; shelf?: unknown };
-    return { online: j.online === true, ...(typeof j.at === "string" ? { at: j.at } : {}), shelf: parseShelf(JSON.stringify(j.shelf)) };
+    const j = JSON.parse(readFileSync(copyFile(), "utf8")) as { online?: unknown; at?: unknown; shelf?: unknown; gone?: unknown };
+    return { online: j.online === true, ...(typeof j.at === "string" ? { at: j.at } : {}), shelf: parseShelf(JSON.stringify(j.shelf)), ...(Array.isArray(j.gone) ? { gone: j.gone.map(String).filter((k) => KEY.test(k)) } : {}) };
   } catch { return { online: false, shelf: emptyShelf() }; }
 }
 
@@ -105,8 +108,11 @@ function keepCopy(c: Copy): void {
   writeFileSync(copyFile(), JSON.stringify(c) + "\n", { mode: 0o600 });
 }
 
-/** The player's yes or no to going online for shared spells. A no also forgets the copy. */
-export function shelfOnline(on: boolean): void { keepCopy(on ? { ...shelfCopy(), online: true } : { online: false, shelf: emptyShelf() }); }
+/** The player's yes or no to going online for shared spells. A no also forgets the copy, except which spells were taken away. */
+export function shelfOnline(on: boolean): void {
+  const gone = [...moderatedSharedKeys()];
+  keepCopy(on ? { ...shelfCopy(), online: true } : { online: false, shelf: emptyShelf(), ...(gone.length ? { gone } : {}) });
+}
 
 /** Fetch the public file if the player allows it and the copy is older than ten minutes. True when something changed. */
 export async function refreshShelf(get: typeof fetch = fetch, url = SHELF_URL): Promise<boolean> {
@@ -136,11 +142,12 @@ function shown(c: Copy): Spell[] {
   return c.shelf.spells.flatMap((s) => s.text && !s.hidden ? [{ ...parseSpell(s.text), mark: s.letter ? letter(s.letter) : undefined }] : []);
 }
 
-/** Keys a person has hidden or withdrawn. A local copy of one of these must leave the heroes who carry it. */
+/** Keys a person has hidden or withdrawn. A local copy of one of these must leave the heroes who carry it, also while the player is offline. */
 export function moderatedSharedKeys(): Set<string> {
   if (!sharingOpen()) return new Set();
   const c = shelfCopy();
-  if (!c.online) return new Set();
+  // Once the shelf has been read, only the shelf counts: a spell may have been put back since.
+  if (!c.online || !c.at) return new Set(c.gone);
   return new Set(c.shelf.spells.filter((s) => s.hidden || s.withdrawn).map((s) => s.key));
 }
 
@@ -183,7 +190,7 @@ export function publicSpell(mine: ShelfSpell[], s: ShelfSpell, name: string, she
   const open = new Set([...builtInSpells().map((x) => x.key), ...shelf.spells.filter((x) => x.text).map((x) => x.key)]);
   let up = s.parent;
   for (let n = 0; up && !open.has(up.key) && n < 50; n++) up = mine.find((x) => x.key === up!.key)?.parent;
-  const { builtIn: _b, open: _o, yours: _y, shared: _s, mark: _m, parent: _p, root: _r, source: _src, ...rest } = s;
+  const { builtIn: _b, open: _o, yours: _y, shared: _s, mark: _m, parent: _p, root: _r, source: _src, summaryJa: _j, ...rest } = s;
   return parseSpell(writeSpell({ ...rest, id: s.key.slice(0, 40), author: cleanLine(name, 40) || "A player", licence: s.licence ?? "MIT", ...(up ? { parent: up, root: familyOf(s) } : {}) }));
 }
 

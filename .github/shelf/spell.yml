@@ -1,0 +1,27 @@
+name: "🪄 Share a spell / 魔法を共有する"
+description: The game fills this in for you. In the Library, open your spell and pick "Share with everyone".
+title: "[Spell] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everything in this form is public. An automatic check looks first, then a person reads every word before the spell goes on the shared shelf.
+        このフォームの内容はすべて公開されます。自動チェックのあと、人が全文を読んでから共有の棚に並びます。
+  - type: textarea
+    id: code
+    attributes:
+      label: Spell code
+      description: Copied by the game. It holds the whole spell. / ゲームがコピーしたコードです。魔法の全文が入っています。
+    validations: { required: true }
+  - type: input
+    id: hall
+    attributes:
+      label: Name for the Hall of Helpers
+      description: Only if you want to be thanked by name there. Leave it empty to stay out. / 名前でお礼を受け取りたいときだけ書いてください。
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Before you share
+      options:
+        - label: I wrote this spell, or its licence lets me share it. It becomes public under that licence, with the name written in it. / 自分で書いた魔法か、ライセンスで共有が認められている魔法です。書かれた名前とともに、そのライセンスで公開されます。
+          required: true

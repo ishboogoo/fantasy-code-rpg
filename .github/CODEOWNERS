@@ -7,6 +7,8 @@ src/play.ts          @ishboogoo  # the local game server and its access key
 src/rules.ts         @ishboogoo
 src/heroes.ts        @ishboogoo
 src/instance.ts      @ishboogoo
+src/shelf.ts         @ishboogoo  # what may go on the shared shelf, and what the game takes from it
+src/spells.ts        @ishboogoo  # the text a hero is given, and the seal on it
 src/adapters/        @ishboogoo
 .github/             @ishboogoo
 package.json         @ishboogoo

@@ -92,6 +92,12 @@ test("a reported public spell also leaves a copy that arrived by share code", as
   await online(shelfOf({ spell, hidden: true }));
   assert.deepEqual(readySpells(home, c), []);
   assert.equal(spellShelf(home).some((x) => x.key === spell.key), false);
+  shelfOnline(false);
+  assert.deepEqual(readySpells(home, c), [], "going offline doesn't bring it back");
+  shelfOnline(true);
+  assert.deepEqual(readySpells(home, c), [], "nor does the moment before the shelf is read again");
+  await refreshShelf(answer(shelfOf({ spell, cleared: true })));
+  assert.equal(readySpells(home, c).length, 1, "put back by the owner");
   delete process.env.FCRPG_SHARING;
 });
 
