@@ -69,7 +69,7 @@ export interface ShelfSpell extends Spell {
 // ---------- Reading and writing ----------
 
 /** Characters nobody can see, which could hide text from the person reading a spell before opening it. */
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\ufff9-\ufffb]|[\u{e0000}-\u{e0fff}]/gu;
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2028\u2029\u2800\u3164\ufe00-\ufe0f\uffa0]|[\u{e0000}-\u{e0fff}]|\p{Cf}|\p{Co}/gu;
 
 function unquote(s: string): string {
   const v = s.trim();
@@ -90,7 +90,7 @@ function header(text: string): Map<string, string> {
       while (i + 1 < lines.length && (/^\s+\S/.test(lines[i + 1]) || !lines[i + 1].trim())) block.push(lines[++i].trim());
       value = block.join(" ");
     } else value = unquote(value);
-    out.set(m[1].toLowerCase(), value);
+    out.set(m[1].toLowerCase(), value.replace(HIDDEN, ""));
   }
   return out;
 }
