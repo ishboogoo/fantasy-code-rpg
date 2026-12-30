@@ -13,6 +13,7 @@ import { startPlay } from "../src/play.ts";
 import { questQueue, setPrerequisites } from "../src/queue.ts";
 import { recruit } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
+import { reviewGoal, vaultView } from "../src/vault.ts";
 import { testEnv } from "./support/fake-cli.ts";
 import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
@@ -169,7 +170,14 @@ test("the assigned scout cannot judge, and a dependent quest waits for a reviewe
   assert.equal(report.review, "pending");
   const state = async () => (await questQueue(w, store)).rows.find(r => r.id === second.id)!.state;
   assert.equal(await state(), "blocked");
-  await keepBattle(w, store, report.id, dir);
+  await assert.rejects(keepBattle(w, store, report.id, dir), /check each goal/i);
+  const before = structuredClone(first.criteria);
+  const draft = await vaultView(w, report.id, dir);
+  const view = await reviewGoal(w, report.id, dir, false, draft.key, "review", "yes");
+  assert.deepEqual(first.criteria, before);
+  assert.equal(report.review, "pending");
+  assert.equal(await state(), "blocked");
+  await keepBattle(w, store, report.id, dir, false, undefined, { key: view.key });
   assert.equal(await state(), "approval");
   await assert.rejects(run(1, "mage"), /approval/);
 });

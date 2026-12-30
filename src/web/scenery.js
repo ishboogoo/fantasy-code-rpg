@@ -2,18 +2,22 @@
 // across visits without consuming gameplay rolls.
 (function () {
   var cache = Object.create(null);
-  G.paintBackdrop = function (kind) {
-    var cv = G.el('canvas', 'px');
-    cv.width = 384; cv.height = 216;
-    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
-    cv.setAttribute('aria-hidden', 'true');
+  G.classicBackdrop = function (kind) {
     if (!cache[kind]) {
       var layer = document.createElement('canvas');
-      layer.width = cv.width; layer.height = cv.height;
+      layer.width = 384; layer.height = 216;
       paint(layer.getContext('2d'), kind);
       cache[kind] = layer;
     }
-    cv.getContext('2d').drawImage(cache[kind], 0, 0);
+    return cache[kind];
+  };
+  G.paintBackdrop = function (kind) {
+    var cv = G.el('canvas', 'px');
+    cv.width = 960; cv.height = 540;
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:1152px;height:648px';
+    cv.setAttribute('aria-hidden', 'true');
+    var art = { vault: 'vault', board: 'terrace', tavern: 'tavern', forge: 'forge', warroom: 'strategy' }[kind] || 'guild';
+    G.stageArt(cv, art, G.classicBackdrop(kind), kind !== 'board' && kind !== 'vault');
     G.sceneEl.appendChild(cv);
   };
 

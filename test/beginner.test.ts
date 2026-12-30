@@ -43,7 +43,7 @@ test("guided choices protect drafts, yield to permission prompts and submit only
     assert.deepEqual(await page(`['tavern','strategy','forge'].map(k=>{
       const c=G.illustration(k);
       return [c.width,c.height,c.getAttribute('aria-hidden'),c.toDataURL()===G.illustration(k).toDataURL()]
-    })`), [[166,64,"true",true],[116,68,"true",true],[204,60,"true",true]]);
+    })`), [[768,432,"true",true],[768,432,"true",true],[768,432,"true",true]]);
     await page("G.go('counter').then(()=>true)");
     assert.equal(await page(find(help) + ".getAttribute('aria-haspopup')"), "dialog");
     await type(request);

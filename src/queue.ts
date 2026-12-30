@@ -61,11 +61,17 @@ export function setPrerequisites(w: World, q: Enemy, ids: string[], expected: st
   if (q.expedition || q.risk?.risky || (w.settings?.playStyle ?? "story") !== "story") q.approved = false;
 }
 
+/** A check result is keyed by one condition ID, including in older saves. */
+export function distinctConditionIds(q: Enemy): boolean {
+  const ids = q.criteria.map(c => c.id);
+  return ids.every(id => typeof id === "string" && id.trim()) && new Set(ids).size === ids.length;
+}
+
 export function keptInput(w: World, q: Enemy) {
   if (q.closed === "dropped" || interrupted(w, q.id) || pendingReview(w, q.id) ||
-      !q.criteria.length || !q.criteria.every((c) => c.met)) return;
+      !q.criteria.length || !distinctConditionIds(q) || !q.criteria.every((c) => c.met)) return;
   const b = w.battles.findLast((r) => r.enemyId === q.id);
-  if (b?.review === "kept" && keptVictory(b)) return b;
+  if (b?.review === "kept" && !b.handoff?.failing?.length && keptVictory(b)) return b;
 }
 
 /** Chronicle is a ledger reader. Do not run Git here or promise an input
@@ -102,7 +108,7 @@ async function receipt(cwd: string, q: Enemy, b: BattleReport): Promise<Input | 
           (await paths("HEAD")).some((p) => delivered.has(p))) return;
     }
     return { quest: q.id, name: q.name, battle: b.id, revision, files: files.slice(0, 20),
-      passed: b.handoff?.passing ?? [], confirmed: b.awaitingYou ?? [] };
+      passed: b.handoff?.passing ?? [], confirmed: b.vault ? b.vault.answers.filter(a => a.answer === "yes").map(a => a.id) : b.awaitingYou ?? [] };
   } catch { return; }
 }
 

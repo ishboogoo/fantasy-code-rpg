@@ -4,6 +4,7 @@
 // Every hero here works with read-only permissions, whatever their rank,
 // so these stages are safe to run automatically.
 
+import { automaticRoster } from "./roster.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { classify } from "./gate.ts";
 import { permissionsFor } from "./rules.ts";
@@ -12,7 +13,7 @@ import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
 import { validateParts } from "./delegation.ts";
 import { briefing, excerpt, lastHandoff, previousWork, projectRules, type Debrief } from "./memory.ts";
-import { prerequisiteContext } from "./queue.ts";
+import { distinctConditionIds, prerequisiteContext } from "./queue.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { guildNotYours } from "./trust.ts";
 import { knowledgeId } from "./knowledge.ts";
@@ -67,7 +68,7 @@ export function setKnowledge(world: World, level: string): KnowledgeLevel {
 
 /** Who should do a read-only desk job (Clerk, Scout, Planner)? Preferred jobs first, then cheapest. */
 export function pickHelper(world: World, prefer: Character["job"][], exclude: Set<string> = new Set()): Character | undefined {
-  const ok = world.party.filter((c) => !exclude.has(c.id) && !c.status.includes("resting") && (ADAPTERS[c.adapter].minTier ?? 0) <= c.tier
+  const ok = automaticRoster(world).filter((c) => !exclude.has(c.id) && !c.status.includes("resting") && (ADAPTERS[c.adapter].minTier ?? 0) <= c.tier
     && c.adapter !== "shell");
   const rank = (c: Character) => (prefer.includes(c.job) ? 0 : 1) * 10 + (c.mp ? 0 : 1);
   return ok.sort((a, b) => rank(a) - rank(b))[0];
@@ -142,11 +143,13 @@ export async function request(world: World, store: Store, council: Council, text
   }
 
   const dropped: string[] = [];
-  const conditions: Criterion[] = (reply?.conditions ?? []).filter((c) => c.description).slice(0, 8).map((c, i) => {
+  const proposed = (reply?.conditions ?? []).filter((c) => c.description).slice(0, 8);
+  const ids = conditionIds(proposed);
+  const conditions: Criterion[] = proposed.map((c, i) => {
     const check = safeCheck(c.check);
     if (c.check && !check) dropped.push(c.check);
     const proof = check ? "command" : c.proof === "human" ? "human" : "judge";
-    return { id: slug(c.id ?? `c${i + 1}`) || `c${i + 1}`, description: String(c.description), check, proof, met: false };
+    return { id: ids[i], description: String(c.description), check, proof, met: false };
   });
   if (!conditions.length) conditions.push({ id: "done", description: text, proof: "human", met: false });
 
@@ -205,7 +208,7 @@ export interface SeerVote { answer: string; agreement: number; votes: string[]; 
  */
 export async function seer(world: World, store: Store, cwd: string, question: string, options: string[], context: string, times = 3): Promise<SeerVote | null> {
   const id = settings(world).seer;
-  const s = id ? world.party.find((c) => c.id === id) : undefined;
+  const s = id ? automaticRoster(world).find((c) => c.id === id) : undefined;
   if (!s) return null;
   const votes: string[] = [];
   let costGold = 0;
@@ -398,6 +401,7 @@ export function deskTurns(quest: Pick<Enemy, "level">): number { return Math.min
 
 /** Read-only scouting, then a plan. Stops early when the Scout finds the quest unclear or really several quests. */
 export async function warRoom(world: World, store: Store, quest: Enemy, cwd: string, leadId?: string, council?: Council): Promise<WarRoomResult> {
+  if (!distinctConditionIds(quest)) throw new Error("Each goal needs a different ID. Create a new quest with a unique ID for each goal.");
   const shared = [projectRules(store), await prerequisiteContext(world, quest, cwd), excerpt(previousWork(lastHandoff(world, quest.id)), 1800)];
   if (quest.expedition) {
     quest.approved = false;
@@ -465,7 +469,25 @@ export function nextId(world: World): string {
   while (world.enemies.some((e) => e.id === `q${n}`)) n++;
   return `q${n}`;
 }
-function slug(s: string): string { return String(s).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24); }
+
+/** Proof is keyed by ID. Reserve every original slug before numbering duplicates. */
+function conditionIds(conditions: NonNullable<ClerkReply["conditions"]>): string[] {
+  const limit = 24;
+  const bases = conditions.map((c, i) => String(c.id ?? "").toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, limit).replace(/-+$/, "") || `c${i + 1}`);
+  const reserved = new Set(bases);
+  return bases.map((base, i) => {
+    if (bases.indexOf(base) === i) return base;
+    for (let n = 2; ; n++) {
+      const suffix = `-${n}`;
+      const id = base.slice(0, limit - suffix.length).replace(/-+$/, "") + suffix;
+      if (reserved.has(id)) continue;
+      reserved.add(id);
+      return id;
+    }
+  });
+}
+
 function clampInt(v: unknown, lo: number, hi: number, d: number): number {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;

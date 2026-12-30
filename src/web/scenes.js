@@ -125,7 +125,7 @@
     var spriteCache = {};
     function spriteOf(c, dir, frame) {
       var k = c.id + '|' + dir + '|' + frame;
-      if (!spriteCache[k]) spriteCache[k] = G.heroWalkSprite(c, dir, frame);
+      if (!spriteCache[k]) spriteCache[k] = Street.walker(c, dir, frame);
       return spriteCache[k];
     }
     var cur = Math.max(0, +(G.pref('cur.town') || 0));
@@ -355,13 +355,13 @@
     // A quest the game wrote from a failed check has its words in the Japanese list; a player's own words are never touched.
     var words = q.outside ? window.tEngine : String;
     var head = el('div', 'h1'); head.textContent = words(q.name); parent.appendChild(head);
-    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + G.kind(q.kind) + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
+    var meta = el('div', 'quiet'); meta.textContent = G.type(q.type) + ' · ' + G.speciesName(q) + ' · Lv ' + q.level + ' · ' + t('budget') + ' ' + q.budget + ' G' + (q.status ? ' · ' + t(q.status === 'fled' ? 'escaped' : q.status) : ''); parent.appendChild(meta);
     var more = parent;
     if (G.guided()) {
       meta.textContent = G.type(q.type) + ' · ' + t('basics.budget', { gold: q.budget });
       more = el('details', 'quest-brief');
       more.appendChild(el('summary', 'gold', t('basics.questInfo')));
-      more.appendChild(el('div', 'quiet', G.kind(q.kind) + ' · ' + t('level') + ' ' + q.level + ' · ' + t(q.status === 'fled' ? 'escaped' : q.status)));
+      more.appendChild(el('div', 'quiet', G.speciesName(q) + ' · ' + t('level') + ' ' + q.level + ' · ' + t(q.status === 'fled' ? 'escaped' : q.status)));
     }
     if (q.affinities && q.affinities.length) {
       more.appendChild(el('div', 'label', t('traits')));
@@ -430,7 +430,7 @@
           actions.appendChild(smallButton(t('basics.talkYes'), function () { tableLink.click(); }, 'rt-btn'));
           actions.appendChild(smallButton(t('basics.talkNo'), function () { ta.focus(); }, 'rt-btn'));
           right.appendChild(actions);
-        } else right.appendChild(el('div', 'quiet', t('counterIdle')));
+        } else right.append(G.illustration('tavern'), el('div', 'quiet', t('counterIdle')));
         return;
       }
       showQuest(open[0]);
@@ -486,6 +486,7 @@
   };
 
   // ---------------- Quest Board ----------------
+  var lastPoster;
   S.board = function () {
     paintBackdrop('board');
     var head = G.win(12, 12, 1128); head.innerHTML = '<span class="h1"></span> <span class="quiet"></span>';
@@ -493,7 +494,7 @@
     if (G.guided()) head.appendChild(smallButton(t('basics.newQuest'), function () { G.go('counter'); }, 'note-btn queue-open'));
     head.appendChild(smallButton(t('queue.open'), function () { G.go('queue'); }, 'note-btn queue-open'));
     G.onKey(function (e) { if (e.key.toLowerCase() === 'q') { G.go('queue'); return true; } });
-    var open = G.state.quests.filter(function (q) { return G.isOpen(q); }).slice(0, 6);
+    var open = G.state.quests.filter(function (q) { return G.isOpen(q); });
     if (!open.length) {
       var w = G.win(300, 240, 552); w.appendChild(el('div', 'h1', t('noQuests')));
       if (G.guided()) {
@@ -507,42 +508,73 @@
       G.menu(w, [{ label: t('worldMap'), action: function () { G.go('worldmap', { from: 'board' }); } }, { label: t('raidBoard'), action: function () { G.go('raids'); } }, { label: t('counter'), action: function () { G.go('counter'); } }, { label: t('toTown'), action: function () { G.go('town'); } }], { small: true });
       return;
     }
-    var posters = open.map(function (q, i) {
+    var pageSize = 6, pages = Math.ceil(open.length / pageSize), page = -1, posters = [], cur;
+    var rack = el('div'); G.sceneEl.appendChild(rack);
+    function poster(q, i) {
+      var index = page * pageSize + i;
       var p = el('div', 'poster'); p.style.left = 24 + i * 186 + 'px'; p.style.top = (i % 2 ? 120 : 100) + 'px';
+      p.tabIndex = 0; p.setAttribute('role', 'button');
       p.appendChild(el('div', 'wanted', t('wanted')));
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
+      p.appendChild(el('div', 'tag', G.speciesName(q)));
       p.appendChild(el('div', 'qname', q.name));
-      if (G.guided()) {
-        p.appendChild(el('div', 'tag', G.type(q.type)));
-        p.tabIndex = 0; p.setAttribute('role', 'button');
-        p.addEventListener('focus', function () { select(i); });
-        p.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openQuest(q); }
-        });
-      } else p.appendChild(el('div', 'tag', G.type(q.type) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
+      if (G.guided()) p.appendChild(el('div', 'tag', G.type(q.type)));
+      else p.appendChild(el('div', 'tag', G.type(q.type) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
       var item = G.queued(q.id);
       p.appendChild(el('div', 'tag', item && item.state === 'blocked' ? t('queue.blocked') : q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
       if (!G.guided()) (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', traitWords(a).label)); });
-      p.addEventListener('mouseenter', function () { select(i); });
+      p.addEventListener('focus', function () { select(index); });
+      p.addEventListener('mouseenter', function () { if (!rack.contains(document.activeElement)) select(index); });
       p.addEventListener('click', function () { openQuest(q); });
-      G.sceneEl.appendChild(p); return p;
-    });
+      rack.appendChild(p); return p;
+    }
     function openQuest(q) {
+      lastPoster = q.id;
       var row = G.queued(q.id);
       if (row && row.state === 'review') return G.go('vault', { reviews: true, review: row.review });
       G.go(row && row.blockedBy.length ? 'queue' : q.questions.length ? 'counter' : 'warroom', { id: q.id });
     }
-    var cur = 0;
-    function select(i) { cur = i; posters.forEach(function (p, j) { p.classList.toggle('sel', j === i); }); }
-    select(0);
     var foot = G.win(12, 528, 1128);
     G.menu(foot, [{ label: t('worldMap'), action: function () { G.go('worldmap', { from: 'board' }); } }, { label: t('raidBoard'), action: function () { G.go('raids'); } }, { label: t('toTown'), action: function () { G.go('town'); } }], { small: true, row: true });
+    var prev, next, status, ja = G.lang() === 'ja';
+    if (pages > 1) {
+      foot.style.cssText += ';display:flex;align-items:center;gap:12px';
+      prev = smallButton(ja ? '◀ 前へ' : '◀ Previous', function () { turn(-1); }, 'note-btn board-prev');
+      next = smallButton(ja ? '次へ ▶' : 'Next ▶', function () { turn(1); }, 'note-btn board-next');
+      prev.style.marginLeft = 'auto';
+      prev.setAttribute('aria-keyshortcuts', 'PageUp'); next.setAttribute('aria-keyshortcuts', 'PageDown');
+      status = el('span', 'gold board-page'); status.setAttribute('role', 'status');
+      foot.append(prev, status, next);
+    }
+    function select(i, focus) {
+      cur = i;
+      if (page !== Math.floor(i / pageSize)) {
+        page = Math.floor(i / pageSize);
+        rack.replaceChildren();
+        posters = open.slice(page * pageSize, (page + 1) * pageSize).map(poster);
+        if (status) {
+          prev.disabled = page === 0; next.disabled = page === pages - 1;
+          prev.style.opacity = prev.disabled ? '.55' : '1'; next.style.opacity = next.disabled ? '.55' : '1';
+          status.textContent = ja ? (page + 1) + ' / ' + pages + ' ページ' : 'Page ' + (page + 1) + ' of ' + pages;
+        }
+      }
+      posters.forEach(function (p, j) { p.classList.toggle('sel', j === i % pageSize); });
+      if (focus) posters[i % pageSize].focus();
+    }
+    function turn(d) {
+      if (page + d >= 0 && page + d < pages) select((page + d) * pageSize, true);
+    }
+    select(Math.max(0, open.findIndex(function (q) { return q.id === lastPoster; })));
     G.onKey(function (e) {
       if (e.key.toLowerCase() === 'q') { G.go('queue'); return true; }
-      if (e.key === 'ArrowRight') { select((cur + 1) % open.length); return true; }
-      if (e.key === 'ArrowLeft') { select((cur - 1 + open.length) % open.length); return true; }
-      if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z') { openQuest(open[cur]); return true; }
+      if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); turn(e.key === 'PageDown' ? 1 : -1); return true; }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault(); select((cur + open.length + (e.key === 'ArrowRight' ? 1 : -1)) % open.length, true); return true;
+      }
+      if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z' || (e.key === ' ' && rack.contains(document.activeElement))) {
+        e.preventDefault(); openQuest(open[cur]); return true;
+      }
       return false;
     });
   };
@@ -697,6 +729,56 @@
     var foot = G.win(424, 528, 716, 56);
 
     var guided = G.guided();
+    var tactic = !s.fighting && G.tacticPicker(s);
+    var tactics = el('div'), invite, invited = false;
+    if (tactic) tactics.appendChild(tactic.box);
+    // Rebuild only the tactics after an invitation. Preserve the chosen
+    // workers, unsaved ownership edits, retry checkbox and formation.
+    function showInvites(hint) {
+      if (!hint || s.fighting) return;
+      invite = G.recruitAdvice(G.state, hint, function () {
+        invited = true;
+        var single = tactic && tactic.select.value;
+        var paired = tactic && tactic.pair && tactic.pair.value;
+        tactics.replaceChildren();
+        tactic = G.tacticPicker(G.state);
+        if (tactic) {
+          tactics.appendChild(tactic.box);
+          if (paired && tactic.pair) tactic.pair.value = paired;
+          if (single) {
+            tactic.select.value = single;
+            tactic.select.dispatchEvent(new Event('change'));
+          }
+          if (tactic.pair) {
+            tactic.refresh(formation, fighterIds());
+            tactic.suggest(hint);
+          }
+        }
+        showInvites(hint);
+        var nextButton = tactics.querySelector('.invite-specialist, .use-pair:enabled');
+        if (nextButton && nextButton.getClientRects().length) nextButton.focus({ preventScroll: true });
+      });
+      if (invite) {
+        tactics.prepend(invite);
+        toggleInvites();
+      }
+    }
+    function toggleInvites() {
+      if (invite) invite.hidden = !!(tactic && (tactic.select.value || (tactic.pair && tactic.pair.value)));
+    }
+    tactics.addEventListener('change', toggleInvites, true);
+    // Approving, saving or replanning redraws this room. Keep the two
+    // assignments for that redraw only, never as a default on a new visit.
+    var carried = params.pairPlan;
+    delete params.pairPlan;
+    function redraw(replan) {
+      var next = { id: q.id };
+      var pairId = tactic && tactic.pair && tactic.pair.value;
+      if (pairId || invited) {
+        next.pairPlan = { id: pairId || '', picks: picks, formation: replan === true ? null : formation };
+      }
+      G.go('warroom', next);
+    }
     var dirtyTeam = false;
     function editTeam(qq) {
       var box = el('details', 'quest-brief team-plan'), title = el('summary', 'gold', t('team.plan'));
@@ -728,7 +810,7 @@
       save.addEventListener('click', function () {
         function value(f) { return f(); }
         G.cmd('teamPlan', { id: qq.id, owners: owners.map(value), after: links.map(value) })
-          .then(function () { G.go('warroom', { id: qq.id }); }).catch(function () {});
+          .then(redraw).catch(function () {});
       });
       box.appendChild(save);
       mid.appendChild(box);
@@ -748,6 +830,7 @@
       }
       if (!s.fighting) editTeam(qq);
       if (qq.risk && qq.risk.risky) { var rk = el('div', 'warn', '⚠ ' + t('risky') + ' ' + (qq.risk.reasons || []).map(window.tEngine).join('; ')); rk.style.whiteSpace = 'pre-wrap'; mid.appendChild(rk); mid.appendChild(el('div', 'quiet', t('riskyHelp'))); }
+      if (!s.fighting) mid.appendChild(tactics);
       if (qq.scouting) { mid.appendChild(el('div', 'label', t('scoutReport'))); var sr = el('div'); sr.style.whiteSpace = 'pre-wrap'; sr.textContent = qq.scouting; mid.appendChild(sr); }
       if (qq.plan) { mid.appendChild(el('div', 'label', t('plan'))); var pl = el('div'); pl.style.whiteSpace = 'pre-wrap'; pl.textContent = qq.plan; mid.appendChild(pl); }
       if (qq.parts && qq.parts.length >= 2) { mid.appendChild(el('div', 'gold', t('split'))); qq.parts.forEach(function (p) { mid.appendChild(el('div', '', '• ' + p.name + (p.criteria.length ? '  [' + p.criteria.join(', ') + ']' : ''))); }); }
@@ -759,6 +842,15 @@
     // Party slots: Lead, Support, then extra allies so a guild can field 5–8 heroes.
     // Work that came back from GitHub goes to the hero who did it, unless you swap.
     var picks = { lead: q.sentBackTo && G.hero(q.sentBackTo) ? q.sentBackTo : null, support: null, extras: [] };
+    if (carried) {
+      function present(id) { return id && G.hero(id) ? id : null; }
+      picks = { lead: present(carried.picks.lead), support: present(carried.picks.support), extras: carried.picks.extras.map(present) };
+      if (tactic && tactic.pair) tactic.pair.value = carried.id;
+      invited = true;
+      if (carried.id && (!tactic || !tactic.pair || !tactic.pair.value)) {
+        G.toast(G.lang() === 'ja' ? '二人の作戦を使えなくなりました。チームを確認してください。' : 'That pair is no longer available. Check your team.', true);
+      }
+    }
     var slotEls = {};
     right.appendChild(el('div', 'label', t('party')));
     var supportLabel;
@@ -780,7 +872,9 @@
     var hasParts = q.parts && q.parts.length >= 2;
     var formations = hasParts ? ['relay', 'pincer', 'siege'] : ['relay', 'pincer'];
     var risky = !!(q.risk && q.risk.risky);
+    var pickedFormation = false;
     var formation = hasParts ? 'siege' : risky && G.state.party.length >= 2 ? 'pincer' : 'relay';
+    if (carried && formations.includes(carried.formation)) formation = carried.formation;
     var lostBefore = s.battles.some(function (x) { return x.quest === q.id && (x.outcome !== 'victory' || x.review === 'undone'); });
     var fRow = el('div'); fRow.style.cssText = 'margin-top:6px';
     var fLabel = el('div', 'quiet', t('formation')); right.appendChild(fLabel);
@@ -788,7 +882,7 @@
     formations.forEach(function (f) {
       var bt = el('button', '', t(f)); bt.type = 'button';
       bt.style.cssText = 'font:inherit;font-size:16px;background:none;border:0;cursor:pointer;text-shadow:2px 2px 0 #020806';
-      bt.addEventListener('click', function () { formation = f; paintF(); });
+      bt.addEventListener('click', function () { pickedFormation = true; formation = f; paintF(); });
       fBtns.appendChild(bt);
     });
     var fHelp = el('div', 'quiet'); fHelp.style.cssText = 'font-size:13px;line-height:18px';
@@ -801,6 +895,7 @@
       fHelp.style.whiteSpace = 'pre-wrap';
       retryLabel.hidden = formation !== 'relay';
       supportLabel.textContent = formation === 'pincer' ? t('secondLead') : t('support');
+      if (tactic && tactic.pair) tactic.refresh(formation, fighterIds());
     }
     // Siege: parts go to the chosen heroes in turn, unless the part already names its hero.
     function siegeLines() {
@@ -882,11 +977,20 @@
       }).catch(function () {});
     }
     G.cmd('suggest', { id: q.id }).then(function (r) {
-      r.members.forEach(function (m) {
-        if (m.role === 'lead' && !picks.lead) picks.lead = m.id;
-        else if (!q.expedition && m.id !== picks.lead && !picks.support) picks.support = m.id;
+      // A two-person local simulation can use both workers. Keep an
+      // independent reviewer off the field when a connection is involved.
+      var simulation = r.members.every(function (m) {
+        var hero = G.hero(m.id);
+        return hero && (hero.adapter === 'mock' || hero.adapter === 'shell');
       });
+      if (!carried) r.members.forEach(function (m) {
+        if (m.role === 'lead' && !picks.lead) picks.lead = m.id;
+        else if (!q.expedition && (m.role === 'support' || simulation) && m.id !== picks.lead && !picks.support) picks.support = m.id;
+      });
+      if (!pickedFormation && !(carried && carried.formation) && formation === 'pincer' && !picks.support) formation = 'relay';
       drawSlot('lead'); drawSlot('support'); drawExtras(); paintF();
+      if (tactic && tactic.pair && r.pairAdvice) tactic.suggest(r.pairAdvice);
+      showInvites(r.recruitAdvice);
       if (!r.councilSure) note.textContent = t('councilUnsure') + ' ' + t('clickToSwap');
       check(); paintCombos();
     }).catch(function () { drawSlot('lead'); drawSlot('support'); drawExtras(); });
@@ -894,10 +998,11 @@
     var items = [];
     function plan() {
       mid.innerHTML = ''; mid.appendChild(el('div', 'typing', t('planning')));
+      if (!s.fighting) mid.appendChild(tactics);
       G.cmd('plan', { id: q.id }).then(function (r) {
         return G.refresh().then(function () {
           var qq = G.quest(q.id); showPlan(qq);
-          if ((r.verdict === 'split' && qq.parts.length) || (qq.risk && qq.risk.risky)) { G.go('warroom', { id: q.id }); return; } // reopen with the Siege or Pincer ready
+          if ((r.verdict === 'split' && qq.parts.length) || (qq.risk && qq.risk.risky)) { redraw(true); return; } // reopen with the Siege or Pincer ready
           if (!qq.approved) G.toast(t('needsApproval'));
         });
       }).catch(function () { showPlan(q); });
@@ -906,19 +1011,30 @@
       if (!guided) { plan(); return; }
       G.askFirst(t('battleGuide.plan'), t('battleGuide.planCost'), t('battleGuide.yesPlan'), plan);
     } });
-    if (!q.approved) items.push({ label: t('approve'), action: function () { G.cmd('approve', { id: q.id }).then(function () { G.go('warroom', { id: q.id }); }); } });
+    if (!q.approved) items.push({ label: t('approve'), action: function () { G.cmd('approve', { id: q.id }).then(redraw); } });
     items.push({ label: t('depart'), disabled: !q.approved || q.questions.length > 0 || !!s.fighting, action: function () {
       var party = fighterIds();
       if (dirtyTeam) { G.toast(t('team.dirty'), true); return; }
-      if (formation === 'pincer' && party.length < 2) { G.toast(t('pincerNeedsTwo'), true); return; }
-      function start() {
-        G.cmd('battle', { id: q.id, party: party, formation: formation, returnOnce: formation === 'relay' && retry.checked, interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')), overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) }).then(function () { G.go('battle'); });
+      var synergy = tactic && tactic.pair && tactic.pair.value;
+      if (synergy) {
+        var problem = tactic.refresh(formation, party);
+        if (problem) { tactic.pair.focus(); G.toast(problem, true); return; }
       }
+      if (formation === 'pincer' && party.length < 2) { G.toast(t('pincerNeedsTwo'), true); return; }
+      var request = { id: q.id, party: party, formation: formation, returnOnce: formation === 'relay' && retry.checked,
+        interactive: !!(G.state.settings && (G.state.settings.checkpoints || G.state.settings.playStyle === 'tactician')),
+        overdrive: !!(G.state.overdrive >= 100 && (q.level >= 8 || q.kind === 'dragon')) };
+      // Rally could replace Relay and change who performs each step.
+      if (synergy) { request.synergy = synergy; request.overdrive = false; }
+      else if (tactic && tactic.select.value) request.tactic = tactic.select.value;
+      function start() { G.cmd('battle', request).then(function () { G.go('battle'); }); }
       if (!guided) { start(); return; }
       var team = party.map(function (id) { return G.hero(id).name; }).join(', ') || t('recommended');
       var detail = t('battleGuide.price', { team: team, gold: q.budget, mode: t(formation) });
       if (formation === 'pincer') detail += ' ' + t('pincerHelp');
       if (formation === 'relay' && retry.checked) detail += ' ' + t('team.cost');
+      if (request.tactic) detail += '\n\n' + tactic.select.selectedOptions[0].text + '\n' + G.tacticText(request.tactic).help;
+      if (synergy) detail += '\n\n' + tactic.summary();
       G.askFirst(t('battleGuide.start', { name: q.name }), detail, t('battleGuide.yesStart'), start);
     } });
     items.push({ label: t('closeQuest'), disabled: !!s.fighting, action: function () {
@@ -928,7 +1044,7 @@
       var m = el('div'); box.appendChild(m);
       var done = function (how) { G.cmd('closeQuest', { id: q.id, how: how }).then(function (r) { G.toast(r.message); G.go('board'); }).catch(function (e) { G.toast(e.message, true); box.remove(); }); };
       G.menu(m, [{ label: t('closeDone'), action: function () { done('done'); } }, { label: t('closeDrop'), action: function () { done('drop'); } },
-        { label: t('cancel'), action: function () { box.remove(); G.go('warroom', { id: q.id }); } }], {});
+        { label: t('cancel'), action: function () { box.remove(); redraw(); } }], {});
     } });
     items.push({ label: t('back'), action: function () { G.go('board'); } });
     G.menu(foot, items, { row: true, small: true });
@@ -961,11 +1077,11 @@
     box.appendChild(d); return box;
   }
   /** Keep a battle's work. When it takes many files away, the server answers with the list instead of keeping it. */
-  function keepWork(id, other, agreed) {
-    G.cmd('keep', { id: id, other: other, agreed: agreed }).then(function (r) {
-      if (r.losses) { G.go('vault', { id: id, other: other, losses: r.losses }); return; }
-      G.toast(r.message); G.go('vault');
-    }).catch(function () {});
+  function keepWork(id, other, agreed, key, partial) {
+    G.cmd('keep', { id: id, other: other, agreed: agreed, key: key, partial: partial }).then(function (r) {
+      if (r.losses) { G.go('vault', { id: id, other: other, key: key, partial: partial, losses: r.losses }); return; }
+      G.toast(r.message); G.go('vault', { kept: id });
+    }).catch(function () { if (G.current() === 'vault') G.go('vault', { reviews: true, review: id, other: other }); });
   }
   /** The mass-deletion alarm: what would go, in groups. The cursor starts on the way back, never on yes. */
   function massLoss(p) {
@@ -983,7 +1099,7 @@
     w.appendChild(el('div', '', t('lossExplain')));
     G.menu(w, [
       { label: t('lossBack'), action: function () { G.go('vault'); } },
-      { label: t('lossKeep', { n: l.total }), action: function () { keepWork(p.id, p.other, l.total); } },
+      { label: t('lossKeep', { n: l.total }), action: function () { keepWork(p.id, p.other, l.total, p.key, p.partial); } },
     ], { row: true });
   }
 
@@ -1195,6 +1311,36 @@
     var pending = G.state.battles.filter(function (b) { return b.review === 'pending'; });
     var w = G.win(176, 60, 800, null, 'scroll'); w.style.maxHeight = '528px';
     w.appendChild(el('div', 'h2', t('vaultTitle')));
+    // Only the successful Keep command passes this one-shot receipt. Opening
+    // an old record, including via Back, must never repeat the celebration.
+    if (params.kept) {
+      var id = params.kept;
+      delete params.kept;
+      var kept = G.state.battles.find(function (b) { return b.id === id && b.review === 'kept'; });
+      if (kept) {
+        if (kept.confirmed) G.playSfx('victory');
+        var route = G.state.queue;
+        var next = kept.confirmed && route && !route.busy && !route.paused && route.rows.find(function (row) {
+          return row.state === 'ready' && row.requires.includes(kept.quest);
+        });
+        var won = G.quest(kept.quest);
+        w.classList.add('kept-result');
+        w.style.top = '100px';
+        w.style.maxHeight = '396px';
+        var party = el('div', 'kept-party');
+        kept.party.map(G.hero).filter(Boolean).forEach(function (hero) {
+          party.appendChild(G.battleHeroCanvas(hero, kept.confirmed ? 'victory' : 'idle', 2));
+        });
+        w.appendChild(party);
+        w.appendChild(el('div', 'h1 gold', kept.confirmed ? t('cue.kept', { name: won ? won.name : kept.quest }) : t('cue.unfinished')));
+        if (next) w.appendChild(el('div', 'label', t('cue.next', { name: next.name })));
+        var choices = [{ label: t('vaultTitle'), action: function () { G.go('vault'); } }];
+        if (next) choices.unshift({ label: t('cue.see'), action: function () { G.go('queue', { id: next.id }); } });
+        choices.push({ label: t('toTown'), action: function () { G.go('town'); } });
+        G.menu(w, choices);
+        return;
+      }
+    }
     var drafts = G.state.recoveries || [];
     if (drafts.length && !params.reviews) {
       var draft = params.recover ? drafts.find(function (r) { return r.id === params.recover; }) : drafts[0];
@@ -1206,46 +1352,43 @@
     var b = params.review ? pending.find(function (x) { return x.id === params.review; }) : pending[pending.length - 1];
     if (!b) { G.go('queue'); return; }
     var q = G.quest(b.quest);
-    w.appendChild(el('div', 'h1', q ? q.name : b.quest));
-    var checkedBy = b.judgedBy.split('+').map(function (id) {
-      if (id === 'tests' || id === 'nobody') return t('basics.' + id);
-      return (G.hero(id) || {}).name || id;
-    }).join(' + ');
-    w.appendChild(el('div', 'quiet', b.judgedBy === 'nobody' && b.awaitingYou.length
-      ? t('brief.player') : t('judgedBy', { who: checkedBy, outcome: t('outcomes.' + b.outcome) || b.outcome })));
-    if (q) q.conditions.forEach(function (k) {
-      var waits = b.awaitingYou.indexOf(k.id) >= 0;
-      var d = el('div', waits ? 'gold' : ''); d.textContent = (k.met ? '✔ ' : waits ? '? ' : '✖ ') + k.text + ' — ' + G.proofWords(k.proof); w.appendChild(d);
-    });
-    if (b.awaitingYou.length) w.appendChild(el('div', 'gold', t('onlyYou') + ' ' + b.awaitingYou.length));
+    var frame = w;
+    frame.classList.remove('scroll');
+    frame.classList.add('vault-review');
+    frame.style.cssText = 'left:126px;top:47px;width:900px;height:550px';
+    frame.appendChild(el('div', 'h1', q ? q.name : b.quest));
+    w = el('div', 'vault-scroll scroll');
+    frame.appendChild(w);
+    var goals = el('div', 'vault-goals'), bar = el('div', 'vault-bar');
+    w.appendChild(goals);
+    frame.appendChild(bar);
+    if (G.tacticText(b.tactic)) w.appendChild(G.tacticReview(b));
+    if (b.pairing && G.synergyText(b.synergy)) w.appendChild(G.synergyReview(b));
     if (b.handoff && b.handoff.turns.length) {
       var team = b.handoff.team;
       if (team && (team.requests.some(function (r) { return r.status === 'player'; }) ||
           team.assignments.some(function (a) { return a.state !== 'joined'; }))) w.appendChild(el('div', 'gold', t('team.stop')));
       w.appendChild(questBrief(b.handoff));
     }
-    if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px'; n.textContent = tEngine(b.notes); w.appendChild(n); }
+    if (b.notes) { var n = el('div', 'quiet'); n.style.fontSize = '13px'; n.style.lineHeight = '18px';
+      var simulated = G.state.practice && /^(?:Mock review\.\s*)+(?:Waiting for you to confirm: [\w, -]+\.)?$/.test(b.notes);
+      n.textContent = simulated ? (G.lang() === 'ja' ? '練習用の判定です。' : 'This is a practice review.') : tEngine(b.notes.replace(/Waiting for you to confirm: [^.]+\.$/, '').trim());
+      w.appendChild(n);
+    }
     if ((b.asked || []).length) {
       w.appendChild(el('div', 'gold', t('note.asked', { n: b.round })));
       b.asked.forEach(function (note) { w.appendChild(el('div', '', '✎ ' + note.text)); });
     }
     (b.pages || []).forEach(function (p) { w.appendChild(pageView(p, b.hasAlternate || G.state.fighting ? null : function () { G.go('notes', { id: b.id, page: p.page }); })); });
-    if (G.guided()) w.appendChild(el('div', 'gold', t(b.awaitingYou.length ? 'battleGuide.tried' : 'battleGuide.satisfied')));
-    w.appendChild(el('div', '', t('vaultExplain')));
+    w.appendChild(el('div', 'quiet', t('vaultExplain')));
     var why = el('textarea'); why.rows = 2; why.placeholder = t('whyUndo'); why.setAttribute('aria-label', t('whyUndo')); w.appendChild(why);
     function undo() {
       G.cmd('undo', { id: b.id, why: why.value }).then(function (r) { G.toast(r.message); G.go('vault'); });
     }
-    G.menu(w, [
-      { label: t('keep'), action: function () { keepWork(b.id, false); } },
-      { label: t('undo'), action: function () {
-        if (!G.guided()) { undo(); return; }
-        G.askFirst(t('battleGuide.undo'), t(why.value.trim() ? 'battleGuide.undoRule' : 'battleGuide.undoCost'), t('battleGuide.yesUndo'), undo);
-      } },
-    ].concat(b.hasAlternate ? [{ label: t('keepOther'), action: function () { keepWork(b.id, true); } }] : []).concat([
-      { label: t('later'), action: function () { G.go('town'); } },
-    ]), { row: true, small: G.guided(), start: G.guided() ? (b.hasAlternate ? 3 : 2) : 0 });
-    if (b.hasAlternate) w.insertBefore(el('div', 'gold', t('twoApproaches')), why);
+    G.vaultGoals(goals, bar, b, q, params.other === true, keepWork, function () {
+      if (!G.guided()) { undo(); return; }
+      G.askFirst(t('battleGuide.undo'), t(why.value.trim() ? 'battleGuide.undoRule' : 'battleGuide.undoCost'), t('battleGuide.yesUndo'), undo);
+    });
   };
 
   // ---------------- Tavern (recruit) ----------------
@@ -1254,28 +1397,120 @@
     if (c.adapter === 'codex' && c.mode === 'edit') label += ' · ' + t('ability.codex');
     return label;
   }
+  // Preview the normal four in Setup. The other cards recruit one simulated
+  // hero at a time, independently of any live connection selected in the form.
+  function practiceCards(parent, setup, joined) {
+    function available(list) {
+      return (list || []).filter(function (p) {
+        return !G.state.party.some(function (c) { return c.id === p.name.toLowerCase() || c.name.toLowerCase() === p.name.toLowerCase(); });
+      });
+    }
+    var familiar = available(G.state.practiceHeroes), specialists = available(G.state.practiceSpecialists);
+    if (!familiar.length && !specialists.length) return;
+    var box = el('details', 'practice-cards');
+    box.open = G.state.party.every(function (c) { return c.adapter === 'mock'; });
+    var title = el('summary', 'gold', t('crew.meet'));
+    title.style.cursor = 'pointer';
+    title.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    var showing = !familiar.length, swap;
+    if (familiar.length && specialists.length) {
+      swap = smallButton('', function () {
+        showing = !showing;
+        box.open = true;
+        render();
+      }, 'rt-btn');
+      swap.dataset.crew = 'specialists';
+      swap.style.cssText = 'float:right;padding:0 8px;line-height:20px';
+      parent.appendChild(swap);
+    }
+    function row(heroes, team) {
+      if (!heroes.length) return;
+      if (setup && !showing) box.appendChild(el('div', 'quiet', t(team ? 'crew.team' : 'crew.extra')));
+      var line = el('div', 'rt-seats');
+      heroes.forEach(function (h) {
+        var id = h.name.toLowerCase(), job = t('jobs.' + h.job);
+        var role = t('crew.' + h.job), race = t('races.' + h.race);
+        if (h.specialty) {
+          job = t('specialty.' + h.specialty + '.title');
+          role = t('specialty.' + h.specialty + '.role');
+        }
+        var card = team ? el('div', 'rt-seat') : smallButton('', invite, 'rt-btn rt-seat');
+        card.style.textAlign = 'center'; card.dataset.practiceHero = id;
+        var face = G.portraitCanvas({ id: id, name: h.name, job: h.job, specialty: h.specialty, tier: 0, adapter: 'mock', look: h });
+        face.style.width = face.style.height = '64px';
+        face.setAttribute('aria-hidden', 'true');
+        card.appendChild(face);
+        card.appendChild(el('div', 'gold', (team ? '' : '+ ') + h.name));
+        card.appendChild(el('div', '', G.guided() ? role : job));
+        card.title = race + ' · ' + job + ' · ' + role;
+        if (!team) card.setAttribute('aria-label', t('crew.invite', { name: h.name }) + ' ' + card.title);
+        line.appendChild(card);
+        function invite() {
+          var detail = card.title + '\n' + (h.specialty ? t('specialty.hint', { name: h.name }) + '\n' : '') + t('firstSteps.practice');
+          G.askFirst(t('crew.invite', { name: h.name }), detail, t('crew.yes'), function () {
+            if (!card.isConnected || card.disabled) return;
+            card.disabled = true;
+            var add = h.specialty ? G.cmd('recruitPracticeSpecialist', { id: id }) :
+              G.cmd('recruit', { name: h.name, job: h.job, provider: 'mock', race: h.race, build: h.build });
+            add.then(G.refresh).then(function () {
+              if (!box.isConnected) return;
+              var message = t('crew.joined', { name: h.name });
+              if (card.isConnected) card.replaceWith(el('div', 'rt-seat quiet', message));
+              else render();
+              if (document.activeElement === document.body) title.focus({ preventScroll: true });
+              if (joined && G.hero(id)) joined(G.hero(id));
+              G.toast(message);
+            }).catch(function () { card.disabled = false; });
+          });
+        }
+      });
+      box.appendChild(line);
+    }
+    function render() {
+      title.textContent = t(showing ? 'specialty.meet' : 'crew.meet');
+      if (swap) swap.textContent = t(showing ? 'specialty.back' : 'specialty.more');
+      box.replaceChildren(title);
+      var group = available(showing ? specialists : familiar);
+      if (!group.length) box.appendChild(el('div', 'quiet', t('specialty.full')));
+      if (showing) {
+        row(group.slice(0, 3), false);
+        row(group.slice(3), false);
+      } else {
+        row(group.filter(function (h) { return h.starter; }), setup);
+        row(group.filter(function (h) { return !h.starter; }), false);
+      }
+    }
+    render();
+    parent.appendChild(box);
+  }
   S.tavern = function (params) {
     paintBackdrop('tavern');
     var list = G.win(12, 8, 560, 576, 'scroll');
     list.appendChild(smallButton(t('table.open'), function () { G.go('table', { from: 'tavern' }); }, 'note-btn table-open'));
     list.appendChild(el('div', 'h1', t('tavern')));
-    if (!G.state.party.length) list.appendChild(el('div', 'quiet', t('tavernEmpty')));
-    if (G.state.party.length) list.appendChild(el('div', 'quiet', t('cardHint')));
+    var hint = el('div', 'quiet', t(G.state.party.length ? 'cardHint' : 'tavernEmpty'));
+    list.appendChild(hint);
+    var gathering = G.illustration('tavern');
+    gathering.style.width = G.state.party.length ? '338px' : '296px';
+    list.appendChild(gathering);
     var choices = [], badges = [];
     function titleOf(p) { return p.id === 'mock' ? t('practice') : p.label; }
     function detected(p) {
       if (p.id === 'mock') return '';
       return ' · ' + t('ability.' + (p.status !== 'ready' ? 'missing' : p.mode === 'text' ? 'key' : 'detected'));
     }
-    G.state.party.forEach(function (c) {
+    practiceCards(list, false, function (c) { hint.textContent = t('cardHint'); member(c); });
+    G.state.party.forEach(member);
+    function member(c) {
       var row = el('div'); row.style.cssText = 'display:flex;gap:12px;align-items:center;margin:8px 0;cursor:pointer';
       row.setAttribute('role', 'button'); row.tabIndex = 0;
       row.addEventListener('click', function () { G.go('card', { id: c.id }); });
       row.addEventListener('keydown', function (e) { if (e.key === 'Enter') { G.go('card', { id: c.id }); e.preventDefault(); } });
       row.appendChild(G.portraitCanvas(c));
       var d = el('div'); d.innerHTML = '<div class="h1"></div><div class="quiet"></div><div class="label"></div>';
-      d.children[0].textContent = c.name; d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c);
-      d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + t('jobHelp.' + c.job);
+      d.children[0].textContent = c.name + (c.specialty ? ' · ' + t('specialty.' + c.specialty + '.title') : '');
+      d.children[1].textContent = G.title(c.title) + ' · ' + t('level') + ' ' + c.level + ' · ' + t('poweredBy') + ' ' + G.company(c);
+      d.children[2].textContent = t('trust') + ' ' + G.stars(c.trust) + ' · ' + t(c.specialty ? 'specialty.' + c.specialty + '.role' : 'jobHelp.' + c.job);
       var line = el('div', 'hero-scope', scope(c));
       d.appendChild(line);
       badges.push(function () {
@@ -1290,7 +1525,7 @@
         var left = Math.max(0, c.mp.refillHours - (Date.now() - Date.parse(c.mp.lastRefill)) / 3.6e6);
         d.appendChild(el('div', 'quiet', t('mp') + ' ' + c.mp.current + '/' + c.mp.max + (full ? '' : ' · ' + (c.mp.current <= 0 ? t('resting') + ' · ' : '') + t('refillIn', { h: left.toFixed(1) }))));
       }
-    });
+    }
     var form = G.win(584, 8, 556, 576, 'scroll tavern-form');
     form.appendChild(el('div', 'h1', t('recruit')));
     if (G.guided()) form.appendChild(el('div', 'quiet', t('firstSteps.pick')));
@@ -1436,6 +1671,12 @@
       row.addEventListener('click', function () { G.go('card', { id: c.id }); });
       list.appendChild(row); return row;
     });
+    // On a wide list, use the vacant right side without shifting its rows.
+    if (G.guided() && heroes.length <= 5) {
+      var company = G.roomPainting('guild', heroes, 350);
+      company.classList.add('party-scene'); list.prepend(company);
+      list.classList.add('party-illustrated');
+    }
     var cur = 0;
     function sel(i) { if (!rows.length) return; cur = (i + rows.length) % rows.length; rows.forEach(function (r, j) { r.classList.toggle('sel', j === cur); }); rows[cur].scrollIntoView({ block: 'nearest' }); }
     sel(0);
@@ -1512,6 +1753,7 @@
       row.addEventListener('click', function () { pickHero = c; paintInv(); });
       left.appendChild(row);
     });
+    if (G.state.party.length <= 4) left.appendChild(G.roomPainting('guild', G.state.party, 238));
     var right = G.win(584, 8, 556, 540, 'scroll');
     function paintInv() {
       right.innerHTML = '';
@@ -1591,7 +1833,9 @@
       function (v) { G.pref('reduce', v); G.applyPrefs(); G.go('settings', params); }, t('reduceMotionHelp'));
     row(t('battleSpeed'), [{ label: t('battleNormal'), value: 'normal' }, { label: t('battleFast'), value: 'fast' }], G.pref('battleSpeed') === 'fast' ? 'fast' : 'normal',
       function (v) { G.pref('battleSpeed', v); G.applyPrefs(); G.go('settings', params); }, t('battleSpeedHelp'));
-    row(t('soundFx'), yesNo(), G.pref('sfx') === 'off' ? 'off' : 'on',
+    var effects = G.pref('sfx');
+    row(t('soundFx'), [{ label: t('sfxAll'), value: 'on' }, { label: t('sfxQuestions'), value: 'questions' }, { label: t('off'), value: 'off' }],
+      effects === 'questions' || effects === 'off' ? effects : 'on',
       function (v) { G.pref('sfx', v); G.applySfx(); if (v === 'on') G.playSfx('confirm'); G.go('settings', params); }, t('soundFxHelp'));
     row(t('sfxVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('sfxVol') || 'med',
       function (v) { G.pref('sfxVol', v); G.applySfx(); G.playSfx('blip'); G.go('settings', params); });
@@ -1599,15 +1843,87 @@
       function (v) { G.pref('bgm', v); if (G.bgm && G.bgm.unlock) G.bgm.unlock(); G.applyBgm(); G.go('settings', params); }, t('musicHelp'));
     row(t('musicVolume'), [{ label: t('volLow'), value: 'low' }, { label: t('volMed'), value: 'med' }, { label: t('volHigh'), value: 'high' }], G.pref('bgmVolume') || 'med',
       function (v) { G.pref('bgmVolume', v); G.applyBgm(); G.go('settings', params); });
-    G.menu(w, [
+    var settingsMenu = G.menu(w, [
       { label: t('forgeOnline'), action: function () { G.paintOnlineSettings(params); } },
       { label: t('artForge'), action: function () { G.go('forge', { from: 'settings' }); } },
+      { label: t('artPack.title'), action: function () { openPack(); } },
       { label: t('toSetup'), action: function () { G.go('setup', { from: 'settings' }); } },
       { label: t('homeButton'), action: function () { G.go('home', { from: 'settings' }); } },
       { label: t('back'), action: function () { G.go(params.from === 'title' ? 'title' : params.from === 'forge' ? 'forge' : 'town'); } },
     ], { small: true, row: true });
+    var openPack = artPackSettings(w, settingsMenu.el.children[2]);
     if (params.painters) G.paintOnlineSettings(params);
   };
+
+  // The offline pack is separate from the Art Forge and its online painters.
+  function artPackSettings(win, button) {
+    var busy = false;
+    var picker = el('input', 'art-pack-file');
+    picker.type = 'file'; picker.accept = '.fcrpg-art'; picker.hidden = true;
+    win.appendChild(picker);
+    button.classList.add('art-pack-open');
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      if (!G.guided() && /^(Arrow|[wWsS]$)/.test(e.key)) button.blur();
+    });
+    function text(key) { return t('artPack.' + key); }
+    function ready() { return win.isConnected && !document.querySelector('[role=alertdialog],dialog[open],#forge-online-win'); }
+    function notice(key, detail) {
+      if (ready()) G.askFirst(text(key), text(detail), '', null, t('back'));
+      else G.toast(text(key), detail !== 'restart');
+    }
+    async function change(file) {
+      if (busy || !ready()) return;
+      busy = true;
+      try {
+        var body = { action: file ? 'install' : 'remove' };
+        if (file) {
+          body.data = await new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function () { resolve(reader.result.split(',')[1]); };
+            reader.onerror = reader.onabort = reject;
+            reader.readAsDataURL(file);
+          });
+          if (!ready()) { G.toast(text('cancelled')); return; }
+        }
+        var result = await G.api('/api/art-pack', body);
+        if (result.ok) notice(file ? 'installed' : 'removed', 'restart');
+        else notice('failed', file ? 'fileHelp' : 'retry');
+      } catch (_) { notice('failed', 'retry'); }
+      finally { busy = false; }
+    }
+    picker.oncancel = function () { G.toast(text('cancelled')); };
+    return async function () {
+      if (busy || !ready()) return;
+      busy = true;
+      button.focus();
+      try {
+        var info = await G.api('/api/art-pack');
+        if (!ready()) return;
+        if (info.mode === 'built-in') return notice('title', 'included');
+        if (info.mode === 'installed') {
+          G.askFirst(text('remove'), text('removeHelp') + '\n\n' + text('scope'), text('yesRemove'), function () { change(); });
+          return;
+        }
+        if ((info.mode !== 'classic' && info.mode !== 'damaged') || !Number.isSafeInteger(info.bytes) || info.bytes <= 0) {
+          return notice('failed', 'retry');
+        }
+        G.askFirst(text('title'), text(info.mode) + '\n\n' + text('fileHelp'), text('choose'), function () {
+          picker.value = '';
+          picker.onchange = function () {
+            var file = picker.files[0];
+            picker.value = '';
+            if (!file || !ready()) return G.toast(text('cancelled'));
+            if (!/\.fcrpg-art$/i.test(file.name) || file.size !== info.bytes) return notice('wrong', 'fileHelp');
+            G.askFirst(text('install'), text('scope'), text('yesInstall'), function () { change(file); });
+          };
+          picker.click();
+        }, t('back'));
+      } catch (_) { notice('failed', 'retry'); }
+      finally { busy = false; }
+    };
+  }
 
   /** Free online painters live in their own window so the main Settings list still fits. Offline stays the default. */
   G.paintOnlineSettings = function (params) {
@@ -1739,6 +2055,7 @@
       know.appendChild(b);
     });
     left.appendChild(know);
+    practiceCards(left, true);
     var scan = el('div', 'quiet', t('setupScan')); left.appendChild(scan);
     var right = G.win(724, 8, 416, 576, 'scroll');
     right.appendChild(el('div', 'h1', t('starterParty')));
@@ -1749,6 +2066,7 @@
     function paint(data) {
       if (!left.isConnected) return;
       scan.remove();
+      if (!(data.providers || []).length) left.appendChild(G.roomPainting('guild', G.state.party, 530));
       var os = osKey(data.platform);
       (data.providers || []).forEach(function (p) {
         var card = el('div', 'pcard' + (p.status === 'ready' ? ' ready' : ''));
@@ -1866,8 +2184,8 @@
   // ---------------- Decision window (Wait mode) ----------------
   // Pops over whatever scene is open, because a hero is paused until you answer.
   var askEl = null, askId = null, askMenu = null;
-  G.closeAsk = function (id) { if (askEl && (!id || id === askId)) { askEl.remove(); askEl = null; askId = null; G.closeModal(askMenu); } };
-  G.showAsk = function (a) {
+  G.closeAsk = function (id) { if (askEl && (!id || id === askId)) { askEl.remove(); askEl = null; askId = null; G.closeModal(askMenu); G.question(null); } };
+  G.showAsk = function (a, live) {
     if (!a || askId === a.id) return;
     G.closeAsk();
     var c = G.hero(a.hero) || { id: a.hero, name: a.hero, job: 'fighter', tier: 0, adapter: 'mock', status: [] };
@@ -1893,7 +2211,7 @@
       items.push({ label: t('handTo', { name: hp.name }), help: t('handHelp', { name: hp.name }), action: function () { answer('handoff', hp.id); } });
     });
     if (!G.guided() && !(a.helpers || []).length) items.push({ label: t('handTo', { name: '…' }), disabled: true, help: t('nobodyCan'), action: function () {} });
-    var m = askMenu = G.modalMenu(w, items, { start: G.guided() ? 1 : 0 });
+    var m = askMenu = G.modalMenu(w, items, { start: 1 });
     // Show what the highlighted choice will do.
     function explain() { var i = [].indexOf.call(m.el.children, m.el.querySelector('.sel')); help.textContent = (items[i] || items[0]).help; }
     m.el.addEventListener('focusin', explain);
@@ -1907,6 +2225,7 @@
       });
     }
     askEl = el('div'); askEl.appendChild(shade); askEl.appendChild(w); G.stage.appendChild(askEl); askId = a.id;
-    if (G.guided()) m.el.querySelector('.sel').focus();
+    G.question(a.id, live);
+    m.el.querySelector('.sel').focus();
   };
 })();

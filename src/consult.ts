@@ -38,7 +38,7 @@ const levels = {
 
 // Compare exact catalog routes and credential names. Never pass a custom
 // server a default key, or fall back to a CLI with access to project files.
-function route(c: Character) {
+export function textReviewerRoute(c: Character) {
   if (c.status.length || !Object.hasOwn(jobs, c.job) || typeof c.model !== "string" || !c.model.trim() ||
     (c.adapter !== "anthropic-api" && c.adapter !== "openai-compatible")) return;
   const cfg = c.adapterConfig ?? {};
@@ -68,7 +68,7 @@ function used(plan: Plan) {
 }
 function preview(world: World, plan: Plan, b: Input) {
   const c = world.party.find(h => h.id === b.hero);
-  const target = c && route(c);
+  const target = c && textReviewerRoute(c);
   if (!c || !target || world.practice) throw new Error(unavailable);
   const { recipient, account } = target;
   const { question, level, tokens, shared, priceIn, priceOut, limit } = b;
@@ -117,7 +117,7 @@ export function consultations(dir: string, store: Store) {
     async roster(world: World, b: Input) {
       await check(world);
       const plan = readPlan(dir, world, b);
-      return { heroes: world.party.flatMap(h => route(h)?.recipient ?? []), spent: used(plan) };
+      return { heroes: world.party.flatMap(h => textReviewerRoute(h)?.recipient ?? []), spent: used(plan) };
     },
     async review(world: World, b: Input) {
       await check(world);

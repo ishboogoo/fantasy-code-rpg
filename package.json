@@ -14,7 +14,8 @@
     "demo": "node src/cli.ts demo",
     "test": "node --import ./test/setup.ts --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node scripts/build-web.ts",
+    "art:pack": "node scripts/pack-offline-art.ts",
     "prepack": "npm run build"
   },
   "keywords": [
@@ -38,7 +39,6 @@
   },
   "files": [
     "dist",
-    "src/web",
     "claude-pane",
     "assets/generators",
     "assets/look",

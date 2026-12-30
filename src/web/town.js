@@ -6,9 +6,6 @@
     ink: ['#08081c', '#1a1428', '#3a3450', '#6a6488'],
     ember: ['#9a2a20', '#e05a38', '#ff9a70', '#ffd0b0'],
     gold: ['#9a7018', '#e0b040', '#ffe090', '#fff6d0'],
-    ocean: ['#2458a8', '#4890e0', '#90d0ff', '#d8f0ff'],
-    arcane: ['#2a1e44', '#5a38a0', '#9a68e0', '#d0a8ff'],
-    steel: ['#6c7890', '#a8b4c8', '#e0e8f0', '#ffffff'],
   };
 
   var buildings = [
@@ -124,76 +121,69 @@
     };
   }
 
-  function drawNpc(ctx, n, tick) {
-    var img = npcImgs[n.id];
-    var bob = ((tick / 12) | 0) % 2;
-    var x = Math.round(n.x - 16), y = Math.round(n.y - 36 - bob);
-    ctx.fillStyle = 'rgba(8,8,28,.45)';
-    ctx.beginPath();
-    ctx.ellipse(n.x, n.y - 1, 10, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (img && img.complete && img.naturalWidth) ctx.drawImage(img, x, y);
-  }
-
-  function paintFx(ctx, cam, tick) {
-    function spark(x, y, c) {
-      var sx = x - cam.x, sy = y - cam.y;
-      if (sx < 0 || sy < 0 || sx >= VW || sy >= VH) return;
-      ctx.fillStyle = c; ctx.fillRect(sx, sy, 1, 1);
-    }
-    for (var i = 0; i < 14; i++) {
-      var mx = 478 + Math.round(Math.sin((tick + i * 9) * 0.08) * (6 + i % 5));
-      var my = 200 - ((tick * 0.6 + i * 11) % 36);
-      spark(mx, my, i % 2 ? P.ocean[3] : P.arcane[3]);
-    }
-    for (var s = 0; s < 8; s++) {
-      spark(96 + (s % 3) - 1, 290 - ((tick / 3 + s * 4) % 22), s % 2 ? P.steel[1] : P.steel[2]);
-    }
-    if (((tick / 4) | 0) % 2) {
-      spark(146, 368, P.ember[2]); spark(147, 367, P.gold[2]); spark(145, 369, P.ember[1]);
-    }
-    [[230, 114], [314, 108]].forEach(function (b, i) {
-      var flick = ((tick / 3 + i) | 0) % 2;
-      spark(b[0], b[1] - flick, P.ember[2]);
-      spark(b[0], b[1] - 1 - flick, P.gold[2]);
-      spark(b[0] + 1, b[1], P.ember[1]);
-    });
-    for (var x = 40; x < 920; x += 14) {
-      if (onBridge(x, 400)) continue;
-      var y = 368 + ((x + tick) % 28);
-      if (((x + tick) % 21) === 0) spark(x, y, P.ocean[3]);
-    }
+  // The scene loop sends tick=0 on every draw for reduced motion. Anchor to
+  // elapsed time so gestures and splashes run at the same speed on 60/144Hz.
+  var clocks = new WeakMap();
+  function seconds(view, tick) {
+    var now = performance.now();
+    if (!tick || !clocks.has(view)) clocks.set(view, now);
+    return Math.floor((now - clocks.get(view)) * .015) / 15;
   }
 
   function paint(view, state) {
     var ctx = view.getContext('2d');
     var cam = camera(state.x, state.y);
-    var tick = state.tick || 0;
+    var t = seconds(view, state.tick);
+    var street = window.Street;
+    var map = mapImg.complete && mapImg.naturalWidth ? street.backdrop(mapImg) : null;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, VW, VH);
-    if (mapImg.complete && mapImg.naturalWidth) ctx.drawImage(mapImg, cam.x, cam.y, VW, VH, 0, 0, VW, VH);
+    if (map) ctx.drawImage(map, cam.x, cam.y, VW, VH, 0, 0, VW, VH);
     else { ctx.fillStyle = P.ink[0]; ctx.fillRect(0, 0, VW, VH); }
-    paintFx(ctx, cam, tick);
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    if (map) street.paint(ctx, cam, t);
 
-    var draws = [{ y: 335, kind: 'tower' }];
+    var draws = [{ y: 335, kind: 'tower' }, { y: 322, kind: 'cat' }, { y: 185, kind: 'crystal' }];
     npcs.forEach(function (n) { draws.push({ y: n.y, kind: 'npc', n: n }); });
-    (state.actors || []).forEach(function (a) { draws.push({ y: a.y, kind: 'actor', a: a }); });
+    var actors = state.actors || [];
+    actors.forEach(function (a) { draws.push({ y: a.y, kind: 'actor', a: a }); });
     draws.sort(function (a, b) { return a.y - b.y; });
     draws.forEach(function (d) {
-      if (d.kind === 'tower') { if (towerImg.complete && towerImg.naturalWidth) ctx.drawImage(towerImg, 787 - cam.x, 233 - cam.y); }
-      else if (d.kind === 'npc') drawNpc(ctx, { id: d.n.id, x: d.n.x - cam.x, y: d.n.y - cam.y }, tick);
-      else if (d.kind === 'actor' && d.a.sprite) {
-        var spr = d.a.sprite, px0 = Math.round(d.a.x - cam.x - spr.W / 2), py0 = Math.round(d.a.y - cam.y - spr.H);
-        for (var yy = 0; yy < spr.H; yy++) for (var xx = 0; xx < spr.W; xx++) {
-          var col = spr.grid[yy] && spr.grid[yy][xx]; if (!col) continue;
-          ctx.fillStyle = col; ctx.fillRect(px0 + xx, py0 + yy, 1, 1);
+      if (d.y < cam.y || d.y > cam.y + VH + 110) return;
+      if (d.kind === 'tower') {
+        if (towerImg.complete && towerImg.naturalWidth) {
+          // Soften the tower only if a party member would vanish behind its roof.
+          ctx.save();
+          if (actors.some(function (a) { return a.x > 783 && a.x < 841 && a.y > 235 && a.y < 335; })) ctx.globalAlpha = .53;
+          ctx.drawImage(towerImg, 787, 233);
+          ctx.restore();
         }
+      } else if (d.kind === 'crystal') {
+        // Repaint the crystal tip in front of passers-by on the north path.
+        if (map && actors.some(function (a) { return a.x > 463 && a.x < 498 && a.y > 160 && a.y < 185; })) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(480, 158); ctx.lineTo(491, 179); ctx.lineTo(490, 185);
+          ctx.lineTo(470, 185); ctx.lineTo(470, 179); ctx.closePath();
+          ctx.clip();
+          ctx.globalAlpha = .65;
+          ctx.drawImage(map, 469, 158, 24, 28, 469, 158, 24, 28);
+          ctx.restore();
+        }
+      } else if (d.kind === 'cat') street.cat(ctx, t, actors);
+      else if (d.kind === 'npc') street.person(ctx, npcImgs[d.n.id], d.n, t, state);
+      else if (d.kind === 'actor' && d.a.sprite) {
+        var spr = d.a.sprite;
+        street.shadow(ctx, d.a.x, d.a.y, 8);
+        ctx.drawImage(spr, Math.round(d.a.x - spr.width / 2), Math.round(d.a.y - spr.height));
       }
     });
+    ctx.restore();
     if (state.marks) buildings.concat(inspect).forEach(function (b) {
       if (!state.marks[b.id]) return;
       var a = MARK_AT[b.id] || { x: b.door.x, y: b.door.y - 60 };
-      drawMark(ctx, a.x - cam.x, a.y - cam.y - (((tick / 16) | 0) % 2));
+      drawMark(ctx, a.x - cam.x, a.y - cam.y - Math.round(1.5 * Math.sin(t * 3)));
     });
     return cam;
   }

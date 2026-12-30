@@ -12,6 +12,8 @@ import { dismissRecovery, inspectRecovery, recoveryText, recoveryWorkers, requir
 import { prerequisiteContext, questQueue, queueText, setPrerequisites, validateQueue } from "./queue.ts";
 import { lastHandoff, previousWork } from "./memory.ts";
 import { coordinationText, planTeam } from "./delegation.ts";
+import { previewAssessment, reassess } from "./reassessment.ts";
+import { recheckBattle, reviewGoal, vaultView } from "./vault.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from "./battle.ts";
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
@@ -47,7 +49,7 @@ import { dirname } from "node:path";
 import { box, enemiesScreen, partyScreen, reportScreen, scanScreen, characterLine } from "./render.ts";
 import type { AdapterKind, Character, Enemy, EnemyKind, Formation, JobLine, QuestType, World } from "./types.ts";
 import { discoverProviders, loadSecrets, preflightParty } from "./providers.ts";
-import { practiceOnly } from "./practice.ts";
+import { practiceEnemies, practiceOnly } from "./practice.ts";
 import { trophyLines } from "./achievements.ts";
 import { MassLoss, lossLines } from "./losses.ts";
 import { runDoctor, runSetup, runTest, setupHint } from "./setup.ts";
@@ -122,7 +124,11 @@ Fantasy Code RPG — a 90s-RPG harness for AI agent teams
                      [--interactive]  pause at each save point for Tag-In, Guard, Rewind, Foresight, Clean Sweep
                      [--rally]  spend a full Rally gauge on 3-API Council Pincer (bosses / high-level)
   fcrpg trust [--off]                      Let this project's own setup for AI apps run. Off until you say so
-  fcrpg keep <battle-id> [--other] [--loses n]  Treasure Vault: bring a battle's changes into your project (--other: the Pincer's other approach; --loses: your yes when it takes away n files)
+  fcrpg vault <battle-id> [--other] [--json]   Review goals, answers and the current review key
+  fcrpg review <battle-id> <number> yes|no|later <key> [--other]   Save one answer
+  fcrpg assess <battle-id> <key> [ticket] [--other]   Preview a fresh review, then approve it with its ticket
+  fcrpg recheck <battle-id> <key> [--other]   Try the listed checks on an isolated combined copy
+  fcrpg keep <battle-id> [key] [partial] [--other] [--loses n]  Treasure Vault: bring a battle's changes into your project (--other: the Pincer's other approach; --loses: your yes when it takes away n files)
   fcrpg undo <battle-id> [--why "..."]      Treasure Vault: throw a battle's changes away (counts as a loss); your reason becomes a house rule
   fcrpg seer <hero> | --off                Seat a hero as the Seer: a cheap, fast model the Council asks three times
   fcrpg council                            How each Council seat has decided, and how often it was right
@@ -816,13 +822,68 @@ async function guildCommand(): Promise<void> {
       console.log(`Swap anyone: fcrpg battle ${foe.id} --party <lead>,<support> --judge <name>`);
       return;
     }
+    case "vault":
+    case "review":
+    case "assess":
+    case "recheck": {
+      const [id, row, answer, key] = rest;
+      if (!id) throw new Error("Usage: fcrpg vault <battle-id>");
+      const other = !!values.other;
+      let view = await vaultView(world, id, cwd, other);
+      if (cmd === "assess") {
+        if (!answer) {
+          const plan = await previewAssessment(world, store, id, cwd, other, row);
+          save();
+          if (values.json) { console.log(JSON.stringify(plan)); return; }
+          for (const r of plan.readers) console.log(JSON.stringify(r.name) + " · " + r.destination + " · " +
+            (r.model ?? "default") + " · " + r.gold + " Gold · " + r.mp + " MP");
+          if (plan.simulation) console.log("Practice only. No external calls.");
+          else console.log("Each reviewer gets the following text. Charges can vary. CLI reviewers can also read the project copy and use your plan.");
+          console.log(plan.prompt);
+          console.log("To approve this one review within five minutes, run");
+          console.log("fcrpg assess " + id + " " + row + " " + plan.ticket + (other ? " --other" : ""));
+          return;
+        }
+        view = await reassess(world, store, id, cwd, other, row, answer);
+        save();
+      } else if (cmd === "review") {
+        const goal = view.goals[Number(row) - 1];
+        if (!goal || key !== view.key) throw new Error("Check the goal number and review key with fcrpg vault <battle-id>.");
+        view = await reviewGoal(world, id, cwd, other, key, goal.id, answer);
+        save();
+      } else if (cmd === "recheck") {
+        view = await recheckBattle(world, store, id, cwd, other, row);
+        save();
+      }
+      if (values.json) { console.log(JSON.stringify(view)); return; }
+      const flag = other ? " --other" : "";
+      console.log(box("TREASURE VAULT", [
+        ...view.goals.flatMap((g, i) => [
+          (i + 1) + ". " + g.text + " — " + (g.ask ? g.answer ?? "waiting for you" : g.met ? "passed" : "not verified"),
+          ...(g.check ? ["   " + g.check] : []),
+          ...(g.vote?.reasons ?? []),
+          ...(g.vote ? ["   Yes votes " + g.vote.yes + " / " + g.vote.expected + ", replies " + g.vote.received] : []),
+        ]),
+        ...(view.guard ? ["Safety check — " + view.guard] : []),
+      ]));
+      if (view.needsCheck) {
+        console.log("The project changed. Run the checks above on a combined copy and review it again.");
+        console.log("fcrpg recheck " + id + " " + view.key + flag);
+      } else {
+        if (view.canAssess) console.log("Preview independent review with fcrpg assess " + id + " " + view.key + flag);
+        if (view.goals.some(g => g.ask)) console.log("fcrpg review " + id + " <number> yes|no|later " + view.key + flag);
+        if (!view.complete) console.log("Keeping unfinished work leaves the next quest locked.");
+        console.log("fcrpg keep " + id + " " + view.key + (view.complete ? "" : " partial") + flag);
+      }
+      return;
+    }
     case "keep": {
       if (process.env.FCRPG_CHARACTER) throw new Error("Only the player decides what is kept.");
       if (!rest[0]) throw new Error("Usage: keep <battle-id>");
-      try { console.log(`📦 ${await keepBattle(world, store, rest[0], cwd, !!values.other, values.loses ? Number(values.loses) : undefined)}`); }
+      try { console.log(`📦 ${await keepBattle(world, store, rest[0], cwd, !!values.other, values.loses ? Number(values.loses) : undefined, { key: rest[1], partial: rest[2] === "partial" })}`); }
       catch (e) {
         if (!(e instanceof MassLoss)) throw e;
-        console.log(box("LOOK BEFORE YOU KEEP", [e.message, ...lossLines(e.losses), `Keep it anyway: fcrpg keep ${rest[0]}${values.other ? " --other" : ""} --loses ${e.losses.total}`, `Throw it away: fcrpg undo ${rest[0]}`]));
+        console.log(box("LOOK BEFORE YOU KEEP", [e.message, ...lossLines(e.losses), `Keep it anyway: fcrpg keep ${rest.slice(0, 3).join(" ")}${values.other ? " --other" : ""} --loses ${e.losses.total}`, `Throw it away: fcrpg undo ${rest[0]}`]));
         process.exitCode = 1;
         return;
       }
@@ -1262,20 +1323,7 @@ async function play(): Promise<void> {
       newCharacter("Mira", "mock", "mage", { tier: 1, adapterConfig: { skill: "0.9", seed: "play", pace: "700" }, look: { race: "elf", build: "feminine" } }),
       newCharacter("Cass", "mock", "cleric", { tier: 1, adapterConfig: { skill: "0.9", seed: "play", pace: "700" }, look: { race: "fae", build: "feminine" } }),
     );
-    // A few quests waiting on the board, so there is something to do straight away.
-    const demoQuests: Array<[string, string, Enemy["kind"], QuestType]> = [
-      ["q1", "Login page crashes on empty email", "goblin", "fix"],
-      ["q2", "Checkout fails for some users", "lich", "fix"],
-      ["q3", "Update the setup guide", "mimic", "write"],
-    ];
-    for (const [id, name, kind, questType] of demoQuests) {
-      const foe = { id, name, kind, questType, level: 2, description: name, request: name, status: "lurking" as const, budget: { gold: 1, maxTurns: 6 }, approved: true,
-        criteria: [{ id: "works", description: "It works", proof: "judge" as const, met: false }, { id: "tests", description: "Tests cover it", proof: "judge" as const, met: false },
-          { id: "looks", description: "It looks right to you", proof: "human" as const, met: false }] };
-      const { scaleEnemy } = await import("./threat.ts");
-      scaleEnemy(foe, { keepKind: true });
-      w.enemies.push(foe);
-    }
+    w.enemies.push(...practiceEnemies());
     w.practice = true;
     w.settings = { playStyle: "tactician", knowledge: "adventurer", checkpoints: true };
     w.overdrive = 40;

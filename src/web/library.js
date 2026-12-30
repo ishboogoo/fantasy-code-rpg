@@ -99,7 +99,7 @@
   /** The wizard, what he says, and the heroes he can teach. */
   function wizard(line, params) {
     var left = G.win(12, 8, 316, 576, 'scroll lib-wizard');
-    var img = el('img', 'px lib-portrait'); img.src = '/sprites/npcs/npc-wizard.png'; img.alt = ''; left.appendChild(img);
+    G.wizardPortrait(left);
     left.appendChild(el('div', 'h1', t('lib.wizard')));
     left.appendChild(el('div', 'lib-says', line));
     left.appendChild(el('div', 'label', t('lib.pupil') + (G.state.party.length > 1 ? ' ← →' : '')));
@@ -537,6 +537,7 @@
   G.scenes.library = function (params) {
     params = params || {}; here = params.page || '';
     backdrop();
+    if (!params.page && !params.spell) G.studyWindow();
     if (params.page === 'records') return records();
     if (params.page === 'bring') return bring(params);
     if (params.page === 'sky') return night(params);

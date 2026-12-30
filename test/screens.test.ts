@@ -55,7 +55,9 @@ test("the quest board and battle screen draw enemy stages 0, 1, and 2", { skip: 
   const server = await startPlay(dir, 0);
   try {
     await withGame(server.url, async (evalPage) => {
-      await evalPage("G.go('board')");
+      // Compare the same pose. The live canvas and the newly created
+      // reference otherwise have different animation clocks.
+      await evalPage("G.pref('reduce','on'); G.applyPrefs(); G.go('board')");
       await waitFor(async () => /stage 2/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 8000, "the quest board stages");
       const text = String(await evalPage("((document.body && document.body.innerText) || '')"));
       assert.match(text, /stage 0/);

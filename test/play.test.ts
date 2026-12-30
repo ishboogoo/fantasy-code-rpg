@@ -28,6 +28,8 @@ test("the browser server needs its one-time key, and never sends hero settings",
     assert.equal(state.party[0].company, "Claude");
     assert.doesNotMatch(JSON.stringify(state), /secret\.example/);
     // Events appended to the Chronicle stream to the page.
+    store.event({ type: "battle_start", battle: "long" });
+    for (let i = 0; i < 220; i++) store.event({ type: "say", text: "still checking" });
     const res = await fetch(`${base}api/events?t=${token}`);
     const reader = res.body!.getReader();
     store.event({ type: "action", hero: "aria", move: "FORGE", target: "src/a.ts", allowed: true });
@@ -35,6 +37,8 @@ test("the browser server needs its one-time key, and never sends hero settings",
     const deadline = Date.now() + 3000;
     while (!got.includes("FORGE") && Date.now() < deadline) got += new TextDecoder().decode((await reader.read()).value);
     assert.match(got, /FORGE/);
+    assert.match(got, /battle_start[\s\S]+event: live/);
+    assert.ok(got.includes("event: live\n") && got.indexOf("event: live\n") < got.indexOf("FORGE"));
     await reader.cancel();
   } finally {
     server.close();

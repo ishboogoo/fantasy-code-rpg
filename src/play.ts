@@ -4,17 +4,22 @@
 // commands. It binds to 127.0.0.1 only and every data request carries a
 // one-time key.
 
+import { gunzipSync, gzipSync } from "node:zlib";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
-import { basename, dirname, extname, join, normalize } from "node:path";
+import { basename, dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { artwork, packBytes, packDigest } from "./art-pack.ts";
+import { configDir } from "./trust.ts";
 import { Store } from "./store.ts";
 import { activeBattle, claimProject, editProject } from "./project.ts";
 import { dismissRecovery, inspectRecovery, recoveryView, recoveryWorkers, requireRecovery, resumeSource, visibleRecoveries } from "./recovery.ts";
 import { Council } from "./council.ts";
+import { previewAssessment, reassess } from "./reassessment.ts";
+import { recheckBattle, reviewGoal, vaultView } from "./vault.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
-import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
+import { battleBlocked, enemyStage, keptVictory, syncEnemy } from "./enemies.ts";
 import { prerequisiteContext, questQueue, setPrerequisites } from "./queue.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
 import { attachAffinities, recentScan } from "./affinities.ts";
@@ -45,10 +50,13 @@ import { gitSetup } from "./git.ts";
 import { checkParty, recommendParty, vendor, type Role } from "./party.ts";
 import { checkQuestId, lookAtChecks, readFailure, sendBack, whoseWork, type Checks } from "./checks.ts";
 import { homeStatus, makeHome, sendHome, shouldAskHome, signIn } from "./github.ts";
-import { recruit } from "./roster.ts";
+import { recommendPair, recommendRecruits } from "./pair-advice.ts";
+import { selectSynergy } from "./synergy.ts";
+import { learnedTactic } from "./specialties.ts";
+import { PRACTICE_SPECIALISTS, recruit, recruitPracticeSpecialist } from "./roster.ts";
 import { lastLeadSuggestion, recordChoice } from "./ledger.ts";
 import { applyStarterParty, clearSecret, connectionId, connectionsFrom, discoverProviders, loadSecrets,
-  preflightParty, proposeStarterParty, saveSecret, tavernChoices, tavernRecruit, testProvider } from "./providers.ts";
+  PRACTICE_HEROES, preflightParty, proposeStarterParty, saveSecret, tavernChoices, tavernRecruit, testProvider } from "./providers.ts";
 import { career, describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
 import {
   applyCustomArt, catalogForClient, decodeShareCode, exportArt, forgeAndSave, importArt, installArt, previewForge, previewPicture, readArtShare, shelf, styleNote,
@@ -61,7 +69,7 @@ import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { expandWorldMap, selectTerritory, syncWorldMap, worldMapView } from "./world-map.ts";
 import { evaluateAchievements } from "./achievements.ts";
-import { isPractice, practiceOnly } from "./practice.ts";
+import { isPractice, practiceOnly, translatePracticePoster } from "./practice.ts";
 import { MassLoss } from "./losses.ts";
 import { paneInstalled, setPane, startPaneFeed } from "./pane.ts";
 import { readNotes } from "./pages.ts";
@@ -70,7 +78,7 @@ import { cantSpar, pastMatches, payFor, planMatch, readyMatch, runMatch, spellTa
 import { importInvite, listViews, loadRaids, pitchIn, postBounty, raidView, saveRaids, type PitchInput, type PostInput } from "./raids.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const WEB = join(ROOT, "src", "web");
+const WEB = join(dirname(fileURLToPath(import.meta.url)), "web");
 const CARDS = join(ROOT, "assets", "cards");
 const ASSETS: Record<string, string> = {
   "/gen/hero.js": join(ROOT, "assets", "generators", "hero.cjs"),
@@ -129,7 +137,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       const ability = capabilities(c);
       const rec = recordFor(c);
       return {
-        id: c.id, name: c.name, job: c.job, tier: c.tier, title: title(c), level: c.level, xp: c.xp,
+        id: c.id, name: c.name, job: c.job, specialty: c.specialty, tier: c.tier, title: title(c), level: c.level, xp: c.xp,
         trust: +reliability(rec).toFixed(2), battles: rec.battles, role: JOB_ROLE[c.job],
         adapter: c.adapter, company: COMPANY[vendor(c)] ?? c.adapter,
         connection: connectionId(c), mode: ability.mode,
@@ -166,7 +174,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null, owner: k.owner })),
     }; }),
     battles: w.battles.filter((b, i) => b.review === "pending" || i >= w.battles.length - 30).map((b) => ({
-      id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], asked: b.review === "pending" ? b.notes ?? [] : [], round: b.round ?? 1, formation: b.formation ?? "relay",
+      id: b.id, quest: b.enemyId, confirmed: b.review === "kept" && keptVictory(b), tactic: b.tactic, synergy: b.synergy, pairing: b.pairing, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], asked: b.review === "pending" ? b.notes ?? [] : [], round: b.round ?? 1, formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
       handoff: b.review === "pending" && b.handoff ? {
         team: b.handoff.team,
@@ -181,6 +189,8 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     lore: store.lore().split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).slice(-12),
     overdrive: overdriveOf(w),
     practice: isPractice(w),
+    practiceHeroes: PRACTICE_HEROES,
+    practiceSpecialists: PRACTICE_SPECIALISTS,
     relics: w.relics ?? [],
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     wizardsVoice: wizardsVoice(w)?.name ?? null,
@@ -250,6 +260,7 @@ export interface PlayServer { url: string; close(): void }
 
 export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
   loadSecrets(projectDir);
+  const gallery = artwork(WEB, configDir());
   const store = new Store(projectDir);
   const tavern = consultations(projectDir, store);
   const chains = expeditions(projectDir, store);
@@ -337,7 +348,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       heroes: [...w.party, ...(w.party.some((c) => c.id === PELL.id) ? [] : [PELL])].map((c) => {
         const why = cantSpar(w, c);
         return {
-          id: c.id, name: c.name, job: c.job, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c)] ?? c.adapter,
+          id: c.id, name: c.name, job: c.job, specialty: c.specialty, tier: c.tier, adapter: c.adapter, look: c.look ?? {}, status: c.status, company: COMPANY[vendor(c)] ?? c.adapter,
           practice: c.adapter === "mock", perUse: c.adapterConfig?.billing === "api", mp: c.mp ? c.mp.current : null, why,
         };
       }),
@@ -416,8 +427,14 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         store.event({ type: "enrage", quest: q.id, name: q.name, atk: buff.atk, def: buff.def, rage: true });
         return { message: `${q.name} powers up.`, ...buff };
       }
+      case "vault": return serial(async () => ({ view: await vaultView(store.load(), id, projectDir, b.other === true) }));
+      case "reviewGoal": return { view: await change(w => reviewGoal(w, id, projectDir, b.other === true, b.key, b.goal, b.answer)) };
+      case "reviewPreview": return change(w => previewAssessment(w, store, id, projectDir, b.other === true, b.key));
+      case "reassess": return { view: await change(w => reassess(w, store, id, projectDir, b.other === true, b.key, b.ticket)) };
+      case "recheck": return { view: await change(w => recheckBattle(w, store, id, projectDir, b.other === true, b.key)) };
       case "keep": {
-        try { return { message: await change((w) => keepBattle(w, store, id, projectDir, !!b.other, typeof b.agreed === "number" ? b.agreed : undefined)) }; }
+        try { return { message: await change((w) => keepBattle(w, store, id, projectDir, b.other === true, typeof b.agreed === "number" ? b.agreed : undefined,
+          { key: b.key, partial: b.partial === true })) }; }
         catch (e) { if (e instanceof MassLoss) return { message: e.message, losses: e.losses }; throw e; }
       }
       case "undo": return { message: await change((w) => undoBattle(w, store, id, projectDir, council, b.why ? String(b.why).slice(0, 300) : undefined)) };
@@ -500,9 +517,13 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       });
       case "suggest": return serial(async () => {
         const w = store.load();
-        const plan = recommendParty(w, quest(w), 3, council);
+        const target = quest(w);
+        const plan = recommendParty(w, target, 3, council);
+        const blocked = battleBlocked(w, target);
+        const pairAdvice = blocked ? undefined : recommendPair(w, target);
+        const recruitAdvice = !blocked && !pairAdvice ? recommendRecruits(w, target) : undefined;
         // Suggestions only append to the Council log. Never save a second snapshot here.
-        return { members: plan.members, warnings: plan.warnings, councilSure: plan.leadDecision?.seat !== "you" };
+        return { pairAdvice, recruitAdvice, members: plan.members, warnings: plan.warnings, councilSure: plan.leadDecision?.seat !== "you" };
       });
       case "check": return serial(async () => {
         const w = store.load();
@@ -523,6 +544,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const ids = (Array.isArray(b.party) ? b.party : []).map(String).filter(Boolean).slice(0, 8);
         const w = store.load();
         const q = quest(w);
+        const tactic = learnedTactic(w, b.tactic);
+        const synergy = selectSynergy(w, b.synergy, b.party, b.formation,
+          !!tactic || !!b.overdrive || b.cmd !== "battle" || b.recover !== undefined);
+        if (tactic && (b.cmd !== "battle" || b.recover !== undefined)) throw new Error("Choose a tactic for a new battle.");
         const recovery = requireRecovery(w, id, typeof b.recover === "string" ? b.recover : undefined);
         if (b.recover !== undefined && (!recovery || b.cmd !== "battle" || b.confirm !== true ||
             ids.length !== (recovery.siege?.party.length ?? 1) || (b.formation && b.formation !== recovery.kind) ||
@@ -552,7 +577,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           : (q.parts?.length ?? 0) >= 2 ? "siege" : undefined;
         const interactive = b.interactive === true || settings(w).checkpoints === true || settings(w).playStyle === "tactician";
         fighting = id;
-        const finished = battle({ world: w, store, enemyId: id, partyIds, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, recover: recovery?.id, returnOnce: b.returnOnce === true, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
+        const finished = battle({ world: w, store, enemyId: id, partyIds, tactic, synergy, judge: { kind: "auto" }, cwd: projectDir, council, debrief: true, formation, recover: recovery?.id, returnOnce: b.returnOnce === true, interactive, overdrive: !!b.overdrive, checkpointTimeoutMs: 180_000, again })
           .then(() => {
             // A knowledge switch or a GitHub home finished during the fight writes the guild file; keep those when the battle saves.
             const latest = store.load();
@@ -581,6 +606,10 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
           .catch((e: unknown) => { match = null; matchTrouble = e instanceof Error ? e.message : String(e); })
           .finally(() => { sparring = false; });
         return { finished, reply: { message: "The match begins." } };
+      });
+      case "recruitPracticeSpecialist": return change(async (w) => {
+        const c = recruitPracticeSpecialist(w, b.id);
+        return { message: `${c.name} joins the guild!`, id: c.id };
       });
       case "recruit": return change(async (w) => {
         const choice = await tavernRecruit(String(b.provider ?? b.adapter ?? ""), { projectDir });
@@ -629,7 +658,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       case "applyStarter": return change(async (w) => {
         loadSecrets(projectDir);
         const cards = await discoverProviders({ projectDir, live: false });
-        const plan = proposeStarterParty(cards);
+        const plan = proposeStarterParty(isPractice(w) ? [] : cards);
         const joined = applyStarterParty(w, plan);
         return { message: joined.length ? `${joined.map((c) => c.name).join(", ")} join the guild.` : "The starter heroes are already here.", heroes: joined.map((c) => c.id), practice: plan.practice, notes: plan.notes };
       });
@@ -936,11 +965,24 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       res.end(data);
     };
     // The game's own files: the browser keeps them and asks each time whether they changed, so an update still shows at once.
-    const sendFile = (file: string) => {
-      const st = statSync(file), tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+    const sendFile = (file: string, packed = false) => {
+      const storage = packed ? file + ".gz" : file;
+      const st = statSync(storage), ext = extname(file);
+      // Only public game scripts and styles. Never compress project data or the keyed page.
+      const compressible = (packed || st.size >= 4096) && [".css", ".js", ".cjs"].includes(ext);
+      if (compressible) res.setHeader("vary", "Accept-Encoding");
+      // Opt in for an explicit full-quality gzip offer. Other clients keep the original bytes.
+      const gzip = compressible && req.headers["accept-encoding"]?.split(",").some(
+        (item) => /^gzip(?:\s*;\s*q\s*=\s*1(?:\.0{0,3})?)?$/i.test(item.trim()),
+      );
+      const tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}${gzip ? "-gz" : ""}"`;
       res.setHeader("etag", tag);
       if (req.headers["if-none-match"] === tag) { res.writeHead(304, { "cache-control": "no-cache" }); res.end(); return; }
-      send(200, TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file), "no-cache");
+      let data: Buffer = readFileSync(storage);
+      if (packed && !gzip) data = gunzipSync(data);
+      if (!packed && gzip) data = gzipSync(data, { level: 1 });
+      if (gzip) res.setHeader("content-encoding", "gzip");
+      send(200, TYPES[ext] ?? "application/octet-stream", data, "no-cache");
     };
     const authed = url.searchParams.get("t") === token || req.headers["x-fcrpg-token"] === token;
     try {
@@ -954,12 +996,51 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return sendFile(file);
       }
       if (url.pathname.startsWith("/web/")) {
+        const image = gallery.image(url.pathname);
+        if (image) {
+          const tag = '"' + packDigest + '-' + basename(url.pathname) + '"';
+          res.setHeader("etag", tag);
+          if (req.headers["if-none-match"] === tag) return send(304, "image/webp", "", "no-cache");
+          return send(200, "image/webp", image, "no-cache");
+        }
         const file = normalize(join(WEB, url.pathname.slice(5)));
-        if (!file.startsWith(WEB) || !existsSync(file)) return send(404, "text/plain", "Not found");
-        return sendFile(file);
+        if (file.startsWith(WEB + sep) && !file.endsWith(".gz")) {
+          if (existsSync(file) && statSync(file).isFile()) return sendFile(file);
+          if (/\.(js|css)$/.test(file) && existsSync(file + ".gz")) return sendFile(file, true);
+        }
+        return send(404, "text/plain", "Not found");
       }
       if (!authed) return send(403, "text/plain", "Open the link printed by `fcrpg play` (it carries a one-time key).");
-      if (url.pathname === "/") return send(200, TYPES[".html"], readFileSync(join(WEB, "index.html")));
+      if (url.pathname === "/") {
+        const page = readFileSync(join(WEB, "index.html"), "utf8");
+        return send(200, TYPES[".html"], gallery.enabled ? page :
+          page.replace("<head>", '<head><meta name="fcrpg-art" content="classic">'));
+      }
+      if (url.pathname === "/api/art-pack") {
+        if (req.method === "GET") return send(200, "application/json", JSON.stringify(gallery.status()));
+        if (req.method !== "POST") return send(405, "application/json", '{"ok":false}');
+        if (req.headers["x-fcrpg-token"] !== token || req.headers["content-type"]?.split(";")[0] !== "application/json") {
+          return send(403, "application/json", '{"ok":false}');
+        }
+        // Only this route accepts the larger art payload. Card limits stay unchanged.
+        const limit = Math.ceil(packBytes / 3) * 4 + 128;
+        const length = Number(req.headers["content-length"]);
+        if (!Number.isSafeInteger(length) || length < 1 || length > limit) {
+          return send(413, "application/json", '{"ok":false}');
+        }
+        let ok = false;
+        try {
+          const parts: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > limit) return send(413, "application/json", '{"ok":false}');
+            parts.push(chunk);
+          }
+          ok = gallery.change(JSON.parse(Buffer.concat(parts).toString("utf8")));
+        } catch { /* Keep paths and operating system errors out of player messages. */ }
+        return send(ok ? 200 : 400, "application/json", JSON.stringify({ ok, ...gallery.status() }));
+      }
       // A player's own card art, from .fcrpg/art/ (needs the key, like everything about the guild).
       if (url.pathname.startsWith("/api/art/")) {
         const dir = join(store.root, "art"), file = normalize(join(dir, url.pathname.slice(9)));
@@ -977,6 +1058,15 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const w = store.load();
         const queue = url.searchParams.has("queue") ? await questQueue(w, store, !!fighting || sparring) : undefined;
         const state = snapshot(store, council, { queue, fighting: fighting ?? activeBattle(store.root), sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []), w);
+        if (state.practice && state.settings.language === "ja") {
+          for (const q of state.quests) {
+            const originalName = q.name;
+            translatePracticePoster(q);
+            if (q.name === originalName) continue;
+            const row = queue?.rows.find((r) => r.id === q.id);
+            if (row) row.name = q.name;
+          }
+        }
         res.setHeader("content-language", state.settings.language);
         return send(200, "application/json", JSON.stringify(state));
       }
@@ -1008,7 +1098,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       if (url.pathname === "/api/providers") {
         loadSecrets(projectDir);
         const cards = await discoverProviders({ projectDir, live: url.searchParams.get("live") === "1" });
-        const starter = proposeStarterParty(cards);
+        const starter = proposeStarterParty(isPractice(store.load()) ? [] : cards);
         return send(200, "application/json", JSON.stringify({
           platform: process.platform, providers: cards, starter,
           ready: cards.filter((c) => c.status === "ready").length,
@@ -1018,8 +1108,20 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
         // Replay the last few events so a fresh page has context, then follow the file.
         const start = readFrom(store.eventsFile, 0);
-        const lines = start.text.split("\n").filter(Boolean).slice(-60);
-        for (const l of lines) res.write(`data: ${l}\n\n`);
+        const lines = start.text.split("\n").filter(Boolean);
+        // Mid-fight reconnects need the opening HP, roster and per-copy deltas.
+        // Stop walking backwards at a completed fight outside the recent window.
+        let first = Math.max(0, lines.length - 60);
+        for (let i = lines.length - 1; i >= 0; --i) {
+          if (!/"battle_(start|end)"/.test(lines[i])) continue;
+          let type: string;
+          try { type = JSON.parse(lines[i]).type; } catch { continue; }
+          if (type === "battle_end" && i < first) break;
+          if (type === "battle_start") { first = Math.min(i, first); break; }
+        }
+        for (const l of lines.slice(first)) res.write(`data: ${l}\n\n`);
+        // Explicit boundary on every connection, including EventSource retries.
+        res.write("event: live\ndata: {}\n\n");
         let offset = start.size, partial = "";
         const timer = setInterval(() => {
           const r = readFrom(store.eventsFile, offset);

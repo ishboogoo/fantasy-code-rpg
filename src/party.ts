@@ -1,5 +1,6 @@
 // Party recommendation: for each quest, suggest who should fight, who should back them up,
 // and who should judge, then let the player swap anyone and explain the trade-offs in plain words.
+import { automaticRoster } from "./roster.ts";
 import type { AdapterKind, Character, Enemy, JobLine, Permissions, Tier, World } from "./types.ts";
 import { JOB_TITLES, WEAKNESS, permissionsFor, recordFor, reliability, title } from "./rules.ts";
 import { capabilities, canUse } from "./capabilities.ts";
@@ -78,12 +79,18 @@ export function fit(c: Character, e: Enemy, role: Role, world?: World): { score:
 
 /** Recommend a party: one lead who can do the job, supports who cover weaknesses, and a judge from a different AI company. */
 export function recommendParty(world: World, e: Enemy, size = 3, council?: Council): PartyPlan {
-  const pool = world.party.filter(available);
+  const candidates = automaticRoster(world).filter(available);
   const taken = new Set<string>();
   const members: Pick[] = [];
   let leadDecision: Decision<string> | undefined;
   const owner = e.expedition && e.criteria.find(k => k.id === "deliver")?.owner;
-  const assigned = owner && pool.find(c => c.id === owner && canUse(c, need(e)));
+  // An approved expedition assignment takes precedence over automatic picks.
+  // A simulation keeps mock teammates. A connected lead needs a real reviewer.
+  const assigned = owner ? world.party.find(c => c.id === owner && (!world.practice || c.adapter === "mock")
+    && available(c) && canUse(c, need(e))) : undefined;
+  const connected = candidates.some(c => c.adapter !== "mock" && c.adapter !== "shell");
+  const pool = assigned?.adapter === "mock" ? candidates.filter(c => c.adapter === "mock")
+    : connected ? candidates.filter(c => c.adapter !== "mock") : candidates;
   if (assigned) {
     taken.add(assigned.id);
     members.push({ id: assigned.id, name: assigned.name, role: "lead", ...fit(assigned, e, "lead", world) });
@@ -111,7 +118,8 @@ export function recommendParty(world: World, e: Enemy, size = 3, council?: Counc
   const lead = members.length ? pool.find((c) => c.id === members[0].id)! :
     take("lead", (c) => canUse(c, need(e))) ?? take("lead");
   // Judge: prefer someone powered by a different company, so the second opinion is truly independent.
-  const judge = lead ? take("judge", (c) => differentVendors(c, lead)) ?? take("judge") : null;
+  const judge = lead ? take("judge", (c) => c.adapter !== "shell" && differentVendors(c, lead))
+    ?? take("judge", c => c.adapter !== "shell") : null;
   while (members.length < size && take("support")) { /* fill */ }
   // keep display order: lead, supports, judge
   members.sort((a, b) => ["lead", "support", "judge"].indexOf(a.role) - ["lead", "support", "judge"].indexOf(b.role));
@@ -147,7 +155,7 @@ export function checkParty(world: World, e: Enemy, picks: Array<{ id: string; ro
   // Judges are picked at the end from heroes who didn't fight, from other AI companies when there are any.
   const fighters = new Set(picks.filter((p) => p.role !== "judge").map((p) => get(p.id)?.id));
   // The same heroes chooseJudges could pick: not fighting, not resting, not a shell command.
-  const bench = world.party.filter((c) => !fighters.has(c.id) && !c.status.includes("resting") && c.adapter !== "shell");
+  const bench = automaticRoster(world).filter((c) => !fighters.has(c.id) && !c.status.includes("resting") && c.adapter !== "shell");
   const real = ["anthropic", "openai", "google"].includes(vendor(lc ?? "mock"));
   if (!jc && lc && real && bench.length && bench.every((c) => vendor(c) === vendor(lc)))
     w.push("Every hero who could judge comes from the same AI company as the party, so the judging won't be fully independent. A Codex or Gemini hero would fix that.");

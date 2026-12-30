@@ -11,32 +11,10 @@
   function titled(s) { return (s && ((G.lang() === 'ja' && s.titleJa) || s.title)) || ''; }
   var pick = { kind: 'solo', quest: 0, a: 0, b: 1, spell: 0 }; // kept while you walk around
 
-  /** The yard on the game's 384×216 grid: a fence under the night sky, lanterns, straw men and raked sand. */
-  G.paintYard = function (ctx, W, H, level) {
-    var sand = Math.round(H * (level || 0.56)), INK = '#08081c';
-    function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
-    rect(0, 0, W, sand, '#0a1148'); rect(0, Math.round(sand * 0.45), W, sand, '#142070');
-    for (var i = 0; i < W / 9; i++) rect((i * 53 + 17) % W, (i * 29 + 5) % Math.max(4, sand - 34), 1, 1, i % 4 ? '#a8b4c8' : '#ffe090');
-    for (var x = 0; x < W; x += 9) { // the palisade
-      var top = sand - 27 + (x * 7) % 4;
-      rect(x, top, 8, sand - top, '#6c4028'); rect(x, top, 2, sand - top, '#a07848'); rect(x + 7, top, 2, sand - top, INK);
-      rect(x + 2, top - 2, 4, 2, '#6c4028'); rect(x + 3, top - 3, 2, 1, '#a07848');
-    }
-    rect(0, sand - 18, W, 3, '#4a2a18'); rect(0, sand - 8, W, 3, '#4a2a18');
-    rect(0, sand, W, H - sand, '#a07848'); rect(0, sand, W, 1, '#4a2a18');
-    for (var y = sand + 3; y < H; y += 5) for (var sx = (y * 13) % 11; sx < W; sx += 14 + (y % 3) * 4) { rect(sx, y, 6, 1, '#c8a070'); rect(sx + 5, y + 2, 4, 1, '#6c4028'); }
-    for (var lx = 22; lx < W; lx += 85) { // lanterns on the fence
-      rect(lx, sand - 38, 1, 12, '#4a2a18'); rect(lx, sand - 38, 6, 1, '#4a2a18'); rect(lx + 4, sand - 37, 5, 6, '#e0b040'); rect(lx + 5, sand - 36, 3, 4, '#fff6d0'); rect(lx + 4, sand - 31, 5, 1, INK);
-    }
-    [Math.round(W * 0.47), Math.round(W * 0.53)].forEach(function (dx, n) { // straw men
-      if (W < 200 && n) return;
-      rect(dx, sand - 14, 2, 24, '#4a2a18'); rect(dx - 6, sand - 7, 14, 2, '#6c4028'); rect(dx - 3, sand - 9, 8, 11, '#c8a070'); rect(dx - 3, sand - 4, 8, 1, '#9a2a20');
-      rect(dx - 2, sand - 16, 6, 6, '#e8b890'); rect(dx - 1, sand - 14, 1, 1, INK); rect(dx + 2, sand - 14, 1, 1, INK); rect(dx - 1, sand - 12, 4, 1, INK);
-    });
-  };
-  function yard(w, h, css, level) {
+  function yard(parent, w, h, css, level) {
     var cv = el('canvas', 'px'); cv.width = w; cv.height = h; cv.setAttribute('aria-hidden', 'true'); cv.style.cssText = css;
-    G.paintYard(cv.getContext('2d'), w, h, level); return cv;
+    parent.appendChild(cv);
+    return G.arena(cv, level || 0.56);
   }
 
   // ---------------- Picking a match ----------------
@@ -71,8 +49,9 @@
     var pool = function () { return pick.kind === 'spell' ? real : heroes; };
     if (params.hero) pool().forEach(function (h, i) { if (h.id === params.hero) pick.a = i; });
 
-    G.sceneEl.appendChild(yard(384, 216, 'position:absolute;left:0;top:0;width:1152px;height:648px', 0.34)); // the ring shows above the windows
+    var arena = yard(G.sceneEl, 384, 216, 'position:absolute;left:0;top:0;width:1152px;height:648px', 0.24); // the ring shows above the windows
     var foeBox = el('div', 'spar-foe'), heroBox = el('div', 'spar-heroes'); G.sceneEl.appendChild(foeBox); G.sceneEl.appendChild(heroBox);
+    foeBox.style.bottom = heroBox.style.bottom = '398px';
     var left = G.win(12, 268, 560, 316), right = G.win(584, 268, 556, 316, 'scroll');
     left.appendChild(el('div', 'h1', t('spar.title')));
     var table = el('div', 'spar-rows'); left.appendChild(table);
@@ -149,9 +128,9 @@
       }
       if (pick.kind === 'spell' && !fixed && g.spells[pick.spell]) { var y = tallyLine(g.spells[pick.spell].tally); if (y) right.appendChild(el('div', 'quiet', y)); }
       right.appendChild(el('div', 'quiet', t('spar.nothing')));
-      foeBox.innerHTML = ''; foeBox.appendChild(G.foeCanvas({ id: q.id, kind: q.kind, stage: 0 }, 3));
+      foeBox.innerHTML = ''; foeBox.appendChild(arena.actor(G.foeCanvas({ id: q.id, kind: q.kind, stage: 0 }, 2), 'foe'));
       heroBox.innerHTML = '';
-      (pick.kind === 'spell' ? p.who.slice(0, 1) : p.who).forEach(function (h) { heroBox.appendChild(G.battleHeroCanvas(h, 'idle', 2)); });
+      (pick.kind === 'spell' ? p.who.slice(0, 1) : p.who).forEach(function (h, i) { heroBox.appendChild(arena.actor(G.battleHeroCanvas(h, 'idle', 2), 'idle', i)); });
     }
     draw();
     G.onKey(function (e) {
@@ -174,23 +153,30 @@
     var box = G.win(solo ? 230 : 12 + i * 572, 8, solo ? 692 : 556, 412); box.classList.add('spar-lane');
     var head = el('div', 'spar-head'); head.appendChild(el('span', 'h1', m.kind === 'spell' ? c.name + ' · ' + cornerName(c, 'spell') : c.name)); head.appendChild(el('span', 'quiet spar-clock')); box.appendChild(head);
     var ring = el('div', 'spar-ring'); box.appendChild(ring);
-    ring.appendChild(yard(cv, 54, 'position:absolute;left:0;top:0;width:100%;height:100%'));
-    var foe = el('div', 'foe'); foe.appendChild(G.foeCanvas({ id: quest.id, kind: quest.kind, stage: 0 }, 2)); ring.appendChild(foe);
+    var arena = yard(ring, cv, 54, 'position:absolute;left:0;top:0;width:100%;height:100%');
+    var foe = el('div', 'foe'); foe.appendChild(arena.actor(G.foeCanvas({ id: quest.id, kind: quest.kind, stage: 0 }, 2), 'foe')); ring.appendChild(foe);
     var man = el('div', 'hero'); ring.appendChild(man);
-    function pose(p) { man.innerHTML = ''; man.appendChild(G.battleHeroCanvas(hero, p, 2)); }
+    function pose(p) { man.innerHTML = ''; man.appendChild(arena.actor(G.battleHeroCanvas(hero, p, 2), p)); }
     pose('idle');
     var needs = el('div', 'spar-needs'); box.appendChild(needs);
     quest.criteria.forEach(function (k) { needs.appendChild(el('div', '', '○ ' + loc(k))); });
     var feed = el('div', 'spar-feed quiet'); feed.setAttribute('aria-live', 'polite'); box.appendChild(feed);
     function anim(node, cls, ms) { if (G.reduceMotion()) return; node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); setTimeout(function () { node.classList.remove(cls); }, ms); }
-    var was = null;
+    var was = null, restore;
+    G.cleanup(function () { clearTimeout(restore); });
     return function (now, live) {
       quest.criteria.forEach(function (k, n) { var on = now.passing.indexOf(k.id) >= 0; needs.children[n].textContent = (on ? '✔ ' : '○ ') + loc(k); needs.children[n].className = on ? 'gold' : ''; });
       if (was && live) {
-        if (now.steps > was.steps) { pose('attack'); anim(man, 'lunge', 520); setTimeout(function () { if (!was.done) pose('idle'); }, 520); G.playSfx('slash'); }
-        if (now.passing.length > was.passing.length) { anim(foe, 'hurt', 600); G.playSfx('crit'); }
+        if (now.steps > was.steps) {
+          var last = now.moves[now.moves.length - 1];
+          if (last && last.allowed) arena.strike(man, foe, last.move);
+          G.foeCue(foe, last && last.allowed ? 'prepare' : 'attack', 520);
+          pose('attack'); anim(man, 'lunge', 520); clearTimeout(restore);
+          restore = setTimeout(function () { if (!was.done) pose('idle'); }, 520); G.playSfx('slash');
+        }
+        if (now.passing.length > was.passing.length) { G.foeCue(foe, 'hurt', 600); anim(foe, 'hurt', 600); G.playSfx('crit'); }
         else if (now.passing.length < was.passing.length) { anim(foe, 'healing', 900); G.playSfx('heal'); }
-        if (now.sentBack > was.sentBack) { anim(foe, 'rally', 1200); G.playSfx('cancel'); }
+        if (now.sentBack > was.sentBack) { G.foeCue(foe, 'attack', 700); anim(foe, 'rally', 1200); G.playSfx('cancel'); }
       }
       feed.innerHTML = '';
       var lines = now.moves.slice(-4).map(function (x) { return x.allowed ? G.say(now.name, x.move, x.target) : '🛡 ' + t('blocks', { who: now.name }); });
@@ -235,7 +221,7 @@
   function watch(g, params) {
     G.pref('spar.seen', 'yes');
     var m = g.match, quest = m && g.quests.filter(function (q) { return q.id === m.quest; })[0];
-    G.sceneEl.appendChild(yard(384, 216, 'position:absolute;left:0;top:0;width:1152px;height:648px'));
+    yard(G.sceneEl, 384, 216, 'position:absolute;left:0;top:0;width:1152px;height:648px');
     var below = G.win(12, 432, 1128, 152, 'scroll'); below.setAttribute('aria-live', 'polite');
     var lanes = null, over = false;
     function buttons(items, start) { G.menu(below, items.concat([{ label: t('spar.change'), action: function () { G.go('spar'); } }, { label: t('toTown'), action: function () { G.go('town'); } }]), { row: true, small: true, start: start || 0 }); }
@@ -269,7 +255,7 @@
 
   // ---------------- Past matches ----------------
   function past(g) {
-    G.sceneEl.appendChild(yard(384, 216, 'position:absolute;left:0;top:0;width:1152px;height:648px'));
+    yard(G.sceneEl, 384, 216, 'position:absolute;left:0;top:0;width:1152px;height:648px');
     var w = G.win(136, 8, 880, 516, 'scroll');
     w.appendChild(el('div', 'h1', t('spar.past')));
     w.appendChild(el('div', 'quiet', t('spar.pastHelp')));

@@ -1,6 +1,8 @@
 # Releasing Fantasy Code RPG
 
-The package is `fantasy-code-rpg` on npm; it installs the `fcrpg` command.
+The package is `fantasy-code-rpg` on npm. It installs the `fcrpg` command.
+
+Before a release, [check the optional artwork](OFFLINE_ART.md) against the installed tarball. The core must work offline without the pack. An art pack needs its own rights review and explicit distribution approval. The release workflow does not publish it.
 
 ## Before the first public release (once)
 
@@ -31,7 +33,7 @@ npm only lets you set up automatic publishing for a package that already exists,
 git clone https://github.com/ishboogoo/fantasy-code-rpg.git && cd fantasy-code-rpg
 npm install
 npm test
-npm pack --dry-run          # check the file list: dist/, src/web/, assets/, README, LICENSE, CHANGELOG
+npm pack --dry-run          # check the file list: dist/ including dist/web/, assets/, README, LICENSE, CHANGELOG
 npm publish --access public # asks for your 2FA code
 git tag v0.2.0 && git push origin v0.2.0
 ```

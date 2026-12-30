@@ -185,9 +185,9 @@ window.I18N = {
       "reduceMotion": "Less movement?",
       "reduceMotionHelp": "Move between doors without watching the walk.",
       "battleSpeedHelp": "Fast makes battle effects shorter. Less movement still applies.",
-      "soundFx": "Play sound effects?",
+      "soundFx": "Sound effects",
       "sfxVolume": "Effect volume",
-      "soundFxHelp": "Hear footsteps, doors, menus and battles.",
+      "soundFxHelp": "Want quiet while you work? “Questions only” lets you know when to answer.",
       "music": "Play music?",
       "musicHelp": "Play music in town and in battles.",
       "asks": "{who} needs your OK",
@@ -217,7 +217,7 @@ window.I18N = {
       "guildPaneOn": "Start a new Claude Code chat and type /guild to show or hide the panel. Other games here can use it too.",
       "guildPaneAdd": "Yes, add the panel",
       "guildPaneRemove": "Remove the panel",
-      "tavernEmpty": "Choose a name and a job to add your first hero.",
+      "tavernEmpty": "Pick a practice hero below or make your own.",
       "connection": "Who helps?",
       "ability": {
         "text": "Can read and discuss what you send",
@@ -456,6 +456,39 @@ window.I18N = {
         "empty": "Start with a blank page or try an example.",
         "static": "This is a picture. The buttons and boxes won’t work yet."
       }
+    },
+    specialty: {
+      meet: 'Practice specialists', more: 'Meet specialists ›', back: '‹ Practice team', full: 'Everyone here has joined.',
+      voice: 'Choose a planning partner', hint: 'At the Round Table, choose {name} from the list below the portraits to get questions and ideas.',
+      cartographer: { title: 'Cartographer', role: 'Maps data', prompts: [
+        ['Where does one entry go after someone saves it?', 'Follow a made-up entry from the form to storage and back to the screen. Check that it appears once.'],
+        ['What if two screens show different details?', 'Change a sample entry on one screen. Check that the other screen shows the latest version.']
+      ] },
+      mason: { title: 'Mason', role: 'Plans first builds', prompts: [
+        ['What is the smallest working version you could show someone?', 'Build one path from the first click to a visible result. Try it before adding any extras.'],
+        ['Which part could you try before the rest is ready?', 'Use sample information for the missing part and check the result with one example.']
+      ] },
+      tracker: { title: 'Tracker', role: 'Traces bugs', prompts: [
+        ['Which exact step first goes wrong?', 'Repeat the shortest sequence that shows the problem. Write down what you expected and what happened.'],
+        ['What changes between a good run and a bad one?', 'Start from a working example and change one detail at a time until the problem returns.']
+      ] },
+      sentinel: { title: 'Sentinel', role: 'Tests usability', prompts: [
+        ['Can someone finish without a mouse?', 'Use only the keyboard. Check that each control is reachable and the current choice stays visible.'],
+        ['Can someone spot a mistake without seeing colors?', 'Try an invalid entry. Check that words explain which field needs attention and how to fix it.']
+      ] },
+      herald: { title: 'Herald', role: 'Guides newcomers', prompts: [
+        ['What should someone try on their first visit?', 'Ask a newcomer to find the first step without hints. Note where they pause.'],
+        ['How will someone know they finished?', 'Read the last message aloud. Check that it says what changed and what to do next.']
+      ] },
+      navigator: { title: 'Navigator', role: 'Plans releases', prompts: [
+        ['Who could try the next version before everyone gets it?', 'Use a private test copy. Ask one tester to complete the most important task and report any surprises.'],
+        ['How would you get back to a working version?', 'Practice restoring the last good version on a test copy and check that saved work still opens.']
+      ] }
+    },
+    crew: {
+      meet: 'Meet the practice heroes', team: 'The practice button adds this team.', extra: 'Want more help? Pick an extra hero.',
+      invite: 'Add {name} for practice?', yes: 'Yes, add this hero', joined: '{name} joined!',
+      fighter: 'Writes code', thief: 'Finds bugs', mage: 'Makes plans', cleric: 'Tests changes', bard: 'Writes guides'
     },
     "firstSteps": {
       "pick": "Start with a practice hero or choose your AI. Using your AI later may cost money.",
@@ -1176,6 +1209,21 @@ window.I18N = {
       novice: 'New recruits start at rank 0.', guide: 'Choose Guild Setup to check a connection.',
     },
     toSetup: 'Guild Setup',
+    artPack: {
+      title: 'Art pack', choose: 'Choose file',
+      included: 'The extra artwork is built into this game. You can enjoy it offline.',
+      classic: 'You have the classic artwork. Add the offline pack for detailed scenes and characters.',
+      damaged: 'The game can’t use this art pack. Choose a fresh copy to replace it.',
+      fileHelp: 'Choose the .fcrpg-art file for this game version (8.36 MB). It stays on this device.',
+      install: 'Install the offline art pack?', yesInstall: 'Yes, install',
+      remove: 'Remove the offline art pack?', yesRemove: 'Yes, remove',
+      removeHelp: 'You’ll return to the classic artwork. Keep your original file to install the pack again.',
+      scope: 'This changes only the art in your game profile on this device. The pack is 8.36 MB. Restart the game to see the change.',
+      installed: 'Art pack installed', removed: 'Art pack removed',
+      restart: 'Restart the game when you’re ready. Your other settings stay the same.',
+      wrong: 'That file doesn’t match', cancelled: 'File selection canceled.',
+      failed: 'Couldn’t check or change the art pack', retry: 'Open Art pack again to check its status and try again.',
+    },
     mp: 'MP', hp: 'HP', turnsLeft: 'Turns', closeQuest: 'CLOSE QUEST', closeHelp: 'Finished it another way (for example, you kept a retreat\'s work), or no longer need it? Nobody gains or loses trust.', closeDone: 'IT\'S DONE', closeDrop: 'DROP IT', dmg: '{name} takes {n} damage: a condition now passes.', heals: '{name} recovers!', healsWhy: '{name} recovers {n} HP: a condition that passed fails again.', rally: '{name} gets a second wind: the fight runs longer.', resting: 'Resting', refillIn: 'full again in about {h} h', payPerUse: 'Pays per use with Gold (no MP)',
     lore: 'Lore', recent: 'Recent battles', council: 'The Council', seat: 'seat', right: 'right', noLore: 'Nothing written yet.',
     language: 'Language', playStyle: 'Play style', story: 'Story', adventurer: 'Adventurer', tactician: 'Tactician',
@@ -1188,17 +1236,48 @@ window.I18N = {
     callReinforcements: 'CALL REINFORCEMENTS', callEvolve: 'NEXT FORM', callHeal: 'MEND', callEnrage: 'ENRAGE',
     trueForm: 'THE ENEMY REVEALS ITS TRUE FORM!', enemyCura: '{name} casts Mend!', enragePop: 'POWER UP!', enragedBuff: 'enraged',
     soundFx: 'Sound effects', sfxVolume: 'SFX volume', volLow: 'Low', volMed: 'Med', volHigh: 'High',
-    soundFxHelp: 'Original chiptune blips for menus, footsteps, doors and battle.',
+    sfxAll: 'All', sfxQuestions: 'Questions only',
+    soundFxHelp: '“Questions only” alerts you to requests and mutes other effects.',
     music: 'Music', musicVolume: 'Music volume',
     musicHelp: 'Optional looping chiptune for Guild Town and battles. Off until you turn it on.',
     comboPop: 'COMBO!', overdrivePop: 'RALLY!', cleansedPop: 'CLEANSED!',
     busy: 'A battle is under way. Try again when it ends.', battleBegins: 'A battle begins! Press B to watch.',
     victory: '★ VICTORY ★', appears: '{name} appears!', blocks: 'The Gatekeeper blocks {who}!', acts: '{who} acts…',
     savePoint: 'Save point', judgedBy: 'Judged by {who}: {outcome}', promoted: '{who} was promoted!', kept: 'Kept.', undone: 'Undone.',
+    cue: {
+      turn: "{who} takes a turn",
+      search: "{who} looks for clues",
+      forge: "{who} tries a change",
+      trial: "{who} runs a check",
+      spell: "{who} tries a command",
+      portal: "{who} asks for help or uses a tool",
+      unfinished: "You kept the changes. There’s still work to do.",
+      work: "{who} uses a tool",
+      relay: "{from} passed notes to {who}",
+      received: "{who} received a note",
+      ward: "Shield held. The action was blocked.",
+      expired: "Time ran out. The action was blocked.",
+      prompt: "Your turn to decide",
+      thinking: "Waiting for {who}",
+      last: "Last step",
+      checking: "Turn over. Waiting for results.",
+      save: "Draft saved",
+      hit: "Armor lost · −{n} HP",
+      steady: "No change to enemy HP",
+      heal: "Armor restored · +{n} HP",
+      judged: "Checks finished",
+      pending: "Your turn to review",
+      pendingHelp: "The draft is in the Vault. You decide what to keep.",
+      kept: "Victory! You kept “{name}”.",
+      next: "You can now start “{name}”.",
+      see: "See next quest",
+      ready: "Combo ready",
+    },
     moves: { SCAN: 'uses SCAN on', FORGE: 'casts FORGE on', TRIAL: 'calls a TRIAL:', CAST: 'casts', SCRY: 'SCRYs', SUMMON: 'SUMMONS', INVOKE: 'INVOKES', USE: 'uses' },
     jobs: { fighter: 'Fighter', mage: 'Mage', cleric: 'Cleric', thief: 'Thief', bard: 'Bard' },
     jobHelp: { fighter: 'Builds: writes the code.', mage: 'Plans and researches.', cleric: 'Reviews and tests.', thief: 'Scouts and debugs.', bard: 'Writes docs.' },
-    races: { human: 'Human', elf: 'Elf', dwarf: 'Dwarf', beastkin: 'Beastkin', lizardfolk: 'Lizardfolk', demonkin: 'Demonkin', automaton: 'Automaton', fae: 'Fae' },
+    races: { human: 'Human', elf: 'Elf', dwarf: 'Dwarf', beastkin: 'Beastkin', lizardfolk: 'Lizardfolk', demonkin: 'Demonkin', automaton: 'Automaton', fae: 'Fae',
+      corvid: 'Corvid', stonekin: 'Stonekin', kitsune: 'Kitsune', sunborn: 'Sunborn', sylvan: 'Sylvan', merfolk: 'Merfolk' },
     keys: 'Arrows: move · Enter: choose · Esc: back · S: party · P: screenshot',
     
     reduceMotionHelp: 'Turns off walking. The party leader jumps from door to door.',
@@ -1242,6 +1321,7 @@ window.I18N = {
     seats: { law: 'the Law', ledger: 'the Ledger', seer: 'the Seer', trial: 'the Trial', you: 'You' },
     decided: 'decided {n}', noCouncil: 'The Council hasn\'t decided anything yet.',
     types: { Build: 'Build', Fix: 'Fix', Improve: 'Improve', Explore: 'Explore', Maintain: 'Maintain', Write: 'Write' },
+    viewScene: 'View scene',
     knowledge: 'Knowledge level', beginner: 'Beginner', apprentice: 'Apprentice', engineer: 'Engineer', veteran: 'Veteran', hardcore: 'Hardcore',
     overdrive: 'Rally', gear: 'GEAR', relics: 'Relics', equip: 'EQUIP', weapon: 'Weapon', armor: 'Armor', accessory: 'Accessory',
     combo: 'Combo', telegraph: 'Telegraph', saveCommands: 'Save-point commands',
@@ -1578,9 +1658,9 @@ window.I18N = {
       "reduceMotion": "動きを減らす？",
       "reduceMotionHelp": "歩く場面を省き、次の扉に移動します。",
       "battleSpeedHelp": "「速い」は戦闘の演出を短くします。動きを減らす設定も有効です。",
-      "soundFx": "効果音を鳴らす？",
+      "soundFx": "効果音",
       "sfxVolume": "効果音の音量",
-      "soundFxHelp": "足音、扉、メニュー、戦闘の音を鳴らします。",
+      "soundFxHelp": "「質問だけ」なら、あなたの返事が必要な時だけ音が鳴ります。",
       "music": "音楽を流す？",
       "musicHelp": "町と戦闘中に音楽を流します。",
       "asks": "{who}からのお願い",
@@ -1610,7 +1690,7 @@ window.I18N = {
       "guildPaneOn": "新しいClaude Codeの会話で /guild と入力すると表示を切り替えられます。この端末の他のゲームでも使えます。",
       "guildPaneAdd": "はい、パネルを追加",
       "guildPaneRemove": "パネルを削除",
-      "tavernEmpty": "名前と役割を選んで、最初の仲間を迎えます。",
+      "tavernEmpty": "下の練習用の仲間から選ぶか、自分で仲間を作れます。",
       "connection": "相談相手",
       "ability": {
         "text": "送った内容を読んで相談に乗れます",
@@ -1849,6 +1929,39 @@ window.I18N = {
         "empty": "白紙から始めるか、例で試します。",
         "static": "これは絵です。ボタンや入力欄はまだ使えません。"
       }
+    },
+    specialty: {
+      meet: '練習用の専門家', more: '専門家に会う ›', back: '‹ 練習チーム', full: '全員が仲間に加わりました。',
+      voice: '相談相手を選ぶ', hint: '円卓で肖像画の下のリストから{name}を選ぶと、質問や提案を聞けます。',
+      cartographer: { title: '地図師', role: '情報の流れを追う', prompts: [
+        ['入力した情報は、保存するとどこに行きますか？', '架空の情報を入力し、保存してから画面に戻ります。表示が1件だけか確かめます。'],
+        ['二つの画面で内容が違ったら、どうしますか？', '片方の画面で練習用の情報を変更し、もう片方でも最新の内容が表示されるか確かめます。']
+      ] },
+      mason: { title: '石工', role: '最初の形を考える', prompts: [
+        ['最初に人に見せられる、小さな完成形は何ですか？', '最初のクリックから結果が見えるところまで、一つの流れを作ります。他の機能を加える前に試します。'],
+        ['ほかの部分が未完成でも、どこから試せますか？', '足りない部分には見本の情報を使い、一つの例で結果を確かめます。']
+      ] },
+      tracker: { title: '追跡者', role: '不具合を追う', prompts: [
+        ['最初におかしくなるのはどの手順ですか？', '不具合が出る最短の手順を繰り返し、期待した結果と実際の結果を書き留めます。'],
+        ['うまくいく時と失敗する時の違いは何ですか？', '成功した例から一つずつ条件を変え、不具合が再び出るところを探します。']
+      ] },
+      sentinel: { title: '守護者', role: '使いやすさを確認', prompts: [
+        ['マウスを使わなくても最後まで進めますか？', 'キーボードだけで順に操作し、全ての項目に移動できるか、今の選択が見えるか確かめます。'],
+        ['色が見分けにくくても間違いに気づけますか？', 'わざと入力を間違え、どの項目をどう直せばよいかが言葉で示されるか確かめます。']
+      ] },
+      herald: { title: '伝令', role: '初めての人を案内', prompts: [
+        ['初めて来た人に何から試してほしいですか？', '初めての人にヒントなしで最初の操作を探してもらい、どこで迷うか記録します。'],
+        ['終わったことは、どうすれば分かりますか？', '最後の案内を声に出して読み、何が変わったか、次に何をするかが分かるか確かめます。']
+      ] },
+      navigator: { title: '航海士', role: '公開の準備をする', prompts: [
+        ['みんなに公開する前に誰に試してもらいますか？', '非公開のテスト用コピーで、ひとりに一番大切な操作を試してもらい、気づいた点を聞きます。'],
+        ['うまく動いていた版に戻すには、どうしますか？', 'テスト用のコピーで以前の版に戻す練習をし、保存した内容がまだ開けるか確かめます。']
+      ] }
+    },
+    crew: {
+      meet: '練習用の仲間を見てみよう', team: '練習を選ぶと、この仲間が加わります。', extra: 'もっと仲間がほしい？ ひとりずつ選べます。',
+      invite: '練習用の仲間に{name}を加えますか？', yes: 'はい、仲間にする', joined: '{name}が加入！',
+      fighter: 'コードを書く', thief: '不具合を探す', mage: '計画を立てる', cleric: '動作を確かめる', bard: '手順を書く'
     },
     "firstSteps": {
       "pick": "練習用の仲間か、自分のAIを選びます。後でAIを使うと料金がかかる場合があります。",
@@ -2569,6 +2682,21 @@ window.I18N = {
       novice: '新人は階級0から始まります。', guide: '接続の確認はギルド設定で。',
     },
     toSetup: 'ギルド準備',
+    artPack: {
+      title: '絵パック', choose: 'ファイルを選ぶ',
+      included: 'このゲームには追加の絵が入っています。オフラインで楽しめます。',
+      classic: '今は標準の絵です。オフライン用の絵パックで、背景やキャラクターをより細かく描けます。',
+      damaged: 'この絵パックは使えません。新しいファイルを選んで入れ替えてください。',
+      fileHelp: 'このバージョン用の .fcrpg-art ファイル（8.36 MB）を選んでください。端末の外には送りません。',
+      install: 'オフライン用の絵パックを追加しますか？', yesInstall: 'はい、追加する',
+      remove: 'オフライン用の絵パックを削除しますか？', yesRemove: 'はい、削除する',
+      removeHelp: '標準の絵に戻ります。また追加できるよう、元のファイルは取っておいてください。',
+      scope: '変わるのはこの端末のあなたのゲーム用プロフィールの絵だけです。容量は8.36 MBです。ゲームを再起動すると切り替わります。',
+      installed: '絵パックを追加しました', removed: '絵パックを削除しました',
+      restart: '好きな時にゲームを再起動してください。他の設定は変わりません。',
+      wrong: 'ファイルが合いません', cancelled: 'ファイルの選択をやめました。',
+      failed: '絵パックの確認や変更ができませんでした', retry: '設定の「絵パック」で状態を確認し、もう一度お試しください。',
+    },
     mp: 'MP', hp: 'HP', turnsLeft: 'ターン', closeQuest: 'クエストを閉じる', closeHelp: '別の方法で片付いた（撤退した戦いの成果を受け取った等）、またはもう不要ですか？誰の信頼も変わりません。', closeDone: '完了にする', closeDrop: '取り下げる', dmg: '{name}に{n}のダメージ！条件をひとつ満たした。', heals: '{name}が回復した！', healsWhy: '{name}が{n}回復：満たしていた条件がまた失敗した。', rally: '{name}が勢いを取り戻した！戦いが長引く。', resting: '休憩中', refillIn: '約{h}時間で全回復', payPerUse: '使った分だけゴールドで支払い（MPなし）',
     lore: '伝承', recent: '最近の戦い', council: '評議会', seat: '席', right: '正解', noLore: 'まだ何も書かれていません。',
     language: '言語', playStyle: 'プレイスタイル', story: 'ストーリー', adventurer: 'アドベンチャー', tactician: 'タクティシャン',
@@ -2581,17 +2709,48 @@ window.I18N = {
     callReinforcements: '増援を呼ぶ', callEvolve: '次の姿', callHeal: '修復の術', callEnrage: '激怒',
     trueForm: '敵が真の姿を現した！', enemyCura: '{name}が修復の術をとなえた！', enragePop: 'パワーアップ！', enragedBuff: '激怒',
     soundFx: '効果音', sfxVolume: '音量', volLow: '小', volMed: '中', volHigh: '大',
-    soundFxHelp: 'メニュー、足音、扉、戦闘のオリジナルチップチューン。',
+    sfxAll: 'すべて', sfxQuestions: '質問だけ',
+    soundFxHelp: '「質問だけ」ではメニューや足音、攻撃音を消し、返事が必要な時だけ音を鳴らします。',
     music: 'BGM', musicVolume: 'BGM音量',
     musicHelp: 'ギルドの町と戦闘のループBGM。初期設定はオフです。',
     comboPop: 'コンボ！', overdrivePop: '総がかり！', cleansedPop: 'じょうか！',
     busy: '戦闘中です。終わってからもう一度どうぞ。', battleBegins: '戦闘開始！ Bキーで観戦。',
     victory: '★ 勝利 ★', appears: '{name}があらわれた！', blocks: '門番が{who}を止めた！', acts: '{who}の行動…',
     savePoint: 'セーブポイント', judgedBy: '{who}の判定：{outcome}', promoted: '{who}が昇格した！', kept: '受け取りました。', undone: '取り消しました。',
+    cue: {
+      turn: "{who}の番です",
+      search: "{who}が手がかりを探しています",
+      forge: "{who}が変更を試みています",
+      trial: "{who}が動作を確かめています",
+      spell: "{who}がコマンドを試しています",
+      portal: "{who}が仲間やツールを呼び出しています",
+      unfinished: "変更を受け取りました。まだ終わっていない作業があります。",
+      work: "{who}がツールを使っています",
+      relay: "{from}から{who}にメモが届きました",
+      received: "{who}にメモが届きました",
+      ward: "盾で防ぎました。実行しませんでした。",
+      expired: "時間切れで実行しませんでした。",
+      prompt: "あなたが決める番です",
+      thinking: "{who}を待っています",
+      last: "直前の行動",
+      checking: "手番終了。結果を待っています。",
+      save: "下書きを保存しました",
+      hit: "防御を崩した · HP −{n}",
+      steady: "敵のHPに変化はありません",
+      heal: "防御が戻った · HP ＋{n}",
+      judged: "確認が終わりました",
+      pending: "あなたが確認する番です",
+      pendingHelp: "下書きは宝物庫にあります。何を受け取るか決めましょう。",
+      kept: "勝利！「{name}」を受け取りました。",
+      next: "「{name}」を始められます。",
+      see: "次のクエストを見る",
+      ready: "連携の準備完了",
+    },
     moves: { SCAN: 'がSCAN：', FORGE: 'がFORGEをとなえた：', TRIAL: 'がTRIALを呼んだ：', CAST: 'がとなえた：', SCRY: 'がSCRY：', SUMMON: 'がSUMMON：', INVOKE: 'がINVOKE：', USE: 'が使った：' },
     jobs: { fighter: 'ファイター', mage: 'メイジ', cleric: 'クレリック', thief: 'シーフ', bard: 'バード' },
     jobHelp: { fighter: '作る係：コードを書く。', mage: '計画と調査。', cleric: 'レビューとテスト。', thief: '偵察とデバッグ。', bard: 'ドキュメントを書く。' },
-    races: { human: '人間', elf: 'エルフ', dwarf: 'ドワーフ', beastkin: '獣人', lizardfolk: 'リザードマン', demonkin: '魔族', automaton: '機械人形', fae: '妖精' },
+    races: { human: '人間', elf: 'エルフ', dwarf: 'ドワーフ', beastkin: '獣人', lizardfolk: 'リザードマン', demonkin: '魔族', automaton: '機械人形', fae: '妖精',
+      corvid: '烏人', stonekin: '石の民', kitsune: '妖狐', sunborn: '太陽の民', sylvan: '樹精', merfolk: '海の民' },
     keys: '矢印：移動 · Enter：決定 · Esc：もどる · S：パーティ · P：スクショ',
     
     reduceMotionHelp: '歩きを止め、パーティのリーダーは扉から扉へ移動します。',
@@ -2635,6 +2794,7 @@ window.I18N = {
     seats: { law: '掟', ledger: '戦績帳', seer: '予言者', trial: '試練', you: 'あなた' },
     decided: '{n}件決定', noCouncil: '評議会はまだ何も決めていません。',
     types: { Build: '作る', Fix: '直す', Improve: '良くする', Explore: '調べる', Maintain: '整える', Write: '書く' },
+    viewScene: '風景を見る',
     knowledge: '知識レベル', beginner: 'ビギナー', apprentice: 'アプレンティス', engineer: 'エンジニア', veteran: 'ベテラン', hardcore: 'ハードコア',
     overdrive: '総がかり', gear: 'そうび', relics: 'レリック', equip: 'そうびする', weapon: '武器', armor: 'よろい', accessory: 'アクセサリ',
     combo: 'コンボ', telegraph: '予兆', saveCommands: 'セーブポイントコマンド',

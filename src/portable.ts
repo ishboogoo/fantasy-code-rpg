@@ -59,7 +59,7 @@ function describe(w: World, q: Enemy, focus: boolean, share: Selection) {
   // Suppress obsolete and rival evidence, including the previous copy when
   // a newer battle was interrupted. A pending result is never a kept input.
   const report = !draft && last?.review !== "undone" && last?.verdict.outcome !== "critical" &&
-    !last?.handoff?.needsVerification && (kept || last?.review === "pending") ? last : undefined;
+    !last?.vault?.combined && !last?.handoff?.needsVerification && (kept || last?.review === "pending") ? last : undefined;
   const memory = report?.handoff;
   const revision = report?.instance?.savePoints.at(-1) ?? report?.instance?.base ?? memory?.revision;
   const inputs = (prerequisiteReviews(w, q) ?? []).map(r => ({ id: identifier(r.quest), state: r.review }));
@@ -79,7 +79,7 @@ function describe(w: World, q: Enemy, focus: boolean, share: Selection) {
       text: share.details ? clean(k.description, 600) : undefined,
       observation: checkable && k.check && memory.failing?.includes(k.id) ? "failed"
         : checkable && k.check && memory.passing?.includes(k.id) ? "passed"
-        : kept && report?.awaitingYou?.includes(k.id) ? "confirmed"
+        : kept && report?.awaitingYou?.includes(k.id) && (!report.vault || report.vault.answers.some(a => a.id === k.id && a.answer === "yes")) ? "confirmed"
         : kept && report && k.met ? "accepted" : "unknown",
     };
   });

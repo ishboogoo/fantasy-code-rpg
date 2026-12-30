@@ -3,6 +3,14 @@
 
 export type Tier = 0 | 1 | 2 | 3 | 4;
 export type JobLine = "fighter" | "mage" | "cleric" | "thief" | "bard";
+/** Optional practice specialty for planning and in-battle tactics. Permissions and combat still use the base job. */
+export type Specialty = "cartographer" | "mason" | "tracker" | "sentinel" | "herald" | "navigator";
+export type Synergy = "regression" | "blueprint" | "launch";
+export interface Pairing {
+  first: string;
+  second: string;
+  state: "waiting" | "delivered" | "unconfirmed" | "missing" | "stale" | "interrupted";
+}
 export type EnemyKind = "slime" | "goblin" | "orc" | "golem" | "wyvern" | "lich" | "mimic" | "dragon";
 /** The six kinds of work. Sets default party, formation, budget and what counts as proof. See src/quests.ts. */
 export type QuestType = "build" | "fix" | "improve" | "explore" | "maintain" | "write";
@@ -26,6 +34,7 @@ export interface Character {
   /** Extra adapter config: command for shell, baseUrl for openai-compatible, etc. */
   adapterConfig?: Record<string, string>;
   job: JobLine;
+  specialty?: Specialty;
   tier: Tier;
   level: number;
   xp: number;           // XP accumulated toward the next level
@@ -194,6 +203,10 @@ export interface PageLook {
 export interface PageNote { page: string; text: string; x?: number; y?: number; near?: string; picture?: string }
 
 export interface BattleReport {
+  /** The player’s choice for this fight only. It has no bearing on proof. */
+  tactic?: Specialty;
+  synergy?: Synergy;
+  pairing?: Pairing;
   /** Optional for saves made before turn handoffs. */
   handoff?: import("./memory.ts").Handoff;
   proposed?: import("./memory.ts").Debrief;
@@ -220,7 +233,11 @@ export interface BattleReport {
   review?: "pending" | "kept" | "undone" | "nothing";
   /** Victory conditions this battle newly met, so an undo can reopen exactly those. */
   newlyMet?: string[];
-  /** Conditions only you can prove; they are met when you Keep the result. */
+  /** Command checks that passed before this draft and its revisions. Undo restores them. */
+  previouslyPassed?: string[];
+  /** The player's individual answers and, if needed, an isolated combined draft. */
+  vault?: import("./vault.ts").VaultRecord;
+  /** Goals requiring a separate answer before this work counts as finished. */
   awaitingYou?: string[];
   party: Array<{ characterId: string; share: number }>;
   costGold: number;

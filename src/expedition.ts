@@ -1,5 +1,6 @@
 // A local, reviewable route from pinned material to the quest queue. No
 // provider, scouting, command checks or battle launches during planning.
+import { automaticRoster } from "./roster.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { canUse } from "./capabilities.ts";
 import { pinnedDraft, proposal, readPlan, withPlan, type Plan } from "./notebook.ts";
@@ -62,7 +63,8 @@ function propose(w: World, plan: Plan) {
   const checks = select(l => l.kind === "check");
   const topic = lines.find(l => l.kind === "decision") ?? lines[0];
   const add = (type: QuestType, job: JobLine, name: string, goal: string, review: string, after: number[], refs: number[]) => {
-    const pool = choices(w, type);
+    const automatic = new Set(automaticRoster(w));
+    const pool = choices(w, type).filter(h => automatic.has(h));
     const hero = pool.find(h => h.job === job) ?? pool.find(h => QUEST_TYPES[type].leads.includes(h.job)) ?? pool[0];
     const ids = [...new Set(refs)].sort((a, b) => a - b);
     // Titles are independent of the pins. Removing a pin from a quest must

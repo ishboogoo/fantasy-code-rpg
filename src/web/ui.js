@@ -37,7 +37,29 @@
   function unlockSfx() { if (G.sfx && G.sfx.unlock) G.sfx.unlock(); }
   addEventListener('pointerdown', unlockSfx, { once: true });
   addEventListener('keydown', unlockSfx, { once: true });
-  G.playSfx = function (name) { try { return G.sfx.play(name); } catch (e) { return false; } };
+  function focused() { return !document.hidden && document.hasFocus(); }
+  G.playSfx = function (name) {
+    if (!Feedback.enabled(G.pref('sfx'), name, focused())) return false;
+    if (question && name !== 'prompt') return false;
+    if (name === 'trophy' && (quietBattle || current === 'vault')) return false;
+    try { return G.sfx.play(name); } catch (e) { return false; }
+  };
+  var question = null, quietBattle = false;
+  function mix() {
+    if (!G.bgm || !G.bgm.setMix) return;
+    var quietRoom = ['tavern', 'vault', 'chronicle'].indexOf(current) >= 0;
+    G.bgm.setMix(!focused() ? 0 : question || quietBattle ? .25 : quietRoom ? .65 : 1);
+  }
+  G.quietBattle = function (value) { quietBattle = value; mix(); };
+  G.question = function (id, live) {
+    if (question === id) return;
+    question = id;
+    mix();
+    if (id && live) G.playSfx('prompt');
+  };
+  addEventListener('blur', mix);
+  addEventListener('focus', mix);
+  document.addEventListener('visibilitychange', mix);
 
   // ---- Optional chiptune BGM: default off, unlocks on the first gesture ----
   G.bgm = (window.Bgm && Bgm.create) ? Bgm.create({
@@ -54,6 +76,7 @@
     if (G.reduceMotion() || G.pref('bgm') !== 'on') { G.bgm.stop(); return; }
     var name = scene === 'battle' ? 'battle' : (scene ? 'town' : null);
     if (!name) { G.bgm.stop(); return; }
+    mix();
     G.bgm.play(name);
   };
   function unlockBgm() { if (G.bgm && G.bgm.unlock) { G.bgm.unlock(); G.syncBgm(G.current && G.current()); } }
@@ -118,7 +141,7 @@
     return G.api('/api/cmd', b).then(function (r) { if (!r.ok) { G.toast(r.message, true); throw new Error(r.message); } return r; });
   };
   G.refresh = function () {
-    var needQueue = ['town', 'board', 'queue', 'warroom'].indexOf(current) >= 0;
+    var needQueue = (current === 'vault' && currentParams.kept) || ['town', 'board', 'queue', 'warroom'].indexOf(current) >= 0;
     return G.api(needQueue ? '/api/state?queue=1' : '/api/state').then(function (s) {
       G.state = s;
       document.documentElement.lang = G.lang();
@@ -139,12 +162,17 @@
     }
     listeners.push(fn); return function () { listeners = listeners.filter(function (f) { return f !== fn; }); };
   };
-  G.connect = function () {
+  G.connect = function (onLive) {
     var es = new EventSource('/api/events?t=' + T);
-    var replaying = true; setTimeout(function () { replaying = false; }, 600);
+    var replaying = true, recording = false;
+    es.onopen = function () { replaying = true; recording = false; recent = []; };
+    es.addEventListener('live', function () { replaying = false; onLive(); });
     es.onmessage = function (m) {
       var e; try { e = JSON.parse(m.data); } catch (err) { return; }
-      recent.push(e); if (recent.length > 200) recent.shift();
+      // Keep only the latest battle, from its initial HP through its result.
+      if (e.type === 'battle_start') { recent = []; recording = true; }
+      if (recording) recent.push(e);
+      if (e.type === 'battle_end' || e.type === 'idle') recording = false;
       e.replay = replaying; listeners.forEach(function (f) { f(e); });
     };
   };
@@ -180,6 +208,8 @@
   G.heroCanvas = function (c, pose, k, flip) {
     var custom = G.customHero(c);
     if (custom && custom.sprite) return G.paint(G.el('canvas', 'px'), custom.sprite, k || 3, flip);
+    var companion = G.companionCanvas(c, pose, k || 3, flip);
+    if (companion) return companion;
     var l = G.look(c);
     return G.paint(G.el('canvas', 'px'), hero2({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, pose: pose || 'idle', cursed: (c.status || []).indexOf('cursed') >= 0 }), k || 3, flip);
   };
@@ -214,6 +244,8 @@
       pc.setAttribute('aria-label', c.name);
       return pc;
     }
+    var companion = G.companionPortrait(c);
+    if (companion) return companion;
     var l = G.look(c);
     var cv = G.paint(G.el('canvas', 'px portrait'), portrait({ job: c.job, tier: c.tier, seed: c.id, adapter: c.adapter, race: l.race, build: l.build, hair: l.hair, skin: l.skin, mood: 'determined', age: 'adult', turn: '-1', gaze: 'ahead', facial: 'none', gear: 'none' }), 1);
     cv.setAttribute('aria-label', c.name);
@@ -229,7 +261,7 @@
     return foe2({ kind: q.kind, stage: q && q.stage != null ? q.stage : 0, biome: 'ui', seed: q.id });
   };
   // Built-in foes leave foe2 already facing right. Custom Art Forge enemies use the same convention.
-  G.foeCanvas = function (q, k) { return G.paint(G.el('canvas', 'px'), G.foeSprite(q), k || 3, false); };
+  G.foeCanvas = function (q, k) { return G.animatedFoe(q, G.foeSprite(q), k || 3); };
   /** Which AI a hero runs on, as a name to read. */
   G.company = function (c) { return c.company === 'Simulated' ? G.t('simulated') : c.company === 'A command' ? G.t('ownCommand') : c.company; };
   /** What a hero wears in a slot, by its name instead of its id. */
@@ -314,7 +346,12 @@
     document.body.classList.toggle('kbar-on', name !== 'title');
     G.pref('scene', name);
     var mine = ++trip;
-    return G.refresh().then(function () {
+    // main.js just loaded the world for the first title. Live prompts refresh separately.
+    var firstTitle = mine === 1 && name === 'title' && G.state;
+    return (firstTitle ? Promise.resolve() : G.refresh()).then(function () {
+      var enemies = ['battle','spar','board','warroom','raids','queue','worldmap'].indexOf(name) >= 0;
+      return Promise.all([G.loadCompanions(), enemies && G.loadMonsters()]);
+    }).then(function () {
       if (mine !== trip) return; // a second key press already went somewhere else; draw only that scene
       G.scenes[name](params || {});
       G.drawBar();
@@ -396,6 +433,7 @@
       help.addEventListener('click', function () { G.roomHelp(currentParams); });
       bar.appendChild(help);
     }
+    G.addViewButton(bar);
     G.stage.appendChild(bar);
   };
   var currentParams = {};
@@ -416,7 +454,7 @@
     }
     // Activating the button or section you tabbed to must never trigger
     // the last RPG menu selection in a different part of the room.
-    if ((G.guided() || e.target.classList?.contains('title-beginner')) && (e.key === 'Enter' || e.key === ' ') && e.target.matches &&
+    if ((G.guided() || e.target.classList?.contains('title-beginner') || e.target.classList?.contains('guild-view')) && (e.key === 'Enter' || e.key === ' ') && e.target.matches &&
         e.target.matches('button,summary,a[href]')) {
       if (modalMenu && !modalMenu.el.contains(e.target)) e.preventDefault();
       if (document.querySelector('[role=alertdialog]') && !e.target.closest('[role=alertdialog]')) e.preventDefault();

@@ -24,9 +24,24 @@
   }
   function row(parent, cls) { var d = el('div', cls || 'rt-row'); parent.appendChild(d); return d; }
   function face(i) {
-    return G.portraitCanvas({ id: 'companion-' + jobs[i], name: t('seats')[i], tier: 2,
+    var portrait = G.portraitCanvas({ id: 'companion-' + jobs[i], name: t('seats')[i], tier: 2,
       job: jobs[i], status: [], adapter: 'mock',
       look: { race: ['elf', 'human', 'human', 'fae', 'dwarf'][i], build: i % 2 ? 'masculine' : 'feminine' } });
+    // The tokens on the plan belong to the five advisers in the painting.
+    var sheet = G.artImage('council');
+    function paint() {
+      if (!sheet.naturalWidth) return;
+      var c = portrait.getContext('2d');
+      c.clearRect(0, 0, portrait.width, portrait.height);
+      c.drawImage(sheet, [8,218,440,665,891][i], [47,48,49,49,58][i], 185, 185,
+        0, 0, portrait.width, portrait.height);
+    }
+    if (sheet.complete) paint();
+    else {
+      sheet.addEventListener('load', paint, { once: true });
+      G.cleanup(function () { sheet.removeEventListener('load', paint); });
+    }
+    return portrait;
   }
 
   G.scenes.table = function (params) {
@@ -39,6 +54,12 @@
     var book, plan, pending = false, alive = true, pins = false, seat = 0, offset = 0;
     var level = G.state.knowledge || 'adventurer', kind = 'note', editing = null;
     var drafts = {}, input, requested = params.request || '', naming = '', invitation;
+    // These are local question cards, separate from the paid invitation flow.
+    var guest = null, guests = G.state.party.filter(function (c) {
+      return c.adapter === 'mock' && c.specialty && (G.state.practiceSpecialists || []).some(function (p) {
+        return p.id === c.id && p.job === c.job && p.specialty === c.specialty;
+      });
+    });
     var editor;
     G.cleanup(function () { alive = false; });
     function back() {
@@ -138,7 +159,7 @@
       name.focus();
     }
     function open(p) {
-      plan = p; pins = false; editing = null; input = null;
+      plan = p; pins = false; editing = null; input = null; guest = null;
       seat = p.lines.length ? Math.max(0, jobs.indexOf(p.lines[p.lines.length - 1].job)) : 0;
       offset = 0; kind = 'note'; render();
     }
@@ -149,7 +170,7 @@
         plan = book.plans[0];
         if (action === 'replace' || action === 'add') {
           if (!data.keepDraft) { drafts[plan.id] = ''; editing = null; kind = 'note'; }
-          pins = false; offset = 0;
+          pins = false; offset = guest ? offset + 1 : 0;
         }
         render();
       });
@@ -161,16 +182,33 @@
       chairs.setAttribute('aria-label', t('hint'));
       jobs.forEach(function (job, i) {
         var b = button(chairs, job, function () {
-          saveInput(); seat = i; offset = 0; conversation();
+          saveInput(); seat = i; offset = 0; guest = null; conversation();
           left.querySelector('[data-act="' + job + '"]').focus();
         }, 'rt-seat', G.t('jobs.' + job));
-        b.prepend(face(i)); b.title = t('skills')[i];
+        b.prepend(guest && seat === i ? G.portraitCanvas(guest) : face(i)); b.title = t('skills')[i];
         b.setAttribute('aria-pressed', String(seat === i));
       });
       var top = row(left);
-      top.appendChild(el('span', 'gold', t('from', { who: t('seats')[seat], job: t('skills')[seat] })));
+      var host = t('from', { who: t('seats')[seat], job: t('skills')[seat] });
+      if (!guests.length) top.appendChild(el('span', 'gold', host));
+      else {
+        var picker = el('select', 'practice-voice');
+        picker.setAttribute('aria-label', G.t('specialty.voice'));
+        picker.appendChild(new Option(host, ''));
+        guests.forEach(function (c) {
+          picker.appendChild(new Option(c.name + ' · ' + G.t('specialty.' + c.specialty + '.role'), c.id));
+        });
+        picker.value = guest ? guest.id : '';
+        picker.onchange = function () {
+          saveInput();
+          guest = guests.find(function (c) { return c.id === picker.value; });
+          if (guest) seat = jobs.indexOf(guest.job);
+          offset = 0; conversation(); left.querySelector('.practice-voice').focus();
+        };
+        top.appendChild(picker);
+      }
       top.appendChild(options(levels, level, 'detail', G.levelName, function (v) {
-        saveInput(); level = v; conversation(); left.querySelector('select').focus();
+        saveInput(); level = v; conversation(); left.querySelector('.rt-row select:last-child').focus();
       }));
       var last = plan.lines[plan.lines.length - 1];
       var n = last ? Math.max(0, topics.indexOf(last.topic)) : 0;
@@ -178,6 +216,14 @@
       var asked = plan.workshop && offset === 0 && (!last || last.job !== jobs[seat] || last.asked !== 5)
         ? 5 : (n + offset) % topics.length;
       var question = asked === 5 ? t('workshop')[seat] : t(jobs[seat])[asked];
+      var suggestion;
+      if (guest) {
+        var prompts = G.t('specialty.' + guest.specialty + '.prompts');
+        var pair = prompts[offset % prompts.length];
+        question = guest.name + ' · ' + pair[0];
+        suggestion = pair[1];
+        asked = undefined; // No matching question in the default chair's list.
+      }
       var voice = row(left, 'rt-voice scroll');
       voice.setAttribute('aria-live', 'polite');
       if (last) voice.appendChild(el('div', 'rt-follow', t('follow', { text: last.text })));
@@ -188,8 +234,8 @@
       if (!editing) button(ask, 'tryIdea', function () {
         if (input.value.trim()) { G.toast(t('over'), true); return; }
         var key = plan.workshop ? (offset % 2 ? 'instead' : 'example') : 'suggestion';
-        drafts[plan.id] = t(key)[seat];
-        kind = seat === 3 ? 'check' : 'option';
+        drafts[plan.id] = guest ? suggestion : t(key)[seat];
+        kind = guest || seat === 3 ? 'check' : 'option';
         conversation(); input.focus(); input.select();
       }, 'rt-link');
       button(ask, 'saveQuestion', function () { update('add', { text: question, kind: 'question', job: jobs[seat], keepDraft: true }); }, 'rt-link');
@@ -298,7 +344,7 @@
           button(meta, 'edit', function () {
             if (input.value.trim() || editing) { G.toast(t('over'), true); return; }
             editing = l.id; drafts[plan.id] = l.text; kind = l.kind;
-            seat = jobs.indexOf(l.job); conversation(); input.focus();
+            seat = jobs.indexOf(l.job); guest = null; offset = 0; conversation(); input.focus();
           }, 'rt-link');
           button(meta, l.pinned ? 'unpin' : 'pin', function () { update('pin', { line: l.id, pinned: !l.pinned }); });
         }

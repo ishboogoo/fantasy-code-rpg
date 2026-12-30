@@ -12,6 +12,7 @@ import { startPlay } from "../src/play.ts";
 import { claimProject, editProject } from "../src/project.ts";
 import { prerequisiteContext, questQueue, setPrerequisites, validateQueue } from "../src/queue.ts";
 import { Store } from "../src/store.ts";
+import { reviewGoal, vaultView } from "../src/vault.ts";
 import { testEnv } from "./support/fake-cli.ts";
 import { fileCheck } from "./support/checks.ts";
 
@@ -48,12 +49,23 @@ function project(t: TestContext) {
     store.save(w);
     return report;
   }, id);
-  const keep = (id: string) => editProject(store.root, async () => {
-    await keepBattle(w, store, id, cwd);
+  const reviewStyle = (id: string) => editProject(store.root, async () => {
+    const report = w.battles.find(b => b.id === id)!;
+    const quest = w.enemies.find(q => q.id === report.enemyId)!;
+    const before = structuredClone(quest.criteria);
+    const draft = await vaultView(w, id, cwd);
+    const view = await reviewGoal(w, id, cwd, false, draft.key, "style", "yes");
+    assert.deepEqual(quest.criteria, before);
+    assert.equal(report.review, "pending");
+    store.save(w);
+    return { id, key: view.key };
+  });
+  const keep = ({ id, key }: { id: string; key: string }) => editProject(store.root, async () => {
+    await keepBattle(w, store, id, cwd, false, undefined, { key });
     store.save(w);
   });
   const command = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8", windowsHide: true });
-  return { store, cwd, w, order, camp, map, git, queue, fight, keep, command };
+  return { store, cwd, w, order, camp, map, git, queue, fight, reviewStyle, keep, command };
 }
 
 function workers(t: TestContext) {
@@ -65,7 +77,7 @@ function workers(t: TestContext) {
 }
 
 test("the quest queue waits for Keep, skips blocked work and sends only accepted evidence to the next worker", async (t) => {
-  const { store, w, cwd, camp, queue, fight, keep, command } = project(t);
+  const { store, w, cwd, camp, queue, fight, reviewStyle, keep, command } = project(t);
   const calls = workers(t);
   const first = await queue();
   assert.deepEqual(first.rows.map((r) => r.id), ["order", "map", "camp"]);
@@ -80,7 +92,10 @@ test("the quest queue waits for Keep, skips blocked work and sends only accepted
   await assert.rejects(fight("camp", "reader"), /kept in the Vault/);
   assert.equal(calls.mock.callCount(), 1);
   assert.equal(w.treasury.spent, 0.15);
-  await keep(report.id);
+  await assert.rejects(keepBattle(w, store, report.id, cwd), /check each goal/i);
+  const reviewed = await reviewStyle(report.id);
+  assert.equal((await queue()).next, "map");
+  await keep(reviewed);
   assert.equal((await queue()).next, "camp");
   assert.equal(store.load().battles.length, 1);
   const info = command("brief", "camp");
@@ -123,13 +138,14 @@ test("Undo, closing as done, dropped work and unverified victories never satisfy
 });
 
 test("all prerequisites must land, and changed inputs stop launch and Keep without blocking unrelated commits", async (t) => {
-  const { w, cwd, git, camp, queue, fight, keep } = project(t);
+  const { w, cwd, git, camp, queue, fight, reviewStyle, keep } = project(t);
   const calls = workers(t);
   setPrerequisites(w, camp, ["order", "map"], ["order"]);
   const first = await fight("order");
-  await keep(first.id);
+  await keep(await reviewStyle(first.id));
   assert.deepEqual((await queue()).rows.find((x) => x.id === "camp")?.blockedBy, ["map"]);
-  await keep((await fight("map")).id);
+  const map = await fight("map");
+  await keep(await reviewStyle(map.id));
   git("commit", "-qm", "Unrelated", "--allow-empty");
   assert.equal((await queue()).next, "camp");
   const head = git("rev-parse", "HEAD").toString().trim();
@@ -137,13 +153,14 @@ test("all prerequisites must land, and changed inputs stop launch and Keep witho
   await assert.rejects(fight("camp"), /unavailable or changed/);
   git("switch", "--detach", "-q", head);
   const waiting = await fight("camp");
+  const reviewed = await reviewStyle(waiting.id);
   writeFileSync(join(cwd, "order.txt"), "revision");
-  await assert.rejects(keep(waiting.id), /unavailable or changed/);
+  await assert.rejects(keep(reviewed), /unavailable or changed/);
   assert.equal(waiting.review, "pending");
   git("add", "order.txt");
   git("commit", "-qm", "Revise order");
   assert.equal((await queue()).rows.find((x) => x.id === "order")?.state, "changed");
-  await assert.rejects(keep(waiting.id), /unavailable or changed/);
+  await assert.rejects(keep(reviewed), /unavailable or changed/);
   assert.equal(calls.mock.callCount(), 3);
 });
 
@@ -217,7 +234,14 @@ test("two windows cannot overwrite dependencies or send a blocked quest through 
   const report = await fight("order");
   assert.equal((await b({ cmd: "questLinks", id: "order", requires: [], expected: [] })).ok, false);
   assert.equal((await b({ cmd: "battle", id: "camp", party: ["reader"] })).ok, false);
-  assert.equal((await a({ cmd: "keep", id: report.id })).ok, true);
+  const id = report.id;
+  assert.equal((await a({ cmd: "keep", id })).ok, false);
+  const { view: draft } = await a({ cmd: "vault", id });
+  const { view } = await a({ cmd: "reviewGoal", id, key: draft.key, goal: "style", answer: "yes" });
+  assert.equal(store.load().enemies[0].criteria.find(c => c.id === "style")!.met, false);
+  assert.equal((await b({ cmd: "keep", id, key: draft.key })).ok, false);
+  assert.equal((await b({ cmd: "battle", id: "camp", party: ["reader"] })).ok, false);
+  assert.equal((await a({ cmd: "keep", id, key: view.key })).ok, true);
   assert.equal((await b()).queue.next, "camp");
   assert.equal(run.mock.callCount(), 1);
 });
@@ -237,7 +261,7 @@ test("an interrupted prerequisite holds its dependents while an independent ques
 });
 
 test("the read-only Chronicle shares prerequisite decisions without private notes or filenames", async (t) => {
-  const { cwd, fight, keep } = project(t);
+  const { cwd, fight, reviewStyle, keep } = project(t);
   workers(t);
   const status = () => {
     const input = [
@@ -252,15 +276,15 @@ test("the read-only Chronicle shares prerequisite decisions without private note
   assert.deepEqual(status(), [{ quest: "order", review: "waiting" }]);
   const report = await fight("order");
   assert.deepEqual(status(), [{ quest: "order", review: "pending" }]);
-  await keep(report.id);
+  await keep(await reviewStyle(report.id));
   assert.deepEqual(status(), [{ quest: "order", review: "kept", battle: report.id }]);
 });
 
 test("the Scout and Planner get kept inputs while fresh approval and role limits still apply", async (t) => {
-  const { w, cwd, store, camp, fight, keep, queue } = project(t);
+  const { w, cwd, store, camp, fight, reviewStyle, keep, queue } = project(t);
   const worker = workers(t);
   const result = await fight("order");
-  await keep(result.id);
+  await keep(await reviewStyle(result.id));
   worker.mock.restore();
   w.settings = { playStyle: "adventurer" };
   const calls = t.mock.method(ADAPTERS.mock, "run", async (req: AdapterRequest) => {

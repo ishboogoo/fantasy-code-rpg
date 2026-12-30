@@ -1,3 +1,4 @@
+import { reviewGoal, vaultView } from "../src/vault.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -91,7 +92,10 @@ test("a restart preserves the pending draft, Undo keeps the reason and history, 
   assert.doesNotMatch(brief(), /DRAFT-CLAIM/);
   assert.match(brief("--history"), /DRAFT-CLAIM/);
   const second = await battle({ ...opts, world, store: reopened, debrief: true });
-  await keepBattle(world, reopened, second.id, dir);
+  const review = await vaultView(world, second.id, dir);
+  const answer = await reviewGoal(world, second.id, dir, false, review.key, "layout", "yes");
+  assert.equal(world.enemies[0].criteria[0].met, false);
+  await keepBattle(world, reopened, second.id, dir, false, undefined, { key: answer.key });
   reopened.save(world);
   assert.match(reopened.lore(), /JADE/);
   assert.deepEqual(reopened.load().party[0].skills, ["Compare both layouts"]);
@@ -121,7 +125,10 @@ test("a different hero can revise a saved draft with the player's notes and repl
   assert.match(brief(), /Keep the Bard first\./);
   assert.doesNotMatch(brief(), /Claim by maker/);
   assert.match(store.scroll(q.id), /Claim by maker/);
-  await keepBattle(world, reopened, second.id, dir);
+  const review = await vaultView(world, second.id, dir);
+  const answer = await reviewGoal(world, second.id, dir, false, review.key, "layout", "yes");
+  assert.equal(world.enemies[0].criteria[0].met, false);
+  await keepBattle(world, reopened, second.id, dir, false, undefined, { key: answer.key });
   assert.match(store.lore(), /Revised proposal/);
   assert.doesNotMatch(store.lore(), /First proposal/);
 });
@@ -194,7 +201,9 @@ test("keeping the other Pincer approach withdraws the first draft's proof and le
   const other = r.alternateBy![0];
   store.save(w);
   assert.ok(!brief().includes("SOLUTION-" + other));
-  await keepBattle(w, store, r.id, dir, true);
+  const view = await vaultView(w, r.id, dir, true);
+  assert.equal(view.complete, false);
+  await keepBattle(w, store, r.id, dir, true, undefined, { key: view.key, partial: true });
   store.save(w);
   assert.deepEqual(r.handoff?.turns.filter((t) => t.state === "current").map((t) => t.hero), [other]);
   assert.doesNotMatch(store.lore(), /Teach only/);

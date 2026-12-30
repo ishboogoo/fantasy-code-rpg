@@ -9,6 +9,7 @@ import { Store } from "../src/store.ts";
 import { Council } from "../src/council.ts";
 import { request, warRoom, safeCheck, setPlayStyle, adventurerOffer } from "../src/stages.ts";
 import { battle, keepBattle, anonymize, chooseJudges } from "../src/battle.ts";
+import { reviewGoal, vaultView } from "../src/vault.ts";
 import type { Character, Enemy } from "../src/types.ts";
 
 process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-instances-"));
@@ -99,7 +100,14 @@ test("conditions only you can judge wait at the Treasure Vault and are met when 
   assert.deepEqual(r.awaitingYou, ["taste"]);
   assert.equal(r.review, "pending");
   assert.equal(w.enemies[0].status, "review", "not defeated until you confirm");
-  await keepBattle(w, store, r.id, dir);
+  await assert.rejects(keepBattle(w, store, r.id, dir), /check each goal/i);
+  const before = structuredClone(w.enemies[0].criteria);
+  const draft = await vaultView(w, r.id, dir);
+  const view = await reviewGoal(w, r.id, dir, false, draft.key, "taste", "yes");
+  assert.equal(view.complete, true);
+  assert.deepEqual(w.enemies[0].criteria, before);
+  assert.equal(r.review, "pending");
+  await keepBattle(w, store, r.id, dir, false, undefined, { key: view.key });
   assert.equal(w.enemies[0].criteria[0].met, true);
   assert.equal(w.enemies[0].status, "defeated");
 });

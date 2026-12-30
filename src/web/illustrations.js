@@ -1,16 +1,22 @@
 // Decorative scenes use the same native pixels as the town. No game state or random rolls.
 (function () {
-  G.illustration = function (kind) {
+  G.classicIllustration = function (kind) {
     var spec = {
       tavern: [166, 64, paintTavern],
       strategy: [116, 68, paintStrategy],
       forge: [204, 60, paintForge],
     }[kind];
+    var preview = G.el('canvas');
+    preview.width = spec[0]; preview.height = spec[1];
+    spec[2](preview.getContext('2d'));
+    return preview;
+  };
+  G.illustration = function (kind) {
     var c = G.el('canvas', 'px story-art art-' + kind);
-    c.width = spec[0]; c.height = spec[1];
-    c.style.width = c.width * 3 + 'px';
+    c.width = 768; c.height = 432;
+    c.style.width = { tavern: '468px', strategy: '338px', forge: '434px' }[kind];
     c.setAttribute('aria-hidden', 'true');
-    spec[2](c.getContext('2d'));
+    G.stageArt(c, kind, G.classicIllustration(kind));
     return c;
   };
 

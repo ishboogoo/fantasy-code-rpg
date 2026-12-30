@@ -221,13 +221,19 @@
     return trail[trail.length - 1];
   }
 
+  // Pass the neutral pose between left and right footfalls. Measure actual
+  // distance travelled so diagonal steps and sliding along walls stay planted.
+  function stride(distance) {
+    return [0, 1, 0, 2][Math.floor(distance / 5) % 4];
+  }
+
   function followersOf(state) {
     var n = Math.max(0, (state.partySize || 1) - 1);
     var out = [];
     for (var i = 1; i <= n; i++) {
       var p = sampleTrail(state.trail, TRAIL_GAP * i);
       var stand = onWalkable(state.map, p.x, p.y);
-      out.push({ x: stand.x, y: stand.y, face: p.face || 'down', frame: state.reduce ? 0 : state.frame });
+      out.push({ x: stand.x, y: stand.y, face: p.face || 'down', frame: state.reduce || !state.moving ? 0 : stride(state.anim + i * 7) });
     }
     return out;
   }
@@ -331,15 +337,17 @@
       var slid = slide(state.map, state.x, state.y, dx / len * step, dy / len * step);
       if (slid.moved) {
         state.face = facingOf(slid.x - state.x, slid.y - state.y, state.face);
+        state.anim = (state.anim + hypot(slid.x - state.x, slid.y - state.y)) % 20;
+        state.frame = stride(state.anim);
         state.x = slid.x; state.y = slid.y;
         pushTrail(state.trail, state.x, state.y, state.face);
-        state.anim += dt;
-        if (state.anim > 0.12) { state.anim = 0; state.frame = (state.frame + 1) % 3; }
       }
-    } else {
-      state.frame = 0; state.anim = 0;
+      state.moving = slid.moved;
+    } else if (!state.path) {
+      // Passing a waypoint takes one tick. Keep the stride through it.
+      state.moving = false;
     }
-    state.moving = moving && true;
+    if (!state.moving) { state.frame = 0; state.anim = 0; }
 
     if (state.ignoreDoor <= 0 && !state.thenEnter && !state.path && !state.enter) {
       var door = doorNear(state.map, state.x, state.y);

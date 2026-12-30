@@ -469,6 +469,19 @@ export async function testProvider(id: string, opts: DiscoverOpts = {}): Promise
 const STARTER_NAMES = ["Aria", "Mira", "Cass", "Rook", "Bram"];
 const STARTER_JOBS: JobLine[] = ["fighter", "mage", "cleric", "thief", "bard"];
 
+// The four familiar demo heroes, then four extra volunteers. Choosing a
+// volunteer uses the same Tavern recruitment as a custom practice hero.
+export const PRACTICE_HEROES = [
+  { name: "Aria", job: "fighter", race: "human", build: "feminine", starter: true },
+  { name: "Rook", job: "thief", race: "beastkin", build: "masculine", starter: true },
+  { name: "Mira", job: "mage", race: "elf", build: "feminine", starter: true },
+  { name: "Cass", job: "cleric", race: "fae", build: "feminine", starter: true },
+  { name: "Lute", job: "bard", race: "dwarf", build: "masculine", starter: false },
+  { name: "Kest", job: "fighter", race: "lizardfolk", build: "feminine", starter: false },
+  { name: "Ember", job: "mage", race: "demonkin", build: "masculine", starter: false },
+  { name: "Pip", job: "cleric", race: "automaton", build: "masculine", starter: false },
+] as const;
+
 function billingWhy(card: ProviderCard): string {
   return card.billing === "subscription"
     ? `${card.label} uses subscription quota (MP), not Gold.`
@@ -551,12 +564,17 @@ function starterExtra(h: StarterHero): Partial<Character> {
   if (h.model) extra.model = h.model;
   if (h.adapterConfig) extra.adapterConfig = h.adapterConfig;
   if (h.mp) extra.mp = { ...h.mp, lastRefill: new Date().toISOString() };
-  if (h.adapter === "mock") extra.adapterConfig = { skill: "0.9", seed: "setup", pace: "700" };
-  else if (h.billing === "api") extra.adapterConfig = { ...(extra.adapterConfig ?? {}), billing: "api" };
+  if (h.adapter === "mock") {
+    extra.adapterConfig = { skill: "0.9", seed: "setup", pace: "700" };
+    const preset = PRACTICE_HEROES.find((p) => p.name === h.name && p.job === h.job);
+    if (preset) extra.look = { race: preset.race, build: preset.build };
+  } else if (h.billing === "api") extra.adapterConfig = { ...(extra.adapterConfig ?? {}), billing: "api" };
   return extra;
 }
 
 export function applyStarterParty(world: World, plan: StarterPlan): Character[] {
+  // A demo guild stays simulated even if Setup discovers a connected tool.
+  if (world.practice && plan.heroes.some(h => h.adapter !== "mock")) return [];
   const joined: Character[] = [];
   for (const h of plan.heroes) {
     const existing = world.party.find((c) => c.id === h.name.toLowerCase() || c.name.toLowerCase() === h.name.toLowerCase());
