@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { notebookPages, noteName, plainWords, writeNotebook } from "../src/notebook.ts";
@@ -34,7 +34,7 @@ test("notes link lessons, quests, heroes and spells to each other", () => {
   assert.match(p.get("Spells/Feather Step I.md")!, /Grown from: \[\[Spells\/Feather Step\|/); assert.match(p.get("Spells/Feather Step.md")!, /\[\[Spells\/Feather Step I\|/);
   // Every link leads somewhere.
   for (const [path, text] of p) for (const m of text.matchAll(/(?<!\\)\[\[([^\]|]+)/g)) assert.ok(p.has(`${m[1]}.md`), `${path} → ${m[1]}`);
-  assert.ok(notebookPages(guild(), "ja").has("クエスト/Login crashes on empty.md"));
+  assert.ok(notebookPages(guild(), "ja").has("Quests/Login crashes on empty.md"));
 });
 
 test("names work as files on every computer, and two quests never share a note", () => {
@@ -57,12 +57,32 @@ test("writing again changes only what is new and leaves the player's own notes a
   assert.equal(first.changed, first.notes);
   assert.equal(writeNotebook(s).changed, 0);
   writeFileSync(join(first.dir, "My plan.md"), "mine"); writeFileSync(join(first.dir, "Quests", "Lobby.md"), "mine too");
-  const w = s.load(); w.enemies[2].name = "Lobby"; s.save(w);
+  writeFileSync(join(first.dir, "Quests", "CON note copy.md"), readFileSync(join(first.dir, "Heroes", "Aria.md"), "utf8"));
+  writeFileSync(join(first.dir, "Heroes", "Aria my copy.md"), readFileSync(join(first.dir, "Heroes", "Aria.md"), "utf8"));
+  const w = s.load(), gone = w.enemies.splice(2, 1)[0]; s.save(w);
+  assert.equal(gone.name, "CON");
   writeNotebook(s);
   assert.deepEqual([readFileSync(join(first.dir, "My plan.md"), "utf8"), readFileSync(join(first.dir, "Quests", "Lobby.md"), "utf8")], ["mine", "mine too"]);
-  assert.equal(existsSync(join(first.dir, "Quests", "CON note.md")), false, "a note for a renamed quest doesn't linger");
-  writeNotebook(s, "ja");
-  assert.equal(existsSync(join(first.dir, "Lessons.md")), false); assert.ok(existsSync(join(first.dir, "教訓.md"))); assert.ok(existsSync(join(first.dir, "My plan.md")));
+  assert.equal(existsSync(join(first.dir, "Quests", "CON note.md")), false, "a note for a quest that is gone doesn't linger");
+  for (const copy of ["Quests/CON note copy.md", "Heroes/Aria my copy.md", "Heroes/Aria.md"]) assert.ok(existsSync(join(first.dir, copy)), copy);
+});
+
+test("a link from the player's own note survives a change of language and a new name", () => {
+  const s = guild(), { dir } = writeNotebook(s), list = (): string[] => readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".md")).sort(), files = list();
+  const mine = "See [[Guild]], [[Lessons]], [[Quests/Login crashes on empty]], [[Heroes/Aria]] and [[Spells/Feather Step I]].";
+  writeFileSync(join(dir, "Mine.md"), mine);
+  for (const language of ["ja", "en", "ja"] as const) {
+    writeNotebook(s, language);
+    assert.deepEqual(list(), [...files, "Mine.md"].sort(), language);
+    for (const m of mine.matchAll(/\[\[([^\]]+)/g)) assert.ok(existsSync(join(dir, `${m[1]}.md`)), `${language}: ${m[1]}`);
+  }
+  const lessons = readFileSync(join(dir, "Lessons.md"), "utf8");
+  assert.match(lessons, /^---\naliases: \["教訓"\]\n---\n\n# 教訓\n/, "found by its Japanese name too");
+  assert.match(readFileSync(join(dir, "Guild.md"), "utf8"), /\[\[Lessons\|教訓\]\]/);
+  const w = s.load(); w.enemies[0].name = "Sign-in crash"; s.save(w); writeNotebook(s);
+  assert.match(readFileSync(join(dir, "Quests", "Login crashes on empty.md"), "utf8"), /aliases: \["Sign-in crash"\][^]*# Sign-in crash/);
+  assert.match(readFileSync(join(dir, "Guild.md"), "utf8"), /\[\[Quests\/Login crashes on empty\|Sign-in crash\]\]/);
+  assert.deepEqual(list(), [...files, "Mine.md"].sort());
 });
 
 test("a folder or note that leads somewhere else is never written through", { skip: process.platform === "win32" }, () => {

@@ -34,9 +34,11 @@ const WORDS = {
   },
 };
 
-/** The last line of every note the game wrote. Only those are ever changed or removed. */
-const OURS = "%%fcrpg%%";
-const FOLDERS = ["quests", "heroes", "spells"] as const;
+/** The last line of every note the game wrote, with what the note is about. Only those are ever changed or removed. */
+const OURS = /%%fcrpg ([a-z]+:\S*)%%\s*$/;
+/** File names stay the same in every language, so a player's own links keep working. The title inside is translated. */
+const FOLDERS = { quests: "Quests", heroes: "Heroes", spells: "Spells" } as const;
+type Folder = keyof typeof FOLDERS;
 
 /** Text from a quest, a hero or a spell, as words only. A bare web address is broken too, so it reads the same but can't be clicked. */
 export function plainWords(s: unknown): string {
@@ -52,23 +54,32 @@ export function noteName(name: string): string {
 
 export function notebookDir(store: Store): string { return join(store.root, "notebook"); }
 
-/** Every note, by its path inside the notebook. */
-export function notebookPages(store: Store, language: Language = "en"): Map<string, string> {
-  const w = store.load(), t = WORDS[language], pages = new Map<string, string>(), taken = new Set<string>(), at = new Map<string, string>();
+/** Every note, by its path inside the notebook. `kept` holds the paths of notes written before: a renamed quest stays where it was. */
+export function notebookPages(store: Store, language: Language = "en", kept: Map<string, string> = new Map()): Map<string, string> {
+  const w = store.load(), t = WORDS[language], pages = new Map<string, string>(), taken = new Set<string>(), at = new Map<string, string>(), called = new Map<string, string>();
   const shelf = spellShelf(store.root).filter((s) => s.open);
-  const place = (folder: typeof FOLDERS[number], id: string, name: string): void => {
+  for (const p of kept.values()) taken.add(p.toLowerCase());
+  const place = (folder: Folder, id: string, name: string): void => {
+    called.set(`${folder}:${id}`, name);
+    const before = kept.get(`${folder}:${id}`);
+    if (before) { at.set(`${folder}:${id}`, before); return; }
     let n = noteName(name);
-    if (taken.has(`${folder}/${n}`.toLowerCase())) n = noteName(`${n.slice(0, 40)} ${id}`);
-    for (let i = 2; taken.has(`${folder}/${n}`.toLowerCase()); i++) n = `${n.slice(0, 50)} ${i}`;
-    taken.add(`${folder}/${n}`.toLowerCase());
-    at.set(`${folder}:${id}`, `${t[folder]}/${n}`);
+    const path = (): string => `${FOLDERS[folder]}/${n}`;
+    if (taken.has(path().toLowerCase())) n = noteName(`${n.slice(0, 40)} ${id}`);
+    for (let i = 2; taken.has(path().toLowerCase()); i++) n = `${n.slice(0, 50)} ${i}`;
+    taken.add(path().toLowerCase());
+    at.set(`${folder}:${id}`, path());
   };
   for (const q of w.enemies) place("quests", q.id, q.name);
   for (const c of w.party) place("heroes", c.id, c.name);
   for (const s of shelf) place("spells", s.id, spellName(s));
-  const link = (folder: typeof FOLDERS[number], id: string, name = id): string => { const p = at.get(`${folder}:${id}`); return p ? `[[${p}|${p.slice(p.indexOf("/") + 1)}]]` : oneLine(name); };
+  const link = (folder: Folder, id: string): string => { const p = at.get(`${folder}:${id}`); return p ? `[[${p}|${noteName(called.get(`${folder}:${id}`)!)}]]` : oneLine(id); };
   const list = (xs: string[]): string => xs.length ? xs.map((x) => `- ${x}`).join("\n") : t.none;
-  const page = (path: string, head: string, ...parts: Array<string | false | undefined>): void => { pages.set(`${path}.md`, [`# ${oneLine(head)}`, ...parts.filter((p) => !!p), `*${t.ours}*`, OURS].join("\n\n") + "\n"); };
+  const page = (about: string, path: string, head: string, ...parts: Array<string | false | undefined>): void => {
+    // A title that differs from the file's name is also its other name, so a notes app finds it by both.
+    const other = noteName(head), also = other === path.slice(path.indexOf("/") + 1) ? [] : [`---\naliases: [${JSON.stringify(other)}]\n---`];
+    pages.set(`${path}.md`, [...also, `# ${oneLine(head)}`, ...parts.filter((p) => !!p), `*${t.ours}*`, `%%fcrpg ${about}%%`].join("\n\n") + "\n");
+  };
   const how = (b: BattleReport): string => t.outcome[b.review === "undone" || b.review === "pending" ? b.review : b.verdict.outcome] ?? b.verdict.outcome;
   const fights = (q: Enemy): BattleReport[] => w.battles.filter((b) => b.enemyId === q.id);
   const stand = (q: Enemy): string => q.closed ? t[q.closed] : fights(q).length ? how(fights(q).at(-1)!) : q.status === "defeated" ? t.done : t.open;
@@ -83,7 +94,7 @@ export function notebookPages(store: Store, language: Language = "en"): Map<stri
 
   for (const q of w.enemies) {
     const mine = fights(q), own = lessons.filter((l) => l.quest === q.id), diary = store.scroll(q.id).trim().slice(-20_000);
-    page(at.get(`quests:${q.id}`)!, q.name, `**${stand(q)}**`, plainWords(q.description),
+    page(`quests:${q.id}`, at.get(`quests:${q.id}`)!, q.name, `**${stand(q)}**`, plainWords(q.description),
       `## ${t.conditions}\n\n${q.criteria.length ? q.criteria.map((k) => `- [${k.met ? "x" : " "}] ${oneLine(k.description)}`).join("\n") : t.none}`,
       `## ${t.fought}\n\n${list(mine.map((b) => `${b.at.slice(0, 10)}: ${b.party.map((p) => link("heroes", p.characterId)).join(", ")} (${how(b)})`))}`,
       mine.some((b) => spellsIn(b).length) && `## ${t.used}\n\n${list([...new Set(mine.flatMap(spellsIn))].map((s) => link("spells", s.id)))}`,
@@ -92,21 +103,21 @@ export function notebookPages(store: Store, language: Language = "en"): Map<stri
   }
   for (const c of w.party) {
     const mine = w.battles.filter((b) => b.party.some((p) => p.characterId === c.id));
-    page(at.get(`heroes:${c.id}`)!, c.name, `${title(c)} · ${t.level} ${c.level} · ${t.rank} ${c.tier}`,
+    page(`heroes:${c.id}`, at.get(`heroes:${c.id}`)!, c.name, `${title(c)} · ${t.level} ${c.level} · ${t.rank} ${c.tier}`,
       `## ${t.ready}\n\n${list((c.spells?.ready ?? []).filter((id) => at.has(`spells:${id}`)).map((id) => link("spells", id)))}`,
       !!c.skills?.length && `## ${t.skills}\n\n${list(c.skills.map(oneLine))}`,
       `## ${t.battles}\n\n${list([...new Set(mine.map((b) => b.enemyId))].map((id) => link("quests", id)))}`);
   }
   for (const s of shelf) {
     const r = spellRecord(w, s), up = s.parent && shelf.find((x) => x.key === s.parent!.key), kin = shelf.filter((x) => x.parent?.key === s.key);
-    page(at.get(`spells:${s.id}`)!, spellName(s), plainWords(language === "ja" && s.plainJa ? s.plainJa : s.plain), `${t.by}: ${oneLine(s.author || "?")}${up ? ` · ${t.grown}: ${link("spells", up.id)}` : ""}`,
+    page(`spells:${s.id}`, at.get(`spells:${s.id}`)!, spellName(s), plainWords(language === "ja" && s.plainJa ? s.plainJa : s.plain), `${t.by}: ${oneLine(s.author || "?")}${up ? ` · ${t.grown}: ${link("spells", up.id)}` : ""}`,
       `${t.record}: ${r.won} ${t.won}, ${r.lost} ${t.lost}`,
       kin.length > 0 && `## ${t.versions}\n\n${list(kin.map((x) => link("spells", x.id)))}`,
       `## ${t.carried}\n\n${list([...new Set(w.battles.filter((b) => spellsIn(b).includes(s)).map((b) => b.enemyId))].map((id) => link("quests", id)))}`,
       `## ${t.text}\n\n${plainWords(s.body)}`);
   }
-  page(t.lessons, t.lessons, list(lessons.map(lessonLine)));
-  page(t.guild, t.guild, `[[${t.lessons}]]`,
+  page("page:lessons", "Lessons", t.lessons, list(lessons.map(lessonLine)));
+  page("page:guild", "Guild", t.guild, `[[Lessons|${t.lessons}]]`,
     `## ${t.heroes}\n\n${list(w.party.map((c: Character) => link("heroes", c.id)))}`,
     `## ${t.quests}\n\n${list(w.enemies.map((q) => `${link("quests", q.id)} (${stand(q)})`))}`,
     `## ${t.spells}\n\n${list([...shelf].sort((a, b) => familyOf(a).localeCompare(familyOf(b))).map((s) => link("spells", s.id)))}`);
@@ -114,26 +125,34 @@ export function notebookPages(store: Store, language: Language = "en"): Map<stri
 }
 
 const look = (p: string) => lstatSync(p, { throwIfNoEntry: false });
-const ours = (p: string): boolean => { try { return !!look(p)?.isFile() && readFileSync(p, "utf8").trimEnd().endsWith(OURS); } catch { return false; } };
+/** What a note of ours is about, or nothing when it is the player's own. */
+const aboutOf = (p: string): string | undefined => { try { return look(p)?.isFile() ? OURS.exec(readFileSync(p, "utf8"))?.[1] : undefined; } catch { return undefined; } };
 
 /** Write the notebook, or bring it up to date. The player's own notes stay, and a link that leads out of the folder is refused. */
 export function writeNotebook(store: Store, language: Language = "en"): { dir: string; notes: number; changed: number } {
-  const dir = notebookDir(store), pages = notebookPages(store, language), folders = [...new Set([WORDS.en, WORDS.ja].flatMap((t) => FOLDERS.map((f) => t[f])))];
+  const dir = notebookDir(store), folders = Object.values(FOLDERS);
   for (const d of [dir, ...folders.map((f) => join(dir, f))]) if (look(d) && !look(d)!.isDirectory()) throw new Error(`The notebook can't be written: ${d} isn't a normal folder. Move it away and try again.`);
+  const before = new Map<string, string>(); // our notes that are there now, by path
+  for (const f of ["", ...folders]) {
+    for (const name of look(join(dir, f)) ? readdirSync(join(dir, f)) : []) {
+      const path = f ? `${f}/${name}` : name, about = name.endsWith(".md") ? aboutOf(join(dir, path)) : undefined;
+      if (about) before.set(path, about);
+    }
+  }
+  // A copy the player made of one of our notes is theirs: the shortest name is the original.
+  const kept = new Map([...before].sort((a, b) => b[0].length - a[0].length).filter(([path, about]) => path.startsWith(`${FOLDERS[about.split(":")[0] as Folder]}/`)).map(([path, about]) => [about, path.slice(0, -3)]));
+  const pages = notebookPages(store, language, kept);
+  const now = new Set<string>();
   let changed = 0;
   mkdirSync(dir, { recursive: true });
   for (const [path, text] of pages) {
     const file = join(dir, path);
-    if (look(file) && !ours(file)) continue; // the player's own note under the same name
+    if (look(file) && !before.has(path)) continue; // the player's own note under the same name
+    now.add(OURS.exec(text)![1]);
     if (path.includes("/")) mkdirSync(join(dir, path.slice(0, path.indexOf("/"))), { recursive: true });
     if (writeIfChanged(file, text)) changed++;
   }
-  // Notes about things that are gone or renamed, and the other language's.
-  for (const f of ["", ...folders]) {
-    for (const name of look(join(dir, f)) ? readdirSync(join(dir, f)) : []) {
-      const path = f ? `${f}/${name}` : name;
-      if (name.endsWith(".md") && !pages.has(path) && ours(join(dir, path))) { rmSync(join(dir, path)); changed++; }
-    }
-  }
+  // Notes about things that are gone.
+  for (const [path, about] of before) if (!pages.has(path) && !now.has(about)) { rmSync(join(dir, path)); changed++; }
   return { dir, notes: pages.size, changed };
 }
