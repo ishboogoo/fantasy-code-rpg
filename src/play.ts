@@ -182,7 +182,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       return {
         ...prefs,
         cloudflareCapMax: packed.cloudflareDailyCapMax,
-        cloudflareUsed: cloudflareUsedToday(store.root),
+        cloudflareUsed: cloudflareUsedToday(),
         always: loadConsent(store.root).always,
         hasCloudflareKey: !!cloudflareKeys(process.env),
       };
@@ -703,7 +703,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (b.horde === true || b.horde === false) patch.horde = b.horde;
         if (b.cloudflareCap !== undefined) patch.cloudflareCap = Number(b.cloudflareCap);
         const prefs = savePrefs(store.root, patch, packed.cloudflareDailyCapMax);
-        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday(store.root) } };
+        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday() } };
       }
       case "forgeShelf": {
         const w = store.load();
