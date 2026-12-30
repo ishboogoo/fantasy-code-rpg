@@ -17,6 +17,16 @@ export async function until(what, fn, timeoutMs = 60_000, everyMs = 100) {
   throw new Error(`Timed out waiting for ${what}${last ? ` (${last.message})` : ""}`);
 }
 
+// The static launcher already has both rows before its first render. An unset
+// data-is means the renderer hasn't shown a result yet, just like "wait".
+export function waitForChecks(home) {
+  return until("the launcher checks", () => home.eval(`
+    ['need-git', 'need-claude'].every(id =>
+      ['ready', 'todo'].includes(document.getElementById(id)?.dataset.is)
+    ) && document.getElementById('again')?.disabled === false
+  `));
+}
+
 class Page {
   static async open(target) {
     const p = new Page();

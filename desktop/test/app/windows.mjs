@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { cpus, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { App, listProcesses, until, wait } from "./drive.mjs";
+import { App, listProcesses, until, wait, waitForChecks } from "./drive.mjs";
 import { closeAndMeasure } from "./close.mjs";
 import { MB, finish, folderSize, measure } from "./measure.mjs";
 
@@ -164,7 +164,7 @@ async function checkForNotice(home) {
 step("First screen");
 let app = new App(exe, [], { env });
 let home = await app.home();
-await until("the checks", () => home.eval("['need-git','need-claude'].every((n) => document.getElementById(n).dataset.is !== 'wait')"));
+await waitForChecks(home);
 await wait(1500);
 await shot(home, "1-start");
 await checkForNotice(home);
@@ -339,9 +339,14 @@ await until("everything to stop", () => ours(dir).length === 0, 40_000);
 step("Open again: the notice is still only a notice, and the project is still there");
 app = new App(exe, [], { env });
 home = await app.home();
-await until("the checks", () => home.eval("document.getElementById('need-git').dataset.is !== 'wait'"));
+await waitForChecks(home);
 // A background refresh must leave keyboard focus on the same recent project.
-await home.eval("document.querySelector('#recent li button').focus()");
+assert.match(await home.text("#recent"), /my project/);
+assert.equal(await home.eval(`(() => {
+  const recent = document.querySelector('#recent li button');
+  recent?.focus();
+  return !!recent && document.activeElement === recent;
+})()`), true, "recent project took focus before the recheck");
 assert.equal(await home.eval("window.desk.act('check').then(state => state.checks.busy)"), true);
 await until("the tool recheck", () => home.eval("!document.getElementById('again').disabled"));
 assert.equal(await home.eval("document.activeElement === document.querySelector('#recent li button')"), true, "recent project retained focus");
