@@ -64,6 +64,8 @@ export interface Career {
 
 export interface Criterion {
   id: string;
+  /** Chosen by the player. The owner still needs a seat in the fighting party. */
+  owner?: string;
   description: string;
   /** Optional shell command whose exit code 0 proves the criterion. */
   check?: string;
@@ -316,6 +318,8 @@ export interface World {
   enemies: Enemy[];
   treasury: { gold: number; spent: number };
   battles: BattleReport[];
+  /** Unfinished work is never a verdict or a Vault approval. */
+  recoveries?: import("./recovery.ts").Interrupted[];
   /** Times you chose a different lead than the Council suggested. The Ledger learns your preferences from them. */
   choices?: Array<{ questType: QuestType; chosen: string; over: string; at: string }>;
   /** Party Rally gauge, 0–100. */
@@ -345,6 +349,7 @@ export type Formation = "relay" | "pincer" | "siege";
 /** One part of a Siege: a name, the victory conditions it covers, and optionally the hero who takes it. */
 export interface SiegePart {
   id: string;
+  after?: string[];
   name: string;
   criteria: string[];
   hero?: string;

@@ -2,6 +2,7 @@
 // survived, which commands passed, and whether a lesson has been accepted.
 import type { BattleReport, Enemy, World } from "./types.ts";
 import type { Store } from "./store.ts";
+import { settleRequests, type Coordination } from "./delegation.ts";
 
 export interface TurnNote {
   hero: string;
@@ -16,6 +17,7 @@ export interface TurnNote {
 }
 
 export interface Handoff {
+  team?: Coordination;
   base: string;
   revision: string;
   turns: TurnNote[];
@@ -78,6 +80,7 @@ export function recordChecks(memory: Handoff, quest: Enemy, passing: Set<string>
 }
 
 export function rewind(memory: Handoff, to: string): void {
+  if (memory.team) settleRequests(memory.team, [], true);
   // A no-edit turn on the lost save point is stale too.
   const last = memory.turns.findLastIndex((t) => t.state === "current" && t.revision === to);
   for (const turn of memory.turns.slice(last + 1)) if (turn.state === "current") turn.state = "rewound";
@@ -114,6 +117,8 @@ export function previousWork(report?: BattleReport): string {
   const pending = report.review === "pending";
   const status = pending ? "Pending draft. Awaiting player review." : "Prior work. Recheck against the current files.";
   return [status + " Battle " + report.id,
+    ...(report.handoff.team?.requests ?? []).filter((r) => r.status === "player")
+      .map((r) => "Unresolved at review: " + r.from + " → " + r.to + " [" + r.condition + "] " + r.reason),
     ...(pending && report.awaitingYou?.length ? ["Player must confirm " + report.awaitingYou.join(", ")] : []),
     ...(report.notes ?? []).map((n) => "Player requested on " + n.page + ": " + n.text),
     turnEvidence(report.handoff, pending)].join("\n");

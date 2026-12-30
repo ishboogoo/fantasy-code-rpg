@@ -10,6 +10,7 @@ import { permissionsFor } from "./rules.ts";
 import { QUEST_TYPES, classifyByRules, outsideWords, questTypeOf } from "./quests.ts";
 import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
+import { validateParts } from "./delegation.ts";
 import { briefing, excerpt, lastHandoff, previousWork, projectRules, type Debrief } from "./memory.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { guildNotYours } from "./trust.ts";
@@ -367,16 +368,24 @@ export function acceptDebrief(world: World, store: Store, quest: string, draft: 
 
 /**
  * One part of a Siege from plain text: "Login page [c1, c2]" or "Login page: c1,c2".
- * Condition ids that don't exist on the quest are ignored; with none, the part has no conditions of its own.
+ * Brackets and explicit dependencies are binding. A colon can also be part of the title.
  */
 export function parsePart(text: string, quest: Enemy, i: number): SiegePart {
   const ids = new Set(quest.criteria.map((k) => k.id));
   let name = text.trim(), list: string[] = [];
+  const deps = name.match(/\s+after\s+(p\d+(?:\s*,\s*p\d+)*)$/i);
+  if (!deps && /(?:\]|@[-\w]+)\s+after\b/i.test(name)) throw new Error("Use part ids for prerequisites, such as after p1,p2.");
+  if (deps) name = name.slice(0, deps.index).trim();
+  const owner = name.match(/\s+@([\w-]+)$/);
+  if (owner) name = name.slice(0, owner.index).trim();
   const bracket = name.match(/^(.*?)\s*\[([^\]]*)\]\s*$/);
+  if (bracket && bracket[2].split(",").some((x) => !ids.has(x.trim()))) throw new Error("Choose a current condition for this part.");
   const colon = name.match(/^(.*?):\s*([\w-]+(?:\s*,\s*[\w-]+)*)\s*$/);
   const m = bracket ?? (colon && colon[2].split(",").every((x) => ids.has(x.trim())) ? colon : null);
   if (m) { name = m[1].trim(); list = m[2].split(",").map((x) => x.trim()).filter((x) => ids.has(x)); }
-  return { id: `p${i + 1}`, name: name.slice(0, 80), criteria: [...new Set(list)] };
+  return { id: `p${i + 1}`, name: name.slice(0, 80), criteria: [...new Set(list)],
+    ...(deps ? { after: [...new Set(deps[1].toLowerCase().split(/\s*,\s*/))] } : {}),
+    ...(owner ? { hero: owner[1] } : {}) };
 }
 
 // ---------- Scout + Plan: the War Room ----------
@@ -400,7 +409,8 @@ export async function warRoom(world: World, store: Store, quest: Enemy, cwd: str
     ], shared, [
       "Report: which files matter, what is really going on (reproduce the problem if you can by reading code and tests), and what could go wrong.",
       "End with exactly one line: VERDICT: proceed | VERDICT: unclear | VERDICT: split",
-      "If unclear, add lines starting QUESTION: . If it splits into parts that different heroes could do at the same time without editing the same files,",
+      "If unclear, add lines starting QUESTION: . If it splits into parts that different heroes could do without editing the same files,",
+      "Parts are numbered p1, p2, etc. If a part needs an earlier result, append after p1 or after p1,p2. Do not choose heroes.",
       "add one line per part: SPLIT: <part name> [<condition ids it covers>]. Every condition should belong to exactly one part.",
     ]);
     const { text } = await ask(world, scout, prompt, cwd, store, deskTurns(quest));
@@ -414,7 +424,11 @@ export async function warRoom(world: World, store: Store, quest: Enemy, cwd: str
     if (result.verdict === "unclear") { quest.questions = result.questions.length ? result.questions : ["The scout couldn't tell what's wanted. Can you say more?"]; return result; }
     if (result.verdict === "split") {
       const parts = result.splits.map((t, i) => parsePart(t, quest, i)).filter((p) => p.name);
-      if (parts.length >= 2) quest.parts = parts; // a Siege: planned as one quest, fought in parts
+      if (parts.length >= 2) {
+        for (const p of parts) delete p.hero;
+        validateParts(parts, quest);
+        quest.parts = parts;
+      }
       else result.verdict = "proceed";
     }
   }

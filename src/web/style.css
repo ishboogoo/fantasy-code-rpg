@@ -32,6 +32,21 @@ body.kbar-on #scene { top: 32px; height: 592px; }
 .quest-brief summary { cursor: pointer; }
 .quest-brief summary:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
 .quest-brief div { font-size: 15px; line-height: 21px; margin: 3px 0; }
+.team-plan > label { display: block; font-size: 15px; line-height: 21px; margin: 8px 0; }
+.team-plan select { display: block; max-width: 100%; font-size: 15px; }
+.team-plan input, .relay-return input { width: auto; accent-color: var(--gold); margin-right: 6px; }
+.hero-scope, .connection-note { font-size: 16px; line-height: 21px; overflow-wrap: anywhere; }
+.hero-scope { color: #92e5cc; margin-top: 2px; }
+.connection-note { padding: 5px 9px; border-left: 3px solid var(--gold); background: #080f27; margin: 4px 0 6px; }
+.tavern-form select { min-width: 0; max-width: 100%; }
+.recovery { overflow-wrap: anywhere; }
+.recovery-line { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 10px; align-items: center; margin: 2px 0; }
+.recovery-line select { min-width: 0; width: 100%; }
+.recovery-help { border-left: 3px solid var(--gold); background: #080f27; padding: 6px 10px; margin: 9px 0; }
+.recovery-files:not(:empty) { white-space: pre-wrap; color: #92e5cc; line-height: 20px; margin-top: 7px; }
+.recovery .menu { margin: 9px 0 3px; }
+.relay-return { font-size: 14px; line-height: 19px; }
+.relay-return .quiet { font-size: 13px; line-height: 18px; }
 .win { position: absolute;
        background:
          radial-gradient(circle at 8px 8px, #c8a45c 0 1.5px, transparent 2px),

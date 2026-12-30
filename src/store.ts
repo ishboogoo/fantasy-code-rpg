@@ -2,7 +2,8 @@
 // Everything is plain files under .fcrpg/ so any CLI agent can read it
 // with its own file tools, and humans can read it with `cat`.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { renameWithRetry } from "./directory-lock.ts";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { syncEnemyStates } from "./enemies.ts";
@@ -70,7 +71,10 @@ export class Store {
     // Written beside it, then swapped in, so the Gatekeeper never reads half a file.
     const file = join(this.root, "world.json"), text = JSON.stringify(world, null, 2) + "\n", next = `${file}.${process.pid}.tmp`;
     writeFileSync(next, text);
-    try { renameSync(next, file); } catch { writeFileSync(file, text); rmSync(next, { force: true }); } // Windows, while someone reads it
+    // If a Windows reader holds the file, preserve the previous checkpoint
+    // until we can publish the whole replacement in a single rename.
+    try { renameWithRetry(next, file); }
+    catch (e) { rmSync(next, { force: true }); throw e; }
   }
 
   // ---- Chronicle ----

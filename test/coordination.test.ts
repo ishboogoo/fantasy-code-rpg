@@ -136,6 +136,13 @@ test("a CLI battle can be watched and answered, and a killed writer does not str
     assert.equal((await game.state()).fighting, null);
     assert.equal((await game.cmd("approve", "two")).ok, true);
     assert.equal(store.load().battles.length, interrupt ? 0 : 1);
+    if (interrupt) {
+      const draft = store.load().recoveries?.[0];
+      assert.ok(draft?.revision, "the stopped writer left its confirmed save point");
+      assert.equal((await game.cmd("battle", "one", ["maker"])).ok, false, "retry requires a player decision");
+      execFileSync(process.execPath, [cli, "recover", "one", "--discard", draft.id, "--yes"], { cwd: dir });
+      assert.equal(book.waiting().length, 0, "the expired checkpoint cannot ask again");
+    }
   }
 });
 

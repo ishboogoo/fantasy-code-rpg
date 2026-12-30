@@ -48,6 +48,7 @@ flowchart LR
 | `src/economy.ts` | Gold treasury, MP refill windows. | no — pure |
 | `src/store.ts` | `.fcrpg/` files: world state + the Chronicle. | files |
 | `src/adapters/*` | Turn "character + permissions + prompt" into a process or HTTP call. | processes, network |
+| `src/capabilities.ts` | Intersect rank and adapter limits for the Tavern, party recommendations and handoffs. | pure |
 | `src/gate.ts` | The Gatekeeper: classifies each tool call against the character's tier; read-only shell commands count as reading. A quest battlefield, when set, blocks writes outside its file globs. | no — pure |
 | `src/quests.ts` | The six quest types and their defaults; the Law's keyword classifier. | no — pure |
 | `src/council.ts` | The Council: decision cascade (Law → Ledger → Seer → Trial → You), decision records and outcomes, Thompson-sampling maths. | `chronicle/decisions.jsonl`, `outcomes.jsonl` |
@@ -116,7 +117,37 @@ The Chronicle is just files in `.fcrpg/chronicle/`. That's deliberate:
 - The engine budgets 12,000 UTF-16 code units for a brief before adapter options. This leaves room for Windows command lines. Long optional sections carry an omission marker. Oversized required instructions are rejected. No model call is needed to summarize a turn.
 - Rewind removes later claims and rechecks the restored copy. Alternate selection switches to its own check results. A replacement draft gets a fresh debrief. Pending skills and lessons take effect on Keep of that draft, and are dropped on Undo or selection of the other approach. A battle with no pending review still debriefs immediately.
 
-**Next step:** expose the Chronicle as an MCP server so CLIs can query and write lore mid-battle instead of only at turn boundaries. AgentFlow's `get_pipeline_context` / `set_pipeline_context` tools are a good reference design.
+### Interrupted battles
+
+The project writer records an in-flight worker before dispatch and records reported costs in the same world save as the updated interruption record. Only confirmed turns advance the save point. The final battle save replaces the record with the normal report. Other windows hide the record while the writer is active. A stopped call or review may incur additional charges that the game cannot verify.
+
+The Vault and `fcrpg recover [quest]` expose the last known state. Private questions stay out of the public summary. A player can set the interruption aside and retain the copy. Discard requires a clean Relay copy, a matching Git worktree, branch and revision, and explicit confirmation. Both decisions require the current battle ID and the project writer. Orphan permission requests expire as denials.
+
+Use `fcrpg battle <quest> --recover <id> --party <hero> --yes` for a new Relay with a fresh budget. The engine checks the quest plan and project base, then opens a separate private copy at the saved commit. It leaves the old copy and any unfinished edits in place. A matching recipient gets unresolved questions with fresh IDs. All prior workers remain ineligible to judge. The usual preflight, checks, independent judgment and player review apply again. No automatic worker retry, approval or XP follows an interruption.
+
+For a Siege, `fcrpg recover <quest>` shows each part, original assignee, prerequisites, joined revision or unfinished branch and reported cost. Use the displayed `--party` list in its original order with `--recover <id> --yes`. The Vault asks for the same decision. The writer snapshots assignments before a wave and after each join. A finished worker in an incomplete wave can have a recorded cost even when its changes have yet to join.
+
+The new Siege starts in a separate copy at the last confirmed join. It validates the plan, guard, original assignments, project base and Git ancestry. It reruns the checks and stops before dispatch if a joined part fails. Remaining parts use their original owners and the usual dependency rules and per-part limits under a fresh budget. Unjoined work stays in the old private copies. If every part already joined, only checks and review remain. The final report preserves authorship and excludes earlier workers from judgment. An additional interruption replaces the decision ID and retains known costs.
+
+Resume requires a confirmed save point and no recorded violation. A Siege with blocked, conflicting or changed parts, or an old split record without a per-part history, can only be inspected or set aside. Pincer, Rally, revisions and in-place attempts retain an interruption notice. Builds without interruption records cannot identify old drafts reliably.
+
+### Choosing a hero
+
+The Tavern reads `/api/tavern` through the existing local play session. It shows local detection, the scope at the current rank and the evidence from offline Relay trials separately. A detected key, a CLI status response and an offline fixture cannot establish live model quality, balance or availability. Codex at rank 1 uses a workspace that may also allow commands. Custom commands require rank 2 and local configuration and have no per-tool sandbox.
+
+The browser sends a provider ID. The server rechecks that route and resolves the adapter, model and settings from the local catalog. Visitors with an ambiguous previous adapter require an explicit local choice. No new client setup or provider account is created. A custom OpenAI-compatible URL uses no default account. Choose an explicit `keyEnv` for a service requiring a key. Existing hero records are left in place.
+
+The Council uses the same abilities when recommending a lead and offering helpers. Text-only heroes can discuss material included in a brief. They have no direct tools. Provider diversity uses the known underlying company, including Gemini on its compatible API and the default OpenAI model on OpenRouter. An unknown company cannot justify a cross-company combo. The separate participant and judge rules still apply.
+
+`test/capabilities.test.ts` replays one human-reviewed Relay quest with local stand-ins for each catalog route plus practice and a configured local command. It exercises draft isolation, targeted messages, response parsing and Undo. Live trials remain separate and require authorization.
+
+### Delegating within one quest
+
+The War Room and CLI use `planTeam` in `src/delegation.ts`. Assign an owner with `fcrpg assign q1 api ren` or restore party order with `fcrpg assign q1 api --off`. Split jobs with `fcrpg split q1 --part "Contract [api] @ren" --part "Page [display] @sora after p1"`. Part IDs follow the listed order. Multiple prerequisites can use `after p1,p2`. Editing a plan requires fresh approval in Adventurer and Tactician modes. A pending Vault result must be resolved before editing. A revision can have a new party.
+
+- Relay accepts a line of the form `REQUEST: sora display Is the label visible?`. The owner receives the question and a unique `ACK: <id> <reply>` template on that revision. The engine also routes failed checks. A reply carries no authority. Unresolved requests go back to the player, and obsolete messages remain in history. The optional `--return-once` permits at most one extra turn in an isolated battle within the original allowance. A message earns no XP.
+- Siege runs ready jobs in waves with at most one job per hero at a time. Each wave starts from the current joined copy. Missing output, a failed assigned check, a conflict or a later edit to a producer's files can block a dependent job. File overlap is conservative and cannot infer semantic dependencies. Inspect changes already joined in the draft at the Vault. Keep and Undo remain player decisions.
+- Start `fcrpg chronicle q1` in the project for an optional local MCP connection over [stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports). The server uses the [initialization handshake](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) and offers a single [tool](https://modelcontextprotocol.io/specification/2025-06-18/server/tools), `party_status`, without arguments. It reports routing, revisions and checks from the active writer or the last saved report. It accepts no mutations or quest switches. Treat identifiers as data. No provider configuration is written. This does not open a port or grant access to a hero's private copy.
 
 ## How tiers are enforced
 

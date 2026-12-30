@@ -19,7 +19,10 @@ const ja = page("ja"), en = page("en");
 const English = /[A-Za-z]{4,}/;
 
 test("every sentence we translate is one the game still says", () => {
-  const engine = readdirSync(SRC).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(SRC, f), "utf8")).join("\n").replace(/\\"/g, '"').replace(/\\`/g, "`");
+  // Adapter errors reach the same battle and Tavern message renderer.
+  const engine = [SRC, join(SRC, "adapters")].flatMap((dir) =>
+    readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(join(dir, f), "utf8")))
+    .join("\n").replace(/\\"/g, '"').replace(/\\`/g, "`");
   // The remark about new tests on the old code comes with the pull request that adds it.
   const coming = /^The checks also pass on the old code/;
   const gone: string[] = [];
@@ -38,6 +41,7 @@ test("a result, a setup card and a short message read as Japanese", () => {
   assert.equal(ja.tEngine("Install it: npm install -g @openai/codex. Then run `codex login`, or set CODEX_API_KEY."), "入れ方：npm install -g @openai/codex. そのあと `codex login` を実行するか、CODEX_API_KEY を設定します。");
   assert.equal(ja.tEngine("Claude Code: Fighters change files, so a coding CLI is the best fit. Claude Code uses subscription quota (MP), not Gold."), "Claude Code: ファイターはファイルを変更するので、AIアプリが向いています。Claude Codeはゴールドではなく、契約の枠（MP）を使います。");
   assert.equal(ja.tEngine("Aria equips Focus Ring."), "Ariaは集中の指輪をそうびした。");
+  assert.equal(ja.tEngine("The selected API key is not set."), "選択した接続のAPIキーが設定されていません。");
   assert.equal(ja.tEngine("Kept: 2 save point(s) merged from fcrpg/q1-b1."), "受け取りました（セーブポイント2件）。");
   assert.equal(ja.tEngine("A hero's own words. Nothing we know."), "A hero's own words. Nothing we know.", "what we don't know stays as it was said");
   assert.equal(ja.tEngine("Say what went wrong."), "何が起きたか書いてください。");

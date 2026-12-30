@@ -46,7 +46,8 @@ export function councilPincerParty(party: Character[], max = 3): Character[] {
   const picked: Character[] = [];
   const seen = new Set<string>();
   for (const c of party) {
-    const v = vendor(c.adapter);
+    const v = vendor(c);
+    if (v === "unknown") continue;
     if (seen.has(v)) continue;
     picked.push(c); seen.add(v);
     if (picked.length >= max) return picked;

@@ -57,9 +57,14 @@ export const openaiCompatible: Adapter = {
   enforcement: "Text only — no file or shell access at any tier (yet)",
   async run(req): Promise<AdapterResult> {
     const cfg = req.character.adapterConfig ?? {};
-    const base = cfg.baseUrl ?? "https://api.openai.com/v1";
-    const key = process.env[cfg.keyEnv ?? "OPENAI_API_KEY"] ?? "";
-    const res = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
+    const standard = "https://api.openai.com/v1";
+    const base = (cfg.baseUrl ?? standard).replace(/\/$/, "");
+    // Local text servers may be keyless. Only the standard route inherits
+    // the default key. Other providers must opt in with their own key name.
+    const keyName = cfg.keyEnv ?? (base === standard ? "OPENAI_API_KEY" : undefined);
+    const key = keyName && process.env[keyName];
+    if (cfg.keyEnv && !key) return { output: "", costGold: 0, costMp: 0, turns: 0, error: "The selected API key is not set." };
+    const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
       body: JSON.stringify({ model: req.character.model, messages: [{ role: "user", content: req.prompt }] }),

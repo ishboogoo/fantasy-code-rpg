@@ -320,7 +320,7 @@
     var w = {
       counter: open.filter(function (q) { return q.questions.length; }).length,
       warroom: open.filter(function (q) { return !q.questions.length && !q.approved; }).length,
-      vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length,
+      vault: s.battles.filter(function (b) { return b.review === 'pending'; }).length + (s.recoveries || []).length,
       gate: s.fighting ? 1 : 0,
       // Came with the project and waits to be read, or a hero carries it and it has started to fail.
       library: (s.spells || []).filter(function (x) { return !x.open || (x.record.light === 'dim' && s.party.some(function (c) { return c.spells && c.spells.ready.indexOf(x.id) >= 0; })); }).length,

@@ -28,7 +28,10 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | ✅ Verify Gemini CLI approval-mode flags | 🟢 | Checked against Gemini CLI 0.74.1 `gemini --help` |
 | ✅ Git **worktree per battle**, save point per turn, `keep` / `undo` | 🐗 | Done in v0.2, including one copy per hero for Pincer and Siege |
 | Guild coordination and independent review | 🐗 | Local review in progress. Watch from a second session, preserve the first answer, protect pending Vault results and keep helpers and past contributors out of judging. |
-| Shared memory and quest handoffs | 🐗 | Local review in progress. Inspect handoffs in the Vault or with `fcrpg brief`. Keep the diary, carry current evidence through revisions and teach lessons after Keep. Next, route requests to the right hero and track which tasks are waiting on others. |
+| Shared memory and quest handoffs | 🐗 | Local review in progress. Inspect handoffs in the Vault or with `fcrpg brief`. Keep the diary, carry current evidence through revisions and teach lessons after Keep. |
+| Delegation and dependencies | 🐗 | Local review in progress. Set owners and prerequisites in the War Room. Relay directs requests to the owner. Siege waits for the declared inputs and shows blocked work at review. |
+| Provider compatibility in the Tavern | 🐗 | Local review in progress. See a hero's current abilities and choose an exact connection. Local substitutes cover Relay across all seven adapters. Live provider trials are still pending. |
+| Interrupted battles in the Treasure Vault | 🐗 | Local review in progress. Inspect a saved Relay turn or joined Siege parts and their costs. Choose a Relay hero or continue the original Siege assignments after fresh checks. Other formations, revisions and work in place can be set aside. |
 | ✅ **Quest types** and proof per victory condition | 👺 | `src/quests.ts` |
 | ✅ **The Council**, seats 1–2 (Law, Ledger) with decision records and outcomes | 🐗 | `src/council.ts`, `src/ledger.ts` |
 | ✅ Council seat 3: **the Seer** (`fcrpg seer <hero>`, asked 3×, unanimous only) | 👺 | Done. Outside services (Jev, Arch-Router) can still plug into this seat; see docs/DESIGN_PLAN.md §8–9 |
@@ -47,7 +50,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | Quest | Size | Notes |
 |---|---|---|
 | ✅ **Walk around Guild Town** (headline of 0.3): your party leader is a sprite you walk through town Chrono Trigger-style, the party follows, doors open as you walk in; arrows, WASD, mouse-click to walk there. The building cursor stays as the accessible shortcut | 🐲 | Asked for by the maintainer after the first real playthrough |
-| **Chronicle MCP server** (`lore_get`, `lore_add`, `scroll_read`, `scroll_append`, `party_status`) | 🐗 | Lets every MCP-capable CLI share context mid-battle |
+| **Chronicle MCP server** | 🐗 | Read-only `party_status` for one quest is in local review. Provider setup, lore and scroll tools remain future work. |
 | ✅ Codex and Gemini gatekeepers via their hook systems | 🐗 | `src/hooks.ts`. Verify on real installs (see VERIFY notes) |
 | Runtime adapters: wrap Claw Orchestrator or ORCH | 🐗 | Inherit their engines and cost ledgers |
 | ✅ Quests from GitHub issues (`import github`) | 👺 | Linear, Notion and others through MCP connectors |
