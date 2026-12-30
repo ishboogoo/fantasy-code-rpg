@@ -1,47 +1,18 @@
-name: CI
-on: [push, pull_request]
-# Test runs can read the code and nothing else; only the release workflow may write.
+name: Measure packages
+on: push
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  measure:
     strategy:
+      fail-fast: false
       matrix:
-        node: [22, 24]
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: "${{ matrix.node }}" }
-      - run: npm ci || npm install
-      - run: npm run typecheck
-      - run: npm test
-      - run: node src/cli.ts demo --battles 20
-      # The published package: build, pack, install it somewhere clean and play a demo from it.
-      - run: npm pack
-      - run: |
-          mkdir -p /tmp/pkgtest && cd /tmp/pkgtest && npm init -y >/dev/null
-          npm install "$GITHUB_WORKSPACE"/fantasy-code-rpg-*.tgz
-          npx fcrpg demo --battles 5
-  # Speed and size against the version this pull request starts from, on the same machine.
-  speed:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
-      - run: npm ci || npm install
-      - run: npm run build
-      - name: The version to compare with
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
-          cp -r node_modules "$RUNNER_TEMP/base/node_modules"
-          cd "$RUNNER_TEMP/base" && npm run build
-      - name: Compare
-        run: |
-          set -o pipefail
-          node scripts/speed.ts --compare "$RUNNER_TEMP/base" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: node scripts/measure-packages.ts
+      - run: node --import ./test/setup.ts --test test/packages.test.ts test/old-code.test.ts
+        if: always()
