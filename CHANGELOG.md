@@ -10,6 +10,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - The five wording levels moved off the top bar. They are in Settings and Guild Setup. The middle one, Adventurer, is now called Engineer; your choice carries over, and the old word still works.
 - Keep Claude Code at 2.1.295 or later. That is where the Gatekeeper's new refusal works in full.
 - On Windows, a check that is a file in the project needs its folder in front while the project isn't trusted: `.\build.bat` instead of `build.bat`.
+- `fcrpg keep` stops when the work takes many files away, lists them, and tells you the `--loses <number>` to add if that is what you want. A script that keeps results by itself needs to handle that.
 - New commands: `fcrpg spells` and `fcrpg spar`. Existing commands keep working. New files appear in `.fcrpg/` as you play, such as `sparring.json` and the spells you keep.
 
 ### Added
