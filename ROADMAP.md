@@ -30,6 +30,7 @@ Published as `fantasy-code-rpg` on npm (command: `fcrpg`). How releases work: [d
 | Guild coordination and independent review | 🐗 | Local review in progress. Watch from a second session, preserve the first answer, protect pending Vault results and keep helpers and past contributors out of judging. |
 | Shared memory and quest handoffs | 🐗 | Local review in progress. Inspect handoffs in the Vault or with `fcrpg brief`. Keep the diary, carry current evidence through revisions and teach lessons after Keep. |
 | Delegation and dependencies | 🐗 | Local review in progress. Set owners and prerequisites in the War Room. Relay directs requests to the owner. Siege waits for the declared inputs and shows blocked work at review. |
+| Quest Queue | 🐗 | Local review in progress. Link quests on the Quest Board, see which work is ready, and carry kept inputs to the next team. The player chooses each launch. |
 | Provider compatibility in the Tavern | 🐗 | Local review in progress. See a hero's current abilities and choose an exact connection. Local substitutes cover Relay across all seven adapters. Live provider trials are still pending. |
 | Interrupted battles in the Treasure Vault | 🐗 | Local review in progress. Inspect a saved Relay turn or joined Siege parts and their costs. Choose a Relay hero or continue the original Siege assignments after fresh checks. Other formations, revisions and work in place can be set aside. |
 | ✅ **Quest types** and proof per victory condition | 👺 | `src/quests.ts` |

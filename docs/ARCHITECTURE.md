@@ -117,6 +117,16 @@ The Chronicle is just files in `.fcrpg/chronicle/`. That's deliberate:
 - The engine budgets 12,000 UTF-16 code units for a brief before adapter options. This leaves room for Windows command lines. Long optional sections carry an omission marker. Oversized required instructions are rejected. No model call is needed to summarize a turn.
 - Rewind removes later claims and rechecks the restored copy. Alternate selection switches to its own check results. A replacement draft gets a fresh debrief. Pending skills and lessons take effect on Keep of that draft, and are dropped on Undo or selection of the other approach. A battle with no pending review still debriefs immediately.
 
+### Quest Queue
+
+Choose **Quest Queue** on the Quest Board or press **Q** there. Select a quest and **Edit prerequisites** to link it to earlier work. The list includes all quests and puts ready work first in board order. Refresh to pick up changes from another session. Review opens the selected draft in the Vault. The player decides when to depart. The queue never schedules background calls or accepts work.
+
+The CLI uses the same rules. Run `fcrpg queue` or `fcrpg queue --json` for a snapshot. Use `fcrpg queue q3 --after q1,q2` to require both quests and `fcrpg queue q3 --off` to remove those links. Entries in a spawn file may also have `"requires": ["q1", "q2"]`. Missing links, duplicates and cycles are rejected before saving. A quest with a waiting draft must be resolved first. Changes clear the old scouting report and plan. Risky quests and play styles with manual approval need a new decision.
+
+`src/queue.ts` reads the ledger and Git. A prerequisite needs a kept victory with all conditions met. Unreviewed work, an interruption, Undo, an unverified alternate and manual closure never suffice. The kept revision must be in the current history and the paths delivered by that battle must still agree with the current commit and tracked working files. An unrelated commit can proceed. If the revision cannot be verified, inspect the project and restore the input or explicitly revise the links. Planning, dispatch, recovery, revisions and Keep check again under the project writer. An unrelated ready quest can still run, one battle at a time.
+
+The Scout, Planner and workers receive a bounded record of the kept input, including its revision, paths and confirmed condition IDs. They must verify their own work. `fcrpg brief q3` shows the inputs. The read-only Chronicle reports linked quest IDs and review decisions without reading files or running Git. A recorded decision alone does not promise that the project still contains the input.
+
 ### Interrupted battles
 
 The project writer records an in-flight worker before dispatch and records reported costs in the same world save as the updated interruption record. Only confirmed turns advance the save point. The final battle save replaces the record with the normal report. Other windows hide the record while the writer is active. A stopped call or review may incur additional charges that the game cannot verify.

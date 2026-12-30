@@ -43,6 +43,7 @@ export interface Interrupted {
 function planId(q: Enemy) {
   const plan = [q.id, q.name, q.description, q.plan, q.parts, q.criteria, q.budget, q.battlefield];
   if (q.guard) plan.push(q.guard);
+  if (q.requires?.length) plan.push(q.requires);
   return createHash("sha256").update(JSON.stringify(plan)).digest("hex");
 }
 

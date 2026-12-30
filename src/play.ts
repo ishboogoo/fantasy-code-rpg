@@ -15,6 +15,7 @@ import { dismissRecovery, inspectRecovery, recoveryView, recoveryWorkers, requir
 import { Council } from "./council.ts";
 import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle } from "./battle.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
+import { prerequisiteContext, questQueue, setPrerequisites } from "./queue.ts";
 import { absorbPhase, enemyHp, enemyMaxHp, enrageEnemy, evolveEnemy, healEnemy, reinforceEnemy, scaleEnemy } from "./threat.ts";
 import { attachAffinities, recentScan } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
@@ -107,8 +108,7 @@ function draftOf(v: unknown): SpellDraft {
 function spellIn(v: unknown): string | Spell | undefined { return !v ? undefined : typeof v === "object" ? v as Spell : String(v); }
 
 /** Everything the screens need, in plain words. No secrets: adapter settings and keys are never sent. */
-export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = []) {
-  const w = store.load();
+export function snapshot(store: Store, council: Council, extra: Record<string, unknown> = {}, gitSettings: string[] = [], w = store.load()) {
   const stopped = visibleRecoveries(store, w);
   for (const c of w.party) refillMp(c);
   return {
@@ -158,7 +158,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       affinities: (e.affinities ?? []).map((a) => ({ ...a, text: explainAffinity(level, a.id, a.vars) })),
       conditions: e.criteria.map((k) => ({ id: k.id, text: k.description, met: k.met, proof: proofOf(k), check: k.check ?? null, owner: k.owner })),
     }; }),
-    battles: w.battles.slice(-30).map((b) => ({
+    battles: w.battles.filter((b, i) => b.review === "pending" || i >= w.battles.length - 30).map((b) => ({
       id: b.id, quest: b.enemyId, outcome: b.verdict.outcome, review: b.review, awaitingYou: b.awaitingYou ?? [], hasAlternate: !!b.alternate, pages: b.review === "pending" ? b.pages ?? [] : [], asked: b.review === "pending" ? b.notes ?? [] : [], round: b.round ?? 1, formation: b.formation ?? "relay",
       party: b.party.map((p) => p.characterId), xp: b.xpAwarded, at: b.at, notes: b.verdict.notes, judgedBy: b.verdict.judgedBy,
       handoff: b.review === "pending" && b.handoff ? {
@@ -432,6 +432,11 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const r = await request(w, store, council, text, projectDir);
         return { message: `Written by ${r.by}.`, quest: r.quest.id, dropped: r.dropped.length };
       });
+      case "questLinks": return change(async (w) => {
+        if (!Array.isArray(b.requires) || !Array.isArray(b.expected)) throw new Error("The quest queue changed. Reopen it and try again.");
+        setPrerequisites(w, quest(w), b.requires, b.expected);
+        return {};
+      });
       case "teamPlan": return change(async (w) => {
         const q = quest(w);
         const choices = Array.isArray(b.owners) ? b.owners : [];
@@ -487,6 +492,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (sent) ids.push(...(sent.contributors ?? sent.party.map((p) => p.characterId)).filter((x) => w.party.some((c) => c.id === x)));
         const blocked = sent ? null : battleBlocked(w, q);
         if (blocked) throw new Error(blocked);
+        await prerequisiteContext(w, q, projectDir);
         const partyIds = ids.length ? ids : recommendParty(w, q, Math.max(3, Math.min(q.parts?.length ?? 0, MAX_SIEGE_PARTS)), council).members.filter((m) => m.role !== "judge").map((m) => m.id);
         const fighters = partyIds.map((pid) => w.party.find((c) => c.id === pid)).filter((c): c is NonNullable<typeof c> => !!c);
         if (fighters.length !== partyIds.length) throw new Error("A selected hero is no longer in this guild. Choose your party again.");
@@ -922,7 +928,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       }
       if (url.pathname === "/api/pane" && req.method === "GET") return send(200, "application/json", JSON.stringify({ installed: paneInstalled() }));
       if (url.pathname === "/api/state") {
-        const state = snapshot(store, council, { fighting: fighting ?? activeBattle(store.root), sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []));
+        const w = store.load();
+        const queue = url.searchParams.has("queue") ? await questQueue(w, store, !!fighting || sparring) : undefined;
+        const state = snapshot(store, council, { queue, fighting: fighting ?? activeBattle(store.root), sparring, failedChecks: checks?.state === "failed" ? checks.failed.map((f) => checkQuestId(f.id)) : [] }, isTrusted(projectDir) ? [] : await gitSetup(projectDir).catch(() => []), w);
         res.setHeader("content-language", state.settings.language);
         return send(200, "application/json", JSON.stringify(state));
       }

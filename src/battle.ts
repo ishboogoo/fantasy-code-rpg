@@ -12,6 +12,7 @@ import {
 import type { Store } from "./store.ts";
 import type { BattleReport, Character, Enemy, Formation, InstanceInfo, Outcome, PageLook, PageNote, SiegePart, Verdict, World } from "./types.ts";
 import { battleBlocked, enemyStage, syncEnemy } from "./enemies.ts";
+import { prerequisiteContext } from "./queue.ts";
 import { canIsolate, createInstance, discard, keep, savePoint, changes, mergeInto, splitGitZ, rollback } from "./instance.ts";
 import { onBattlefield } from "./gate.ts";
 import { createHash } from "node:crypto";
@@ -422,6 +423,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   const stranger = guildNotYours(cwd) ?? await gitNotYours(cwd);
   if (stranger) throw new Error(stranger);
   if (store.isPaused()) throw new Error("The guild is paused. No battle can start until fcrpg resume.");
+  const inputs = await prerequisiteContext(world, enemy, cwd);
   const party = opts.partyIds.map((id) => {
     const c = world.party.find((x) => x.id === id || x.name.toLowerCase() === id.toLowerCase());
     if (!c) throw new Error(`No character ${id}`);
@@ -548,9 +550,9 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
     "Earlier workers: " + prior.completed.join(", ") + ". Files: " + prior.files.join(", "),
     ...prior.requests.map((p) => "Unresolved [" + p.condition + "] from " + p.from + " for " + p.to),
   ].join("\n") : previousWork(earlier ?? lastHandoff(world, enemy.id));
-  const context = () => previous && !memory.turns.length
+  const context = () => [inputs, previous && !memory.turns.length
     ? excerpt(previous, 2000) + "\nStarting revision " + memory.revision + ". Validate the previous results here."
-    : turnEvidence(memory);
+    : turnEvidence(memory)].filter(Boolean).join("\n");
   const note = (hero: Character, task: string, r: AdapterResult, from: string, revision: string, files: string[],
       met?: Set<string>, state: TurnNote["state"] = "current", observed = enemy.criteria) => {
     const turn: TurnNote = { hero: hero.id, task, from, revision, files, state,
@@ -1390,6 +1392,8 @@ function pendingBattle(world: World, battleId: string): BattleReport {
 /** Keep the battle's changes: they are merged into your project. */
 export async function keepBattle(world: World, store: Store, battleId: string, cwd: string, other = false, agreed?: number): Promise<string> {
   const b = pendingBattle(world, battleId);
+  const enemy = world.enemies.find((e) => e.id === b.enemyId);
+  if (enemy) await prerequisiteContext(world, enemy, cwd);
   const chosen = other ? b.alternate : b.instance;
   if (chosen) await askBeforeMassLoss(cwd, chosen, agreed); // before anything is thrown away or merged
   if (other) {
@@ -1441,7 +1445,6 @@ export async function keepBattle(world: World, store: Store, battleId: string, c
   }
   store.event({ type: "review", battle: battleId, decision: "kept" });
   // Keeping is your proof for the conditions only you could judge.
-  const enemy = world.enemies.find((e) => e.id === b.enemyId);
   if (enemy && b.awaitingYou?.length) {
     for (const k of enemy.criteria) if (b.awaitingYou.includes(k.id)) k.met = true;
   }

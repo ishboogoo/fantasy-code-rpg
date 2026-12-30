@@ -6,6 +6,7 @@ import { partyStatus } from "./delegation.ts";
 import { lastHandoff } from "./memory.ts";
 import { liveParty } from "./project.ts";
 import { interrupted } from "./recovery.ts";
+import { prerequisiteReviews } from "./queue.ts";
 import { guildNotYours } from "./trust.ts";
 import type { Store } from "./store.ts";
 
@@ -27,15 +28,17 @@ export async function chronicle(store: Store, quest: string, version: string): P
   const status = () => {
     if (guildNotYours(cwd)) throw new Error();
     const world = store.load();
-    if (world.id !== initial.id || !world.enemies.some((q) => q.id === quest)) throw new Error();
+    const current = world.enemies.find((q) => q.id === quest);
+    if (world.id !== initial.id || !current) throw new Error();
+    const prerequisites = prerequisiteReviews(world, current);
     const live = liveParty(store.root, quest);
-    if (live) return live;
+    if (object(live)) return { ...live, prerequisites };
     const draft = interrupted(world, quest);
-    if (draft) return { quest, battle: draft.id, review: "interrupted", revision: draft.revision };
+    if (draft) return { quest, battle: draft.id, review: "interrupted", revision: draft.revision, prerequisites };
     const last = lastHandoff(world, quest);
     if (!last?.handoff || last.review === "undone" || last.verdict.outcome === "critical")
-      return { quest, review: last?.review ?? "none" };
-    return partyStatus(quest, last.id, last.review ?? "in-place", last.handoff);
+      return { quest, review: last?.review ?? "none", prerequisites };
+    return { ...partyStatus(quest, last.id, last.review ?? "in-place", last.handoff), prerequisites };
   };
   let phase = "new";
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });

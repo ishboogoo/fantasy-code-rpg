@@ -105,6 +105,8 @@ export interface Enemy {
   notes?: PageNote[];
   /** You closed the quest without a winning battle: done, or dropped. */
   closed?: "done" | "dropped";
+  /** Quest IDs whose kept victories must be available before dispatch. */
+  requires?: string[];
   /** The request in your own words, as given at the Guild Counter. */
   request?: string;
   /** Where the quest came from, such as a GitHub issue URL. */

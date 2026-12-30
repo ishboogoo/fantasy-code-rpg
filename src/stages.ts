@@ -12,6 +12,7 @@ import { spend } from "./economy.ts";
 import { addSkills, cleanLine } from "./heroes.ts";
 import { validateParts } from "./delegation.ts";
 import { briefing, excerpt, lastHandoff, previousWork, projectRules, type Debrief } from "./memory.ts";
+import { prerequisiteContext } from "./queue.ts";
 import type { Council, SeatAnswer } from "./council.ts";
 import { guildNotYours } from "./trust.ts";
 import { knowledgeId } from "./knowledge.ts";
@@ -397,7 +398,7 @@ export function deskTurns(quest: Pick<Enemy, "level">): number { return Math.min
 
 /** Read-only scouting, then a plan. Stops early when the Scout finds the quest unclear or really several quests. */
 export async function warRoom(world: World, store: Store, quest: Enemy, cwd: string, leadId?: string, council?: Council): Promise<WarRoomResult> {
-  const shared = [projectRules(store), excerpt(previousWork(lastHandoff(world, quest.id)), 1800)];
+  const shared = [projectRules(store), await prerequisiteContext(world, quest, cwd), excerpt(previousWork(lastHandoff(world, quest.id)), 1800)];
   const conditions = quest.criteria.map((k) => `- [${k.id}] ${k.description} (proof: ${k.proof ?? (k.check ? "command" : "judge")})`).join("\n");
   const scout = pickHelper(world, ["thief", "mage"], new Set(leadId ? [leadId] : []));
   const result: WarRoomResult = { verdict: "proceed", questions: [], splits: [] };

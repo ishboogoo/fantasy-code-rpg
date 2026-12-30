@@ -531,6 +531,8 @@
     paintBackdrop('board');
     var head = G.win(12, 12, 1128); head.innerHTML = '<span class="h1"></span> <span class="quiet"></span>';
     head.children[0].textContent = t('board'); head.children[1].textContent = '· ' + t('keys');
+    head.appendChild(smallButton(t('queue.open'), function () { G.go('queue'); }, 'note-btn queue-open'));
+    G.onKey(function (e) { if (e.key.toLowerCase() === 'q') { G.go('queue'); return true; } });
     var open = G.state.quests.filter(function (q) { return G.isOpen(q); }).slice(0, 6);
     if (!open.length) {
       var w = G.win(300, 240, 552); w.appendChild(el('div', 'h1', t('noQuests')));
@@ -543,20 +545,26 @@
       var f = G.foeCanvas(q, 2); f.style.maxWidth = '148px'; f.style.maxHeight = '120px'; p.appendChild(f);
       p.appendChild(el('div', 'qname', q.name));
       p.appendChild(el('div', 'tag', G.type(q.type) + ' · Lv ' + q.level + ' · ' + t('stage') + ' ' + (q.stage || 0) + ' · ' + q.hp + '/' + q.maxHp + ' HP'));
-      p.appendChild(el('div', 'tag', q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
+      var item = G.queued(q.id);
+      p.appendChild(el('div', 'tag', item && item.state === 'blocked' ? t('queue.blocked') : q.questions.length ? t('needsAnswer') : !q.approved ? t('needsApproval') : (q.status && q.status !== 'lurking' ? t(q.status === 'fled' ? 'escaped' : q.status) : t('open'))));
       p.appendChild(el('div', 'tag', t('budget') + ' ' + q.budget + ' G'));
       (q.affinities || []).slice(0, 2).forEach(function (a) { p.appendChild(el('div', 'tag', traitWords(a).label)); });
       p.addEventListener('mouseenter', function () { select(i); });
       p.addEventListener('click', function () { openQuest(q); });
       G.sceneEl.appendChild(p); return p;
     });
-    function openQuest(q) { G.go(q.questions.length ? 'counter' : 'warroom', { id: q.id }); }
+    function openQuest(q) {
+      var row = G.queued(q.id);
+      if (row && row.state === 'review') return G.go('vault', { reviews: true, review: row.review });
+      G.go(row && row.blockedBy.length ? 'queue' : q.questions.length ? 'counter' : 'warroom', { id: q.id });
+    }
     var cur = 0;
     function select(i) { cur = i; posters.forEach(function (p, j) { p.classList.toggle('sel', j === i); }); }
     select(0);
     var foot = G.win(12, 528, 1128);
     G.menu(foot, [{ label: t('worldMap'), action: function () { G.go('worldmap', { from: 'board' }); } }, { label: t('raidBoard'), action: function () { G.go('raids'); } }, { label: t('toTown'), action: function () { G.go('town'); } }], { small: true, row: true });
     G.onKey(function (e) {
+      if (e.key.toLowerCase() === 'q') { G.go('queue'); return true; }
       if (e.key === 'ArrowRight') { select((cur + 1) % open.length); return true; }
       if (e.key === 'ArrowLeft') { select((cur - 1 + open.length) % open.length); return true; }
       if (e.key === 'Enter' || e.key === 'z' || e.key === 'Z') { openQuest(open[cur]); return true; }
@@ -564,10 +572,132 @@
     });
   };
 
+  // Every action still goes through the Counter, War Room or Vault.
+  S.queue = function (params) {
+    paintBackdrop('board');
+    var queue = G.state.queue, rows = queue.rows;
+    var top = G.win(20, 16, 1112, 76, 'queue-head');
+    var list = G.win(20, 110, 578, 466, 'scroll queue-list');
+    var panel = G.win(616, 110, 516, 466, 'scroll queue-detail');
+    var selected = G.queued(params.id) || G.queued(queue.next) || rows[0];
+    var editing = false;
+    top.appendChild(el('div', 'h1 gold', t('queue.title')));
+    top.appendChild(el('div', 'queue-next', queue.paused ? t('queue.paused') : queue.busy ? t('queue.busy')
+      : queue.next ? t('queue.next', { name: G.queued(queue.next).name }) : t('queue.none')));
+    top.appendChild(smallButton(t('queue.refresh'), function () { G.go('queue', { id: selected && selected.id }); }));
+    top.appendChild(smallButton(t('board'), function () { G.go('board'); }));
+    if (!rows.length) {
+      list.appendChild(el('div', 'h1', t('noQuests')));
+      panel.appendChild(smallButton(t('counter'), function () { G.go('counter'); }));
+      return;
+    }
+    var buttons = rows.map(function (row) {
+      var button = smallButton('', function () { show(row); }, 'queue-row');
+      button.dataset.id = row.id;
+      button.dataset.state = row.state;
+      var sprite = G.foeCanvas(G.quest(row.id), 2);
+      button.appendChild(sprite);
+      var text = el('span');
+      text.appendChild(el('span', 'queue-name', row.name));
+      text.appendChild(el('span', 'quiet', row.id + (row.requires.length ? ' · ' + t('queue.after', { ids: row.requires.join(', ') }) : '')));
+      button.appendChild(text);
+      button.appendChild(el('span', 'queue-state', t('queue.' + row.state)));
+      list.appendChild(button);
+      return button;
+    });
+    function show(row) {
+      selected = row;
+      editing = false;
+      buttons.forEach(function (b, i) { b.setAttribute('aria-pressed', String(row === rows[i])); });
+      panel.replaceChildren();
+      panel.scrollTop = 0;
+      var q = G.quest(row.id);
+      panel.appendChild(el('div', 'gold', row.id + ' · ' + t('queue.' + row.state)));
+      panel.appendChild(el('div', 'h1', row.name));
+      panel.appendChild(el('div', 'quiet', G.type(q.type) + ' · Lv ' + q.level + ' · ' + q.budget + ' G'));
+      var actions = el('div', 'queue-actions');
+      panel.appendChild(actions);
+      function action(label, fn, extra) {
+        actions.appendChild(smallButton(t(label), fn, 'note-btn ' + (extra || '')));
+      }
+      if (row.state === 'review') action('vault', function () { G.go('vault', { reviews: true, review: row.review }); });
+      if (row.state === 'interrupted') action('vault', function () { G.go('vault', { recover: row.recovery }); });
+      if (row.state === 'active') action('nav.battle', function () { G.go('battle'); });
+      if (row.state === 'questions') action('counter', function () { G.go('counter', { id: row.id }); });
+      if (row.state === 'ready' || row.state === 'approval') action('warroom', function () { G.go('warroom', { id: row.id }); });
+      if (!queue.busy && ['ready', 'blocked', 'questions', 'approval'].indexOf(row.state) >= 0)
+        action('queue.edit', function () { edit(row); }, 'queue-edit');
+      panel.appendChild(el('div', 'queue-label', t('queue.inputs')));
+      if (!row.requires.length) panel.appendChild(el('div', 'quiet', t('queue.independent')));
+      row.requires.forEach(function (id) {
+        var source = G.queued(id);
+        if (!source) { panel.appendChild(el('div', 'warn', id)); return; }
+        var link = smallButton('', function () { select(source); }, 'queue-link');
+        link.appendChild(el('span', '', source.name));
+        link.appendChild(el('span', source.state === 'kept' ? 'queue-next' : 'gold', t('queue.' + source.state)));
+        panel.appendChild(link);
+        if (source.revision) panel.appendChild(el('div', 'quiet', source.revision.slice(0, 12)));
+      });
+      var children = rows.filter(function (r) { return r.requires.indexOf(row.id) >= 0; });
+      if (children.length) {
+        panel.appendChild(el('div', 'queue-label', t('queue.unlocks')));
+        children.forEach(function (child) {
+          panel.appendChild(smallButton(child.name, function () { select(child); }, 'queue-link'));
+        });
+      }
+      panel.appendChild(el('div', 'queue-tip', t(row.state === 'changed' ? 'queue.drift' : 'queue.help')));
+    }
+    function select(row) {
+      show(row);
+      var b = buttons[rows.indexOf(row)];
+      b.focus({ preventScroll: true });
+      b.scrollIntoView({ block: 'nearest' });
+    }
+    function edit(row) {
+      editing = true;
+      panel.replaceChildren();
+      panel.scrollTop = 0;
+      panel.appendChild(el('div', 'gold', t('queue.edit')));
+      panel.appendChild(el('div', 'h1', row.name));
+      panel.appendChild(el('div', 'quiet', t('queue.editHelp')));
+      var choices = rows.filter(function (r) { return r !== row; }).map(function (r) {
+        var label = el('label', 'queue-choice');
+        var check = el('input'); check.type = 'checkbox'; check.value = r.id;
+        check.checked = row.requires.indexOf(r.id) >= 0;
+        label.appendChild(check);
+        label.appendChild(el('span', '', r.id + ' · ' + r.name));
+        panel.appendChild(label);
+        return check;
+      });
+      var actions = el('div', 'queue-actions');
+      panel.appendChild(actions);
+      var save = smallButton(t('queue.save'), function () {
+        var ids = choices.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+        save.disabled = true;
+        G.cmd('questLinks', { id: row.id, expected: row.requires, requires: ids }).then(function () {
+          if (G.current() === 'queue') G.go('queue', { id: row.id });
+        }).catch(function () { save.disabled = false; });
+      }, 'note-btn queue-save');
+      actions.appendChild(save);
+      actions.appendChild(smallButton(t('cancel'), function () { show(row); }));
+    }
+    show(selected);
+    buttons[rows.indexOf(selected)].scrollIntoView({ block: 'nearest' });
+    G.onKey(function (e) {
+      if (e.key === 'Escape') { if (editing) show(selected); else G.go('board'); return true; }
+      if (editing || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return false;
+      e.preventDefault();
+      select(rows[(rows.indexOf(selected) + (e.key === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length]);
+      return true;
+    });
+  };
+
   // ---------------- War Room (Scout, Plan, Party) ----------------
   S.warroom = function (params) {
     var s = G.state;
-    var q = params.id ? G.quest(params.id) : s.quests.filter(function (x) { return G.isOpen(x); })[0];
+    var q = params.id ? G.quest(params.id) : (s.queue && G.quest(s.queue.next)) || s.quests.filter(function (x) { return G.isOpen(x); })[0];
+    var queued = q && G.queued(q.id);
+    if (queued && queued.state === 'blocked') { G.go('queue', { id: q.id }); return; }
     var stopped = (s.recoveries || []).find(function (r) { return q && r.quest === q.id; });
     if (stopped) { G.go('vault', { recover: stopped.id }); return; }
     if (!q) { G.go('board'); return; }
@@ -616,6 +746,9 @@
     function showPlan(qq) {
       mid.innerHTML = '';
       dirtyTeam = false;
+      if (queued && queued.requires.length) mid.appendChild(smallButton(t('queue.inputs') + ' · ' + queued.requires.join(', '), function () {
+        G.go('queue', { id: q.id });
+      }));
       if (!s.fighting) editTeam(qq);
       if (qq.risk && qq.risk.risky) { var rk = el('div', 'warn', '⚠ ' + t('risky') + ' ' + (qq.risk.reasons || []).map(window.tEngine).join('; ')); rk.style.whiteSpace = 'pre-wrap'; mid.appendChild(rk); mid.appendChild(el('div', 'quiet', t('riskyHelp'))); }
       if (qq.scouting) { mid.appendChild(el('div', 'label', t('scoutReport'))); var sr = el('div'); sr.style.whiteSpace = 'pre-wrap'; sr.textContent = qq.scouting; mid.appendChild(sr); }
@@ -1048,7 +1181,9 @@
     }
     if (drafts.length) w.appendChild(smallButton(t('recovery.title'), function () { G.go('vault'); }));
     if (!pending.length) { w.appendChild(el('div', 'quiet', t('nothingWaiting'))); G.backButton(w); return; }
-    var b = pending[pending.length - 1], q = G.quest(b.quest);
+    var b = params.review ? pending.find(function (x) { return x.id === params.review; }) : pending[pending.length - 1];
+    if (!b) { G.go('queue'); return; }
+    var q = G.quest(b.quest);
     w.appendChild(el('div', 'h1', q ? q.name : b.quest));
     w.appendChild(el('div', 'quiet', b.judgedBy === 'nobody' && b.awaitingYou.length
       ? t('brief.player') : t('judgedBy', { who: b.judgedBy, outcome: b.outcome.toUpperCase() })));

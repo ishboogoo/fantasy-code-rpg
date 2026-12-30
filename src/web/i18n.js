@@ -74,6 +74,16 @@ window.I18N = {
     depart: 'DEPART', none: '—', recommended: 'Recommended', councilUnsure: 'The Council isn\'t sure yet: this is its best guess.',
     clickToSwap: 'Click a slot to swap the hero.', unclear: 'The scout needs an answer first.', split: 'It splits into parts that can be fought at once:',
     noBattle: 'No battle under way.', vaultTitle: 'TREASURE VAULT', keep: 'KEEP IT', undo: 'UNDO', later: 'LATER',
+    queue: {
+      title: 'Quest Queue', open: 'Quest Queue [Q]', refresh: 'Refresh', next: 'Next up · {name}', none: 'No quest ready',
+      paused: 'Guild paused', busy: 'Party busy', ready: 'Ready', blocked: 'Waiting', active: 'In battle',
+      questions: 'Needs answers', approval: 'Needs approval', interrupted: 'Interrupted', review: 'In the Vault',
+      kept: 'Kept', changed: 'Check input', closed: 'Closed', inputs: 'Prerequisites', after: 'After {ids}',
+      independent: 'No prerequisites', unlocks: 'Required by', edit: 'Edit prerequisites', save: 'Save links',
+      help: 'Keep a victory in the Vault to unlock dependent quests. You choose when to start each battle.',
+      editHelp: 'Choose the quests that must be kept first. Changing links clears the old scouting report and plan.',
+      drift: 'The kept work is missing or has changed. Check the project files and revision before continuing.',
+    },
     team: {
       plan: 'Assign work', auto: 'Party order', after: 'Wait for', save: 'Save assignments', dirty: 'Save your assignments before departing.',
       retry: 'Allow one return to fix a failed check', cost: 'Uses the owner’s remaining turns and the quest budget.',
@@ -427,6 +437,16 @@ window.I18N = {
     depart: '出撃', none: '—', recommended: 'おすすめ', councilUnsure: '評議会はまだ確信がありません。これは最善の推測です。',
     clickToSwap: '枠をクリックで仲間を入れ替え。', unclear: '偵察役が、先に答えを必要としています。', split: '同時に進められる部分に分かれます：',
     noBattle: '戦闘はありません。', vaultTitle: '宝物庫', keep: '受け取る', undo: '取り消す', later: 'あとで',
+    queue: {
+      title: 'クエスト進行表', open: 'クエスト進行表 [Q]', refresh: '更新', next: '次の候補 · {name}', none: '出撃できるクエストはありません',
+      paused: 'ギルド休止中', busy: 'パーティ行動中', ready: '出撃可能', blocked: '前提待ち', active: '戦闘中',
+      questions: '回答待ち', approval: '承認待ち', interrupted: '中断中', review: '宝物庫で確認',
+      kept: '受取済み', changed: '成果を要確認', closed: '終了', inputs: '前提クエスト', after: '{ids} の後',
+      independent: '前提なし', unlocks: 'この成果を使うクエスト', edit: '前提を編集', save: '前提を保存',
+      help: '勝利した成果を宝物庫で受け取ると、次のクエストに進めます。出撃は自分で決めます。',
+      editHelp: '先に成果を受け取るクエストを選びます。前提を変更すると以前の偵察報告と計画は消えます。',
+      drift: '受け取った成果が見つからないか、変更されています。続ける前にファイルとリビジョンを確認してください。',
+    },
     team: {
       plan: '担当を決める', auto: 'パーティ順', after: '前提の作業', save: '担当を保存', dirty: '出発前に担当を保存してください。',
       retry: 'チェック失敗時に一度だけ担当へ差し戻す', cost: '担当の残りターンとクエストの予算を使います。',

@@ -111,7 +111,8 @@
     return G.api('/api/cmd', b).then(function (r) { if (!r.ok) { G.toast(r.message, true); throw new Error(r.message); } return r; });
   };
   G.refresh = function () {
-    return G.api('/api/state').then(function (s) {
+    var needQueue = ['town', 'board', 'queue', 'warroom'].indexOf(current) >= 0;
+    return G.api(needQueue ? '/api/state?queue=1' : '/api/state').then(function (s) {
       G.state = s;
       document.documentElement.lang = G.lang();
       return s;
@@ -119,6 +120,7 @@
   };
   G.hero = function (id) { return G.state && G.state.party.filter(function (c) { return c.id === id; })[0]; };
   G.quest = function (id) { return G.state && G.state.quests.filter(function (q) { return q.id === id; })[0]; };
+  G.queued = function (id) { return G.state && G.state.queue && G.state.queue.rows.find(function (r) { return r.id === id; }); };
 
   // ---- Live events: every scene can listen ----
   var listeners = [], recent = [];
@@ -331,6 +333,8 @@
   /** The one thing to do next, in the order the main loop runs: ask, approve, depart, judge, keep. */
   G.nextStep = function () {
     var s = G.state, w = G.waiting(), open = s.quests.filter(G.isOpen);
+    var blocked = open.filter(function (q) { return (G.queued(q.id) || {}).state === 'blocked'; });
+    open = open.filter(function (q) { return blocked.indexOf(q) < 0; });
     function step(n, key, scene, params, q) { return { n: n, text: G.t('next.' + key, { name: q ? q.name : '', n: w.vault }), scene: scene, params: params || {} }; }
     var asked = open.filter(function (q) { return q.questions.length; })[0];
     var unread = open.filter(function (q) { return !q.questions.length && !q.approved; })[0];
@@ -338,6 +342,8 @@
     if (s.fighting) return step(3, 'fight', 'battle');
     if (w.vault) return step(4, 'vault', 'vault');
     if (!s.party.length) return step(1, 'party', 'setup', { from: 'town' });
+    if (s.queue && (s.queue.paused || s.queue.busy || blocked.length && !open.length))
+      return { n: 3, text: G.t('queue.title'), scene: 'queue', params: {} };
     if (asked) return step(2, 'answer', 'counter', { id: asked.id }, asked);
     if (unread) return step(3, 'approve', 'warroom', { id: unread.id }, unread);
     if (ready) return step(3, 'depart', 'warroom', { id: ready.id }, ready);
