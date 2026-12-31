@@ -8,8 +8,9 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { runProcess, runShell } from "./adapters/adapter.ts";
+import { runShell } from "./adapters/adapter.ts";
 import { isTestFile } from "./check-ground.ts";
+import { runGit } from "./git.ts";
 import { instanceDir, projectFiles } from "./instance.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
 
@@ -28,7 +29,7 @@ const MAX_CHECKS = 3;
 export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined, passing: Set<string>, minutes = 3): Promise<OldCodeTry[]> {
   const checks = enemy.criteria.filter((k) => k.check && passing.has(k.id)).slice(0, MAX_CHECKS);
   if (!inst || !checks.length) return [];
-  const git = (...args: string[]) => runProcess("git", args, { cwd: inst.path, timeoutMs: 60_000 });
+  const git = (...args: string[]) => runGit(args, { cwd: inst.path, timeoutMs: 60_000 }).catch(() => ({ code: 1, stdout: "" }));
   const named = await git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", `${inst.base}..HEAD`);
   if (named.code !== 0) return [];
   const parts = named.stdout.split("\0").filter(Boolean);

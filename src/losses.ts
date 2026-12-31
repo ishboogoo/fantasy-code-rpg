@@ -2,7 +2,7 @@
 // asked for, or the worst thing a hero can do while every check still passes. So before such work is kept,
 // the game lists the files in groups and waits for the player's own yes to that list.
 
-import { runProcess } from "./adapters/adapter.ts";
+import { runGit } from "./git.ts";
 import type { InstanceInfo } from "./types.ts";
 
 export type LossKind = "deleted" | "emptied" | "moved";
@@ -54,7 +54,7 @@ export function groupLosses(changes: Change[], of: number, most = 8, examples = 
 }
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
-  const r = await runProcess("git", args, { cwd, timeoutMs: 120_000 });
+  const r = await runGit(args, { cwd, timeoutMs: 120_000 });
   // Not knowing is no reason to go ahead: whoever asked gets the error instead of "nothing was deleted".
   if (r.code !== 0) throw new Error(`Couldn't check which files this work deletes: git ${args[0]} failed: ${r.stderr.trim() || r.stdout.trim()}`);
   return r.stdout;
