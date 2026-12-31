@@ -35,7 +35,7 @@ interface Word {
  * does more than run its parts in order: writes to a file, runs a command inside another, and so on.
  */
 export function shellParts(command: string, cwd = "", home = homedir()): { parts: Word[][]; plain: boolean } {
-  const s = command.replace(/2>\s*\/dev\/null/g, " ").replace(/\\\r?\n/g, "");
+  const s = command.replace(/2>\s*\/dev\/null(?=[\s;&|)]|$)/g, " ");
   const known: Record<string, string> = { PWD: cwd, HOME: home, USERPROFILE: home, FCRPG_BASE: "" };
   const parts: Word[][] = [];
   let part: Word[] = [], word: Word | null = null, plain = true;
@@ -61,7 +61,8 @@ export function shellParts(command: string, cwd = "", home = homedir()): { parts
     } else if (c === '"') {
       w();
       for (i++; i < s.length && s[i] !== '"';) {
-        if (s[i] === "\\" && /["$`\\]/.test(s[i + 1] ?? "")) { add(s[i + 1], s[i + 1] === "\\" ? "\\" : s[i + 1]); i += 2; }
+        if (s[i] === "\\" && s[i + 1] === "\n") i += 2;
+        else if (s[i] === "\\" && /["$`\\]/.test(s[i + 1] ?? "")) { add(s[i + 1], s[i + 1] === "\\" ? "\\" : s[i + 1]); i += 2; }
         else if (s[i] === "`") { plain = false; w().open = true; i++; }
         // A $ right before the closing quote is only a dollar sign ("^end$").
         else if (s[i] === "$" && s[i + 1] !== '"') i = variable(i);
@@ -69,7 +70,8 @@ export function shellParts(command: string, cwd = "", home = homedir()): { parts
       }
       if (i >= s.length) plain = false;
       i++;
-    } else if (c === "\\") { add(s[i + 1] ?? "", /[\s"'$`|&;<>()*?[\]{}]/.test(s[i + 1] ?? " ") ? s[i + 1] ?? "" : `\\${s[i + 1]}`); i += 2; }
+    } else if (c === "\\" && s[i + 1] === "\n") i += 2; // the line goes on
+    else if (c === "\\") { add(s[i + 1] ?? "", /[\s"'$`|&;<>()*?[\]{}]/.test(s[i + 1] ?? " ") ? s[i + 1] ?? "" : `\\${s[i + 1]}`); i += 2; }
     else if (c === "$") i = variable(i);
     else if (/[\n;&|]/.test(c)) { endPart(); i++; }
     else if (/\s/.test(c)) { endWord(); i++; }

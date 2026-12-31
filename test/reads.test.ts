@@ -106,6 +106,13 @@ test("a command only counts as looking when every part of it does", () => {
   for (const c of ["git branch", "git branch -a", "git branch --contains HEAD", "sort a.txt | uniq -c", "sed -n 5p a", 'rg "x|y" src']) assert.equal(isReadOnlyCommand(c), true, c);
 });
 
+test("only a command that just looks counts as looking", () => {
+  const looks = ["cat a.txt \\\n b.txt", "cat \"a\\\nb\" 2>/dev/null", "ls 2>/dev/null; pwd", "ls # all of it", "ls # one\ncat a.txt"];
+  const more = ["ls # all of it \\\ntouch made", "ls # one\ntouch made", "ls 2>/dev/null#; touch made", "cat a.txt \\\r\n touch made"];
+  for (const c of looks) assert.equal(isReadOnlyCommand(c), true, c);
+  for (const c of more) assert.equal(isReadOnlyCommand(c), false, c);
+});
+
 test("heroes write only in the battle's folder", () => {
   const { home, dir, scope } = world();
   const copy = join(home, "copy"); mkdirSync(copy);
