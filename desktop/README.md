@@ -74,11 +74,13 @@ The desktop overrides keep the build tools compatible. Keep `node-gyp` and `tar`
 
 `npm run prepare-game && npm run dist -- --win nsis --x64` builds the installer on Windows, with the Node version named in `package.json` (`bundledNode`). To move to a newer Node, change it there and in `.github/workflows/desktop.yml`.
 
-Every pull request that touches the game or the app builds the installer and tries it on a real Windows machine (`test/app/windows.mjs`). The installer and pictures are at the bottom of the run's page, under Artifacts.
+Pull requests that touch the game, the app or either release workflow build and try the installer on Windows (`test/app/windows.mjs`). Look under Artifacts for pictures and measurements when available. Only a passing run uploads the installer as `windows-installer-<attempt>`.
 
 ## Small, steady speed-ups
 
 Each run also measures download and installed size, start-up time, and memory at rest and in a battle, shows them on the run's page, and **fails if one is clearly worse** than `budgets.json`. Sizes hardly vary, so they have little room; time and memory vary from machine to machine, so they have more. When a number improves, lower it in `budgets.json` so the gain is kept. When it's worth getting worse, raise it in the same pull request and say why.
+
+Each `startup` line breaks the launcher and guild times into waiting for the page to appear, connecting the test driver and waiting for the screen to be ready. These times include polling. The browser also reports the time from click to navigation and milestones relative to the start of navigation. They overlap the driver timings. Compare several launches on the same machine and keep the original end-to-end measurements for the budget check.
 
 ## Releases
 
@@ -88,7 +90,7 @@ If the repository secret `DESKTOP_UPDATE_SIGNING_KEY` is set (a PKCS#8 Ed25519 P
 
 See [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md) for the SignPath Foundation policy. The SignPath GitHub Action is present only as a commented placeholder in `.github/workflows/desktop.yml`.
 
-If the app part fails, npm is already out and players' apps simply stay on the version they have: open the run on GitHub and choose **Re-run failed jobs**.
+If the Windows job fails, npm is already out. Follow the [retry instructions](../docs/RELEASING.md#retrying-the-windows-job) to attach only the files that passed testing.
 
 ## Mac
 

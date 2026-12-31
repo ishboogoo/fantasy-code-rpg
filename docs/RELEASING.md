@@ -68,6 +68,16 @@ Use a clean worktree on the reviewed commit, temporary game and CLI profiles and
 
 Prepare the player notes in the Unreleased section. Include changes to commands and saved guilds, costs and any remaining limitations. Keep rehearsal artifacts private. The current release workflow publishes npm and GitHub release notes before building the Windows installer. It does not attach the optional artwork file. Review rights, the final checksum and the intended distribution separately before offering an artwork download.
 
+## Retrying the Windows job
+
+The Windows job records the installer, blockmap, update manifest and any signatures before installation. It checks their hashes again after the app tests, performance checks and uninstall pass. It uploads these files together as `windows-installer-<attempt>`. A failed test can still leave pictures and measurements for diagnosis.
+
+1. If Windows testing fails, investigate the failure before choosing **Re-run failed jobs**. A new Windows attempt must pass every check before it can supply an installer.
+2. If only attachment failed, retry that job. It uses the artifact ID and checksum from the successful Windows job, even when the retry has a different attempt number. If that artifact has expired or its outputs are missing, rerun the Windows job and its dependents. Never select an archive by name or substitute a local rebuild.
+3. The attachment job checks the contents and update metadata, then confirms GitHub's file hashes before publishing `latest.yml` last. A failed upload can leave a partial set. Check the release against the successful artifact before announcing it. If the existing release has signatures, keep signing enabled for the retry.
+
+Run `npm --prefix desktop test` after installing the desktop dependencies to exercise these paths offline with a simulated GitHub release.
+
 ## Every release after that
 
 Releases happen by themselves when a new version reaches `main`:

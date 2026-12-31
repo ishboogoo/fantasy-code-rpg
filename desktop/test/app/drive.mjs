@@ -69,8 +69,10 @@ export function waitForChecks(home) {
 }
 
 class Page {
-  static async open(target) {
+  static async open(target, polls) {
     const p = new Page();
+    p.discoveredAt = Date.now();
+    p.polls = polls;
     p.url = target.url;
     p.ws = new WebSocket(target.webSocketDebuggerUrl);
     p.n = 0;
@@ -110,7 +112,12 @@ export class App {
   }
   targets() { return fetch(`http://127.0.0.1:${this.port}/json/list`).then((r) => r.json()); }
   page(what, match, timeoutMs) {
-    return until(what, async () => { const t = (await this.targets()).find((x) => x.type === "page" && match(x.url)); return t && Page.open(t); }, timeoutMs);
+    let polls = 0;
+    return until(what, async () => {
+      polls++;
+      const t = (await this.targets()).find((x) => x.type === "page" && match(x.url));
+      return t && Page.open(t, polls);
+    }, timeoutMs);
   }
   home(timeoutMs) { return this.page("the app's page", (u) => u.startsWith("file:"), timeoutMs); }
   game(timeoutMs) { return this.page("the game's page", (u) => u.startsWith("http://127.0.0.1"), timeoutMs); }

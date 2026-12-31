@@ -75,23 +75,82 @@ jobs:
     secrets:
       DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
 
-  # Attaches the files. This may write to the release, and runs nothing but GitHub's own tools.
+  # Never check out or execute project code with release write access here.
   desktop-release:
     needs: [release, desktop]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: windows-installer, path: app }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with: { name: windows-installer-signatures, path: app }
-      - name: Attach the Windows app to the release
-        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ needs.release.outputs.tag }}", VERSION: "${{ needs.release.outputs.version }}" }
+      # An empty artifact-ids input means "all". Never fall back to a name or the current attempt.
+      - name: Require the successful Windows job's outputs
+        shell: bash
+        env:
+          INSTALLER_ID: ${{ needs.desktop.outputs.installer_id }}
+          TESTED_DIGEST: ${{ needs.desktop.outputs.tested_digest }}
         run: |
-          grep -qx "version: $VERSION" app/latest.yml || { echo "The app was built for another version:"; head -1 app/latest.yml; exit 1; }
-          # latest.yml goes last: it tells installed copies that the installer is there.
-          gh release upload "$TAG" app/Fantasy-Code-RPG-Setup.exe app/Fantasy-Code-RPG-Setup.exe.blockmap --clobber
-          for f in app/*.minisig; do [ -f "$f" ] && gh release upload "$TAG" "$f" --clobber; done
-          gh release upload "$TAG" app/latest.yml --clobber
-          [ -f app/latest.yml.minisig ] && gh release upload "$TAG" app/latest.yml.minisig --clobber || true
+          [[ "$INSTALLER_ID" =~ ^[1-9][0-9]*$ && "$TESTED_DIGEST" =~ ^[0-9a-f]{64}$ ]] || {
+            echo "::error::Missing or invalid Windows test results. Rerun the Windows build."
+            exit 1
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.desktop.outputs.installer_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: app
+      - name: Verify the tested installer, blockmap, update manifest and optional signatures
+        working-directory: app
+        shell: bash
+        env:
+          TESTED_DIGEST: ${{ needs.desktop.outputs.tested_digest }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          files=(Fantasy-Code-RPG-Setup.exe Fantasy-Code-RPG-Setup.exe.blockmap latest.yml)
+          if compgen -G '*.minisig' >/dev/null; then files+=("${files[@]/%/.minisig}"); fi
+          shopt -s dotglob nullglob
+          actual=(*)
+          [[ ${#actual[@]} -eq ${#files[@]} ]]
+          for f in "${files[@]}"; do [[ -f "$f" && -s "$f" && ! -L "$f" ]]; done
+          digest=$(sha256sum -b "${files[@]}" | sha256sum | cut -c1-64)
+          [[ "$digest" == "$TESTED_DIGEST" ]] || { echo "::error::Files differ from the tested Windows build."; exit 1; }
+          grep -Fxq "version: $VERSION" latest.yml
+          grep -Fxq "path: ${files[0]}" latest.yml
+          grep -Fxq "  - url: ${files[0]}" latest.yml
+          grep -Fxq "    size: $(wc -c < "${files[0]}")" latest.yml
+          checksum=$(openssl dgst -sha512 -binary "${files[0]}" | openssl base64 -A)
+          grep -Fxq "    sha512: $checksum" latest.yml
+          grep -Fxq "sha512: $checksum" latest.yml
+      - name: Attach the Windows app to the release
+        working-directory: app
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ needs.release.outputs.tag }}" }
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          upload_checked() {
+            gh release upload "$TAG" "$@" --clobber
+            local remote file hash
+            remote=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | [.name, .digest] | @tsv')
+            for file in "$@"; do
+              hash=$(sha256sum -b "$file" | cut -c1-64)
+              grep -Fxq "$file"$'\t'"sha256:$hash" <<< "$remote" || {
+                echo "::error::GitHub did not confirm the checksum for $file."
+                exit 1
+              }
+            done
+          }
+          assets=(Fantasy-Code-RPG-Setup.exe Fantasy-Code-RPG-Setup.exe.blockmap *.minisig)
+          if [[ ! -f latest.yml.minisig ]]; then
+            # --clobber only replaces named files. Never leave an old signature on a new download.
+            existing=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[].name')
+            for file in "${assets[@]}" latest.yml; do
+              if grep -Fxq "$file.minisig" <<< "$existing"; then
+                echo "::error::This release already has signatures. Rebuild with signing enabled."
+                exit 1
+              fi
+            done
+          fi
+          upload_checked "${assets[@]}"
+          # Advertise the update only once the matching files are available.
+          upload_checked latest.yml

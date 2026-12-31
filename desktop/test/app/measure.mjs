@@ -26,23 +26,54 @@ async function memory(pid) {
   return MB(1024 * execFileSync("ps", ["-o", "rss=", "-p", pids.join(",")], { encoding: "utf8" }).split("\n").reduce((n, l) => n + Number(l), 0));
 }
 
+// Driver observations include polling delay. Only log the timings, never the target URL or debugger details.
+export function observed(start, page, attached, ready) {
+  return {
+    targetPolls: page.polls, targetWaitMs: page.discoveredAt - start,
+    debuggerMs: attached - page.discoveredAt, readyWaitMs: ready - attached,
+  };
+}
+
+// Runs inside Chromium in the existing page-size probe, after the guild timer has stopped.
+// These milestones overlap the driver observations. Only the first is relative to the click.
+export function pageSample(perf, clickAt) {
+  const resources = perf.getEntriesByType("resource");
+  const navigation = perf.getEntriesByType("navigation");
+  const pageKB = Math.round([...resources, ...navigation].reduce((n, e) => n + (e.decodedBodySize || 0), 0) / 1024);
+  const timing = {};
+  try {
+    const origin = perf.timeOrigin;
+    if (Number.isFinite(origin) && origin >= clickAt) timing.clickToNavigationMs = Math.round(origin - clickAt);
+    for (const key of ["responseStart", "domInteractive", "loadEventEnd"]) {
+      const ms = navigation[0]?.[key];
+      if (Number.isFinite(ms) && ms > 0) timing[key + "Ms"] = Math.round(ms);
+    }
+  } catch { /* Optional timings must not affect the size check. */ }
+  return { pageKB, timing };
+}
+
 export async function measure(command, args = [], { runs = 5, env = {}, port = 9444 } = {}) {
   const all = [];
   for (let i = 0; i < runs; i++) {
     const t0 = Date.now();
     const app = new App(command, args, { env, port });
     const home = await app.home();
+    const homeAttached = Date.now();
     await until("the first screen", () => home.eval("document.fonts.status === 'loaded' && document.getElementById('vista').complete && document.getElementById('play-title').textContent !== '' && document.getElementById('vista').naturalWidth > 0"), 60_000);
-    const start = Date.now() - t0;
+    const firstScreen = Date.now();
     await waitForChecks(home);
     await wait(4000);
-    const run = { startMs: start, idleMB: await memory(app.child.pid) };
+    const run = { startMs: firstScreen - t0, idleMB: await memory(app.child.pid) };
     const t1 = Date.now();
     await home.click("#practice");
+    const clickReturned = Date.now(); // The DOM click returns while the launcher is still opening the guild.
     const game = await app.game();
+    const gameAttached = Date.now();
     await until("the title screen", () => game.eval("typeof G !== 'undefined' && G.current && G.current() === 'title'"));
-    run.guildMs = Date.now() - t1;
-    run.pageKB = await game.eval("Math.round([...performance.getEntriesByType('resource'), ...performance.getEntriesByType('navigation')].reduce((n, e) => n + (e.decodedBodySize || 0), 0) / 1024)");
+    const titleState = Date.now();
+    run.guildMs = titleState - t1;
+    const sample = await game.eval(`(${pageSample})(performance, ${t1})`);
+    run.pageKB = sample.pageKB;
     await wait(4000);
     run.titleMB = await memory(app.child.pid);
     await game.eval("G.cmd('battle', { id: 'q1', expectedPlan: G.quest('q1').planKey, interactive: false })");
@@ -60,6 +91,12 @@ export async function measure(command, args = [], { runs = 5, env = {}, port = 9
     await app.closed(30_000);
     all.push(run);
     console.error(`run ${i + 1}: ${JSON.stringify(run)}`);
+    const startup = {
+      launcher: observed(t0, home, homeAttached, firstScreen),
+      guild: { clickReturnMs: clickReturned - t1, ...observed(clickReturned, game, gameAttached, titleState) },
+      navigation: sample.timing,
+    };
+    console.error(`startup ${i + 1}: ${JSON.stringify(startup)}`);
   }
   return Object.fromEntries(Object.keys(all[0]).map((k) => [k, median(all.map((r) => r[k]))]));
 }

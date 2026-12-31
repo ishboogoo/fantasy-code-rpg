@@ -4,17 +4,27 @@ name: Desktop app
 # workflow calls it for a new version and attaches the installer to that version's GitHub release.
 on:
   workflow_call:
+    outputs:
+      installer_id:
+        description: Artifact uploaded by the Windows job that passed
+        value: ${{ jobs.windows.outputs.installer_id }}
+      tested_digest:
+        description: SHA-256 of the ordered file checksums recorded before testing
+        value: ${{ jobs.windows.outputs.tested_digest }}
     secrets:
       DESKTOP_UPDATE_SIGNING_KEY:
         required: false
   workflow_dispatch:
   pull_request:
-    paths: ["desktop/**", "src/**", "assets/**", "package.json", "package-lock.json", ".github/workflows/desktop.yml", "CODE_SIGNING_POLICY.md"]
+    paths: ["desktop/**", "src/**", "assets/**", "package.json", "package-lock.json", ".github/workflows/desktop.yml", ".github/workflows/release.yml", "CODE_SIGNING_POLICY.md"]
 permissions:
   contents: read
 jobs:
   windows:
     name: Windows app
+    outputs:
+      installer_id: ${{ steps.installer.outputs.artifact-id }}
+      tested_digest: ${{ steps.record.outputs.digest }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -50,24 +60,36 @@ jobs:
       #     github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
       #     wait-for-completion: true
       #     output-artifact-directory: desktop/out
+      - name: Record the files about to be tested
+        id: record
+        working-directory: desktop/out
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(Fantasy-Code-RPG-Setup.exe Fantasy-Code-RPG-Setup.exe.blockmap latest.yml)
+          if compgen -G '*.minisig' >/dev/null; then files+=("${files[@]/%/.minisig}"); fi
+          for f in "${files[@]}"; do [[ -f "$f" && -s "$f" && ! -L "$f" ]]; done
+          sha256sum -b "${files[@]}" | tr -d '\r' > ../tested.sha256
+          digest=$(sha256sum ../tested.sha256 | cut -c1-64)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Install it, play it, measure it, remove it
+        working-directory: desktop
+        run: node test/app/windows.mjs out/Fantasy-Code-RPG-Setup.exe pictures
+      - name: Check that testing left the files unchanged
+        working-directory: desktop/out
+        shell: bash
+        run: sha256sum --strict --check ../tested.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: installer
         with:
-          name: windows-installer
+          name: windows-installer-${{ github.run_attempt }}
           path: |
             desktop/out/Fantasy-Code-RPG-Setup.exe
             desktop/out/Fantasy-Code-RPG-Setup.exe.blockmap
             desktop/out/latest.yml
+            desktop/out/*.minisig
           if-no-files-found: error
           retention-days: 30
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-installer-signatures
-          path: desktop/out/*.minisig
-          if-no-files-found: ignore
-          retention-days: 30
-      - name: Install it, play it, measure it, remove it
-        working-directory: desktop
-        run: node test/app/windows.mjs out/Fantasy-Code-RPG-Setup.exe pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: pictures-and-numbers, path: desktop/pictures, if-no-files-found: ignore, retention-days: 30 }
