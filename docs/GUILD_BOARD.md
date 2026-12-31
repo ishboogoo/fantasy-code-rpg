@@ -58,7 +58,7 @@ Use the same tiny project and compare a normal development session with a guild 
 
 ## Add a proposal
 
-Use the existing [Quest form](../.github/ISSUE_TEMPLATE/quest.yml) for a concrete task or [mechanic form](../.github/ISSUE_TEMPLATE/class.yml) for a design. A written sound idea is welcome. Link a related ID or suggest a new direction. Avoid private information. Follow [SECURITY.md](../SECURITY.md) privately for safety concerns.
+Use the existing [Quest form](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=quest.yml) for a concrete task or [mechanic form](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=class.yml) for a design. A [written sound idea](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=sound.yml) is welcome. Link a related ID or suggest a new direction. Avoid private information. Follow [SECURITY.md](../SECURITY.md) privately for safety concerns.
 
 > I was trying to ___. I expected ___ but ___. My proposed move is ___. If I say no, ___. A tiny example is ___. We would know it worked because ___. It should fail or stay quiet when ___. I can help with ___.
 

@@ -10,7 +10,7 @@ Claude Code、Codex、Gemini CLI、各種 API のモデルを酒場で仲間に�
 
 見た目は 16ビット RPG ですが、中身は **実績に応じて権限を広げる仕組み** です。プロンプトではなく、ハーネス自身が権限を守ります。
 
-このガイドは [0.5.0（アルファ版）](CHANGELOG.md#050) の内容を紹介します。ダウンロードできる版は[リリース一覧](https://github.com/ishboogoo/fantasy-code-rpg/releases)で確認できます。[ソースから起動](#ソースから起動)することもできます。
+**[0.5.0（アルファ版）](CHANGELOG.md#050) を試すには**、[Windows 版](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0)（署名なし）の **練習ギルド** を選ぶか、Node.js 22.18 以降で `npx fantasy-code-rpg@0.5.0 play --demo` を実行します。練習用のプロジェクトで遊べるので AI のアカウントは不要です。[最初のクエストを試す](https://github.com/ishboogoo/fantasy-code-rpg/issues/162) · [質問する](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/q-a) · [ソースから起動](#ソースから起動)
 
 練習用ギルドでは模擬の勇者が動きます。外部の AI を使うと、契約中の利用枠を消費したり、料金がかかったりすることがあります。Codex と Gemini CLI の実戦や外部の AI を使う模擬戦は、実際のサービスでの確認が残っています。オンラインの絵師、GitHub の非公開リポジトリ作成、GitHub のチェック結果の取り込みは、サービスを模したテスト環境で確認しました。
 
@@ -149,7 +149,9 @@ fcrpg spawn bug-42 --name "Login crashes on empty email" --kind goblin --level 3
 
 ヒーローやモンスターのデザインも募集しています。[docs/ART_GUIDE.md](docs/ART_GUIDE.md) を読み、**🧝 Hero design** または **👾 Enemy design** の Issue を開いてください。スケッチと言葉だけで十分です。
 
-質問やヒーローカードは [Discussions](https://github.com/ishboogoo/fantasy-code-rpg/discussions) へ。スクリーンショットには **#fcrpg** を付けてください。
+[一言感想を送る](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=playtest.yml) · [不具合を報告する](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=bug.yml) · [アイデアを相談する](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/ideas) · [効果音や音楽を提案する](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=sound.yml)
+
+投稿は公開されます。ゲームのURL、ログ、非公開のプロジェクトやアカウント情報は載せず、セキュリティ上の問題は[非公開で報告してください](SECURITY.md)。
 
 英語版 README に、コマンド一覧・操作方法・世界観の表があります。
 
