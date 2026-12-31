@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPlay } from "../src/play.ts";
+import { battle } from "../src/battle.ts";
+import { newCharacter } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
 import { skipBrowser, waitFor, withGame } from "./support/browser.ts";
 import { testEnv } from "./support/fake-cli.ts";
@@ -134,3 +136,60 @@ test("practice starts at one, Party remembers the quest and the warning covers t
     assert.equal(store.load().battles.length, 0);
   });
 });
+
+for (const language of ["en", "ja"] as const) {
+  test(`a beginner can answer a goal, leave the Vault and choose Keep separately (${language})`, { skip: skipBrowser }, async t => {
+    const root = mkdtempSync(join(tmpdir(), "guild-answer-")), dir = join(root, "practice");
+    testEnv(t, "FCRPG_CONFIG", join(root, "profile"));
+    const store = new Store(dir);
+    store.init();
+    const world = store.load();
+    world.practice = true;
+    world.settings = { playStyle: "adventurer", knowledge: "beginner", language };
+    world.treasury.gold = 20;
+    world.party.push(newCharacter("Aria", "mock", "fighter", { adapterConfig: { skill: "1" } }),
+      newCharacter("Cass", "mock", "cleric", { adapterConfig: { skill: "1" } }));
+    world.enemies.push(...practiceEnemies());
+    // Play the login quest with a separate reviewer so the Vault starts with a real pending answer.
+    const result = await battle({ world, store, cwd: dir, enemyId: "q1", partyIds: ["aria"],
+      judge: { kind: "character", id: "cass" }, isolate: false });
+    assert.equal(result.review, "pending");
+    store.save(world);
+    const server = await startPlay(dir, 0);
+    t.after(() => {
+      server.close();
+      rmSync(root, { recursive: true, force: true, maxRetries: 6 });
+    });
+    await withGame(server.url, async page => {
+      const find = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+      const wait = (selector: string) => waitFor(async () => await page(`!!${find(selector)}`) === true, 10000, selector);
+      const click = async (selector: string) => { await wait(selector); await page(`${find(selector)}.click()`); };
+      const yes = '.vault-goal[data-goal="looks"] [data-answer="yes"]';
+      const ja = language === "ja";
+      await click(".title-menu button");
+      await click(".town-next");
+      await wait(yes);
+      const hint = ja ? "「はい」は一つの質問への答えです。成果を受け取るかはあとで決めます。"
+        : "Yes answers one question. You decide what to keep afterward.";
+      assert.ok(String(await page("document.querySelector('.vault-goals').innerText")).includes(hint));
+      assert.equal(await page(`${find(yes)}.getAttribute('aria-pressed')`), "false");
+      assert.equal(await page(`${find(yes)}.textContent`), ja ? "はい" : "Yes");
+      await click(yes);
+      await wait(".vault-keep");
+      const saved = store.load().battles[0];
+      assert.equal(saved.review, "pending");
+      assert.deepEqual(saved.vault?.answers, [{ id: "looks", answer: "yes" }]);
+      assert.equal(await page("document.querySelector('.vault-bar button.sel').textContent"), ja ? "あとで決める" : "Decide later");
+      await click(".vault-bar button.sel");
+      await wait(".town-next");
+      assert.equal(store.load().battles[0].review, "pending");
+      await click(".town-next");
+      await wait(yes + '[aria-pressed="true"]');
+      assert.equal(await page("document.querySelector('.vault-keep').textContent"), ja ? "はい、受け取る" : "Yes, keep it");
+      await click(".vault-keep");
+      await wait(".kept-result");
+      assert.equal(store.load().battles[0].review, "kept");
+      assert.equal(store.load().enemies[0].status, "defeated");
+    });
+  });
+}

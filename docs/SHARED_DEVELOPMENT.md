@@ -34,9 +34,8 @@ Use the PR description as the shared task card. Keep the exact tip and tree ther
 
 Keep credentials, personal notes, installed tools, uncommitted changes, saves under `.fcrpg/` and private project data out of this workflow. For a player's quest, share only the reviewed Chronicle export. This procedure shares development source and evidence.
 
-## Review order for the 0.5.1 work
+## Starting point for 0.5.1
 
-- [#163](https://github.com/ishboogoo/fantasy-code-rpg/pull/163) owns the public alpha forms and patch priorities. Review it first.
-- [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164) is the single combined preview while open. It includes #163 at `3cb7439df3b6bfcfa8f303b3ac9a687fb7408aa8`. Use the current reviewed head on #164 for the tutorial, reliability work and project library. Use the [0.5.0 release](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0) to reproduce a published problem.
-- If either tip or the base changes, redo the integration check. After the maintainer squash-merges #163, fetch main again and bring that revision into #164. Compare the resulting tree with the reviewed candidate, check the remaining diff and require fresh CI and reviews against the updated base before deciding #164. After #164 lands, start from the new main commit. Never carry a pre-squash SHA forward as the main revision.
+- [#163](https://github.com/ishboogoo/fantasy-code-rpg/pull/163) added alpha feedback forms. [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164) added the tutorial, project library and reliability work. Both were squash-merged. Use current main for new tasks.
+- Use the [0.5.0 release](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0) to reproduce a published problem. For a draft, verify both its tip and the current base before sharing results.
 - [Older branches](BRANCHES.md) are references for individual tasks. Do not combine old release branches or restore whole stacks on top of the current work.

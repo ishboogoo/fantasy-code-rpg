@@ -140,11 +140,19 @@
     var b = Object.assign({ cmd: cmd }, extra || {});
     return G.api('/api/cmd', b).then(function (r) { if (!r.ok) { G.toast(r.message, true); throw new Error(r.message); } return r; });
   };
+  // main.js starts the request while the rooms load. Publish the world only
+  // when the scenes, prompt handlers and achievement banners are available.
+  var scriptsReady = document.readyState === 'loading' ? new Promise(function (resolve) {
+    document.addEventListener('DOMContentLoaded', resolve, { once: true });
+  }) : Promise.resolve();
   G.refresh = function () {
     var needQueue = (current === 'vault' && currentParams.kept) || ['town', 'board', 'queue', 'warroom'].indexOf(current) >= 0;
-    return G.api(needQueue ? '/api/state?queue=1' : '/api/state').then(function (s) {
+    var request = G.api(needQueue ? '/api/state?queue=1' : '/api/state');
+    return Promise.all([request, scriptsReady]).then(function (results) {
+      var s = results[0];
       G.state = s;
       document.documentElement.lang = G.lang();
+      if (s.achievementsNew && G.showAchievementToast) s.achievementsNew.forEach(G.showAchievementToast);
       return s;
     });
   };
@@ -349,6 +357,7 @@
     // main.js just loaded the world for the first title. Live prompts refresh separately.
     var firstTitle = mine === 1 && name === 'title' && G.state;
     return (firstTitle ? Promise.resolve() : G.refresh()).then(function () {
+      if (name === 'title') return; // No party sprites on the title screen.
       var enemies = ['battle','spar','board','warroom','raids','queue','worldmap'].indexOf(name) >= 0;
       return Promise.all([G.loadCompanions(), enemies && G.loadMonsters()]);
     }).then(function () {
@@ -455,7 +464,7 @@
   G.current = function () { return current; };
   G.onKey = function (fn) { sceneKey = fn; };
   addEventListener('keydown', function (e) {
-    if (G.sceneEl.inert) return;
+    if (!current || G.sceneEl.inert) return;
     if (activeMenu && !activeMenu.el.isConnected) activeMenu = null;
     if (modalMenu && G.guided() && e.key === 'Tab') {
       var alarm = modalMenu.el.closest('[role=alertdialog]');
