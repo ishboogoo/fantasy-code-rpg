@@ -4,6 +4,32 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+### Your first quest
+
+- Choose **Practice guild** on Windows or run `fcrpg play --demo`. Meet Mira, choose how much help you want or try three optional questions. Change the level later in Settings. Practice uses simulated heroes and needs no AI account.
+- Open the Guide again during a quest. Visit Party and return to the quest you picked. In the Treasure Vault, **Yes** answers one question. Choose **Decide later** to leave the draft pending, or **Keep** when you are ready to apply the work.
+- The Windows launcher lets you create a local project under a folder you choose. Search, pin, archive, restore or relocate a shortcut. Forgetting a shortcut leaves the files on disk.
+
+### Existing projects
+
+- Finish active battles and close the old game first. Back up the project and its hidden `.fcrpg/` folder privately. Keep draft worktrees in place. Open the same folder and review pending goals in the Vault. The usual commands still work.
+- Quests and checks stay in the selected project inside a larger repository. If the original folder is missing or moved, check the draft's location before restarting. Saving work leaves unrelated staged changes alone.
+- A failed tool check stays visible until a successful retry. Finding an installed tool does not mean it is ready. Real providers may charge for their work.
+
+### Startup and Windows
+
+- The title loads the guild and artwork together. With reduced motion, late artwork now appears without restarting.
+- Our Windows installer tests check for leftover game processes after closing. A busy PC can take longer to finish. If the app is still running after 30 seconds, please share the version and timing in [#161](https://github.com/ishboogoo/fantasy-code-rpg/issues/161). Leave out personal paths and logs.
+- The Windows installer is unsigned. Keep Windows protections on. The optional offline art pack is separate.
+
+### 日本語
+
+- **練習ギルド** または `fcrpg play --demo` で、ミラと最初のクエストを試せます。練習には AI アカウントは不要です。説明の詳しさを自分で選ぶか、任意の3問で決められます。設定でいつでも変更できます。
+- 宝物庫の「はい」は一つの質問への回答です。「あとで決める」なら下書きのままです。変更を反映するときは「はい、受け取る」を選んでください。
+- Windows では親フォルダーを選んでプロジェクトを作れます。一覧から外してもファイルは残ります。接続テストに失敗したツールは再確認までその状態を表示します。実際の AI の利用には料金がかかることがあります。
+- 更新前に戦闘を終え、ゲームを閉じてプロジェクトと隠しフォルダー `.fcrpg/` をバックアップしてください。下書きの作業フォルダーは動かさず、同じプロジェクトを開いて宝物庫で目標ごとに確認してください。
+- 動きを減らしたときも、読み込みが遅れた背景を表示します。Windows 版は未署名です。安全設定は変えないでください。絵パックは別です。
+
 ## [0.5.0]
 
 Plan a change at the Tavern, send a team into battle and check each result in the Treasure Vault. To try it without an AI account, run `fcrpg play --demo` after installing the game.

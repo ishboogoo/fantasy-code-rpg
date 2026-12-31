@@ -2,6 +2,44 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+test('a late cleanup answer cannot pass, even when a synchronous probe delays the timer', async (t) => {
+  const { until } = await import('./app/drive.mjs');
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const budgets = [];
+  await assert.rejects(until('cleanup', left => {
+    budgets.push(left);
+    now += 35_000;
+    return true;
+  }, 20_000), /Timed out waiting for cleanup/);
+  assert.deepEqual(budgets, [20_000]);
+  assert.equal(await until('cleanup', () => 'done', 20_000), 'done');
+});
+
+test('a stalled cleanup probe is bounded, and probe errors do not count as success', async () => {
+  const { until } = await import('./app/drive.mjs');
+  await assert.rejects(until('cleanup', () => new Promise(() => {}), 30), /Timed out waiting for cleanup/);
+  await assert.rejects(until('cleanup', () => { throw new Error('unreadable'); }, 30), /unreadable/);
+});
+
+test('installed-process checks keep their path and time bounds and require a confirmed snapshot', async () => {
+  const { installedStopped } = await import('./app/drive.mjs');
+  const dir = "C:\\Games\\Player's [guild]";
+  const read = (stdout) => async (_exe, args, options) => {
+    assert.equal(options.env.FCRPG_CHECK_DIR, dir + '\\');
+    assert.equal(args.join(' ').includes(dir), false);
+    assert.equal(options.timeout, 317);
+    return { stdout };
+  };
+  for (const nodeOnly of [true, false]) {
+    const check = output => installedStopped(dir, 317, nodeOnly, read(output));
+    assert.equal(await check('node'), false);
+    assert.equal(await check('other'), nodeOnly);
+    assert.equal(await check('clear\r\n'), true);
+    for (const text of ['', 'unknown', 'clear\nnode']) await assert.rejects(check(text), /Unconfirmed/);
+  }
+});
+
 test('launcher checks wait for both rendered results and an enabled recheck button', async () => {
   const { waitForChecks } = await import('./app/drive.mjs');
   const { runInNewContext } = require('node:vm');

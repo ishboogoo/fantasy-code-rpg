@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { cpus, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { App, listProcesses, until, wait, waitForChecks } from "./drive.mjs";
+import { App, installedStopped, listProcesses, until, wait, waitForChecks } from "./drive.mjs";
 import { closeAndMeasure } from "./close.mjs";
 import { MB, finish, folderSize, measure } from "./measure.mjs";
 
@@ -15,12 +15,11 @@ const [setup, pictures] = process.argv.slice(2).map((p) => resolve(p));
 const here = dirname(fileURLToPath(import.meta.url));
 const step = (s) => console.log(`\n== ${s}`);
 const shot = (page, name) => page.picture(join(pictures, `${name}.png`));
-const alive = async (pid) => (await listProcesses()).some((p) => p.pid === pid);
-const powershell = (c) => execFileSync("powershell.exe", ["-NoProfile", "-Command", c], { encoding: "utf8" }).trim();
-/** Programs running from the installed app's folder. */
-const ours = (dir) => powershell(`Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { "$($_.Name) $($_.ProcessId)" }`).split(/\r?\n/).filter(Boolean);
+const alive = async (pid, left = 15_000) => (await listProcesses(Math.min(15_000, left))).some((p) => p.pid === pid);
+const powershell = (c, timeout) => execFileSync("powershell.exe", ["-NoProfile", "-Command", c], { encoding: "utf8", timeout }).trim();
+const stopped = (timeoutMs) => until("everything to stop", (left) => installedStopped(dir, left), timeoutMs);
 // The start page runs the game's own tool check for a moment, so this waits for that to end too.
-const noNode = () => until("the game's server to be gone", () => !ours(dir).some((p) => p.startsWith("node.exe")), 30_000);
+const noNode = () => until("the game's server to be gone", (left) => installedStopped(dir, left, true), 30_000);
 const versionOf = (exe) => powershell(`(Get-Item '${exe}' -ErrorAction SilentlyContinue).VersionInfo.ProductVersion`).split(".").slice(0, 3).join("."); // Windows adds a fourth number
 const asks = (home) => until("a question", () => home.eval("!document.getElementById('veil').hidden"));
 const atHome = (home) => until("the start page", () => home.eval("!document.getElementById('home').hidden"));
@@ -181,8 +180,7 @@ assert.match(await home.text("#version"), new RegExp(first.replaceAll(".", "\\."
 
 step("The Sign in button's window opens and runs its command where the player can see it");
 execFileSync(process.execPath, ["-e", `require(${JSON.stringify(join(here, "..", "..", "src", "tools.js"))}).openWindow("login", { env: process.env, cwd: process.cwd() }); setTimeout(() => {}, 4000)`], { env: { ...process.env, ...env } });
-console.log(powershell("Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | ForEach-Object { $_.CommandLine }"));
-const windowPid = await until("the window", () => Number(powershell("Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object { $_.CommandLine -like '*/k claude auth login*' -and $_.CommandLine -notlike '*start*' } | Select-Object -First 1 -ExpandProperty ProcessId")), 20_000);
+const windowPid = await until("the window", (left) => Number(powershell("Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object { $_.CommandLine -like '*/k claude auth login*' -and $_.CommandLine -notlike '*start*' } | Select-Object -First 1 -ExpandProperty ProcessId", left)), 20_000);
 execFileSync("taskkill", ["/F", "/T", "/PID", String(windowPid)]);
 
 step("Practice guild");
@@ -202,11 +200,12 @@ await until("return to the title", () => home.eval("!!document.getElementById('p
 assert.ok(existsSync(join(project, ".fcrpg", "world.json")));
 await home.click("#practice");
 let game = await app.game();
-await wait(3000);
+await until("the Japanese title menu", async () => /はじめから/.test(await game.text(".title-menu button")));
 await checkLanguage(home, game, "ja");
 assert.match(await game.text(".title-menu button"), /はじめから/);
 await shot(game, "2-practice");
 await game.click(".title-lang");
+await until("the English title menu", async () => /NEW GAME/i.test(await game.text(".title-menu button")));
 await checkLanguage(home, game, "en");
 assert.match(await game.text(".title-menu button"), /NEW GAME/i);
 assert.equal(await game.eval("typeof window.desk + typeof require + typeof process"), "undefinedundefinedundefined");
@@ -291,7 +290,7 @@ async function closeAndCheck(label, before) {
   }
   assert.equal(app.child.exitCode, 0, `${label} must exit normally after one close request`);
   console.log(`${label} exited in ${Math.round(performance.now() - start)} ms including the native request`);
-  await until("everything to stop", () => ours(dir).length === 0, 20_000);
+  await stopped(20_000);
   console.log(`${label} process cleanup confirmed after ${Math.round(performance.now() - start)} ms`);
 }
 press();
@@ -334,8 +333,8 @@ await wait(500);
 hero = JSON.parse(readFileSync(log, "utf8"));
 await battleShots(app, home, game, "ja");
 execFileSync("taskkill", ["/F", "/PID", String(app.child.pid)]);
-for (const pid of [hero.pid, hero.helper]) await until(`process ${pid} to stop`, async () => !(await alive(pid)), 40_000);
-await until("everything to stop", () => ours(dir).length === 0, 40_000);
+for (const pid of [hero.pid, hero.helper]) await until(`process ${pid} to stop`, async (left) => !(await alive(pid, left)), 40_000);
+await stopped(40_000);
 
 step("Open again: the notice is still only a notice, and the project is still there");
 app = new App(exe, [], { env });
@@ -382,7 +381,7 @@ await closeAndCheck("Idle launcher", launcherSample);
 
 step("Size, speed and memory");
 Object.assign(numbers, await measure(exe, [], { env }));
-await until("everything to stop", () => ours(dir).length === 0, 20_000);
+await stopped(20_000);
 const fine = finish(numbers, { json: join(pictures, "numbers.json"), check: true });
 
 step("Uninstall");

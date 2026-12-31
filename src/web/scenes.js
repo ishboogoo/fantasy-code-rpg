@@ -21,6 +21,12 @@
     }
     Title.paint(ctx, 0);
     if (!G.reduceMotion()) raf = requestAnimationFrame(frame);
+    else if (!Title.image.complete) {
+      // The static frame may precede the painting on a cold start.
+      var repaint = function () { if (alive) Title.paint(ctx, 0); };
+      Title.image.addEventListener('load', repaint, { once: true });
+      G.cleanup(function () { Title.image.removeEventListener('load', repaint); });
+    }
     G.cleanup(function () { alive = false; cancelAnimationFrame(raf); });
 
     var logo = el('div', 'title-logo');

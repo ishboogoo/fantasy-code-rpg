@@ -1,10 +1,13 @@
 # Roadmap — the World Map
 
-## In review after 0.5.0
+## Preparing 0.5.1
 
-The [original patch priorities](#patch-priorities-for-051) describe the published alpha. Check [the combined preview in #164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164) before assigning a duplicate fix. See the [branch inventory](docs/BRANCHES.md) for earlier proposals.
+The [original patch priorities](#patch-priorities-for-051) describe the published alpha. The tutorial and project library landed in [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164). Start from current main. See the [branch inventory](docs/BRANCHES.md) for earlier proposals.
 
 公開版で見つかった課題に取り組む前に、[開発版の変更点](https://github.com/ishboogoo/fantasy-code-rpg/pull/164)と[以前の提案](docs/BRANCHES.md)をご確認ください。
+
+- **Title and shutdown.** Load the guild while the rooms load. Check the first achievement, keyboard controls and late artwork with reduced motion. Time window disappearance, process exit and cleanup separately.
+- **起動と終了**　画面とギルドを並行して読み込みます。最初の実績、キー操作、動きを減らしたときの背景を確認し、画面が消える時間と終了処理を分けて測ります。
 
 - **Review follow-up.** Check the original project before restarting a draft, even after a trusted move. Keep failed command-line tool tests out of recommendations. Compare time until the Windows app disappears with process exit and cleanup.
 - **レビュー後の対応**　移動後の再開前に元のフォルダーを照合し、接続テストに失敗したツールは再確認まで推薦しません。Windows では画面が閉じる時間と処理の終了を分けて測ります。

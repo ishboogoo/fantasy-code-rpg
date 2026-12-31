@@ -347,11 +347,4 @@
     });
   };
 
-  var refresh = G.refresh;
-  G.refresh = function () {
-    return refresh().then(function (s) {
-      if (s && s.achievementsNew && s.achievementsNew.length) toastNew(s.achievementsNew);
-      return s;
-    });
-  };
 })();

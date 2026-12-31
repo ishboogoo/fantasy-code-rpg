@@ -1,20 +1,61 @@
 // Drives a running copy of the app the way a player would: finds its pages through Chromium's
 // debugging port (a switch any Chromium app accepts), presses its buttons and takes pictures.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, win32 } from "node:path";
 import { createRequire } from "node:module";
+import { promisify } from "node:util";
 const { listProcesses, descendants } = createRequire(import.meta.url)("../../src/tree.js");
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function until(what, fn, timeoutMs = 60_000, everyMs = 100) {
-  const end = Date.now() + timeoutMs;
-  let last;
-  while (Date.now() < end) {
-    try { const v = await fn(); if (v) return v; } catch (e) { last = e; }
-    await wait(everyMs);
-  }
+  const end = performance.now() + timeoutMs;
+  let last, timer;
+  const expired = Symbol();
+  const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve(expired), timeoutMs); });
+  try {
+    for (;;) {
+      const left = Math.floor(end - performance.now());
+      if (left <= 0) break;
+      try {
+        const value = await Promise.race([fn(left), deadline]);
+        // A synchronous probe can block the timer and return a late success.
+        if (value === expired || performance.now() > end) break;
+        if (value) return value;
+      } catch (e) { last = e; }
+      const pause = Math.min(everyMs, end - performance.now());
+      if (pause <= 0) break;
+      await wait(pause);
+    }
+  } finally { clearTimeout(timer); }
   throw new Error(`Timed out waiting for ${what}${last ? ` (${last.message})` : ""}`);
+}
+
+// Check the entire installation even after the original parent has exited.
+// The reader must see itself. Empty output is never proof that cleanup worked.
+const inspect = promisify(execFile);
+export async function installedStopped(dir, timeout, nodeOnly = false, run = inspect) {
+  if (!win32.isAbsolute(dir)) throw new Error("Expected an absolute installation directory");
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    $seen = $false
+    $status = 'clear'
+    foreach ($p in (Get-CimInstance Win32_Process -Property ProcessId,Name,ExecutablePath)) {
+      if ($p.ProcessId -eq $PID -and $p.ExecutablePath) { $seen = $true }
+      if ($p.ExecutablePath -and $p.ExecutablePath.StartsWith($env:FCRPG_CHECK_DIR, [StringComparison]::OrdinalIgnoreCase)) {
+        if ($p.Name -eq 'node.exe') { $status = 'node' }
+        elseif ($status -eq 'clear') { $status = 'other' }
+      }
+    }
+    if (!$seen) { throw 'Incomplete process snapshot' }
+    $status
+  `;
+  const { stdout } = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    env: { ...process.env, FCRPG_CHECK_DIR: win32.join(dir, "\\") }, windowsHide: true, timeout,
+  });
+  const status = stdout.trim();
+  if (!["clear", "node", "other"].includes(status)) throw new Error("Unconfirmed process snapshot");
+  return status === "clear" || (nodeOnly && status === "other");
 }
 
 // The static launcher already has both rows before its first render. An unset
