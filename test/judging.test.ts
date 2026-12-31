@@ -31,6 +31,19 @@ test("a change too long to show names every file, shares the room, and says what
   for (const i of [0, 150, 299]) assert.match(many.text, new RegExp(`f${i}\\.ts`), "even with no room, the file is named");
 });
 
+test("notices and names count too, so many small files never make it longer than the limit", () => {
+  for (const [files, lines] of [[300, 1], [1500, 1], [5000, 2], [40, 400], [2, 9000], [1, 9000]]) for (const limit of [15_000, 20_000]) {
+    const d = Array.from({ length: files }, (_, i) => file(`src/some/folder/file-${i}.ts`, lines)).join("");
+    const { text, cut } = fitDiff(d, limit, " Open the file in the project to read the rest.");
+    if (d.length > limit) assert.ok(text.length <= limit, `${files} files of ${lines} line(s): ${text.length} characters in ${limit}`);
+    const whole = Array.from({ length: files }, (_, i) => i).filter((i) => text.includes(file(`src/some/folder/file-${i}.ts`, lines)));
+    assert.equal(cut.length + whole.length, files, "every file is either whole or counted as cut");
+    assert.ok(text.length > limit * 0.5 || d.length < limit, "the room is used");
+  }
+  const { text } = fitDiff(Array.from({ length: 5000 }, (_, i) => file(`src/file-${i}.ts`, 2)).join(""), 20_000);
+  assert.match(text, /Not shown at all: src\/file-0\.ts, .+ and \d+ more file\(s\)\./, "the names stop somewhere, and say so");
+});
+
 test("reasons for a no are kept to one line each, and anything odd is ignored", () => {
   assert.equal(reasonsFor({ a: "src/x.ts:12 no\n empty case.", b: "ignored: it passed", c: 4 }, ["a", "c"]), " a: src/x.ts:12 no empty case.");
   assert.equal(reasonsFor("text", ["a"]), "");
