@@ -1,6 +1,6 @@
 # Roadmap — the World Map
 
-## Preparing 0.5.1
+## 0.5.1
 
 The [original patch priorities](#patch-priorities-for-051) describe the published alpha. The tutorial and project library landed in [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164). Start from current main. See the [branch inventory](docs/BRANCHES.md) for earlier proposals.
 
@@ -28,7 +28,7 @@ Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good 
 
 ## Patch priorities for 0.5.1
 
-Proposed order after the [0.5.0 public alpha](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0). Keep the package at 0.5.0 during development. Reproduce on the release, then check current main before assigning a fix. Earlier draft PRs are leads. Review each change against the current code. A credible report of lost work or unexpected spending takes priority and belongs in [private reporting](SECURITY.md).
+Proposed order after the [0.5.0 public alpha](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0). Keep feature branches at the version on main. Reproduce on the release, then check current main before assigning a fix. Earlier draft PRs are leads. Review each change against the current code. A credible report of lost work or unexpected spending takes priority and belongs in [private reporting](SECURITY.md).
 
 | Order | Evidence and owner to find | Smallest useful check |
 | --- | --- | --- |
