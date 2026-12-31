@@ -1157,8 +1157,9 @@ async function gate(): Promise<void> {
     return;
   }
   // Above its rank (not forbidden): pause and ask the Guild Master. Forbidden actions are never asked about.
-  // Desk jobs never ask, and nobody asks for more than one rank above their own.
-  const oneUp = c && decision.need && tierFor(decision.need) <= c.tier + 1 && process.env.FCRPG_DESK !== "1";
+  // Desk jobs never ask, and nobody asks for more than one rank above their own. No rank may publish,
+  // so whoever may ask to run a command may ask for that.
+  const oneUp = c && decision.need && tierFor(decision.need === "publish" ? "exec" : decision.need) <= c.tier + 1 && process.env.FCRPG_DESK !== "1";
   if (c && decision.need && !oneUp) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
     console.log(denyOutput(cli, `${decision.reason} ${process.env.FCRPG_DESK === "1" ? "This is a read-only job." : "That is more than one rank above yours, so it can't be asked for yet."} Describe what you would do instead.`));

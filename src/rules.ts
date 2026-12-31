@@ -53,6 +53,7 @@ export function permissionsFor(tier: Tier): Permissions {
     network: tier >= 3,
     openPr: tier >= 3,
     merge: tier >= 4,
+    publish: false,
     recruit: tier >= 4,
     maxGoldPerBattle: [0.25, 1, 3, 10, 30][tier],
   };

@@ -33,7 +33,7 @@ export interface Ask {
 /** What each permission means, in plain words, for the question you are asked. */
 export const NEED_WORDS: Record<Need, string> = {
   read: "read files", write: "change files", exec: "run a command", network: "use the internet",
-  openPr: "push code or open a pull request", merge: "merge into the main branch", recruit: "call in helpers",
+  openPr: "push code or open a pull request", merge: "merge into the main branch", publish: "publish or deploy something", recruit: "call in helpers",
 };
 
 function closedQuestion(a: Ask): Error {

@@ -103,13 +103,13 @@ test("API adapters record the model the response actually used", async () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({
       model: "resolved-claude", content: [{ type: "text", text: "ok" }], usage: { input_tokens: 3, output_tokens: 2 },
     }), { status: 200 })) as typeof fetch;
-    const a = await anthropicApi.run({ character: hero("anthropic-api", "routing-alias"), prompt: "hi", cwd: ".", permissions: { read: true, write: false, exec: false, network: false, openPr: false, merge: false, recruit: false, maxGoldPerBattle: 1 }, maxTurns: 1, goldLimit: 1 });
+    const a = await anthropicApi.run({ character: hero("anthropic-api", "routing-alias"), prompt: "hi", cwd: ".", permissions: { read: true, write: false, exec: false, network: false, openPr: false, merge: false, publish: false, recruit: false, maxGoldPerBattle: 1 }, maxTurns: 1, goldLimit: 1 });
     assert.equal(a.model, "resolved-claude");
 
     globalThis.fetch = (async () => new Response(JSON.stringify({
       model: "resolved-model-v2", choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 4, completion_tokens: 1 },
     }), { status: 200 })) as typeof fetch;
-    const o = await openaiCompatible.run({ character: hero("openai-compatible", "routing-alias"), prompt: "hi", cwd: ".", permissions: { read: true, write: false, exec: false, network: false, openPr: false, merge: false, recruit: false, maxGoldPerBattle: 1 }, maxTurns: 1, goldLimit: 1 });
+    const o = await openaiCompatible.run({ character: hero("openai-compatible", "routing-alias"), prompt: "hi", cwd: ".", permissions: { read: true, write: false, exec: false, network: false, openPr: false, merge: false, publish: false, recruit: false, maxGoldPerBattle: 1 }, maxTurns: 1, goldLimit: 1 });
     assert.equal(o.model, "resolved-model-v2");
   } finally {
     globalThis.fetch = orig;

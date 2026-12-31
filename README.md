@@ -183,7 +183,7 @@ Review one idea at a time. Ask someone else to check it and record what they saw
 |---|---|
 | Character | An agent: one model behind one CLI or API |
 | Job class | Role: Fighter (build) · Mage (design) · Cleric (review/test) · Thief (debug) · Bard (docs) |
-| Tier T0→T4 | Permissions: read → write → run commands → network/PRs → merge/recruit |
+| Tier T0→T4 | Permissions: read → write → run commands → network/PRs → merge/recruit. Publishing and deploying always ask you |
 | Enemy / HP | A task / its acceptance criteria |
 | Gold / MP | API dollars / subscription CLI quota that refills at the Inn |
 | Knowledge level | How the same battle facts are explained, from Beginner to Hardcore |

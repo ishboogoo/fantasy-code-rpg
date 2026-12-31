@@ -364,6 +364,8 @@ export interface Permissions {
   network: boolean;
   openPr: boolean;
   merge: boolean;
+  /** Putting something out in the world: a deploy, a published package, a release. No rank has it, so it is always the player's call. */
+  publish: boolean;
   recruit: boolean;
   maxGoldPerBattle: number;
 }

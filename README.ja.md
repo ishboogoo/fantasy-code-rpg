@@ -141,7 +141,7 @@ fcrpg spawn bug-42 --name "Login crashes on empty email" --kind goblin --level 3
 - 壊しても困らないリポジトリから始めてください。
 - 脆弱性は公開 Issue ではなく、GitHub の Security → Report a vulnerability から報告してください。詳しくは [SECURITY.md](SECURITY.md)。
 
-階級の目安: T0 読むだけ → T1 ファイル変更 → T2 コマンド → T3 ネットワークと PR → T4 マージと仲間の招集。
+階級の目安: T0 読むだけ → T1 ファイル変更 → T2 コマンド → T3 ネットワークと PR → T4 マージと仲間の招集。公開とデプロイは、どの階級でも毎回あなたに確認します。
 
 ## 貢献のしかた
 

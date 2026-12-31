@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { passCheck } from "./support/checks.ts";
-import { AskBook } from "../src/asks.ts";
+import { AskBook, NEED_WORDS } from "../src/asks.ts";
 import { Store } from "../src/store.ts";
 import { battle } from "../src/battle.ts";
 import type { Character } from "../src/types.ts";
@@ -51,6 +51,23 @@ test("a question waits for an answer, and no answer in time means no", async () 
   const expired = await book.wait(b.id, 120, 30);
   assert.equal(expired.status, "expired");
   assert.equal(expired.decision, "deny");
+});
+
+test("the real hook asks before a hero publishes, even at the highest rank", async () => {
+  const { dir, store } = guild();
+  const w = store.load(); w.party.push({ ...w.party[1], id: "summoner", name: "Summoner", tier: 4 }); store.save(w);
+  const book = new AskBook(store.chronicleDir);
+  for (const hero of ["knight", "summoner"]) {
+    const run = gate(dir, hero, { tool_name: "Bash", tool_input: { command: "npm publish" } });
+    const id = await nextAsk(book);
+    const ask = book.all().find((a) => a.id === id)!;
+    assert.equal(ask.need, "publish"); assert.equal(NEED_WORDS[ask.need], "publish or deploy something");
+    book.decide(id, "deny");
+    assert.match(await run.done, /The Guild Master said no/);
+  }
+  // Someone who may not even ask to run a command may not ask for this either.
+  assert.match(await gate(dir, "novice", { tool_name: "Bash", tool_input: { command: "npm publish" } }).done, /can't be asked for yet/);
+  assert.equal(book.all().length, 2);
 });
 
 test("the real hook pauses the hero until you allow it once, with no penalty", async () => {
