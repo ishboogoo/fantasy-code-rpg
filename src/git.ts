@@ -97,7 +97,11 @@ export async function gitSetup(cwd: string): Promise<string[]> {
   if (cached && Date.now() - cached.at < 5000) return cached.found;
   const found = new Set<string>();
   const note = (list: Array<[string, string]>) => { for (const [k, v] of list) if (startsProgram(k, v)) found.add(k); };
-  const all = await config(cwd, "--list", "--show-scope", "-z");
+  // Both reads are required on a cache miss and neither depends on the other.
+  const [all, inner] = await Promise.all([
+    config(cwd, "--list", "--show-scope", "-z"),
+    innerConfigs(cwd, repo.common),
+  ]);
   if (all.code === 0) {
     const parts = all.stdout.split("\0"), own: string[] = [];
     for (let i = 0; i + 1 < parts.length; i += 2) if (parts[i] === "local" || parts[i] === "worktree") own.push(parts[i + 1]);
@@ -106,7 +110,7 @@ export async function gitSetup(cwd: string): Promise<string[]> {
     // A project may only point git at its own folder.
     for (const [k, v] of list) if (k === "core.worktree" && real(resolve(repo.common, v)) !== repo.root) found.add(k);
   } else note(pairs((await config(cwd, "--local", "--list", "-z")).stdout.split("\0"))); // git older than 2.26
-  for (const file of await innerConfigs(cwd, repo.common)) note(pairs((await config(cwd, "-f", file, "--list", "-z")).stdout.split("\0")));
+  for (const file of inner) note(pairs((await config(cwd, "-f", file, "--list", "-z")).stdout.split("\0")));
   const out = [...found].sort();
   seen.set(repo.common, { at: Date.now(), found: out });
   return out;

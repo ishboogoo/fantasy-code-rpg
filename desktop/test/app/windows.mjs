@@ -7,7 +7,8 @@ import { createServer } from "node:http";
 import { cpus, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { App, listProcesses, until, wait } from "./drive.mjs";
+import { App, listProcesses, until, wait, waitForChecks } from "./drive.mjs";
+import { closeAndMeasure } from "./close.mjs";
 import { MB, finish, folderSize, measure } from "./measure.mjs";
 
 const [setup, pictures] = process.argv.slice(2).map((p) => resolve(p));
@@ -31,6 +32,7 @@ console.log(found);
 const dir = dirname(found.match(/"([^"]+)"/)[1]);
 const exe = join(dir, "Fantasy Code RPG.exe");
 assert.ok(existsSync(exe), exe);
+assert.ok(existsSync(join(dir, "resources", "node", "ProcessList.exe")), "installed process snapshot helper");
 const first = versionOf(exe);
 console.log(dir, first);
 const numbers = { installerMB: MB(statSync(setup).size), installedMB: MB(folderSize(dir)), gameMB: MB(folderSize(join(dir, "resources", "game"))) };
@@ -104,6 +106,16 @@ async function layoutShots(app, home, kind) {
         box('#logo').bottom <= box('.panels').top && box('.panels').bottom <= box('footer').top &&
         box('#lang').bottom <= innerHeight;
     })()`), `the whole start page fits in ${lang} at ${w}x${h}`);
+    await home.click("#library");
+    await until("the project shelf", () => home.eval("!!document.querySelector('#project-list button')?.offsetWidth"));
+    assert.ok(await home.eval("document.querySelector('#project-visit').getBoundingClientRect().bottom <= innerHeight"));
+    await shot(home, `archive-${lang}-${w}x${h}`);
+    await home.click("#project-new");
+    await until("a new project", () => home.eval("!!document.querySelector('#project-name').offsetWidth"));
+    assert.ok(await home.eval("document.querySelector('#project-create').getBoundingClientRect().bottom <= innerHeight"));
+    await shot(home, `new-project-${lang}-${w}x${h}`);
+    await home.click("#project-back");
+    await until("the title", () => home.eval("!!document.getElementById('practice').offsetWidth"));
   }
 }
 async function checkLanguage(home, game, lang) {
@@ -153,7 +165,7 @@ async function checkForNotice(home) {
 step("First screen");
 let app = new App(exe, [], { env });
 let home = await app.home();
-await until("the checks", () => home.eval("['need-git','need-claude'].every((n) => document.getElementById(n).dataset.is !== 'wait')"));
+await waitForChecks(home);
 await wait(1500);
 await shot(home, "1-start");
 await checkForNotice(home);
@@ -174,15 +186,29 @@ const windowPid = await until("the window", () => Number(powershell("Get-CimInst
 execFileSync("taskkill", ["/F", "/T", "/PID", String(windowPid)]);
 
 step("Practice guild");
+// Moving a shortcut between shelves must leave the project and its guild intact.
+await home.click("#library");
+await until("the sample project", () => home.eval("!!document.querySelector('#project-list button')"));
+await home.click("#project-pin");
+await until("a pinned project", () => home.eval("document.querySelector('#project-list').textContent.includes('★')"));
+await home.click("#project-archive");
+await until("the empty active shelf", () => home.eval("!document.querySelector('#project-list button')"));
+await home.click("#project-archived");
+await until("the archived shortcut", () => home.eval("!!document.querySelector('#project-list button')"));
+await home.click("#project-archive");
+await until("the restored shortcut", () => home.eval("!!document.querySelector('#recent li button')"));
+await home.click("#project-back");
+await until("return to the title", () => home.eval("!!document.getElementById('practice').offsetWidth"));
+assert.ok(existsSync(join(project, ".fcrpg", "world.json")));
 await home.click("#practice");
 let game = await app.game();
 await wait(3000);
 await checkLanguage(home, game, "ja");
-assert.match(await game.text(".title-menu button"), /つづきから/);
+assert.match(await game.text(".title-menu button"), /はじめから/);
 await shot(game, "2-practice");
 await game.click(".title-lang");
 await checkLanguage(home, game, "en");
-assert.match(await game.text(".title-menu button"), /CONTINUE/i);
+assert.match(await game.text(".title-menu button"), /NEW GAME/i);
 assert.equal(await game.eval("typeof window.desk + typeof require + typeof process"), "undefinedundefinedundefined");
 assert.match(await game.eval("navigator.clipboard.readText().then(() => 'read', () => 'refused')", true), /refused/);
 const call = async (g, body) => {
@@ -258,9 +284,8 @@ function loadDuring(a, b) {
 async function closeAndCheck(label, before) {
   const atRequest = cpuSample();
   const start = performance.now();
-  press();
   try {
-    await app.closed(30_000);
+    await closeAndMeasure(app, label);
   } finally {
     console.log(`${label} CPU (${atRequest.cores} logical processors) before close ${loadDuring(before, atRequest)}, during close ${loadDuring(atRequest, cpuSample())}`);
   }
@@ -315,9 +340,14 @@ await until("everything to stop", () => ours(dir).length === 0, 40_000);
 step("Open again: the notice is still only a notice, and the project is still there");
 app = new App(exe, [], { env });
 home = await app.home();
-await until("the checks", () => home.eval("document.getElementById('need-git').dataset.is !== 'wait'"));
+await waitForChecks(home);
 // A background refresh must leave keyboard focus on the same recent project.
-await home.eval("document.querySelector('#recent li button').focus()");
+assert.match(await home.text("#recent"), /my project/);
+assert.equal(await home.eval(`(() => {
+  const recent = document.querySelector('#recent li button');
+  recent?.focus();
+  return !!recent && document.activeElement === recent;
+})()`), true, "recent project took focus before the recheck");
 assert.equal(await home.eval("window.desk.act('check').then(state => state.checks.busy)"), true);
 await until("the tool recheck", () => home.eval("!document.getElementById('again').disabled"));
 assert.equal(await home.eval("document.activeElement === document.querySelector('#recent li button')"), true, "recent project retained focus");

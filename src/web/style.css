@@ -1,3 +1,26 @@
+.journey-room .journey-body { text-align:left; }
+.journey-launch { color:var(--gold); background:var(--night0); border:2px solid var(--gold2); border-radius:3px; cursor:pointer; font:inherit; }
+#scene > .journey-launch { position:absolute; top:40px; left:56px; padding:4px 10px; z-index:8; font-size:16px; }
+#scene > .title-beginner { top:88px; }
+.kbar .journey-launch { color:#ffe19a; border-color:#cda552; }
+.journey-room { position:absolute; inset:0; z-index:49; background:var(--night0); }
+#stage:has(.journey-room) .ach-toast { visibility:hidden; }
+.journey-art { width:100%; height:100%; }
+.journey-room:before { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent,#060a20a8); }
+.journey-mira { position:absolute; bottom:48px; left:96px; filter:drop-shadow(0 6px 2px #08081c99); }
+.journey-place { position:absolute; bottom:12px; left:12px; width:464px; text-align:center; font-size:21px; color:var(--gold); text-shadow:2px 2px 2px #01020f; background:linear-gradient(90deg,transparent,#080d25ed 30%,#080d25ed 70%,transparent); }
+.journey-body.win { top:50%; transform:translateY(-50%); right:50px; width:586px; max-height:588px; padding:25px 30px; overflow:auto; font-size:19px; line-height:1.38; }
+.journey-speaker { font-size:16px; color:var(--gold); letter-spacing:1px; }
+.journey-body h2 { margin:8px 0; line-height:1.22; font-size:28px; color:var(--parch); overflow-wrap:anywhere; }
+.journey-body p { margin:8px 0; }
+.journey-body input { width:100%; font:inherit; color:var(--white); background:var(--night0); border:2px solid var(--gold); padding:8px; }
+.journey-example { color:#a3f4e6; background:#070e2b; padding:8px 12px; border-left:3px solid #72e3c5; margin:12px 0; font-size:17px; }
+.journey-actions { margin-top:18px; display:grid; gap:7px; }
+.journey-actions button { text-align:left; padding:6px 12px; border-radius:2px; }
+.journey-actions button:before { content:'◆'; margin-right:12px; color:var(--gold2); font-size:14px; }
+.journey-actions button:focus, .journey-actions button:hover { background:#ffe09d; color:#1d1522; border-color:#fff0cb; }
+.journey-actions button:focus:before { content:'▶'; color:#6e3f19; }
+.journey-launch:focus-visible { outline:2px solid var(--white); outline-offset:3px; }
 :root {
   --ink: #090d1a;
   --night0: #0a1026;

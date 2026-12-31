@@ -1,5 +1,20 @@
 # Roadmap — the World Map
 
+## In review after 0.5.0
+
+The [original patch priorities](#patch-priorities-for-051) describe the published alpha. Check [the combined preview in #164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164) before assigning a duplicate fix. See the [branch inventory](docs/BRANCHES.md) for earlier proposals.
+
+公開版で見つかった課題に取り組む前に、[開発版の変更点](https://github.com/ishboogoo/fantasy-code-rpg/pull/164)と[以前の提案](docs/BRANCHES.md)をご確認ください。
+
+- **Review follow-up.** Check the original project before restarting a draft, even after a trusted move. Keep failed command-line tool tests out of recommendations. Compare time until the Windows app disappears with process exit and cleanup.
+- **レビュー後の対応**　移動後の再開前に元のフォルダーを照合し、接続テストに失敗したツールは再確認まで推薦しません。Windows では画面が閉じる時間と処理の終了を分けて測ります。
+
+- **Reliability for 0.5.1.** Check the selected app in nested repositories. Preserve failed provider checks, explain practice costs, return from Party to the selected quest and bound stalled browser tests. Keep the native Windows exit check at 30 seconds and collect timings under ordinary load.
+- **First adventure.** Start practice at step one. Meet Mira, choose the amount of help directly or try three optional questions, then use the real War Room and Treasure Vault. A goal answer and Keep remain separate.
+- **Guild archive.** Create a local project inside a chosen parent, search shortcuts and restore archived projects. A private GitHub copy is still optional. Automatic sync and permanent deletion are outside this change.
+
+**開発中**　選んだフォルダーでの検証、接続失敗の表示、練習時の費用案内、クエストに戻る操作を改善します。酒場のミラが案内し、任意の3問で説明の詳しさを提案します。デスクトップ版のギルドの書庫で、プロジェクトを作成、検索、保管、復元できます。保管や一覧からの削除でファイルは消えません。
+
 [Open campaign ideas](docs/GUILD_BOARD.md) collects future experiments, ways to test them and a short proposal template. Shipped milestones are listed below.
 
 Quests are sized like enemies. 🟢 Slimes are perfect first PRs: see the [good first issues](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Progress on each Act is tracked in the [milestones](https://github.com/ishboogoo/fantasy-code-rpg/milestones).

@@ -4,6 +4,7 @@
 (function () {
   // [English, Japanese]. In the English, {x} is any run of words kept as it is; the Japanese puts it where it belongs.
   var SAYS = [
+    ['The selected folder is missing from the saved project. Commit a file there before starting a battle.', '指定したフォルダーが保存されたプロジェクトにありません。戦闘を始める前に、その中のファイルをコミットしてください。'],
     ['There are not enough independent reviewers ready. Check your party and connections.', '作業に参加していない仲間が足りません。パーティと接続を確認してください。'],
     ['There is not enough Gold or MP for this review.', '確認に必要なゴールドかMPが足りません。'],
     ['Check this combined copy again before asking for a review.', '確認を頼む前に、まとめたコピーをもう一度確認してください。'],
@@ -70,6 +71,9 @@
     ['No {a} is set.', '{a}が設定されていません。'],
     ['{a} is set. Test Connection verifies it without spending tokens.', '{a}は設定済みです。接続テストなら、AIの利用量を使わずに確かめられます。'],
     ['The key was rejected.', 'キーが受け付けられませんでした。'],
+    ['The last connection check did not succeed.', '前回の接続テストは成功しませんでした。'],
+    ['Run Test Connection again.', '「接続テスト」をもう一度実行してください。'],
+    ['Could not reach {a}.', '{a}に接続できませんでした。'],
     ['The provider says the quota or rate limit is used up.', '接続先によると、利用枠か回数の上限に達しています。'],
     ['The provider returned HTTP {a}.', '接続先からエラー（HTTP {a}）が返りました。'],
     ['Could not reach {a}: {b}', '{a}につながりません：{b}'],

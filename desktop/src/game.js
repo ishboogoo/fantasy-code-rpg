@@ -46,19 +46,19 @@ class Game {
     });
   }
 
-  async start({ dir, practice = false, language = 'en' }) {
+  async start({ dir, practice = false, language = 'en' }, env) {
     if (this.child || this.starting || this.stopping) throw new Error('The game is already running.');
     const attempt = {};
     this.starting = attempt;
     try {
-      return await this.launch(attempt, dir, practice, language);
+      return await this.launch(attempt, dir, practice, language, env);
     } finally {
       if (this.starting === attempt) this.starting = null;
     }
   }
 
-  async launch(attempt, dir, practice, language) {
-    const env = { ...(await gameEnv()), FCRPG_DESKTOP: '1', FCRPG_DESKTOP_LANG: language };
+  async launch(attempt, dir, practice, language, launchEnv) {
+    const env = { ...(launchEnv ?? await gameEnv()), FCRPG_DESKTOP: '1', FCRPG_DESKTOP_LANG: language };
     const args = [this.where.host, this.where.entry, 'play', '--port', String(await pickPort()), ...(practice ? ['--demo'] : [])];
     if (this.starting !== attempt) return null;
     const child = spawn(this.where.node, args, { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -96,13 +96,14 @@ class Game {
     });
   }
 
-  /** Is a battle under way? If the game runs but can't answer, the careful answer is yes. */
+  /** A running guild must explicitly say it is idle before we skip the stop question. */
   async busy() {
     if (!this.child || !this.link) return false;
     try {
-      const r = await fetch(`${this.link.origin}/api/state`, { headers: { 'x-fcrpg-token': this.link.key }, signal: AbortSignal.timeout(5000) });
-      if (!r.ok) return true;
-      return !!(await r.json()).fighting;
+      const r = await fetch(`${this.link.origin}/api/busy`, {
+        headers: { 'x-fcrpg-token': this.link.key }, signal: AbortSignal.timeout(5000), redirect: 'error',
+      });
+      return r.status !== 200 || (await r.json()).busy !== false;
     } catch { return !!this.child; }
   }
 

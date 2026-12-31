@@ -77,3 +77,46 @@ footer { display: flex; gap: 26px; padding: 8px 20px; margin-top: 12px; backgrou
 #ask-detail { margin: 0 0 12px; padding: 8px 10px; background: var(--ink); color: var(--silver); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; user-select: text; }
 #ask-detail:empty { display: none; }
 #ask-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* The archive belongs to the launcher. Keep its paths and controls outside the game view. */
+.shelf-actions, #shelf header, #project-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+#play .shelf-actions { margin: 6px 0 4px 26px; }
+.shelf-actions button, #shelf button { padding: 3px 12px; border: 1px solid var(--gold2); border-radius: 3px; color: var(--gold); background: #101c43; }
+.shelf-actions button:hover, #shelf button:hover { border-color: var(--cream); color: var(--cream); }
+#shelf { position: relative; width: min(960px, calc(100% - 48px)); margin: auto 0;
+  display: flex; flex-direction: column; max-height: calc(100% - 84px); min-height: 0; overflow: auto; }
+#shelf header { align-items: center; border-bottom: 1px solid var(--gold2); padding-bottom: 12px; margin-bottom: 14px; }
+#shelf h2 { margin: 0 auto 0 0; }
+#shelf h2::before { content: '◆ '; }
+#shelf input { background: #060e25; color: var(--cream); border: 1px solid var(--silver);
+  border-radius: 3px; font: inherit; padding: 6px 10px; min-width: 0; width: 100%; }
+#shelf input::placeholder { color: var(--silver); }
+#shelf input:focus-visible { outline: 2px solid var(--gold); }
+#ledger { display: grid; grid-template-columns: 42% minmax(0, 1fr); gap: 24px; min-height: 0; }
+#project-browser { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+#project-list { min-height: 0; height: min(33vh, 290px); overflow-y: auto; padding: 4px; scrollbar-color: var(--gold2) transparent; }
+#project-list button { width: 100%; margin-bottom: 4px; padding: 4px 10px; border: 1px solid transparent; color: var(--cream); }
+#project-list button > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#project-list small { color: var(--silver); }
+#shelf button[aria-pressed="true"] { color: var(--gold); background: #253465; border-color: var(--gold2); }
+#project-info, #project-form { overflow-y: auto; padding: 4px; min-height: 0; overflow-wrap: anywhere; }
+#project-info h3 { font-size: 21px; line-height: 27px; color: var(--gold); margin: 0; }
+#project-path, #parent-path { white-space: pre-wrap; color: var(--cream); background: #080f26; margin: 10px 0; padding: 8px 12px; overflow-wrap: anywhere; }
+#project-actions { margin: 20px 0; }
+#shelf #project-visit, #shelf #project-create { background: var(--gold); color: var(--ink); }
+#project-form { max-width: 640px; margin: 0 auto; width: 100%; }
+#project-form p:first-child { margin-top: 0; }
+#project-form input { display: block; margin: 6px 0 16px; }
+@media (max-height: 600px), (max-width: 960px) {
+  #play .shelf-actions { margin: 1px 0 1px 18px; }
+  #open small { display: none; }
+  #shelf { width: calc(100% - 36px); padding: 10px 14px; max-height: calc(100% - 66px); }
+  #shelf header { padding-bottom: 7px; margin-bottom: 7px; }
+  #shelf h2 { font-size: 18px; }
+  .shelf-actions button, #shelf button { padding: 2px 8px; }
+  #project-browser, #project-actions, .shelf-actions { gap: 6px; }
+  #project-actions { margin: 10px 0; }
+  #ledger { gap: 12px; }
+  #project-form input { margin: 2px 0 8px; }
+  #project-form p { margin: 6px 0; }
+}

@@ -72,7 +72,7 @@ async function sizes(cwd: string, commit: string): Promise<Map<string, number>> 
 }
 
 /** What a battle's copy would delete, empty or move, against the commit it started from. */
-export async function lossesOf(projectDir: string, inst: Pick<InstanceInfo, "base" | "branch">): Promise<Losses> {
+export async function lossesOf(projectDir: string, inst: Pick<InstanceInfo, "base" | "branch" | "project">): Promise<Losses> {
   // -M: a moved file reads as moved. Two dots and full names, whatever the player's own git settings say.
   const [diff, before, after] = await Promise.all([
     git(projectDir, "diff", "--no-ext-diff", "--no-relative", "--name-status", "-z", "-M", inst.base, inst.branch),
@@ -85,6 +85,14 @@ export async function lossesOf(projectDir: string, inst: Pick<InstanceInfo, "bas
       if (status[0] === "R") found.push({ kind: "moved", path, to });
     } else if (status === "D" || status === "T") found.push({ kind: "deleted", path }); // T: a link or a submodule took the file's place
     else if (status === "M" && emptied(before.get(path) ?? 0, after.get(path) ?? 0)) found.push({ kind: "emptied", path });
+  }
+  // Keep the full list, even for an out-of-scope draft. Files belonging to
+  // siblings must not dilute the deletion threshold in a small project.
+  if (inst.project) {
+    const prefix = inst.project + "/";
+    let count = 0;
+    for (const file of before.keys()) if (file.startsWith(prefix)) count++;
+    return groupLosses(found, count);
   }
   return groupLosses(found, before.size);
 }

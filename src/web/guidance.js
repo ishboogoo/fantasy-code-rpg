@@ -4,6 +4,7 @@
   var current = null;
   var t = function (k, vars) { return G.t('basics.' + k, vars); };
   G.closeGuide = function () {
+    G.closeJourney();
     G.closeView();
     if (!current) return;
     var box = current;

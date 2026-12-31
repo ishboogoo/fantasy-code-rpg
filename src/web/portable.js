@@ -162,7 +162,7 @@
       G.go('returns', { id: q.id, token: saved.token });
     }
     function finished(brief, saved) {
-      if (!guided) { finish(brief, saved); return; }
+      if (!guided && !G.guided()) { finish(brief, saved); return; }
       mode = 'saved'; header('saved');
       left.replaceChildren(); right.replaceChildren();
       put(left, 'div', 'h1', easy('written'));

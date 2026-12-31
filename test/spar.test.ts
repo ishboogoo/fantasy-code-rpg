@@ -99,6 +99,7 @@ test("in the browser game a match starts only for the number of AI runs shown, a
   w.enemies.push({ id: "q1", name: "Fix it", kind: "goblin", level: 1, description: "", status: "lurking", approved: true, budget: { gold: 1, maxTurns: 4 }, criteria: [{ id: "a", description: "a", met: false }] });
   store.save(w);
   const server = await startPlay(dir, 0), url = new URL(server.url), token = url.searchParams.get("t")!;
+  const busy = async () => (await fetch(`${url.origin}/api/busy`, { headers: { "x-fcrpg-token": token } })).json();
   const cmd = async (b: Record<string, unknown>) => await (await fetch(`${url.origin}/api/cmd`, { method: "POST", headers: { "x-fcrpg-token": token }, body: JSON.stringify(b) })).json() as { ok: boolean; message: string };
   const ground = async () => await (await fetch(`${url.origin}/api/spar`, { headers: { "x-fcrpg-token": token } })).json() as { busy: boolean; match: { done: boolean } | null; heroes: Array<{ id: string }>; quests: Array<Record<string, unknown>>; past: unknown[] };
   try {
@@ -112,9 +113,11 @@ test("in the browser game a match starts only for the number of AI runs shown, a
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["ann"], aiRuns: 0 })).message, /different number of AI runs/);
     assert.equal(starts().length, from);
     assert.equal((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).ok, true);
+    assert.deepEqual(await busy(), { busy: true });
     assert.match((await cmd({ cmd: "battle", id: "q1", expectedPlan, party: ["sim"] })).message, /Sparring Ground/);
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).message, /already on/);
     await waitFor(async () => !(await ground()).busy, 15000, "the match");
+    assert.deepEqual(await busy(), { busy: false });
     assert.equal((await ground()).past.length, 1);
     // Ann needs a CLI for the run-count check above. The sparring stand-in
     // can't judge or debrief a regular battle, so use a separate mock judge.
@@ -122,6 +125,7 @@ test("in the browser game a match starts only for the number of AI runs shown, a
     roster.party.find((c) => c.id === "ann")!.adapter = "mock";
     store.save(roster);
     assert.equal((await cmd({ cmd: "battle", id: "q1", expectedPlan, party: ["sim"] })).ok, true, "and then a battle can start");
+    assert.deepEqual(await busy(), { busy: true });
     assert.match((await cmd({ cmd: "spar", quest: "shop-sign", heroes: ["sim"] })).message, /battle is under way/);
     await waitFor(async () => !(await (await fetch(`${url.origin}/api/state`, { headers: { "x-fcrpg-token": token } })).json() as { fighting: string | null }).fighting, 15000, "the battle");
     assert.equal(store.load().battles.find((b) => b.enemyId === "q1")?.verdict.judgedBy, "ann");

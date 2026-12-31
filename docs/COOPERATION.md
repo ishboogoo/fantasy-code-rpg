@@ -11,6 +11,8 @@ A writer can leave halfway through a change. A different person or agent should 
 
 ## Start or resume from GitHub
 
+Use the [shared development guide](SHARED_DEVELOPMENT.md) for a clean checkout and a read-only comparison with GitHub. Record the commit and tree on the [task card](TASK_CARD.md).
+
 Check [main](https://github.com/ishboogoo/fantasy-code-rpg/commits/main) and the [pull requests](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before picking up a task. The commands assume `origin` points to the shared repository. If it points to your fork, substitute the shared remote throughout.
 
 - **New work** starts from reviewed changes on `main`. Run `git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main` and compare `git rev-parse --verify origin/main` with the full base SHA on the task card.

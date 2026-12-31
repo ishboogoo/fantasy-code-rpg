@@ -1,5 +1,5 @@
 'use strict';
-// Draws the app's own page from the state the app sends. It holds no state of its own.
+// Draws the app's own page from the state the app sends.
 (function () {
   const $ = (id) => document.getElementById(id);
   let s = null;
@@ -7,6 +7,8 @@
   const t = (key, vars) => WORDS.say(s.lang, key, vars);
   const act = (name, index) => window.desk.act(name, index).then((next) => { if (next) draw(next); });
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+  const archive = createArchive($, act, t, text);
+  let beforeQuestion;
 
   function need(id, is, name, note, button, action) {
     const el = $(id), b = el.querySelector('button');
@@ -77,6 +79,7 @@
     text($('open').querySelector('small'), t('openNote'));
     for (const id of ['practice', 'open']) $(id).disabled = s.opening;
     drawRecent(previous);
+    archive(s);
 
     const { git, ais, busy } = s.checks;
     const gitName = s.windows ? t('gitName') : t('gitNameOther');
@@ -105,7 +108,9 @@
     text($('lang'), s.lang === 'ja' ? 'English' : '日本語');
     $('lang').disabled = s.opening;
 
+    if (s.ask && !shown) beforeQuestion = document.activeElement;
     $('veil').hidden = !s.ask;
+    $('home').inert = $('bar').inert = !!s.ask;
     if ((s.ask && s.ask.id) !== shown) {
       shown = s.ask ? s.ask.id : null;
       if (s.ask) {
@@ -119,13 +124,19 @@
         }));
         // Enter shouldn't stop a battle or skip save points by accident: start on the safe choice.
         $('ask-buttons').lastElementChild.focus();
+      } else if (beforeQuestion?.isConnected && beforeQuestion.getClientRects().length) {
+        beforeQuestion.focus();
       }
     }
   }
 
   for (const id of ['practice', 'open', 'leave', 'again', 'update', 'lang']) $(id).onclick = () => act(id === 'again' ? 'check' : id);
   $('bar-update').onclick = () => act('update');
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && s && s.ask) act('answer', s.ask.buttons.length - 1); });
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing || !s) return;
+    if (s.ask) act('answer', s.ask.buttons.length - 1);
+    else if (!s.playing && s.shelf !== 'home' && !(e.target.type === 'search' && e.target.value)) act('home');
+  });
   window.desk.onState(draw);
   act('state');
 })();

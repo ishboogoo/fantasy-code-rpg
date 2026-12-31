@@ -6,7 +6,18 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
+import { timeScreen } from "../scripts/speed.ts";
 import { findChrome, skipBrowser, waitFor, withGame } from "./support/browser.ts";
+
+test("screen waits expire even when a page never answers", { timeout: 3000 }, async () => {
+  let calls = 0;
+  await assert.rejects(waitFor(() => {
+    calls++;
+    return new Promise<boolean>(() => {});
+  }, 50, "silent page"), /timed out waiting for silent page/);
+  assert.equal(calls, 1, "no overlapping polls");
+  await assert.rejects(waitFor(async () => { throw new Error("page closed"); }, 1000, "page"), /page closed/);
+});
 
 test("screen tests find system and per-user Chrome installs without requiring a browser on this machine", () => {
   const has = (file: string) => (candidate: string) => candidate === file;
@@ -184,7 +195,7 @@ test("a saved Cloudflare account can be replaced or removed, and consent gives t
   }
 });
 
-test("the browser screens draw the title, town, party and battle", { skip: skipBrowser }, async () => {
+test("the browser screens draw the title, town, party, battle and world map", { skip: skipBrowser }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-"));
   const store = new Store(dir);
   store.init();
@@ -222,6 +233,20 @@ test("the browser screens draw the title, town, party and battle", { skip: skipB
 
       await evalPage("G.go('battle')");
       await waitFor(async () => /No battle under way/.test(String(await evalPage("((document.body && document.body.innerText) || '')"))), 5000, "the battle screen");
+
+      // G.go resolves while the world map is still loading. Make the gap observable.
+      await evalPage(`(() => {
+        const api = G.api;
+        G.api = async (...args) => {
+          if (args[0] === '/api/world-map') {
+            G.api = api;
+            await new Promise(resolve => setTimeout(resolve, 150));
+          }
+          return api(...args);
+        };
+      })()`);
+      assert.ok(await timeScreen(evalPage, "worldmap") >= 140, "map timing includes the delayed response");
+      assert.equal(await evalPage("G.current() === 'worldmap' && !!G.sceneEl.querySelector('canvas.px')"), true);
     });
   } finally {
     server.close();
@@ -514,6 +539,7 @@ test("a new project is asked where it should live, and staying here goes to town
       const press = async (label: string) => await evalPage(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
       const text = async () => String(await evalPage("document.getElementById('scene').innerText"));
       await waitFor(async () => (await press("NEW GAME")) === true, 5000, "the title menu");
+      assert.equal(await press("Skip the tour"), true);
       await waitFor(async () => /WHERE SHOULD THIS PROJECT LIVE/.test(await text()), 5000, "the question");
       await waitFor(async () => (await press("ONLY ON THIS COMPUTER")) === true, 30000, "the answers");
       await waitFor(async () => (await evalPage("G.current()")) === "town", 5000, "the town");

@@ -32,13 +32,38 @@ export function findChrome(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, av
 export const chromeBin = findChrome(process.env, process.platform);
 export const skipBrowser = chromeBin ? false : "Chrome not found. Set CHROME_BIN to the browser executable.";
 
+/** A stalled page promise or socket must not leave a test waiting indefinitely. */
+async function bounded<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), ms);
+  });
+  try { return await Promise.race([work, expiry]); }
+  finally { clearTimeout(timer); }
+}
+
 export async function waitFor(fn: () => Promise<boolean>, ms: number, label: string): Promise<void> {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 100));
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    if (await bounded(fn(), end - performance.now(), label)) return;
+    await delay(Math.min(100, Math.max(0, end - performance.now())));
   }
   throw new Error(`timed out waiting for ${label}`);
+}
+
+// A Windows helper can briefly hold a profile file even after Chrome exits.
+// Bound retries across the whole profile so they don't restart per file.
+export async function retryProfileRemoval(remove: () => Promise<void>, pause = (ms: number) => delay(ms)): Promise<void> {
+  const until = performance.now() + 15_000;
+  for (let attempt = 1; ; attempt++) {
+    try { return await remove(); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      const left = until - performance.now();
+      if (!code || !["EBUSY", "EPERM", "ENOTEMPTY"].includes(code) || left <= 0 || attempt > 32) throw error;
+      await pause(Math.min(100 * attempt, 500, left));
+    }
+  }
 }
 
 /** A tiny Chrome DevTools client: open the game, run page script, read the screen. */
@@ -48,10 +73,11 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
   const chrome = spawn(chromeBin, [
     "--headless=new", "--disable-gpu", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
-    "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio",
+    "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--mute-audio",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore", windowsHide: true, env: { ...process.env, PATH: browserPath } });
   const closed = new Promise<void>((done) => chrome.once("close", () => done()));
+  const failures: unknown[] = [];
   try {
     await once(chrome, "spawn");
     // Parallel tests each get their own port, chosen by Chrome and recorded in this profile.
@@ -66,27 +92,47 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
       } catch { return false; }
     }, 30000, "Chrome");
     const ws = new WebSocket(endpoint);
-    await new Promise<void>((resolve, reject) => { ws.addEventListener("open", () => resolve()); ws.addEventListener("error", () => reject(new Error("Chrome socket"))); });
     let nextId = 0;
-    const pending = new Map<number, (msg: { error?: unknown; result?: Record<string, unknown> }) => void>();
+    type Reply = { error?: unknown; result?: Record<string, unknown> };
+    const pending = new Map<number, (msg: Reply) => void>();
+    let stopped = false;
+    function disconnected() {
+      stopped = true;
+      for (const respond of pending.values()) respond({ error: "Chrome socket closed" });
+      pending.clear();
+    }
+    chrome.once("exit", disconnected);
+    ws.addEventListener("error", disconnected);
+    ws.addEventListener("close", disconnected);
     ws.addEventListener("message", (ev) => {
-      const msg = JSON.parse(String(ev.data)) as { id?: number; error?: unknown; result?: Record<string, unknown> };
-      if (msg.id && pending.has(msg.id)) pending.get(msg.id)!(msg);
+      const msg = JSON.parse(String(ev.data)) as Reply & { id?: number };
+      if (msg.id) pending.get(msg.id)?.(msg);
     });
-    const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
+    const send = async (method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
       const id = ++nextId;
-      pending.set(id, (msg) => {
-        pending.delete(id);
-        if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
-        else resolve(msg.result ?? {});
+      const reply = new Promise<Record<string, unknown>>((resolve, reject) => {
+        if (stopped || ws.readyState !== WebSocket.OPEN) return reject(new Error("Chrome socket closed"));
+        pending.set(id, (msg) => {
+          if (msg.error) reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
+          else resolve(msg.result ?? {});
+        });
+        ws.send(JSON.stringify({ id, method, params, sessionId }));
       });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
-    });
+      try { return await bounded(reply, 30000, method); }
+      finally { pending.delete(id); }
+    };
     try {
-      const { targetId } = await send("Target.createTarget", { url: "about:blank" }) as { targetId: string };
+      await bounded(new Promise<void>((resolve, reject) => {
+        ws.addEventListener("open", () => resolve(), { once: true });
+        ws.addEventListener("error", () => reject(new Error("Chrome socket")), { once: true });
+        ws.addEventListener("close", () => reject(new Error("Chrome socket closed")), { once: true });
+      }), 10000, "Chrome socket");
+      // Chrome already launched a blank page in this test's private profile.
+      // Reusing it avoids creating and then shutting down another renderer.
+      const { targetInfos } = await send("Target.getTargets") as { targetInfos: Array<{ type: string; url: string; targetId: string }> };
+      const tab = targetInfos.find((t) => t.type === "page" && t.url === "about:blank");
+      const { targetId } = tab ?? await send("Target.createTarget", { url: "about:blank" });
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }) as { sessionId: string };
-      await send("Page.enable", {}, sessionId);
-      await send("Runtime.enable", {}, sessionId);
       const evalPage = async (expression: string) => {
         const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId) as {
           exceptionDetails?: { text?: string; exception?: { description?: string } };
@@ -96,21 +142,37 @@ export async function withGame(url: string, run: (evalPage: (expression: string)
         return r.result?.value;
       };
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
-      await send("Page.navigate", { url }, sessionId);
+      const navigation = await send("Page.navigate", { url }, sessionId);
+      if (navigation.errorText) throw new Error("Chrome could not open the game page");
+      // A reused or newly opened tab can be in the background. In that state
+      // activeElement can change without the focus events used by the menus.
+      await send("Page.bringToFront", {}, sessionId);
       // G.current() is set before the scene finishes drawing, so wait for the title menu itself.
-      await waitFor(async () => /CONTINUE|NEW GAME|つづきから|はじめから/.test(String(await evalPage("(document.body && document.body.innerText) || ''"))), 10000, "the title screen");
+      await waitFor(async () => Boolean(await evalPage("document.hasFocus() && /CONTINUE|NEW GAME|つづきから|はじめから/.test(document.body?.innerText || '')")), 10000, "the focused title screen");
       await run(evalPage);
+    } catch (error) {
+      failures.push(error);
     } finally {
-      // Let Chrome release its profile locks before removing the directory on Windows.
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id: ++nextId, method: "Browser.close" }));
-      ws.close();
-      await Promise.race([closed, delay(2000, undefined, { ref: false })]);
+      // A shorter screen wait may still have a longer CDP command in flight.
+      disconnected();
+      try {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ id: ++nextId, method: "Browser.close" }));
+          await Promise.race([closed, delay(process.platform === "win32" ? 5000 : 2000, undefined, { ref: false })]);
+        }
+      } finally { ws.close(); }
     }
-  } finally {
+  } catch (error) { failures.push(error); }
+  try {
     if (chrome.pid && chrome.exitCode === null && chrome.signalCode === null) {
       chrome.kill("SIGKILL");
-      await Promise.race([closed, delay(2000, undefined, { ref: false })]);
+      await bounded(closed, 5000, "the test browser to exit");
     }
-    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  }
+  } catch (error) { failures.push(error); }
+  try {
+    if (process.platform === "win32") await retryProfileRemoval(() => rm(profile, { recursive: true, force: true }));
+    else await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) { failures.push(error); }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, failures.map(String).join("\n"));
 }

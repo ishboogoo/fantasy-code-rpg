@@ -985,9 +985,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       res.end(data);
     };
     // The game's own files: the browser keeps them and asks each time whether they changed, so an update still shows at once.
-    const sendFile = (file: string, packed = false) => {
+    const sendFile = (file: string, packed = false, info?: import("node:fs").Stats) => {
       const storage = packed ? file + ".gz" : file;
-      const st = statSync(storage), ext = extname(file);
+      const st = info ?? statSync(storage), ext = extname(file);
       // Only public game scripts and styles. Never compress project data or the keyed page.
       const compressible = (packed || st.size >= 4096) && [".css", ".js", ".cjs"].includes(ext);
       if (compressible) res.setHeader("vary", "Accept-Encoding");
@@ -1027,8 +1027,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         const folder = fonts ? FONTS : WEB;
         const file = normalize(join(folder, url.pathname.slice(fonts ? "/web/fonts/".length : "/web/".length)));
         if (file.startsWith(folder + sep) && !file.endsWith(".gz")) {
-          if (existsSync(file) && statSync(file).isFile()) return sendFile(file);
-          if (/\.(js|css)$/.test(file) && existsSync(file + ".gz")) return sendFile(file, true);
+          const plain = statSync(file, { throwIfNoEntry: false });
+          if (plain?.isFile()) return sendFile(file, false, plain);
+          if (/\.(js|css)$/.test(file)) {
+            const packed = statSync(file + ".gz", { throwIfNoEntry: false });
+            if (packed?.isFile()) return sendFile(file, true, packed);
+          }
         }
         return send(404, "text/plain", "Not found");
       }
@@ -1076,6 +1080,12 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return send(200, TYPES[".jpg"], readFileSync(file));
       }
       if (url.pathname === "/api/pane" && req.method === "GET") return send(200, "application/json", JSON.stringify({ installed: paneInstalled() }));
+      // Closing the desktop app only needs the live job and project lock, not a world snapshot or Git checks.
+      if (url.pathname === "/api/busy") {
+        if (req.method !== "GET") return send(405, "application/json", '{"ok":false}');
+        const busy = fighting !== null || sparring || activeBattle(store.root) !== null;
+        return send(200, "application/json", JSON.stringify({ busy }));
+      }
       if (url.pathname === "/api/state") {
         const w = store.load();
         const queue = url.searchParams.has("queue") ? await questQueue(w, store, !!fighting || sparring) : undefined;

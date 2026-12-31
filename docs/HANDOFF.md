@@ -4,6 +4,8 @@ Public notes for people and coding agents. Start with [the working agreement](CO
 
 ## Start or resume on any device
 
+Follow the [shared development guide](SHARED_DEVELOPMENT.md) to check a revision from Windows or Linux. The [branch inventory](BRANCHES.md) explains how earlier drafts relate to current work. While [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164) is open, use its verified head for the combined 0.5.1 preview. Return to main after it lands.
+
 Use the shared GitHub repository as the source of truth. For new work, fetch `origin/main` and branch from it in a fresh worktree. For unfinished work, find its open PR first. Use the same branch and compare the full commit ID with the latest handoff. A published package can lag behind both.
 
 ```sh
@@ -25,6 +27,12 @@ Before switching devices or agents, leave an authorized, reviewed commit on the 
 - A version change on `main` can publish immediately. Review the current [release notes](../CHANGELOG.md#050) and [offline artwork instructions](OFFLINE_ART.md) before preparing a release. Earlier release drafts predate the combined changes.
 
 Start with [CONTRIBUTING.md](../CONTRIBUTING.md), [docs/MAINTAINING.md](MAINTAINING.md), [ROADMAP.md](../ROADMAP.md) and [docs/DECISIONS.md](DECISIONS.md). How releases work: [docs/RELEASING.md](RELEASING.md).
+
+## First adventure checks
+
+For the tutorial and project library, follow [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164) while it is under review. After it lands, use current main. The published 0.5.0 build predates these changes. Check the [roadmap](../ROADMAP.md) and [desktop guide](../desktop/README.md) before continuing. Run the normal checks, then play a fresh practice guild in both languages. Try the level questions, switch levels with an unsent quest, return from Party to the second quest, and verify that answering a goal leaves the work pending until Keep. Test the archive on throwaway folders, including a nested project with unrelated staged files. Check provider failure recovery with fixtures only.
+
+Keep the 30-second Windows shutdown check intact. Record CPU load, time to hide, process exit and child cleanup for both practice and launcher closes. Repeat on an idle PC and in the packaged app before release. See [#161](https://github.com/ishboogoo/fantasy-code-rpg/issues/161) and the [first quest playtest](https://github.com/ishboogoo/fantasy-code-rpg/issues/162).
 
 ## What landed on 2026-12-28 and 2026-12-29
 

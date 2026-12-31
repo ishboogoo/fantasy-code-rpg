@@ -57,6 +57,52 @@ test('a project with filters of its own is left to the player\'s Git tool, and n
   assert.equal(git(dir, 'rev-list', '--count', 'HEAD'), '1');
 });
 
+test('an empty new project gets its own first save point', async () => {
+  const dir = temp();
+  await startSavePoints(dir, safe);
+  assert.equal(await savePoints(dir, safe), 'ready');
+  assert.equal(git(dir, 'ls-tree', '-r', '--name-only', 'HEAD'), '');
+});
+
+test('a staged version survives separate edits to the same file, even a return to the original', async () => {
+  const dir = temp(), file = path.join(dir, 'note.txt');
+  fs.writeFileSync(file, 'original');
+  await startSavePoints(dir, safe);
+  fs.writeFileSync(file, 'staged version');
+  git(dir, 'add', 'note.txt');
+  for (const later of ['another draft', 'original']) {
+    fs.writeFileSync(file, later);
+    await assert.rejects(makeSavePoint(dir, safe), { code: 'MIXED_EDITS' });
+    assert.equal(git(dir, 'show', ':note.txt'), 'staged version');
+    assert.equal(fs.readFileSync(file, 'utf8'), later);
+    assert.equal(git(dir, 'rev-list', '--count', 'HEAD'), '1');
+  }
+});
+
+test('saving one project leaves staged sibling changes and excluded files out of the commit', async () => {
+  const dir = temp(), shop = path.join(dir, 'apps', 'shop'), account = path.join(dir, 'apps', 'account');
+  fs.mkdirSync(shop, { recursive: true });
+  fs.mkdirSync(account, { recursive: true });
+  fs.writeFileSync(path.join(account, 'a.txt'), 'original');
+  fs.writeFileSync(path.join(shop, 'old.txt'), 'remove me');
+  await startSavePoints(dir, safe);
+  fs.writeFileSync(path.join(account, 'a.txt'), 'staged only');
+  fs.writeFileSync(path.join(shop, '.env'), 'private example');
+  git(dir, 'add', '-f', 'apps/account/a.txt', 'apps/shop/.env');
+  fs.writeFileSync(path.join(account, 'a.txt'), 'later work');
+  fs.unlinkSync(path.join(shop, 'old.txt'));
+  fs.writeFileSync(path.join(shop, 'new.txt'), 'approved');
+  await makeSavePoint(shop, safe);
+  assert.equal(git(dir, 'diff', 'HEAD~', 'HEAD', '--name-only'), 'apps/shop/new.txt\napps/shop/old.txt');
+  assert.equal(git(dir, 'diff', '--cached', '--name-only'), 'apps/account/a.txt\napps/shop/.env');
+  assert.equal(git(dir, 'show', ':apps/account/a.txt'), 'staged only');
+  assert.equal(fs.readFileSync(path.join(account, 'a.txt'), 'utf8'), 'later work');
+  // Also preserve the index when there is nothing in the chosen folder to save.
+  await makeSavePoint(shop, safe);
+  assert.equal(git(dir, 'diff', 'HEAD~', 'HEAD', '--name-only'), '');
+  assert.equal(git(dir, 'diff', '--cached', '--name-only'), 'apps/account/a.txt\napps/shop/.env');
+});
+
 test('turning on save points saves the files, leaves out passwords, and changes nothing the player has', async () => {
   const dir = temp();
   fs.writeFileSync(path.join(dir, 'app.js'), 'x');

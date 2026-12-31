@@ -1334,7 +1334,7 @@ async function play(): Promise<void> {
     );
     w.enemies.push(...practiceEnemies());
     w.practice = true;
-    w.settings = { playStyle: "tactician", knowledge: "adventurer", checkpoints: true };
+    w.settings = { playStyle: "tactician", knowledge: "beginner", checkpoints: true };
     w.overdrive = 40;
     s.save(w);
     seedDemoRaids(dir);

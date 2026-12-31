@@ -163,7 +163,9 @@ In the **Quest Queue**, select a quest and open **Chronicle**. Choose the reques
 
 Open **Settings → Art pack → Choose file**, select the pack and choose **Yes, install**. To switch back, choose **Yes, remove**. Restart the game after either change. Projects sharing a game settings folder share the artwork too.
 
-**New to the guild?** Pick **Beginner** on a fresh title screen or choose **Beginner** or **Apprentice** in Settings. Select **Help** in a room for the next step. To practise, add practice heroes in Guild Setup. If you already have real AI helpers, they stay connected. Check which hero you pick.
+**New to the guild?** In this source version, start **Practice guild → New game** to meet Mira. Use a nickname for this visit or stay Captain. Choose a level directly or try three optional questions. **Guide** lets you replay the steps or change the detail while you work. In town, press **Q** or choose the hint. Review the team and goals before starting. In the Vault, **Yes** answers one question. **Keep** is a separate decision. Changing the level never disconnects real AI helpers.
+
+**Starting your own project?** On desktop, choose **New project** and review the full folder path. **Guild archive** lets you search, pin, archive, restore or locate a moved project. Removing a shortcut leaves the files in place. In the terminal, open your project's folder and run `fcrpg play`. To use battle copies inside a larger repository, first commit a file in the selected folder. Check GitHub sharing separately before sending anything.
 
 At the Counter, choose **Yes, talk it over** to explore an idea at the Round Table or **No, I’m ready** to write a request. Read the goals and check the cost before you start. A hero asking to change files still needs your permission when the rules require it. You decide what to keep in the Vault.
 

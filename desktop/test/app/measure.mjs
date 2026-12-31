@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { App, descendants, listProcesses, until, wait } from "./drive.mjs";
+import { App, descendants, listProcesses, until, wait, waitForChecks } from "./drive.mjs";
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const MB = (bytes) => +(bytes / 1048576).toFixed(1);
@@ -34,7 +34,7 @@ export async function measure(command, args = [], { runs = 5, env = {}, port = 9
     const home = await app.home();
     await until("the first screen", () => home.eval("document.fonts.status === 'loaded' && document.getElementById('vista').complete && document.getElementById('play-title').textContent !== '' && document.getElementById('vista').naturalWidth > 0"), 60_000);
     const start = Date.now() - t0;
-    await until("the checks", () => home.eval("!!document.querySelector('#need-claude:not([data-is=wait])')"));
+    await waitForChecks(home);
     await wait(4000);
     const run = { startMs: start, idleMB: await memory(app.child.pid) };
     const t1 = Date.now();

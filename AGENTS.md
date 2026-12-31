@@ -2,6 +2,8 @@
 
 ## Start here
 
+- For a device or agent change, follow [the shared development guide](docs/SHARED_DEVELOPMENT.md). Check the assigned PR and full commit before editing. Use current GitHub main for new work.
+
 - Read [the working agreement](docs/COOPERATION.md) and check the [task card](docs/TASK_CARD.md) for scope, evidence and which agent reviews next. Keep private coordination outside the source tree.
 
 - Check `git status --short --branch` and `git worktree list`. Work in the task's own worktree and preserve changes in other checkouts. Verify the current branch and base before editing.

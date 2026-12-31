@@ -18,7 +18,8 @@ test('every word is there in English and Japanese, with the same blanks, and eve
     assert.ok(pair[0] && pair[1], key);
     assert.deepEqual(blanks(pair[0]), blanks(pair[1]), key);
   }
-  const used = [...(read('src', 'main.js') + read('src', 'shell', 'shell.js')).matchAll(/\b(?:t|tell)\('(\w+)'(?:, '(\w+)')?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
+  const script = read('src', 'main.js') + read('src', 'shell', 'shell.js') + read('src', 'shell', 'archive.js');
+  const used = [...script.matchAll(/\b(?:t|tell)\('(\w+)'(?:, '(\w+)')?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
   assert.ok(used.length > 30);
   for (const key of used) assert.ok(WORDS[key], key);
   assert.equal(say('ja', 'version', { v: '1.2.3' }), 'バージョン 1.2.3');
@@ -33,6 +34,23 @@ test('keeps a steady port, and steps aside when it is taken', async () => {
   assert.equal(await pickPort([1, 2, 3], async () => true), 1);
   assert.equal(await pickPort([1, 2, 3], async (p) => p === 3), 3);
   assert.equal(await pickPort([1], async () => false), 0);
+});
+
+test('a locked window-size preference cannot interrupt close or mask project errors', () => {
+  const file = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fcrpg-size-')), 'settings.json');
+  const s = new Settings(file);
+  s.remember('project');
+  s.rememberSize([900, 600]);
+  let writes = 0;
+  s.set = () => { writes++; throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+  s.rememberSize([900, 600]);
+  assert.equal(writes, 0);
+  s.rememberSize([1100, 740]);
+  assert.equal(writes, 1);
+  assert.throws(() => s.forget('project'), { code: 'EBUSY' });
+  assert.deepEqual(new Settings(file).data, s.data);
+  assert.deepEqual(s.data.size, [900, 600]);
+  assert.deepEqual(s.data.recent, ['project']);
 });
 
 test('settings survive a damaged file and keep the newest projects first', () => {

@@ -51,7 +51,7 @@
     }
     function run(cmd, extra, then, agreed) {
       if (busy || !alive) return;
-      if (guided && !agreed && !extra.looked && (cmd === 'homeMake' || cmd === 'homeSend')) {
+      if ((guided || G.guided()) && !agreed && !extra.looked && (cmd === 'homeMake' || cmd === 'homeSend')) {
         var making = cmd === 'homeMake';
         G.askFirst(making ? t('firstSteps.make', { name: extra.name }) : t('firstSteps.send'),
           t('firstSteps.history'), t('firstSteps.upload'), function () { run(cmd, extra, then, true); });
@@ -141,13 +141,13 @@
         body.appendChild(el('div', 'quiet', t('homeReady', { account: s.account })));
         menu([
           { label: t('homePrivate'), action: function () { run('homeMake', { name: name.value }, made); } }, stay,
-        ], guided ? { start: 1 } : {});
+        ], guided || G.state.askHome ? { start: 1 } : {});
         return;
       }
       say(t('homeStep.' + s.step));
       if (s.step === 'needs-sign-in') {
         body.appendChild(el('div', 'quiet', t('homeSignInHelp')));
-        menu([{ label: t('homeSignIn'), action: signIn }, stay], guided ? { start: 1 } : {});
+        menu([{ label: t('homeSignIn'), action: signIn }, stay], guided || G.state.askHome ? { start: 1 } : {});
         return;
       }
       if (COMMANDS[s.step]) {

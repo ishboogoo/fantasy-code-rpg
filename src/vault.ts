@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { runShell } from "./adapters/adapter.ts";
 import { gitNotYours, runGit } from "./git.ts";
 import { onBattlefield } from "./gate.ts";
-import { changes, combineInstance, discard, integrationState, keepVerified } from "./instance.ts";
+import { changes, combineInstance, discard, integrationState, instanceDir, keepVerified } from "./instance.ts";
 import { askBeforeMassLoss } from "./losses.ts";
 import { proofOf } from "./quests.ts";
 import { distinctConditionIds, prerequisiteContext } from "./queue.ts";
@@ -156,8 +156,8 @@ export async function recheckBattle(w: World, store: Store, id: string, cwd: str
   let passing: Set<string>;
   try {
     if (view.head !== inst.base) throw new Error(stale);
-    passing = await runChecks(q, inst.path, inst.base);
-    if (q.guard && (await runShell(q.guard, { cwd: inst.path, timeoutMs: 15 * 60_000 })).code !== 0)
+    passing = await runChecks(q, instanceDir(inst), inst.base);
+    if (q.guard && (await runShell(q.guard, { cwd: instanceDir(inst), timeoutMs: 15 * 60_000 })).code !== 0)
       throw new Error("The project safety check failed. Your original draft is still in the Vault.");
     if (await integrationState(cwd, inst) !== "current" || (await vaultView(w, id, cwd, other)).key !== key) throw new Error(stale);
     await prerequisiteContext(w, q, cwd);
@@ -185,7 +185,8 @@ export async function landDraft(w: World, id: string, cwd: string, other: boolea
   if (chosen) {
     if (chosen.savePoints.length && q.battlefield) {
       const files = (await changes(chosen)).files;
-      if (files.some(file => !onBattlefield(file, { globs: q.battlefield!, cwd: chosen.path }))) throw new Error(changed);
+      const dir = instanceDir(chosen);
+      if (files.some(file => !onBattlefield(file, { globs: q.battlefield!, cwd: dir }))) throw new Error(changed);
     }
     await askBeforeMassLoss(cwd, chosen, agreed);
   }

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runProcess, runShell } from "./adapters/adapter.ts";
 import { isTestFile } from "./check-ground.ts";
+import { instanceDir, projectFiles } from "./instance.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
 
 export interface OldCodeTry { check: string; tests: string[]; passesOnOldCode: boolean }
@@ -32,8 +33,10 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
   if (named.code !== 0) return [];
   const parts = named.stdout.split("\0").filter(Boolean);
   const changed = parts.filter((_, i) => i % 2).map((file, i) => ({ file, how: parts[i * 2]! }));
-  const tests = changed.filter((c) => c.how !== "D" && isTestFile(c.file)).map((c) => c.file);
-  if (!tests.length || tests.length > 200 || !changed.some((c) => !isTestFile(c.file) && !WORDS_ONLY.test(c.file))) return [];
+  if (inst.project && changed.some(c => !c.file.startsWith(inst.project + "/"))) return [];
+  const names = projectFiles(changed.map(c => c.file), inst.project);
+  const tests = changed.filter((c, i) => c.how !== "D" && isTestFile(names[i])).map((c) => c.file);
+  if (!tests.length || tests.length > 200 || !names.some(name => !isTestFile(name) && !WORDS_ONLY.test(name))) return [];
 
   const tries: OldCodeTry[] = [];
   const tidy = async () => { await git("reset", "-q", "--hard", "HEAD"); await git("clean", "-qfd"); };
@@ -56,8 +59,8 @@ export async function tryOnOldCode(enemy: Enemy, inst: InstanceInfo | undefined,
     const mixed = old.code === 0 ? await git("--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--", ...tests) : old;
     if (mixed.code !== 0) return [];
     for (const k of checks) {
-      const r = await runShell(k.check!, { cwd: inst.path, timeoutMs: minutes * 60_000, env: { ...process.env, FCRPG_BASE: inst.base } });
-      if (!r.timedOut) tries.push({ check: k.check!, tests, passesOnOldCode: r.code === 0 });
+      const r = await runShell(k.check!, { cwd: instanceDir(inst), timeoutMs: minutes * 60_000, env: { ...process.env, FCRPG_BASE: inst.base } });
+      if (!r.timedOut) tries.push({ check: k.check!, tests: projectFiles(tests, inst.project), passesOnOldCode: r.code === 0 });
     }
   } finally {
     // The branch never moved, so this brings back the battle's work and drops anything the check left behind.

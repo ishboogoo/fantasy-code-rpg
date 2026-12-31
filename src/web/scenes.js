@@ -16,7 +16,7 @@
     var tick = 0, alive = true, raf = 0;
     function frame() {
       if (!alive) return;
-      Title.paint(ctx, tick++);
+      if (!G.sceneEl.inert) Title.paint(ctx, tick++);
       raf = requestAnimationFrame(frame);
     }
     Title.paint(ctx, 0);
@@ -44,10 +44,11 @@
       G.cmd('settings', { language: next }).then(function () { G.go('title'); });
     });
     G.sceneEl.appendChild(lang);
+    G.addJourney(G.sceneEl, true);
 
     var w = G.win(396, 430, 360);
     w.classList.add('title-menu');
-    var hasGame = G.state.party.length > 0;
+    var hasGame = G.state.party.length > 0 && !G.needsWelcome();
     if (!hasGame && !G.guided()) {
       var simple = el('button', 'title-lang title-beginner', t('beginner'));
       simple.type = 'button';
@@ -58,7 +59,7 @@
       G.sceneEl.appendChild(simple);
     }
     var items = [
-      { label: t(hasGame ? 'continue' : 'newGame'), action: function () { G.go(G.state.askHome ? 'home' : 'town'); } },
+      { label: t(hasGame ? 'continue' : 'newGame'), action: G.enterGuild },
     ];
     items.push(
       { label: t('worldMap'), action: function () { G.go('worldmap', { from: 'title' }); } },
@@ -101,7 +102,7 @@
     var next = G.nextStep(), waits = G.waiting();
     var goNext = function () { savePos(); G.playSfx('confirm'); G.go(next.scene, next.params); };
     var nextBox = el('button', 'town-next win'); nextBox.type = 'button';
-    nextBox.appendChild(el('span', 'label', G.newGuild() ? t('firstStep', { n: next.n }) : t('nextStep')));
+    nextBox.appendChild(el('span', 'label', G.newGuild() && G.showSteps() ? t('firstStep', { n: next.n }) : t('nextStep')));
     nextBox.appendChild(el('span', 'next-text', next.text));
     nextBox.addEventListener('click', goNext);
     G.sceneEl.appendChild(nextBox);
@@ -281,6 +282,7 @@
     function loop(now) {
       if (!alive) return;
       var dt = (now - last) / 1000; last = now;
+      if (G.sceneEl.inert) { raf = requestAnimationFrame(loop); return; }
       if (talk.style.display !== 'block') Walk.tick(walk, dt, { left: keys.left, right: keys.right, up: keys.up, down: keys.down });
       if (walk.moving) G.playSfx('step');
       if (walk.enter) { var entered = walk.enter; walk.enter = null; enterBuilding(entered); return; }
@@ -474,7 +476,7 @@
       { label: t('send'), action: function () {
         var text = ta.value;
         if (!text.trim()) { ta.focus(); return; }
-        if (!guided) { send(text); return; }
+        if (!guided && !G.guided()) { send(text); return; }
         if (!sending) G.askFirst(t('basics.sendAsk'), t(G.state.practice ? 'basics.sendDemo' : 'basics.sendCost') +
           '\n\n' + text, t('basics.sendYes'), function () { send(text); });
       } },
@@ -1011,8 +1013,8 @@
       }).catch(function () { showPlan(q); });
     }
     items.push({ label: t('scoutPlan'), action: function () {
-      if (!guided) { plan(); return; }
-      G.askFirst(t('battleGuide.plan'), t('battleGuide.planCost'), t('battleGuide.yesPlan'), plan);
+      if (!guided && !G.guided()) { plan(); return; }
+      G.askFirst(t('battleGuide.plan'), t(G.simulatedTeam() ? 'battleGuide.planPractice' : 'battleGuide.planCost'), t('battleGuide.yesPlan'), plan);
     } });
     if (!q.approved) items.push({ label: t('approve'), action: function () { G.cmd('approve', { id: q.id, expectedPlan: q.planKey }).then(redraw).catch(function () {}); } });
     items.push({ label: t('depart'), disabled: !q.approved || q.questions.length > 0 || !!s.fighting, action: function () {
@@ -1031,10 +1033,11 @@
       if (synergy) { request.synergy = synergy; request.overdrive = false; }
       else if (tactic && tactic.select.value) request.tactic = tactic.select.value;
       function start() { G.cmd('battle', request).then(function () { G.go('battle'); }).catch(function () {}); }
-      if (!guided) { start(); return; }
-      var team = party.map(function (id) { return G.hero(id).name; }).join(', ') || t('recommended');
-      var detail = t('battleGuide.price', { team: team, gold: q.budget, mode: t(formation) });
-      if (formation === 'pincer') detail += ' ' + t('pincerHelp');
+      if (!guided && !G.guided()) { start(); return; }
+      var simulated = G.simulatedTeam(party);
+      var team = party.map(function (id) { return (G.hero(id) || {}).name || t('recommended'); }).join(', ') || t('recommended');
+      var detail = t(simulated ? 'battleGuide.practicePrice' : 'battleGuide.price', { team: team, gold: q.budget, mode: t(formation) });
+      if (formation === 'pincer' && !simulated) detail += ' ' + t('pincerHelp');
       if (formation === 'relay' && retry.checked) detail += ' ' + t('team.cost');
       if (request.tactic) detail += '\n\n' + tactic.select.selectedOptions[0].text + '\n' + G.tacticText(request.tactic).help;
       if (synergy) detail += '\n\n' + tactic.summary();
@@ -1338,6 +1341,9 @@
         w.appendChild(el('div', 'h1 gold', kept.confirmed ? t('cue.kept', { name: won ? won.name : kept.quest }) : t('cue.unfinished')));
         if (next) w.appendChild(el('div', 'label', t('cue.next', { name: next.name })));
         var choices = [{ label: t('vaultTitle'), action: function () { G.go('vault'); } }];
+        if (kept.confirmed && G.state.practice && G.showSteps()) {
+          choices.push({ label: G.lang() === 'ja' ? '自分のプロジェクトの始め方' : 'How to start my own project', action: G.projectLesson });
+        }
         if (next) choices.unshift({ label: t('cue.see'), action: function () { G.go('queue', { id: next.id }); } });
         choices.push({ label: t('toTown'), action: function () { G.go('town'); } });
         G.menu(w, choices);
@@ -1689,7 +1695,8 @@
       if (e.key === 'ArrowDown') { sel(cur + 1); return true; }
       if (e.key === 'ArrowUp') { sel(cur - 1); return true; }
       if ((e.key === 'Enter' || e.key === 'z' || e.key === 'Z') && rows.length) { G.go('card', { id: heroes[cur].id }); return true; }
-      if (e.key === 'Escape' || e.key === 'x' || e.key === 'X' || e.key === 's' || e.key === 'S') { back(); return true; }
+      if (e.key === 'Escape' || e.key === 'x' || e.key === 'X' ||
+          ((e.key === 's' || e.key === 'S') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)) { back(); return true; }
       return false;
     });
   };
@@ -1801,6 +1808,7 @@
       var line = el('div', 'settings-opts');
       options.forEach(function (o) {
         var b = el('button', '', o.label); b.type = 'button';
+        if (label === t('knowledge')) b.dataset.detailLevel = o.value;
         b.style.color = o.value === current ? '#f5efe0' : '#a8b8d8';
         b.setAttribute('aria-pressed', String(o.value === current));
         if (G.guided() && o.value === current) b.style.textDecoration = 'underline';
@@ -1823,7 +1831,7 @@
     row(t('trustProject'), yesNo(), trust.on ? 'on' : 'off',
       function (v) {
         function save() { G.cmd('trust', { on: v === 'on' }).then(function () { return G.refresh(); }).then(function () { G.go('settings', params); }); }
-        if (guided && !trust.on && v === 'on')
+        if ((guided || G.guided()) && !trust.on && v === 'on')
           G.askFirst(t('firstSteps.allowFiles'), t('trustHelp') + ' ' + trust.setup.join(', '), t('firstSteps.allow'), save);
         else save();
       },
@@ -2030,6 +2038,14 @@
   function statusLabel(st) {
     return t(st === 'ready' ? 'statusReady' : st === 'needs-login' ? 'statusLogin' : st === 'missing' ? 'statusMissing' : st === 'quota' ? 'statusQuota' : st === 'invalid-key' ? 'statusInvalid' : 'statusUnreachable');
   }
+  function setupStatus(p) {
+    if (p.kind === 'api') {
+      if (p.status === 'missing') return t('firstSteps.keyNeeded');
+      if (p.status !== 'ready') return t('statusCheckFailed', { reason: statusLabel(p.status) });
+      return t(p.keyChecked ? 'statusChecked' : 'firstSteps.keySaved');
+    }
+    return p.status === 'ready' ? t(p.signedIn ? 'statusSignedIn' : 'statusDetected') : statusLabel(p.status);
+  }
   function osKey(platform) {
     if (platform === 'win32' || /Win/i.test(navigator.platform)) return 'win32';
     if (platform === 'darwin' || /Mac/i.test(navigator.platform)) return 'darwin';
@@ -2051,6 +2067,7 @@
     var know = el('div', 'setup-know');
     ['beginner', 'apprentice', 'adventurer', 'veteran', 'hardcore'].forEach(function (lv) {
       var b = el('button', (G.state.knowledge || 'adventurer') === lv ? 'sel' : '', G.levelName(lv));
+      b.dataset.detailLevel = lv;
       b.type = 'button';
       b.addEventListener('click', function () {
         G.cmd('knowledge', { level: lv }).then(function () { G.go('setup', params); });
@@ -2072,11 +2089,19 @@
       if (!(data.providers || []).length) left.appendChild(G.roomPainting('guild', G.state.party, 530));
       var os = osKey(data.platform);
       (data.providers || []).forEach(function (p) {
-        var card = el('div', 'pcard' + (p.status === 'ready' ? ' ready' : ''));
+        var found = p.status === 'ready' && !p.keyChecked && !p.signedIn;
+        var card = el('div', 'pcard' + (p.status === 'ready' && !found ? ' ready' : ''));
+        card.dataset.provider = p.id;
+        function showCheck(r) {
+          if (!left.isConnected) return;
+          G.toast(setupStatus(r.card));
+          G.go('setup', Object.assign({}, params, { checked: p.id }));
+        }
         var head = el('div'); head.style.cssText = 'display:flex;justify-content:space-between;gap:8px';
         head.appendChild(el('div', 'h1', p.label));
-        head.appendChild(el('div', 'st st-' + p.status, guided && p.kind === 'api' ? t(p.keyPresent ? 'firstSteps.keySaved' : 'firstSteps.keyNeeded') : statusLabel(p.status)));
+        head.appendChild(el('div', 'st st-' + (found ? 'found' : p.status), setupStatus(p)));
         card.appendChild(head);
+        if (p.kind === 'api' && p.keyPresent && p.status !== 'ready') card.appendChild(el('div', 'quiet', t('statusRetry')));
         var info = card;
         if (guided) {
           info = el('details');
@@ -2101,17 +2126,17 @@
           var save = el('button', 'tinybtn', t('saveKey')); save.type = 'button';
           save.addEventListener('click', function () {
             function saveAndTest() {
-              G.cmd('saveKey', { provider: p.id, key: key.value }).then(function (r) { key.value = ''; G.toast(r.message); G.go('setup', params); }).catch(function () {});
+              G.cmd('saveKey', { provider: p.id, key: key.value }).then(function (r) { key.value = ''; showCheck(r); }).catch(function () {});
             }
-            if (guided) G.askFirst(t('firstSteps.saveTest', { name: p.label }), t('firstSteps.api'), t('firstSteps.yesSave'), saveAndTest);
+            if (guided || G.guided()) G.askFirst(t('firstSteps.saveTest', { name: p.label }), t('firstSteps.api'), t('firstSteps.yesSave'), saveAndTest);
             else saveAndTest();
           });
           info.appendChild(save);
         }
         var test = el('button', 'tinybtn', t('testConn')); test.type = 'button'; test.style.marginTop = '6px';
         test.addEventListener('click', function () {
-          function check() { G.cmd('testProvider', { id: p.id }).then(function (r) { G.toast(r.message); G.go('setup', params); }).catch(function () {}); }
-          if (guided && p.kind === 'api') G.askFirst(t('firstSteps.test', { name: p.label }), t('firstSteps.testHelp'), t('firstSteps.yesTest'), check);
+          function check() { G.cmd('testProvider', { id: p.id }).then(showCheck).catch(function () {}); }
+          if ((guided || G.guided()) && p.kind === 'api') G.askFirst(t('firstSteps.test', { name: p.label }), t('firstSteps.testHelp'), t('firstSteps.yesTest'), check);
           else check();
         });
         info.appendChild(test);
@@ -2148,16 +2173,18 @@
           info.appendChild(pane);
         }
         left.appendChild(card);
+        if (p.id === params.checked) card.scrollIntoView({ block: 'nearest' });
       });
 
       var plan = data.starter || { heroes: [], notes: [], practice: true };
+      if ((data.providers || []).length) partyBox.appendChild(el('div', 'quiet', t('statusCheckHelp')));
       G.menu(acts, [
         { label: t('practiceMode'), action: function () {
           G.cmd('practiceParty').then(function (r) { G.toast(r.message); G.refresh().then(function () { G.go('town'); }); });
         } },
         { label: t('applyParty'), disabled: !!plan.practice, action: function () {
           function add() { G.cmd('applyStarter').then(function (r) { G.toast(r.message); G.refresh().then(function () { G.go('town'); }); }); }
-          if (guided) G.askFirst(t('firstSteps.real'), t('firstSteps.realCost'), t('firstSteps.add'), add);
+          if (guided || G.guided()) G.askFirst(t('firstSteps.real'), t('firstSteps.realCost'), t('firstSteps.add'), add);
           else add();
         } },
         { label: t('back'), action: function () { G.go(params.from === 'tavern' ? 'tavern' : params.from === 'settings' ? 'settings' : params.from === 'town' ? 'town' : 'title'); } },
