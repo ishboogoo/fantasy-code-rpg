@@ -1319,6 +1319,9 @@ async function play(): Promise<void> {
       writeFileSync(join(dir, "src", "session.ts"), "import { login } from './login.ts';\nexport const s = login;\n");
       writeFileSync(join(dir, "test", "login.test.ts"), "import { login } from '../src/login.ts';\nif (!login({ email: 'a' })) throw new Error('fail');\n");
       g("add", "-A"); g("commit", "-q", "-m", "Demo project");
+      // Warm the existing settings cache while the practice world and page load.
+      // The first state request still checks trust and retries a failed lookup.
+      void gitSetup(dir).catch(() => {});
     } catch { /* no git: the demo runs in place */ }
     const s = new Store(dir);
     s.init();
