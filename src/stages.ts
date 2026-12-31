@@ -4,6 +4,7 @@
 // Every hero here works with read-only permissions, whatever their rank,
 // so these stages are safe to run automatically.
 
+import { dirname } from "node:path";
 import { automaticRoster } from "./roster.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { classify } from "./gate.ts";
@@ -76,7 +77,8 @@ export function pickHelper(world: World, prefer: Character["job"][], exclude: Se
 
 /** Put one question to a hero, read-only, and pay for it. */
 export async function ask(world: World, c: Character, prompt: string, cwd: string, store: Store, maxTurns = 8, folder = cwd): Promise<{ text: string; costGold: number }> {
-  const stranger = guildNotYours(cwd) ?? await gitNotYours(cwd);
+  // The guild has to be the player's, wherever the hero sits.
+  const stranger = guildNotYours(dirname(store.root)) ?? guildNotYours(cwd) ?? await gitNotYours(cwd);
   if (stranger) throw new Error(stranger);
   const r = await ADAPTERS[c.adapter].run({ character: c, prompt: briefing([prompt], []), cwd: folder, permissions: READ_ONLY, maxTurns, goldLimit: 0.25, home: store.root, desk: true });
   spend(world, c, r.costGold, r.costMp);
