@@ -11,6 +11,8 @@ English | [日本語](README.ja.md)
 
 ![Fantasy Code RPG title screen: a mythical 16-bit vista, sculpted logo, and start menu](docs/screenshots/title-screen.png)
 
+**Try the 0.5.0 alpha.** Choose **Practice guild** in the [Windows app](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0) (unsigned), or run `npx fantasy-code-rpg@0.5.0 play --demo` with Node.js 22.18+. Practice uses simulated heroes and a sample project. No AI account is needed. [Try a first quest](https://github.com/ishboogoo/fantasy-code-rpg/issues/162) or [ask a question](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/q-a).
+
 The game is *Fantasy Code RPG*. Its command is `fcrpg`.
 
 ## See the guild
@@ -121,11 +123,9 @@ Node runs the TypeScript sources directly. `npm run build` compiles the publishe
 
 Play a quest, walk the town, and tell us what felt right and what felt off.
 
-- **Try it.** Run `npx fantasy-code-rpg play --demo`, then try a real project when you are ready.
-- **Share feedback.** Open a [GitHub issue](https://github.com/ishboogoo/fantasy-code-rpg/issues) or start a [Discussion](https://github.com/ishboogoo/fantasy-code-rpg/discussions). Screenshots, battle stories, and "this confused me" notes are all useful. Tag posts with **#fcrpg**.
-- **Share a hero or an enemy.** Forge art in the Art Forge, export the share code, and post it so someone else can recruit it.
-- **Send a pull request.** Read [CONTRIBUTING.md](CONTRIBUTING.md). First-timers can pick a [good first issue](https://github.com/ishboogoo/fantasy-code-rpg/contribute). Small PRs, one monster per battle.
-- **Wanted most.** Codex and Gemini CLI testers, pixel artists, chiptune composers, and players who will say how the five knowledge levels feel in a real fight.
+- [Share one moment](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=playtest.yml), [report a bug](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=bug.yml) or [discuss an idea](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/ideas).
+- [Describe a sound](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=sound.yml), [design a monster or hero](https://github.com/ishboogoo/fantasy-code-rpg/issues/14) or [pick a contribution](CONTRIBUTING.md). A sentence or sketch is enough to start.
+- GitHub posts are public. Leave out game URLs, logs, private projects and account details. [Report security problems privately](SECURITY.md).
 
 Design plan: **[docs/DESIGN_PLAN.md](docs/DESIGN_PLAN.md)** · Decisions: **[docs/DECISIONS.md](docs/DECISIONS.md)** · Full rules: **[docs/WORLD.md](docs/WORLD.md)** · How it is built: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** · Art guide: **[docs/ART_GUIDE.md](docs/ART_GUIDE.md)** · Roadmap: **[ROADMAP.md](ROADMAP.md)**
 

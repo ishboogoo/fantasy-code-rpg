@@ -17,9 +17,9 @@ For a PR from this repository, replace `BRANCH` with its actual head branch. Che
 
 Before switching devices or agents, leave an authorized, reviewed commit on the shared branch and update the PR with the goal, tip, tests, remaining decisions and next writer. One writer at a time per branch. If work must stay local, mark it as pending and use the private handoff in the [working agreement](COOPERATION.md). Uncommitted files, stashes, installed tools, credentials, saves and chat history do not travel with Git.
 
-## Release preparation · 2026-12-30
+## Public alpha · 2026-12-30
 
-- This branch prepares [0.5.0](../CHANGELOG.md#050) for guilds upgrading from 0.4.0. Check the [latest published release](https://github.com/ishboogoo/fantasy-code-rpg/releases/latest) separately. Check [main](https://github.com/ishboogoo/fantasy-code-rpg/commits/main) and [open PRs](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before taking a task.
+- [#160](https://github.com/ishboogoo/fantasy-code-rpg/pull/160) shipped [0.5.0](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0) at `6861299bb62ee39e9301b6fad9fb85c390278c20`. Use the tag to reproduce the alpha, including [upgrade notes](../CHANGELOG.md#050). Start fixes from current main. Check the [patch priorities](../ROADMAP.md#patch-priorities-for-051) and [open PRs](https://github.com/ishboogoo/fantasy-code-rpg/pulls) before taking a task. Earlier draft releases and combined branches predate this baseline.
 - [#154](https://github.com/ishboogoo/fantasy-code-rpg/pull/154) added Windows fixes and cross-agent contribution guidance. [#158](https://github.com/ishboogoo/fantasy-code-rpg/pull/158) integrated the guild pane, Tavern, War Room, queue, Vault, portable Chronicle, guided play, artwork and battle cues. The separate draft stages are already included.
 - [#159](https://github.com/ishboogoo/fantasy-code-rpg/pull/159) updates the desktop packaging tools. Use the exact Node version from `desktop/package.json` for desktop builds. See [desktop checks](../desktop/README.md#working-on-it).
 - A version change on `main` can publish immediately. Review the current [release notes](../CHANGELOG.md#050) and [offline artwork instructions](OFFLINE_ART.md) before preparing a release. Earlier release drafts predate the combined changes.

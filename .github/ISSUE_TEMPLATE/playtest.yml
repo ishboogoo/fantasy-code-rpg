@@ -1,0 +1,36 @@
+name: "Alpha playtest / アルファ版の感想"
+description: "Share one moment that felt clear or confusing. / 分かりやすかったことや迷ったことを一つ教えてください。"
+title: "[Playtest] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This post is public.** Leave out local game links, personal details, project files, keys, logs and screenshots.
+        If you suspect a security problem, [report it privately](https://github.com/ishboogoo/fantasy-code-rpg/security/policy) instead.
+
+        **投稿は公開されます。** ゲームのURL、個人情報、プロジェクトのファイル、認証キー、ログ、スクリーンショットは載せないでください。
+        セキュリティ上の問題が疑われる場合は、[非公開で報告してください](https://github.com/ishboogoo/fantasy-code-rpg/security/policy)。
+  - type: textarea
+    id: moment
+    attributes:
+      label: What stood out? / 印象に残ったことは何ですか？
+      description: One sentence in English or Japanese is enough. / 日本語か英語で一言だけでも大丈夫です。
+      placeholder: |
+        In the Vault, I knew which goal still needed my answer.
+        宝物庫で、どの目標にまだ回答が必要か分かりました。
+    validations:
+      required: true
+  - type: dropdown
+    id: next-step
+    attributes:
+      label: Did you know what to do next? / 次に何をすればよいか分かりましたか？
+      options:
+        - Yes / はい
+        - No / いいえ
+        - I was unsure / 迷いました
+  - type: input
+    id: setup
+    attributes:
+      label: How did you play? / どの環境で遊びましたか？
+      description: Include what you know. / 分かる範囲で大丈夫です。
+      placeholder: "0.5.0, Windows app, English, Beginner / 0.5.0、Windows アプリ、日本語、ビギナー"

@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         In Fantasy Code RPG every task is an enemy: a Slime is a typo, a Goblin a small bug, a Lich a flaky test.
-        A great monster *feels* like the task it stands for. Read [docs/ART_GUIDE.md](../blob/main/docs/ART_GUIDE.md) for the palette, sizes and rules.
+        A great monster *feels* like the task it stands for. Read the [art guide](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/docs/ART_GUIDE.md) for the palette, sizes and rules.
   - type: input
     id: name
     attributes: { label: "Monster name", placeholder: "e.g. Hydra, Nurikabe, Ouroboros" }

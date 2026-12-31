@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Report a security problem privately / セキュリティ上の問題を非公開で報告"
+    url: https://github.com/ishboogoo/fantasy-code-rpg/security/advisories/new
+    about: "For permission, privacy, self-review or spending risks. / 権限、情報漏えい、自己採点、予算制限の問題はこちらへ。"
+  - name: "Ask a question / 質問する"
+    url: https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/q-a
+    about: "Get help with setup or play. / 設定や遊び方の相談はこちらへ。"
+  - name: "Discuss an idea / アイデアを相談する"
+    url: https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/ideas
+    about: "Talk through a rough idea before proposing a task. / まだ具体化していない案も相談できます。"

@@ -4,7 +4,7 @@ A writer can leave halfway through a change. A different person or agent should 
 
 ## Pick a task and a role
 
-- Start with [the quest board](GUILD_BOARD.md). Anyone can suggest a moment, a drawing, a sound in words or a test case. Use the existing [Quest form](../.github/ISSUE_TEMPLATE/quest.yml) for an agreed feature proposal. Keep possible security issues [private](../SECURITY.md).
+- Start with [the quest board](GUILD_BOARD.md). Anyone can suggest a moment, a drawing, a sound in words or a test case. Use the existing [Quest form](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=quest.yml) for an agreed feature proposal. Keep possible security issues [private](../SECURITY.md).
 - A maintainer accepts a scope and assigns a writer. Record the task ID, base commit, owned paths and the next handoff in the issue or a private copy of the [task card](TASK_CARD.md). A suggestion, a reaction or a draft never grants write access.
 - Claude, Codex, Grok and people can all plan, implement or review. Choose roles by capability. A chat-only participant can review a redacted diff or propose examples. A coding agent can work on a branch. A different reviewer checks the result. These roles say nothing about which providers run inside the game.
 - For parallel work, separate responsibilities by path and by interface. One writer owns the shared contract. Agree on an example input, output and failure before splitting. If two branches need the same function or translation keys, order them. If working offline, reconcile changes before starting a second writer on a claim.

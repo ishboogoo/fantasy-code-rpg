@@ -4,7 +4,7 @@ labels: ["game-design"]
 body:
   - type: textarea
     id: idea
-    attributes: { label: The mechanic, in game terms }
+    attributes: { label: "The mechanic, in game terms" }
     validations: { required: true }
   - type: textarea
     id: reality
@@ -14,5 +14,5 @@ body:
     validations: { required: true }
   - type: textarea
     id: exploit
-    attributes: { label: How could an agent or player game it? How do we prevent that? }
+    attributes: { label: "How could an agent or player game it? How do we prevent that?" }
     validations: { required: true }
