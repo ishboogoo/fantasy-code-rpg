@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
+import { loadConsent, rememberAlways } from "../src/forge/online-store.ts";
 import { timeScreen } from "../scripts/speed.ts";
 import { findChrome, skipBrowser, waitFor, withGame } from "./support/browser.ts";
 
@@ -193,6 +194,26 @@ test("a saved Cloudflare account can be replaced or removed, and consent gives t
     globalThis.fetch = real;
     server.close();
   }
+});
+
+test("an always answer for a painter can be taken back in Settings, one service at a time", { skip: skipBrowser }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-always-"));
+  const store = new Store(dir);
+  store.init();
+  rememberAlways(store.root, "cloudflare"); rememberAlways(store.root, "horde");
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const there = (id: string) => evalPage(`Boolean(document.getElementById('forge-ask-${id}'))`);
+      await evalPage("G.cmd('freePrefs', { online: true, horde: true }).then(() => G.go('settings', { from: 'town', painters: true }))");
+      await waitFor(async () => await there("horde") === true && await there("cloudflare") === true, 8000, "both buttons, also for a service that is off");
+      await evalPage("document.getElementById('forge-ask-horde').click()");
+      await waitFor(async () => await there("horde") === false, 8000, "the horde button to go");
+      assert.equal(await there("cloudflare"), true, "the other answer stays");
+      assert.deepEqual(loadConsent(store.root).always, { cloudflare: true });
+      assert.equal(await evalPage("G.state.forgeOnline.horde"), true, "the painter itself stays on");
+    });
+  } finally { server.close(); }
 });
 
 test("the browser screens draw the title, town, party, battle and world map", { skip: skipBrowser }, async () => {

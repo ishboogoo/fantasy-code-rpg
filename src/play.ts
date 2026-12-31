@@ -63,7 +63,7 @@ import {
   type CustomArt, type ForgePreview,
 } from "./forge/index.ts";
 import { CLOUDFLARE_KEY, cloudflareKeys, FREE_NAMES, localFreeList, paintFree, type ConsentAsk, type ConsentChoice, type FreeResult } from "./forge/free.ts";
-import { cloudflareUsedToday, loadConsent, loadPrefs, savePrefs } from "./forge/online-store.ts";
+import { cloudflareUsedToday, forgetAlways, loadConsent, loadPrefs, savePrefs } from "./forge/online-store.ts";
 import { artGuide, artHelper } from "./forge/guide.ts";
 import { refillMp } from "./economy.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
@@ -865,6 +865,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (b.cloudflare === true || b.cloudflare === false) patch.cloudflare = b.cloudflare;
         if (b.horde === true || b.horde === false) patch.horde = b.horde;
         if (b.cloudflareCap !== undefined) patch.cloudflareCap = Number(b.cloudflareCap);
+        if (b.askAgain === "cloudflare" || b.askAgain === "horde") forgetAlways(store.root, b.askAgain);
         const prefs = savePrefs(store.root, patch, packed.cloudflareDailyCapMax);
         return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday() } };
       }
