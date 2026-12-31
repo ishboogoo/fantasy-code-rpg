@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runShell } from "./adapters/adapter.ts";
-import { runGit } from "./git.ts";
+import { gitTrusted, runGit } from "./git.ts";
 import type { Enemy, InstanceInfo } from "./types.ts";
 import { changes } from "./instance.ts";
 
@@ -87,7 +87,9 @@ export async function libraScout(enemy: Enemy, cwd: string, inst?: InstanceInfo)
   }
   let typecheck = "skip";
   let tscCode = 0;
-  if (existsSync(join(cwd, "tsconfig.json"))) {
+  // The type check is the project's own program and no quest asked for it, so it waits for a project you trust.
+  const typed = existsSync(join(cwd, "tsconfig.json")), waits = typed && !gitTrusted(cwd);
+  if (typed && !waits) {
     const tsc = await runShell("npx --no-install tsc --noEmit --pretty false", { cwd, timeoutMs: 60_000 });
     tscCode = tsc.code ?? 1;
     typecheck = tscCode === 0 ? "ok" : `fail:${tscCode}`;
@@ -97,7 +99,7 @@ export async function libraScout(enemy: Enemy, cwd: string, inst?: InstanceInfo)
   const detail = [
     stats.stat || `${stats.files.length} file(s)`,
     results.length ? `checks ${results.join(" ")}` : "no command checks",
-    `typecheck ${typecheck}`,
+    waits ? "typecheck skipped until you trust this project (Settings, Trust this project)" : `typecheck ${typecheck}`,
   ].join(" · ");
   return { predict, checks: results.join(",") || "none", typecheck, loc: stats.loc, code: failed ? 1 : tscCode, detail };
 }

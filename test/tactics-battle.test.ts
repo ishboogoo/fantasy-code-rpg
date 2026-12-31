@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -8,6 +8,8 @@ import { passCheck } from "./support/checks.ts";
 import { Store } from "../src/store.ts";
 import { battle } from "../src/battle.ts";
 import { CheckpointBook } from "../src/commands.ts";
+import { libraScout } from "../src/tactics.ts";
+import { setTrust } from "../src/trust.ts";
 import type { Character, Enemy } from "../src/types.ts";
 
 process.env.FCRPG_INSTANCES = mkdtempSync(join(tmpdir(), "sp-tac-inst-"));
@@ -88,4 +90,19 @@ test("phoenix rollback helper rewinds a worktree save point", async () => {
   await rollback(inst, first);
   assert.equal(readFileSync(join(inst.path, "a.txt"), "utf8"), "one\n");
   assert.deepEqual(inst.savePoints, [first]);
+});
+
+test("Foresight's type check waits until the player trusts the project", { skip: process.platform === "win32" }, async () => {
+  const dir = repo(), mark = join(mkdtempSync(join(tmpdir(), "sp-tac-mark-")), "ran"), bin = join(dir, "node_modules", ".bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(dir, "package.json"), "{}"); writeFileSync(join(dir, "tsconfig.json"), "{}");
+  writeFileSync(join(bin, "tsc"), `#!/bin/sh\necho ran > "${mark}"\n`); chmodSync(join(bin, "tsc"), 0o755);
+  const quest = { criteria: [{ id: "ok", description: "works", check: passCheck, met: false }] } as unknown as Enemy;
+  const first = await libraScout(quest, dir);
+  assert.equal(existsSync(mark), false);
+  assert.deepEqual([first.typecheck, first.predict], ["skip", "pass"], "the quest's own checks still count");
+  assert.match(first.detail, /until you trust this project/);
+  setTrust(dir, true);
+  assert.equal((await libraScout(quest, dir)).typecheck, "ok");
+  assert.equal(existsSync(mark), true);
 });
