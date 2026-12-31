@@ -4,6 +4,8 @@ Public notes for people and coding agents. Start with [the working agreement](CO
 
 ## Start or resume on any device
 
+Follow the [shared development guide](SHARED_DEVELOPMENT.md) to check a revision from Windows or Linux. The [branch inventory](BRANCHES.md) explains how earlier drafts relate to current work. While [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164) is open, use its verified head for the combined 0.5.1 preview. Return to main after it lands.
+
 Use the shared GitHub repository as the source of truth. For new work, fetch `origin/main` and branch from it in a fresh worktree. For unfinished work, find its open PR first. Use the same branch and compare the full commit ID with the latest handoff. A published package can lag behind both.
 
 ```sh
