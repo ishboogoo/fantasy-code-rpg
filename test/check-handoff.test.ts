@@ -29,7 +29,7 @@ test("the handoff matches live main or a pinned PR and leaves local edits alone"
     return pr();
   });
   assert.ok(result.includes(sha) && result.includes(tree));
-  await assert.rejects(checkHandoff(["164", other, other], dir, pr), /GitHub moved/);
+  await assert.rejects(checkHandoff(["164", other, other], dir, pr), /GitHub reported/);
   await assert.rejects(checkHandoff(["main"], dir, async () => ({ object: { type: "commit", sha: other } })), /Local HEAD/);
   await assert.rejects(checkHandoff(["164", sha, sha], dir, pr), /base changed/);
   const file = join(dir, "draft.txt");

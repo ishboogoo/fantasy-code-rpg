@@ -26,6 +26,8 @@ Compare the printed tree with the card. For main, run `node scripts/check-handof
 
 The optional check uses Node 22.18+ and reads public GitHub metadata for this repository. It does not sign in, update Git refs, change branches or upload local data. It checks the current commit and Git status, including untracked files. It stops on a stale card, local changes, an unavailable API, a closed PR, a fork or a different base branch. If you cannot reach GitHub, use the [private handoff procedure](COOPERATION.md) and mark the copy as unverified against GitHub. A match verifies a starting point only. Confirm the writer, scope, review status and allowed actions before editing.
 
+GitHub can briefly show the earlier commit after a push. If the check stops, wait and compare the live PR, the card and the fetched commit again. Do not switch to an older revision to make the check pass.
+
 ## Pass work to the next agent
 
 Use the PR description as the shared task card. Keep the exact tip and tree there because a file inside a commit cannot name its own commit. Include the base, purpose, owned paths, checks by platform, unresolved failures, dependencies, next reviewer and smallest next action. Record a new tip after each authorized push. A second agent should be able to reproduce the result with the PR and a clean clone.

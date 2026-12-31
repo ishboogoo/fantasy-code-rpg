@@ -13,7 +13,7 @@ type Revision = {
 
 async function readGitHub(path: string): Promise<Revision> {
   const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
-    redirect: "error", signal: AbortSignal.timeout(10_000),
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`GitHub returned HTTP ${res.status}. Check the revision manually.`);
   return await res.json() as Revision;
@@ -33,7 +33,7 @@ export async function checkHandoff(args: string[], cwd: string, read = readGitHu
   }
   const tip = main ? (info.object?.type === "commit" && info.object.sha) : info.head?.sha;
   if (!tip || !sha.test(tip)) throw new Error("GitHub did not return a commit.");
-  if (pin && tip !== pin) throw new Error(`GitHub moved to ${tip}. Review the changes and renew the handoff.`);
+  if (pin && tip !== pin) throw new Error(`GitHub reported ${tip}. Recheck the PR or main before renewing the handoff.`);
 
   if (!main && info.base?.sha !== base) throw new Error("The PR base changed. Recheck the combined work and renew the handoff.");
   const git = (...a: string[]) => execFileSync("git", ["--no-optional-locks", ...a],
