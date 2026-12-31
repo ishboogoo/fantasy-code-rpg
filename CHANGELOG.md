@@ -14,6 +14,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ### Existing projects
 
+- **Working in a subfolder of a larger Git repository?** Before upgrading from 0.5.0, back up your work and review unfinished drafts in the old version, including changes outside that subfolder. Older drafts don't record the selected folder, so 0.5.1 may block review, resume or Keep. If blocked, leave both folders in place and ask for help. **Undo discards the draft.**
 - Finish active battles and close the old game first. Back up the project and its hidden `.fcrpg/` folder privately. Keep draft worktrees in place. Open the same folder and review pending goals in the Vault. The usual commands still work.
 - Quests and checks stay in the selected project inside a larger repository. If the original folder is missing or moved, check the draft's location before restarting. Saving work leaves unrelated staged changes alone.
 - A failed tool check stays visible until a successful retry. Finding an installed tool does not mean it is ready. Real providers may charge for their work.
@@ -29,6 +30,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 - **練習ギルド** または `fcrpg play --demo` で、ミラと最初のクエストを試せます。練習には AI アカウントは不要です。説明の詳しさを自分で選ぶか、任意の3問で決められます。設定でいつでも変更できます。
 - 宝物庫の「はい」は一つの質問への回答です。「あとで決める」なら下書きのままです。変更を反映するときは「はい、受け取る」を選んでください。
 - Windows では親フォルダーを選んでプロジェクトを作れます。一覧から外してもファイルは残ります。接続テストに失敗したツールは再確認までその状態を表示します。実際の AI の利用には料金がかかることがあります。
+- **Git リポジトリ内のサブフォルダーで作業している場合**は、0.5.0 から更新する前にバックアップを取り、旧バージョンで下書きを確認してください。サブフォルダーの外の変更も確認します。以前の下書きには選んだフォルダーの記録がないため、0.5.1 では確認・再開・受け取りができない場合があります。フォルダーを動かさずに相談してください。**「取り消す」を選ぶと下書きが消えます。**
 - 更新前に戦闘を終え、ゲームを閉じてプロジェクトと隠しフォルダー `.fcrpg/` をバックアップしてください。下書きの作業フォルダーは動かさず、同じプロジェクトを開いて宝物庫で目標ごとに確認してください。
 - 動きを減らしたときも、読み込みが遅れた背景を表示します。Windows 版は未署名です。安全設定は変えないでください。絵パックは別です。
 

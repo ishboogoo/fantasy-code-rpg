@@ -71,6 +71,10 @@ npx fantasy-code-rpg demo
 
 ### Upgrading an existing guild
 
+**Is your project in a subfolder of a larger Git repository?** For example, you might work in `apps/shop` while Git tracks several apps. Back up your work and review unfinished drafts in 0.5.0 first. Check every changed file, even outside your project folder. Wait to update if you still need a pending draft.
+
+Older drafts don't record which subfolder you chose. For your protection, 0.5.1 may refuse to open, resume or apply one even after you answer **Yes** to every question. If that happens, leave the project and draft folders in place and [ask for help](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/q-a). **Undo discards the draft.**
+
 1. Finish any active battles, then close the game. Back up your project and the hidden `.fcrpg/` folder privately. A Git commit alone can miss local saves. Leave the folders holding unfinished drafts where they are.
 2. After upgrading, run `fcrpg play` in the same project. Open the Treasure Vault and answer each outstanding question, including those on older drafts.
 3. **Keep** a verified victory to unlock the quests that depend on it. If you choose **Save unfinished work**, the changes still enter your project, but those quests stay locked. Use `fcrpg queue` to see what's waiting.
