@@ -42,6 +42,8 @@ Node ≥ 22.18 runs TypeScript directly, so during development there's no build 
 
 Screen tests look for Chrome on Windows, macOS and Linux, or Chromium on Linux. Set `CHROME_BIN` to the browser executable to use a different location. The screen tests skip when the selected browser is unavailable. Each run uses a temporary browser profile.
 
+On Windows, `npm test` runs at most two test files at once so Chrome has time to close and release each profile. To investigate contention with Node's default parallelism, run `node --import ./test/setup.ts --test "test/*.test.ts"` in the same [isolated test environment](AGENTS.md#verify-locally).
+
 ## House rules for code
 
 - **`rules.ts`, `economy.ts` and `gate.ts` stay pure.** No I/O. Every balance change ships with a test that shows the intended effect.
