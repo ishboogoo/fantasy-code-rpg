@@ -4,6 +4,8 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+## [0.5.1]
+
 ### Your first quest
 
 - Choose **Practice guild** on Windows or run `fcrpg play --demo`. Meet Mira, choose how much help you want or try three optional questions. Change the level later in Settings. Practice uses simulated heroes and needs no AI account.

@@ -22,6 +22,12 @@ Look for a related report first. Reply on the matching task or file one new repo
 
 ## Try a ten-minute visit
 
+**0.5.1** — In **Practice guild**, choose **NEW GAME**. Meet Mira, choose the help you want and follow the first quest. Before you answer a goal in the Vault, what do you expect **Yes** to do? You can choose **Decide later**. [Send a short report](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=playtest.yml) with your version, language and where you stopped. Leave out the game link, screenshots and logs.
+
+**0.5.1 で試す**　**練習ギルド → はじめから** を選び、ミラと説明の詳しさを決めて、最初のクエストへ進みます。宝物庫の目標で **はい** を選ぶと、何が起こると思いましたか？ **あとで決める** を選んでも大丈夫です。[短い感想](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=playtest.yml) にバージョン、言語、どこまで進めたかを書いてください。ゲームの URL、画面の画像、ログは送らないでください。
+
+### Original 0.5.0 playtest / 0.5.0 の体験テスト
+
 Use the [0.5.0 Windows app](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0) (unsigned) and select **Practice guild**, or run `npx fantasy-code-rpg@0.5.0 play --demo` with Node.js 22.18+ and open the local link. Stay with the simulated team. The general cost warning also appears in practice. Real providers can cost money.
 
 1. On the game title choose **SETTINGS → Beginner → Back → CONTINUE**.

@@ -21,7 +21,9 @@ Choose **New project** on the title screen. Give it a name and choose a parent f
 
 **新しいプロジェクト** で名前と親フォルダを選び、場所を確認すると空のフォルダが一つできます。保存やアップロードは別に選びます。既存のプロジェクトには **プロジェクトのフォルダを開く** を使います。**ギルドの書庫** では名前や場所で検索し、固定・保管・復元できます。一覧から外してもファイルは消えません。移動した場合は **移動先を探す** で新旧の場所を確認してください。ゲームからは全画面表示を解除して **プロジェクトを変える** を選びます。
 
-The first time an unsigned installer is opened, Windows may say **"Windows protected your PC"**: choose **More info → Run anyway**. On a PC with Smart App Control turned on, Windows blocks unsigned apps with no such button. A code-signing certificate removes both.
+The Windows installer is unsigned. If Windows blocks it, keep your protection settings on and use the [browser demo](../README.md) instead.
+
+Windows 版のインストーラーは未署名です。Windows で起動を止められた場合は、安全設定を変えずに[ブラウザー版](../README.ja.md)をお試しください。
 
 ## How it fits together
 

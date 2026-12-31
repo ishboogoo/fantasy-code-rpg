@@ -11,7 +11,7 @@ English | [日本語](README.ja.md)
 
 ![Fantasy Code RPG title screen: a mythical 16-bit vista, sculpted logo, and start menu](docs/screenshots/title-screen.png)
 
-**Try the 0.5.0 alpha.** Choose **Practice guild** in the [Windows app](https://github.com/ishboogoo/fantasy-code-rpg/releases/tag/v0.5.0) (unsigned), or run `npx fantasy-code-rpg@0.5.0 play --demo` with Node.js 22.18+. Practice uses simulated heroes and a sample project. No AI account is needed. [Try a first quest](https://github.com/ishboogoo/fantasy-code-rpg/issues/162) or [ask a question](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/q-a).
+**Try a practice quest.** Choose **Practice guild** in the [Windows app](https://github.com/ishboogoo/fantasy-code-rpg/releases) (unsigned). For the browser, once 0.5.1 is on npm, run `npx fantasy-code-rpg@0.5.1 play --demo` with Node.js 22.18+. Choose **NEW GAME** to meet Mira. Practice uses simulated heroes and a sample project. No AI account is needed. [Tell us where you got stuck](https://github.com/ishboogoo/fantasy-code-rpg/issues/new?template=playtest.yml) or [ask a question](https://github.com/ishboogoo/fantasy-code-rpg/discussions/categories/q-a).
 
 The game is *Fantasy Code RPG*. Its command is `fcrpg`.
 
@@ -25,7 +25,7 @@ Walk the town, send a party out, and watch the camera pull back when the fight b
 
 ## What's built so far
 
-This guide covers [0.5.0](CHANGELOG.md#050), an alpha. Check [published releases](https://github.com/ishboogoo/fantasy-code-rpg/releases) for available downloads. You can also [run the source](#local-development).
+This guide covers [0.5.1](CHANGELOG.md#051), an alpha. Check [published releases](https://github.com/ishboogoo/fantasy-code-rpg/releases) for available downloads. You can also [run the source](#local-development).
 
 - **From idea to quest.** Sketch an idea at the Tavern, choose specialists in the War Room and check the Quest Queue for the next task. The Treasure Vault shows what passed and what still needs your decision.
 - **16-bit SNES art and a mythical title vista.** Original pixel scenes, an illustrated logo, star sparkles, phoenix embers, and a start menu that opens the guild.
@@ -69,7 +69,7 @@ npx fantasy-code-rpg demo
 
 **Windows.** Check the [release files](https://github.com/ishboogoo/fantasy-code-rpg/releases) for `Fantasy-Code-RPG-Setup.exe`. If your version has no installer, use the browser demo above. The Windows app is unsigned. It shows a link when a new release is available and leaves installation to you.
 
-### Upgrading an existing guild from 0.4.0
+### Upgrading an existing guild
 
 1. Finish any active battles, then close the game. Back up your project and the hidden `.fcrpg/` folder privately. A Git commit alone can miss local saves. Leave the folders holding unfinished drafts where they are.
 2. After upgrading, run `fcrpg play` in the same project. Open the Treasure Vault and answer each outstanding question, including those on older drafts.
@@ -163,7 +163,7 @@ In the **Quest Queue**, select a quest and open **Chronicle**. Choose the reques
 
 Open **Settings → Art pack → Choose file**, select the pack and choose **Yes, install**. To switch back, choose **Yes, remove**. Restart the game after either change. Projects sharing a game settings folder share the artwork too.
 
-**New to the guild?** In this source version, start **Practice guild → New game** to meet Mira. Use a nickname for this visit or stay Captain. Choose a level directly or try three optional questions. **Guide** lets you replay the steps or change the detail while you work. In town, press **Q** or choose the hint. Review the team and goals before starting. In the Vault, **Yes** answers one question. **Keep** is a separate decision. Changing the level never disconnects real AI helpers.
+**New to the guild?** In 0.5.1, start **Practice guild → NEW GAME** to meet Mira. Use a nickname for this visit or stay Captain. Choose a level directly or try three optional questions. **Guide** lets you replay the steps or change the detail while you work. In town, press **Q** or choose the hint. Review the team and goals before starting. In the Vault, **Yes** answers one question. **Keep** is a separate decision. Changing the level never disconnects real AI helpers.
 
 **Starting your own project?** On desktop, choose **New project** and review the full folder path. **Guild archive** lets you search, pin, archive, restore or locate a moved project. Removing a shortcut leaves the files in place. In the terminal, open your project's folder and run `fcrpg play`. To use battle copies inside a larger repository, first commit a file in the selected folder. Check GitHub sharing separately before sending anything.
 
