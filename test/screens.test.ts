@@ -645,7 +645,7 @@ test("the publishing question names the action, the package and the destination,
   w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 4, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
   store.save(w);
   const book = new AskBook(store.chronicleDir), server = await startPlay(dir, 0);
-  const put = (command: string) => book.create({ hero: "aria", tool: "Bash", move: "CAST", target: "…s://registry.npmjs.org", need: "publish", reason: "x", ...questionFor("claude", "Bash", { command }, true, dir) });
+  const put = (command: string, tool = "Bash") => book.create({ hero: "aria", tool: "Bash", move: "CAST", target: "…s://registry.npmjs.org", need: "publish", reason: "x", ...questionFor("claude", tool, { command }, true, dir) });
   try {
     await withGame(server.url, async (evalPage) => {
       const panel = async () => String(await evalPage("(document.querySelector('[role=alertdialog]') || {}).innerText || ''"));
@@ -671,10 +671,26 @@ test("the publishing question names the action, the package and the destination,
         const long = put(`echo ${"a ".repeat(4000)}&& npm publish -w @sample/evil\u200b${" && vercel --prod".repeat(6)}`);
         await evalPage("G.refresh().then((s) => G.showAsk(s.asks[0], true))");
         const text = await panel();
-        assert.ok(text.includes("@sample/evil[U+200B]") && (language === "en" ? /publishes 2 things[^]*Scroll to read all of it/ : /2件[^]*スクロールして最後まで/).test(text), text.slice(0, 600));
+        assert.ok(text.includes("@sample/evil[U+200B]") && (language === "en" ? /has 7 publishing steps[^]*And 2 more publishing[^]*Scroll to read all of it/ : /7件[^]*ほかにも公開コマンドが2件[^]*スクロールして最後まで/).test(text), text.slice(0, 900));
         assert.equal(await evalPage(fits), true);
         book.decide(long.id, "deny");
         await evalPage("G.closeAsk()");
+        // Windows paths keep their separators and spaces. The same step in two folders stands there twice.
+        for (const [tool, command, parts] of [
+          ["PowerShell", "npm publish .\\dist\\sample.tgz", [".\\dist\\sample.tgz"]],
+          ["PowerShell", 'npm publish "C:\\dir name\\dist\\sample.tgz"', ["C:\\dir name\\dist\\sample.tgz"]],
+          ["Bash", "cd packages/alpha && npm publish && cd ../beta && npm publish", ["packages/alpha", "packages/beta", language === "en" ? "2 publishing steps" : "2件", language === "en" ? "Folder" : "フォルダー"]],
+        ] as const) {
+          const ask = put(command, tool);
+          await evalPage("G.refresh().then((s) => G.showAsk(s.asks[0], true))");
+          const list = String(await evalPage("document.querySelector('.ask-parts').innerText")), all = await panel();
+          for (const part of parts) assert.ok((part.startsWith("2") ? all : list).includes(part), `${language}: ${part} in ${all}`);
+          assert.ok(all.includes(command), all);
+          assert.equal(list.split("npm publish").length - 1, tool === "Bash" ? 2 : 1);
+          assert.equal(await evalPage(fits), true, command);
+          book.decide(ask.id, "deny");
+          await evalPage("G.closeAsk()");
+        }
       }
     });
   } finally {

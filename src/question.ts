@@ -2,12 +2,16 @@
 // whole request. Nothing is cut without saying so, and nothing invisible can hide or push away what matters.
 
 import { readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { normalizeTool, type HookCli } from "./hooks.ts";
 import { publishSteps } from "./publishes.ts";
 
 /** One publishing command: the action, what it acts on and where it goes. An empty list means the game found none. */
-export interface AskStep { does: string; what: string[]; where: string[] }
+export interface AskStep {
+  does: string; what: string[]; where: string[];
+  /** The folder it runs in, when the command says so without any doubt. */
+  folder?: string;
+}
 export interface Question {
   /** The whole request, as the player reads it. */
   full: string;
@@ -56,12 +60,13 @@ export function questionFor(cli: HookCli, toolName: string, input: Record<string
   if (n.tool === "Bash") {
     const command = String(n.input.command ?? ""), q: Question = { full: readable(command) };
     if (!publishing) return q;
-    const { steps, unclear } = publishSteps(command), alone = /^\s*(?:npm|pnpm|yarn|bun)(?:\s+[\w@./:=-]+)+\s*$/.test(command);
-    if (alone && steps.length === 1 && /^(?:npm|pnpm|yarn|bun) (?:npm )?publish$/.test(steps[0]!.does) && !steps[0]!.what.length) {
-      const here = packageIn(cwd, root);
-      if (here) steps[0]!.what.push(here);
+    // On Windows, Codex and Gemini run their commands in PowerShell. Claude Code says which shell it means.
+    const { steps, unclear } = publishSteps(command, toolName === "PowerShell" || cli !== "claude" && process.platform === "win32");
+    for (const s of steps) if (s.plain && !s.what.length && /^(?:npm|pnpm|yarn|bun) (?:npm )?publish$/.test(s.does)) {
+      const here = packageIn(resolve(cwd, s.folder ?? "."), root);
+      if (here) s.what.push(here);
     }
-    q.steps = steps.slice(0, 5).map((s) => ({ does: line(s.does), what: s.what.slice(0, 6).map(line).concat(s.what.length > 6 ? [`+${s.what.length - 6}`] : []), where: s.where.slice(0, 6).map(line).concat(s.where.length > 6 ? [`+${s.where.length - 6}`] : []) }));
+    q.steps = steps.slice(0, 5).map((s) => ({ does: line(s.does), ...(s.folder ? { folder: line(s.folder) } : {}), what: s.what.slice(0, 6).map(line).concat(s.what.length > 6 ? [`+${s.what.length - 6}`] : []), where: s.where.slice(0, 6).map(line).concat(s.where.length > 6 ? [`+${s.where.length - 6}`] : []) }));
     if (steps.length > 5) q.more = steps.length - 5;
     if (unclear) q.unclear = true;
     return q;
@@ -75,7 +80,7 @@ export function questionFor(cli: HookCli, toolName: string, input: Record<string
 /** The question in a terminal. */
 export function askLines(a: { target: string; reason?: string; tool?: string } & Partial<Question>): string {
   const found = (of: string[]): string => of.join(", ") || "not found in the command; read it below";
-  return [...(a.steps ?? []).flatMap((s) => [`Action: ${s.does}`, `  Package or target: ${found(s.what)}`, `  Destination: ${found(s.where)}`]),
+  return [...(a.steps ?? []).flatMap((s) => [`Action: ${s.does}`, ...(s.folder ? [`  Folder: ${s.folder}`] : []), `  Package or target: ${found(s.what)}`, `  Destination: ${found(s.where)}`]),
     ...(a.unclear ? ["Part of this command publishes in a way the game can't take apart. Read all of it."] : []),
     ...(a.more ? [`And ${a.more} more publishing command(s).`] : []), ...(a.tool === "check" && a.reason ? [a.reason] : []),
     ...(a.steps ? ["Whole command:"] : []), ...(a.full ?? readable(a.target)).split("\n").map((l) => `  ${l}`)].map((l) => `    ${l}`).join("\n");

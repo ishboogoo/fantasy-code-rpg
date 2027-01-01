@@ -49,7 +49,10 @@ function closedQuestion(a: Ask): Error {
     : "That question was already answered.");
 }
 
-/** A command may hold a one-time code or a token, so the whole text goes once the question is settled. */
+/**
+ * A command may hold a token, so the whole text and its parts go once the question is settled. The short label stays,
+ * here and in the Chronicle, like that of every other action. A command of up to 48 characters fits in it whole.
+ */
 function settled(a: Ask): Ask {
   const { full, steps, more, unclear, ...rest } = a;
   return rest;
