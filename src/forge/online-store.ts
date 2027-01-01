@@ -129,7 +129,9 @@ function countAt(raw: unknown, now = Date.now()): DayCount {
   if (raw === undefined) return { day: today, count: 0 };
   const sound = (x: unknown): { day: string; count: number } | undefined => {
     const { day, count } = (x ?? {}) as { day?: unknown; count?: unknown };
-    return typeof day === "string" && /^\d{4}-\d\d-\d\d$/.test(day) && typeof count === "number" && count >= 0 ? { day, count: Math.floor(count) } : undefined;
+    // A day that is in the calendar, and a whole number. The game writes nothing else.
+    const real = typeof day === "string" && /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) && utcDay(Date.parse(day)) === day;
+    return real && Number.isSafeInteger(count) && (count as number) >= 0 ? { day, count: count as number } : undefined;
   };
   const saved = sound(raw), later = sound((raw as DayCount | null)?.later);
   if (!saved) return full;

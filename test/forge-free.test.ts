@@ -251,7 +251,8 @@ test("a clock set back and then put right finds the day's count again", () => {
 
 test("a count that is damaged or far ahead stops the painter for that day only", async () => {
   const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
-  for (const record of ['{"day":"2027-', '{"day":"soon","count":3}', '{"day":"2027-01-01"}', "[]", '{"day":"2031-05-05","count":1}']) {
+  for (const record of ['{"day":"2027-', '{"day":"soon","count":3}', '{"day":"2027-01-01"}', "[]", '{"day":"2031-05-05","count":1}',
+    '{"day":"2027-02-29","count":1}', '{"day":"2027-01-32","count":1}', '{"day":"2027-13-01","count":1}', '{"day":"2027-01-01","count":9.5}', '{"day":"2027-01-01","count":0.5}', '{"day":"2027-01-01","count":-1}', '{"day":"2027-01-01","count":"1"}', '{"day":"2027-01-01","count":1e300}']) {
     const root = guild();
     savePrefs(root, { online: true, cloudflare: true });
     writeFileSync(CONFIG("forge-cloudflare-day.json"), record);
@@ -260,6 +261,17 @@ test("a count that is damaged or far ahead stops the painter for that day only",
     assert.equal(net.calls.length, before, record);
     assert.equal((await paint(NOON + 86_400_000)).service, "cloudflare", record);
     assert.equal(cloudflareUsedToday(NOON + 86_400_000), 1, record);
+  }
+});
+
+test("a real day counts as it stands, the 29th of February of a leap year too", async () => {
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  for (const [day, count, sent] of [["2028-02-29", 9, 1], ["2028-02-29", 10, 0], ["2027-02-28", 9, 1], ["2027-12-31", 10, 0]] as const) {
+    const root = guild(), before = net.calls.length;
+    savePrefs(root, { online: true, cloudflare: true, cloudflareCap: 10 });
+    writeFileSync(CONFIG("forge-cloudflare-day.json"), JSON.stringify({ day, count }));
+    const r = await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once, now: Date.parse(day) + 3_600_000 });
+    assert.deepEqual([net.calls.length - before, cloudflareUsedToday(Date.parse(day))], [sent, 10], `${day} ${count} ${r.message}`);
   }
 });
 
