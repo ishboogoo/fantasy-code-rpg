@@ -289,7 +289,7 @@
         G.cmd('shareSpell', { spell: id }).then(function (x) { G.go('library', { page: 'share', code: x.code, spell: id }); });
       } });
       if (s.open) items.push({ label: t(dim ? 'lib.mend' : s.yours ? 'lib.edit' : 'lib.own'), action: function () {
-        startOn(s.yours && !dim ? { edit: id, stamp: r.stamp } : { from: id }, r.spell, dim ? s.trouble : null);
+        startOn(s.yours && !dim ? { edit: id, stamp: r.stamp } : { from: id, stamp: r.stamp }, r.spell, dim ? s.trouble : null);
       } });
       if (!s.builtIn && (s.yours || !s.shared)) items.push({ label: t('lib.remove'), action: function () {
         function remove() { act('removeSpell', { spell: id, stamp: r.stamp }, t('lib.gone', v), {}, here); }
@@ -307,15 +307,16 @@
   function newWork(of, text) {
     of = of || {};
     var base = text && { title: titleOf(text), plain: plainOf(text) || '', body: text.body, changes: of.edit ? text.changes || '' : '' };
-    return { step: of.edit ? 'draft' : 'wish', wish: '', talk: [], questions: [], from: of.from, edit: of.edit, stamp: of.stamp, name: base ? base.title : '', base: base, branch: !!(of.from || (text && text.parent)), draft: of.edit ? base : null };
+    return { step: of.edit ? 'draft' : 'wish', wish: '', talk: [], questions: [], from: of.from, edit: of.edit, key: text && text.key, stamp: of.stamp, name: base ? base.title : '', base: base, branch: !!(of.from || (text && text.parent)), draft: of.edit ? base : null };
   }
   /** Start writing. If another spell is half written, ask before it goes. `trouble` is what went wrong with the one it comes from. */
   function startOn(of, text, trouble) {
-    var next = newWork(of, text), same = of.edit || of.from;
+    var next = newWork(of, text), id = of.edit || of.from, sameId = work && (work.edit || work.from) === id, same = sameId && work.key === next.key;
     if (trouble) next.wish = t('lib.itFails') + trouble.map(function (x) { return '\n- ' + x; }).join('');
-    // The same spell is already open: keep the draft and the wizard's questions. The player has now read the spell as it stands.
-    if (work && same && (work.edit || work.from) === same) { work.stamp = of.stamp; G.go('library', { page: 'make' }); return; }
-    if (work && (work.edit || work.from) !== same && work.step !== 'wish') { G.go('library', { page: 'make', then: next }); return; }
+    // The same spell is already open: keep the draft and the wizard's questions. Another spell can have its ID by now, so
+    // its key has to match too. A stamp comes only from the spell's page, where the player has read it as it stands.
+    if (same) { if (of.stamp) work.stamp = of.stamp; G.go('library', { page: 'make' }); return; }
+    if (work && (work.step !== 'wish' || (sameId && work.wish))) { G.go('library', { page: 'make', then: next }); return; }
     work = next; G.go('library', { page: 'make' });
   }
   /** One question to the wizard is one run of the player's AI, and the button says so. */

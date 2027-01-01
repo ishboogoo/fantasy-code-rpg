@@ -616,6 +616,82 @@ test("coming back to the same spell keeps the half-written draft", { skip: skipB
   }
 });
 
+test("a half-written draft never goes over another spell that has its ID, or over words the player hasn't read", { skip: skipBrowser }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-other-draft-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-other-draft-")), store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("document.body.innerText")), shows = (re: RegExp, what: string) => waitFor(async () => re.test(await text()), 8000, what);
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      const fields = async () => await evalPage("[...document.querySelectorAll('.lib-field')].map((f) => f.value)") as string[];
+      const write = (words: string) => evalPage(`(() => { const f = [...document.querySelectorAll('.lib-field')].at(-1); f.value = ${JSON.stringify(words)}; f.dispatchEvent(new Event('input')); })()`);
+      const open = async (id: string, words: RegExp) => { await evalPage(`G.go('library', { spell: '${id}' })`); await shows(words, "the spell's page"); };
+      const replace = (id: string, draft: { title: string; plain: string; body: string }) => {
+        const world = store.load();
+        removeSpell(store.root, world, id, spellStamp(findSpell(store.root, id)));
+        const next = makeSpell(store.root, draft);
+        assert.equal(next.id, id);
+        return next;
+      };
+      await evalPage("G.cmd('settings', { language: 'en', knowledge: 'engineer' })");
+
+      // A change to one's own spell, half written when another spell takes its ID.
+      const first = makeSpell(store.root, { title: "Notes", plain: "Temporary.", body: "Old text." }), file = join(store.root, "spells", `${first.id}.md`);
+      await open(first.id, /Old text/); assert.equal(await press("EDIT"), true);
+      await waitFor(async () => (await fields()).includes("Old text."), 5000, "the editor");
+      await write("Old text, half changed.");
+      const next = replace(first.id, { title: "Notes", plain: "A finished guide.", body: "Keep this finished guide." }), bytes = readFileSync(file, "utf8");
+      await open(first.id, /Keep this finished guide/); assert.equal(await press("EDIT"), true);
+      await shows(/another spell half written/, "the question");
+      assert.equal(await press("GO ON WRITING"), true);
+      await waitFor(async () => (await fields()).includes("Old text, half changed."), 5000, "the older draft");
+      assert.equal(await press("KEEP"), true);
+      await shows(/changed while you were reading/, "the reason");
+      assert.equal(readFileSync(file, "utf8"), bytes); assert.ok((await fields()).includes("Old text, half changed."), "the draft is still there to copy");
+      // Starting over gives the spell on the page, and that one can be changed.
+      await open(first.id, /Keep this finished guide/); assert.equal(await press("EDIT"), true);
+      await shows(/another spell half written/, "the question again");
+      assert.equal(await press("START THE NEW ONE"), true);
+      await waitFor(async () => (await fields()).includes("Keep this finished guide."), 5000, "the newer spell in the editor");
+      await write("Keep this guide, finished twice."); assert.equal(await press("KEEP"), true);
+      await waitFor(async () => findSpell(store.root, first.id).version === "2", 5000, "the change");
+      assert.deepEqual([findSpell(store.root, first.id).key, findSpell(store.root, first.id).body], [next.key, "Keep this guide, finished twice."]);
+
+      // A version of a friend's spell, half written when another spell takes that one's ID.
+      const friends = addSpell(store.root, encodeSpell(parseSpell("---\nname: guide\ntitle: Guide\ndescription: A friend's.\nauthor: Mika\n---\n\nWalk slowly.\n")));
+      await open(friends.id, /Walk slowly/); assert.equal(await press("MAKE YOUR OWN"), true);
+      await shows(/WRITE IT MYSELF/, "the first step"); await write("For the dark.");
+      const other = replace(friends.id, { title: "Guide", plain: "Another.", body: "Stand still." });
+      await open(friends.id, /Stand still/); assert.equal(await press("EDIT"), true);
+      await shows(/another spell half written/, "the question when only a wish is written");
+      assert.equal(await press("GO ON WRITING"), true);
+      await waitFor(async () => (await fields()).includes("For the dark."), 5000, "the wish");
+      assert.equal(await press("WRITE IT MYSELF"), true);
+      await waitFor(async () => (await fields()).includes("Walk slowly."), 5000, "the version");
+      await write("Walk slowly and look up.");
+      const own = replace(friends.id, { title: "Guide", plain: "Mine.", body: "Run." });
+      await open(friends.id, /Run\./); assert.equal(await press("EDIT"), true);
+      await shows(/another spell half written/, "the question for a version");
+      assert.equal(await press("START THE NEW ONE"), true); assert.notEqual(own.key, other.key);
+      await waitFor(async () => (await fields()).includes("Run."), 5000, "the newer spell, not the version");
+      await write("Run, then rest.");
+
+      // The stars show a spell without its text. Going back to the draft from there doesn't count as reading it.
+      editSpell(store.root, own.id, { title: "Guide", plain: "Mine.", body: "From the other window." });
+      await evalPage(`G.go('library', { page: 'sky', spell: '${own.id}' })`);
+      await waitFor(async () => (await press("MAKE YOUR OWN")) === true, 8000, "the stars");
+      await waitFor(async () => (await fields()).includes("Run, then rest."), 5000, "the draft from the stars");
+      assert.equal(await press("KEEP"), true);
+      await shows(/changed while you were reading/, "the reason for the draft from the stars");
+      assert.deepEqual([findSpell(store.root, own.id).body, findSpell(store.root, own.id).version], ["From the other window.", "2"]);
+    });
+  } finally {
+    server.close();
+  }
+});
+
 test("taking a spell off the shelf takes the one on the page, never a newer one from another window", { skip: skipBrowser }, async () => {
   process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-remove-cfg-"));
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-remove-")), store = new Store(dir);
