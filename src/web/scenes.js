@@ -2244,8 +2244,28 @@
     var h = el('div', 'h1 gold', '🛡 ' + t('asks', { who: c.name })); head.appendChild(h); w.appendChild(head);
     var what = t('needs.' + a.need) || a.needWords;
     w.appendChild(el('div', 'h1', t('askLine', { who: c.name, what: what })));
-    var tgt = el('div', 'label', a.target);
-    tgt.style.cssText = 'font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;user-select:text';
+    // The short label of the battle screen is not enough to decide on. Left to right always, so no letter can turn the line around.
+    var plain = 'white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate-override;user-select:text;';
+    if (a.steps) {
+      w.style.gap = '6px';
+      // Counted outside the list, so nothing can wait unseen further down in it.
+      var total = a.steps.length + (a.more || 0);
+      if (total > 1) w.appendChild(el('div', 'bad', t('askParts.count', { n: total })));
+      var parts = el('div', 'ask-parts'); parts.style.cssText = 'display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;max-height:108px;overflow:auto;font-size:16px;flex:none'; parts.tabIndex = 0;
+      a.steps.forEach(function (s) {
+        [['does', s.does], ['what', s.what.join(', ')], ['where', s.where.join(', ')]].forEach(function (row) {
+          parts.appendChild(el('div', 'quiet', t('askParts.' + row[0])));
+          var v = el('div', row[1] ? 'gold' : 'quiet', row[1] || t('askParts.none')); if (row[1]) v.style.cssText = plain; parts.appendChild(v);
+        });
+      });
+      if (a.more) { var more = el('div', 'bad', t('askParts.more', { n: a.more })); more.style.gridColumn = '1 / -1'; parts.appendChild(more); }
+      if (a.steps.length) w.appendChild(parts);
+      if (a.unclear) w.appendChild(el('div', 'bad', t('askParts.unclear')));
+    }
+    if (a.tool === 'check') w.appendChild(el('div', 'quiet', tEngine(a.reason)));
+    var long = el('div', 'quiet'); w.appendChild(long);
+    var tgt = el('div', 'label', a.full || a.target);
+    tgt.style.cssText = 'font-size:16px;max-height:' + (a.steps ? 58 : 120) + 'px;overflow:auto;flex:none;' + plain;
     tgt.tabIndex = 0;
     w.style.maxHeight = '560px'; w.style.overflowY = 'auto';
     w.appendChild(tgt);
@@ -2272,6 +2292,9 @@
       });
     }
     askEl = el('div'); askEl.appendChild(shade); askEl.appendChild(w); G.stage.appendChild(askEl); askId = a.id;
+    var scrolls = tgt.scrollHeight > tgt.clientHeight + 2;
+    long.textContent = scrolls ? t('askParts.long', { n: (a.full || a.target).length.toLocaleString() }) : a.steps ? t('askParts.whole') : '';
+    if (!long.textContent) long.remove();
     G.question(a.id, live);
     m.el.querySelector('.sel').focus();
   };

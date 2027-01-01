@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AskBook } from "../src/asks.ts";
+import { questionFor } from "../src/question.ts";
 import { Store } from "../src/store.ts";
 import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
@@ -631,5 +633,51 @@ test("a sealed version can leave its page, and an opened version stays reachable
     });
   } finally {
     again.close();
+  }
+});
+
+test("the publishing question names the action, the package and the destination, in English and Japanese", { skip: skipBrowser }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-ask-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-ask-"));
+  const store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 4, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const book = new AskBook(store.chronicleDir), server = await startPlay(dir, 0);
+  const put = (command: string) => book.create({ hero: "aria", tool: "Bash", move: "CAST", target: "…s://registry.npmjs.org", need: "publish", reason: "x", ...questionFor("claude", "Bash", { command }, true, dir) });
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const panel = async () => String(await evalPage("(document.querySelector('[role=alertdialog]') || {}).innerText || ''"));
+      const fits = "(() => { const box = document.querySelector('[role=alertdialog]'), b = [...box.querySelectorAll('button')].at(-1).getBoundingClientRect(), w = box.getBoundingClientRect(); return b.bottom <= w.bottom + 1 && box.scrollWidth <= box.clientWidth + 1; })()";
+      for (const [language, labels] of [["en", ["Action", "Package or target", "Destination", "The whole command"]], ["ja", ["操作", "パッケージまたは対象", "公開先", "コマンドの全文"]]] as const) {
+        await evalPage(`G.cmd('settings', { language: '${language}' }).then(() => G.go('town'))`);
+        const shown: string[] = [];
+        for (const name of ["@sample/alpha", "@sample/beta"]) {
+          const command = `npm publish --workspace ${name} --access public --registry https://registry.npmjs.org`, ask = put(command);
+          await evalPage("G.refresh().then((s) => G.showAsk(s.asks[0], true))");
+          const text = await panel();
+          for (const part of [...labels, "npm publish", name, "https://registry.npmjs.org", command]) assert.ok(text.includes(part), `${language}: ${part} in ${text}`);
+          assert.equal(await evalPage(fits), true, `${language}: the answers are in view`);
+          shown.push(text);
+          // The answer waits on NO. Pressing it keeps the command from running.
+          assert.match(String(await evalPage("document.activeElement.textContent")), language === "en" ? /DENY|NO/ : /許可しない|いいえ/);
+          await evalPage("document.activeElement.click()");
+          await waitFor(async () => book.get(ask.id)?.decision === "deny", 5000, "the answer");
+          await waitFor(async () => !(await panel()), 5000, "the window to close");
+        }
+        assert.notEqual(shown[0], shown[1]);
+        // A very long command keeps its parts on top and says that there is more to read.
+        const long = put(`echo ${"a ".repeat(4000)}&& npm publish -w @sample/evil\u200b${" && vercel --prod".repeat(6)}`);
+        await evalPage("G.refresh().then((s) => G.showAsk(s.asks[0], true))");
+        const text = await panel();
+        assert.ok(text.includes("@sample/evil[U+200B]") && (language === "en" ? /publishes 2 things[^]*Scroll to read all of it/ : /2件[^]*スクロールして最後まで/).test(text), text.slice(0, 600));
+        assert.equal(await evalPage(fits), true);
+        book.decide(long.id, "deny");
+        await evalPage("G.closeAsk()");
+      }
+    });
+  } finally {
+    server.close();
   }
 });

@@ -36,6 +36,7 @@ import { ADAPTERS } from "./adapters/index.ts";
 import { JOB_TITLES } from "./rules.ts";
 import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
+import { askLines, questionFor, readable } from "./question.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { allowOutput, decideTool, moveFor, denyOutput, guardFailure, keepGoingOutput, pageGate, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
 import { movedGround } from "./check-ground.ts";
@@ -929,7 +930,7 @@ async function guildCommand(): Promise<void> {
       const stopped = visibleRecoveries(store, world);
       const waiting = new AskBook(store.chronicleDir).waiting().filter((a) => !stopped.some((r) => r.quest === a.quest));
       if (!waiting.length) { console.log("No hero is waiting for you."); return; }
-      for (const a of waiting) console.log(`? ${a.id} · ${world.party.find((c) => c.id === a.hero)?.name ?? a.hero} wants to ${NEED_WORDS[a.need]}: ${a.target}\n    fcrpg allow ${a.id} · fcrpg deny ${a.id} · fcrpg handoff ${a.id} <hero>`);
+      for (const a of waiting) console.log(`? ${a.id} · ${world.party.find((c) => c.id === a.hero)?.name ?? a.hero} wants to ${NEED_WORDS[a.need]}:\n${askLines(a)}\n    fcrpg allow ${a.id} · fcrpg deny ${a.id} · fcrpg handoff ${a.id} <hero>`);
       return;
     }
     case "allow": case "deny": case "handoff": {
@@ -1167,7 +1168,8 @@ async function gate(): Promise<void> {
   }
   if (c && decision.need) {
     const book = new AskBook(s.chronicleDir);
-    const ask = book.create({ hero: id, quest, tool, move: m.move, target: m.target, need: decision.need, reason: decision.reason });
+    const ask = book.create({ hero: id, quest, tool, move: m.move, target: m.target, need: decision.need, reason: decision.reason,
+      ...questionFor(cli, tool, event.tool_input ?? {}, decision.need === "publish", here, battleDir) });
     s.event({ type: "ask", ask: ask.id, hero: id, quest, move: m.move, target: m.target, need: decision.need, needWords: NEED_WORDS[decision.need] });
     const timeoutMs = (s.load().settings?.askTimeoutSec ?? 300) * 1000;
     const answer = await book.wait(ask.id, timeoutMs);
@@ -1204,7 +1206,7 @@ async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | unde
       : moved ? `This battle changed what the check starts from (${moved.files.slice(0, 3).join(", ")}${moved.files.length > 3 ? ` and ${moved.files.length - 3} more` : ""}), so it may not do what you approved.`
       : "The game can't tell whether this battle changed what the check starts from.";
     const book = new AskBook(s.chronicleDir);
-    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: why });
+    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: why, full: readable(check.check) });
     s.event({ type: "ask", ask: ask.id, hero: c.id, quest: foe.id, move: "TRIAL", target, need: "exec", needWords: NEED_WORDS.exec });
     const answer = await book.wait(ask.id, (s.load().settings?.askTimeoutSec ?? 300) * 1000);
     s.event({ type: "answer", ask: ask.id, hero: c.id, decision: answer.decision, to: answer.to, expired: answer.status === "expired" });
