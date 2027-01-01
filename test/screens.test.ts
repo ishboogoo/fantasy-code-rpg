@@ -682,6 +682,8 @@ test("a half-written draft never goes over another spell that has its ID, or ove
       editSpell(store.root, own.id, { title: "Guide", plain: "Mine.", body: "From the other window." });
       await evalPage(`G.go('library', { page: 'sky', spell: '${own.id}' })`);
       await waitFor(async () => (await press("MAKE YOUR OWN")) === true, 8000, "the stars");
+      // The draft is a change and this asks for a version, so the game asks first.
+      await waitFor(async () => (await press("GO ON WRITING")) === true, 5000, "the question among the stars");
       await waitFor(async () => (await fields()).includes("Run, then rest."), 5000, "the draft from the stars");
       assert.equal(await press("KEEP"), true);
       await shows(/changed while you were reading/, "the reason for the draft from the stars");
@@ -691,6 +693,125 @@ test("a half-written draft never goes over another spell that has its ID, or ove
     server.close();
   }
 });
+
+/** A guild in the browser, with the Library's buttons pressed by what they are called in the player's language. */
+async function inTheLibrary(name: string, work: (at: { store: Store; evalPage: (code: string) => Promise<unknown>; press: (key: string) => Promise<void>; shows: (key: string) => Promise<void>; seen: (words: string) => Promise<void>; fields: () => Promise<string[]>; write: (words: string, field?: number) => Promise<unknown>; text: () => Promise<string> }) => Promise<void>): Promise<void> {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), `sp-screens-${name}-cfg-`));
+  const dir = mkdtempSync(join(tmpdir(), `sp-screens-${name}-`)), store = new Store(dir);
+  store.init();
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("document.querySelector('#scene').innerText"));
+      const button = (key: string) => `[...document.querySelectorAll('#scene button, dialog[open] button')].find((x) => x.textContent.includes(G.t('${key}', { spell: '' })))`;
+      await work({
+        store, evalPage, text,
+        press: (key) => waitFor(async () => (await evalPage(`(() => { const b = ${button(key)}; if (!b) return false; b.click(); return true; })()`)) === true, 8000, `the button ${key}`),
+        shows: (key) => waitFor(async () => (await evalPage(`document.querySelector('#scene').innerText.includes(G.t('${key}'))`)) === true, 8000, key),
+        seen: (words) => waitFor(async () => (await text()).includes(words), 8000, words),
+        fields: async () => await evalPage("[...document.querySelectorAll('.lib-field')].map((f) => f.value)") as string[],
+        write: (words, field = -1) => evalPage(`(() => { const f = [...document.querySelectorAll('.lib-field')].at(${field}); f.value = ${JSON.stringify(words)}; f.dispatchEvent(new Event('input')); })()`),
+      });
+    });
+  } finally {
+    server.close();
+  }
+}
+
+test("mending a spell makes a version and leaves the spell alone, also when a change to it is half written", { skip: skipBrowser }, () => inTheLibrary("mend", async ({ store, evalPage, press, shows, seen, fields, write, text }) => {
+  const shelf = join(store.root, "spells"), bytes = (id: string) => readFileSync(join(shelf, `${id}.md`), "utf8");
+  const failing = (id: string) => { const world = store.load(); for (let n = 1; n <= 5; n++) reportTrouble(world, findSpell(store.root, id), `Problem ${n}`); store.save(world); };
+  const open = async (id: string, words: string) => { await evalPage(`G.go('library', { spell: '${id}' })`); await seen(words); };
+  const has = (words: string, what: string) => waitFor(async () => (await fields()).includes(words), 8000, what);
+  const keepsVersion = async (id: string, body: string) => {
+    // From the wizard's first step to a version on the shelf, without an AI.
+    await waitFor(async () => (await fields()).some((x) => x.includes("Problem 5")), 8000, "what went wrong");
+    await press("lib.alone"); await has(findSpell(store.root, id).body, "the text to start from");
+    await write("It says when to stop.", 1); await write(body);
+    const before = bytes(id), old = findSpell(store.root, id);
+    await press("lib.keep"); await waitFor(async () => existsSync(join(shelf, `${id}-i.md`)), 8000, "the version");
+    const child = findSpell(store.root, `${id}-i`);
+    assert.deepEqual([child.body, child.parent, child.mark], [body, { key: old.key, version: old.version }, "I"]); assert.notEqual(child.key, old.key);
+    assert.equal(bytes(id), before);
+    await seen(body);
+  };
+  await evalPage("G.cmd('settings', { language: 'en', knowledge: 'engineer' })");
+
+  // With nothing half written there is no question.
+  const plain = makeSpell(store.root, { title: "Lists", plain: "A plain one.", body: "Write a list first." });
+  failing(plain.id);
+  await open(plain.id, "Write a list first."); await press("lib.mend");
+  await keepsVersion(plain.id, "Write a short list first.");
+
+  // A change is half written, another window saves the finished text, and that one fails in battle.
+  const made = makeSpell(store.root, { title: "Notes", plain: "A complete draft.", body: "Keep these original notes." });
+  await open(made.id, "Keep these original notes."); await press("lib.edit");
+  await has("Keep these original notes.", "the editor"); await write("Earlier ideas for a revision."); await press("back");
+  editSpell(store.root, made.id, { title: "Notes", plain: "Updated notes.", body: "Keep the finished manuscript." });
+  failing(made.id);
+  const finished = bytes(made.id), same = () => { const s = findSpell(store.root, made.id); assert.deepEqual([bytes(made.id), s.key, s.version], [finished, made.key, "2"]); };
+  const mend = async () => { await open(made.id, "Keep the finished manuscript."); await press("lib.mend"); await shows("lib.sayingHalf"); };
+
+  // The question says that a change to Notes is waiting. Going back loses nothing.
+  await mend(); assert.match(await text(), /EDIT\s+Notes/);
+  await press("back"); await press("lib.goOn"); await has("Earlier ideas for a revision.", "the change after going back"); same();
+  // Going on is still the change, and it can't go over the newer text.
+  await mend(); await press("lib.goOn"); await has("Earlier ideas for a revision.", "the change");
+  await shows("lib.edit"); await press("lib.keep");
+  await waitFor(async () => /changed while you were reading/.test(String(await evalPage("document.body.innerText"))), 8000, "the reason"); same();
+  assert.ok((await fields()).includes("Earlier ideas for a revision."));
+  // Starting the new one is a version.
+  await mend(); await press("lib.startOver"); await keepsVersion(made.id, "Keep the manuscript, mended."); same();
+  assert.deepEqual(readdirSync(shelf).filter((f) => f.startsWith("notes")).sort(), ["notes-i.md", "notes.md"]);
+
+  // The other way round: a version is half written, and the player wants to change the spell itself.
+  const other = makeSpell(store.root, { title: "Plans", plain: "Mine.", body: "Plan twice." });
+  await evalPage(`G.go('library', { page: 'sky', spell: '${other.id}' })`); await press("lib.own");
+  await press("lib.alone"); await has("Plan twice.", "the version"); await write("Plan three times.");
+  await open(other.id, "Plan twice."); await press("lib.edit"); await shows("lib.sayingHalf");
+  assert.match(await text(), /Your own Plans/);
+  await press("lib.goOn"); await has("Plan three times.", "the version again");
+  await open(other.id, "Plan twice."); await press("lib.edit"); await press("lib.startOver"); await has("Plan twice.", "the change");
+  await write("Plan once."); await press("lib.keep");
+  await waitFor(async () => findSpell(store.root, other.id).body === "Plan once.", 8000, "the change on the shelf");
+  assert.equal(existsSync(join(shelf, "plans-i.md")), false);
+}));
+
+test("a written wish goes only when the player starts something new, whatever it was for", { skip: skipBrowser }, () => inTheLibrary("wish", async ({ store, evalPage, press, shows, seen, fields, write }) => {
+  const notes = makeSpell(store.root, { title: "Notes", plain: "Mine.", body: "Take notes." });
+  const open = async (id: string) => { await evalPage(`G.go('library', { spell: '${id}' })`); await seen(findSpell(store.root, id).body.split("\n").filter(Boolean).at(-1)!.replace(/^[-#\d. ]+/, "").slice(0, 30)); };
+  const step = (want: string[], what: string) => waitFor(async () => JSON.stringify(await fields()) === JSON.stringify(want), 8000, what);
+  for (const [language, knowledge, wish] of [["en", "engineer", "For each failure, keep the first useful clue.\nAdd a short note that explains how to repeat the check."], ["ja", "beginner", "失敗したら、最初の手がかりを残す。\n確かめ方も短く書く。"]] as const) {
+    await evalPage(`G.cmd('settings', { language: '${language}', knowledge: '${knowledge}' })`);
+    const begin = {
+      "a version of another spell": async () => { await open("trap-sense"); await press("lib.own"); },
+      "a new spell": async () => { await evalPage("G.go('library')"); await press("lib.make"); },
+    };
+    const turn = {
+      "a version of another spell": async () => { await open(notes.id); await press("lib.edit"); },
+      "a new spell": async () => { await open("trap-sense"); await press("lib.own"); },
+    };
+    for (const from of ["a version of another spell", "a new spell"] as const) {
+      const at = `${language}, ${from}`;
+      await begin[from](); await step([""], `an empty wish (${at})`); await write(wish);
+      // Going back, at the question too, keeps every word, and so does going on.
+      await press("back"); await press("lib.goOn"); await step([wish], `the wish after a walk (${at})`);
+      await turn[from](); await shows("lib.sayingHalf"); await seen(wish.split("\n")[1]!);
+      await press("back"); await press("lib.goOn"); await step([wish], `the wish after going back (${at})`);
+      await turn[from](); await shows("lib.sayingHalf"); await press("lib.goOn"); await step([wish], `the wish after going on (${at})`);
+      // Only starting the new one gives it up.
+      await turn[from](); await shows("lib.sayingHalf"); await press("lib.startOver");
+      if (from === "a new spell") await step([""], `a new wish (${at})`); else await waitFor(async () => (await fields()).includes("Take notes."), 8000, `the editor (${at})`);
+      await press("lib.throwAway"); if (knowledge === "beginner" && from !== "a new spell") await press("sideGuide.discardYes");
+      // A wish with nothing in it is no reason to ask.
+      for (const blank of ["", "  \n "]) {
+        await begin[from](); await waitFor(async () => (await fields()).length === 1, 8000, `the wish (${at})`); await write(blank);
+        await turn[from](); await waitFor(async () => (await fields()).length > 0, 8000, `no question for an empty wish (${at})`);
+        await press("lib.throwAway"); if (knowledge === "beginner" && from !== "a new spell") await press("sideGuide.discardYes");
+      }
+    }
+  }
+}));
 
 test("taking a spell off the shelf takes the one on the page, never a newer one from another window", { skip: skipBrowser }, async () => {
   process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-remove-cfg-"));
