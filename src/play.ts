@@ -783,7 +783,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { code: encodeSpell(s), message: "Share code ready." };
       }
       case "removeSpell": return change(async (w) => {
-        const s = removeSpell(store.root, w, String(b.spell ?? ""));
+        const s = removeSpell(store.root, w, String(b.spell ?? ""), String(b.stamp ?? ""));
         return { message: `${s.title} left the shelf.` };
       });
       case "forgePreview": {

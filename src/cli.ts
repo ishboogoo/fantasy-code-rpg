@@ -18,7 +18,7 @@ import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from 
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
-import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellName, spellNotes, spellRecord, spellShelf, teach, writeSpell } from "./spells.ts";
+import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellName, spellNotes, spellRecord, spellShelf, spellStamp, teach, writeSpell } from "./spells.ts";
 import { payFor, planMatch, readyMatch, runMatch, sparQuests, type Corner } from "./spar.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LABELS } from "./knowledge.ts";
@@ -607,7 +607,7 @@ async function guildCommand(): Promise<void> {
       if (what === "teach") { const c = heroOf(a), t = teach(home, c, String(bArg)); save(); console.log(`${c.name} learned ${t.spell.title}${t.ready ? " and has it ready" : ". Three are ready already, so put one away to use it"}.`); return; }
       if (what === "ready") { const c = heroOf(a), s = setReady(home, c, String(bArg), !values.off); save(); console.log(values.off ? `${c.name} puts ${s.title} away.` : `${c.name} has ${s.title} ready.`); return; }
       if (what === "forget") { const c = heroOf(a); forget(c, String(bArg)); save(); console.log(`${c.name} forgets ${bArg}.`); return; }
-      if (what === "remove") { const s = removeSpell(home, world, String(a)); save(); console.log(`${s.title} left the shelf.`); return; }
+      if (what === "remove") { const s = removeSpell(home, world, String(a), spellStamp(findSpell(home, String(a)))); save(); console.log(`${s.title} left the shelf.`); return; }
       if (what === "share") {
         const s = findSpell(home, String(a));
         if (values.file) { writeFileSync(resolve(cwd, values.file), writeSpell(s)); console.log(`Wrote ${values.file}.`); } else console.log(encodeSpell(s));

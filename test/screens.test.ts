@@ -616,6 +616,55 @@ test("coming back to the same spell keeps the half-written draft", { skip: skipB
   }
 });
 
+test("taking a spell off the shelf takes the one on the page, never a newer one from another window", { skip: skipBrowser }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-remove-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-remove-")), store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("document.body.innerText")), shows = (re: RegExp, what: string) => waitFor(async () => re.test(await text()), 8000, what);
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button, dialog button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      for (const [language, knowledge, button, yes, changed, gone] of [["en", "engineer", "TAKE OFF THE SHELF", "", /changed while you were reading/, "left the shelf"], ["en", "beginner", "Remove spell", "Yes, remove", /changed while you were reading/, "left the shelf"], ["ja", "beginner", "呪文を消す", "はい、呪文を消す", /この呪文が変わりました/, "棚から下ろした"]] as const) {
+        const at = `${language}, ${knowledge}`;
+        await evalPage(`G.cmd('settings', { language: '${language}', knowledge: '${knowledge}' })`);
+        const made = await evalPage("G.cmd('makeSpell', { draft: { title: 'Old notes', plain: 'A start.', body: 'First draft to discard.' } })") as { id: string };
+        await evalPage(`G.cmd('teachSpell', { hero: 'aria', spell: '${made.id}' })`);
+        const kept = () => { const s = findSpell(store.root, made.id); return [s.title, s.body, s.version]; }, knows = () => store.load().party[0]!.spells!.known.includes(made.id);
+        // Everything said on the way, so a claim that is replaced a moment later is seen too.
+        await evalPage("window.said = []; G.toast.seen || (G.toast = ((real) => Object.assign((x, bad) => { window.said.push(window.tEngine ? tEngine(x) : x); real(x, bad); }, { seen: true }))(G.toast))");
+        await evalPage(`G.go('library', { spell: '${made.id}' })`);
+        await shows(/First draft to discard/, "the old spell");
+        const save = () => editSpell(store.root, made.id, { title: "New guide", plain: "Done.", body: "Keep this finished guide." });
+        if (!yes) save();
+        assert.equal(await press(button), true, at);
+        if (yes) {
+          // The player is asked first. The other window saves while the question is open.
+          await waitFor(async () => Boolean(await evalPage("document.querySelector('dialog[open]')")), 5000, "the question");
+          assert.match(String(await evalPage("document.querySelector('dialog[open]').innerText")), /Old notes/);
+          save();
+          assert.equal(await press(yes), true, at);
+        }
+        await shows(/Keep this finished guide/, "the newer spell");
+        assert.match(await text(), /New guide/);
+        assert.deepEqual([kept(), knows()], [["New guide", "Keep this finished guide.", "2"], true], at);
+        const said = await evalPage("window.said") as string[];
+        assert.ok(said.some((x) => changed.test(x)) && !said.some((x) => x.includes(gone)), `${at}: ${said.join(" | ")}`);
+        // Having read it, the player can still take it off.
+        assert.equal(await press(button), true, at);
+        if (yes) { await waitFor(async () => /New guide/.test(String(await evalPage("(document.querySelector('dialog[open]') || {}).innerText || ''"))), 5000, "the question about the newer one"); await press(yes); }
+        await waitFor(async () => (await evalPage("window.said") as string[]).some((x) => x.includes(gone) && x.includes("New guide")), 5000, "the spell to leave");
+        assert.throws(kept, /no spell called/); assert.equal(knows(), false);
+      }
+    });
+  } finally {
+    server.close();
+  }
+});
+
 test("a sealed version can leave its page, and an opened version stays reachable while its parent is sealed", { skip: skipBrowser }, async () => {
   process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-sealed-cfg-"));
   const dir = mkdtempSync(join(tmpdir(), "sp-screens-sealed-"));

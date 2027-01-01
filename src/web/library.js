@@ -92,8 +92,8 @@
     return spellsOf(c).ready.map(function (id) { return (G.state.spells || []).filter(function (s) { return s.id === id && s.open; })[0]; }).filter(Boolean).map(titleOf);
   };
   /** Do something with a spell, say so in the player's language, and draw the screen again. */
-  function act(cmd, extra, said, params) {
-    return G.cmd(cmd, extra).then(function (r) { G.toast(typeof said === 'function' ? said(r) : said); G.go('library', params); }, function () { /* the toast already says why */ });
+  function act(cmd, extra, said, params, failed) {
+    return G.cmd(cmd, extra).then(function (r) { G.toast(typeof said === 'function' ? said(r) : said); G.go('library', params); }, function () { if (failed) G.go('library', failed); /* the toast already says why */ });
   }
 
   /** The wizard, what he says, and the heroes he can teach. */
@@ -270,7 +270,8 @@
     var c = hero();
     G.cmd('readSpell', { spell: id }).then(function (r) {
       if (G.current() !== 'library') return;
-      var s = (G.state.spells || []).filter(function (x) { return x.id === id; })[0] || r.spell, st = stateOf(s, c), here = { spell: id }, v = { name: c ? c.name : '', spell: titleOf(s) };
+      // What the page says about the spell comes from the same reading as its text and its stamp.
+      var s = Object.assign({}, find(id), r.spell), st = stateOf(s, c), here = { spell: id }, v = { name: c ? c.name : '', spell: titleOf(s) };
       var dim = s.record && s.record.light === 'dim', out = function () {
         // A sealed local spell is not a star yet, so Back returns to the shelf. A shared one still hangs in the sky.
         var sky = (s.open || s.shared) && find(id) && (s.from || (G.state.spells || []).some(function (x) { return x.from === id && (x.open || x.shared); }));
@@ -290,7 +291,7 @@
         startOn(s.yours && !dim ? { edit: id, stamp: r.stamp } : { from: id }, r.spell, dim ? s.trouble : null);
       } });
       if (!s.builtIn && (s.yours || !s.shared)) items.push({ label: t('lib.remove'), action: function () {
-        function remove() { act('removeSpell', { spell: id }, t('lib.gone', v), {}); }
+        function remove() { act('removeSpell', { spell: id, stamp: r.stamp }, t('lib.gone', v), {}, here); }
         if (G.guided()) G.askFirst(t('sideGuide.removeAsk', v), t('sideGuide.removeInfo'), t('sideGuide.removeYes'), remove);
         else remove();
       } });

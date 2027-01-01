@@ -284,10 +284,64 @@ test("a shared spell gets a free place on the shelf, once, and leaves with the h
   assert.equal(addSpell(h, file()).id, one.id, "the same text twice is one spell");
   teach(h, c, one.id);
   const w = { party: [c] } as unknown as World;
-  removeSpell(h, w, one.id);
+  removeSpell(h, w, one.id, spellStamp(findSpell(h, one.id)));
   assert.deepEqual(c.spells, { known: [], ready: [] });
   assert.equal(existsSync(join(h, "spells", "slow-reader.md")), false);
-  assert.throws(() => removeSpell(h, w, "trap-sense"), /stays there/);
+  assert.throws(() => removeSpell(h, w, "trap-sense", spellStamp(findSpell(h, "trap-sense"))), /stays there/);
+});
+
+/** A guild with one spell of the player's own, and a hero who has it ready. */
+function readingGuild() {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-spells-cfg-"));
+  const h = home(), c = hero(), words = (title: string, body: string, plain = "") => ({ title, plain, body }), id = makeSpell(h, words("Old notes", "First draft to discard.")).id;
+  teach(h, c, id);
+  const now = () => { const s = spellShelf(h).find((x) => x.id === id); return s && [s.title, s.body, s.plain, s.version]; };
+  return { h, c, id, words, now, w: { party: [c] } as unknown as World, stamp: () => spellStamp(findSpell(h, id)) };
+}
+
+test("only the spell the player was shown comes off the shelf, and a newer one stays with the heroes who know it", () => {
+  for (const [title, body, plain, version] of [["New guide", "Keep this finished guide.", "", "2"], ["Old notes", "First draft to discard.", "Only the description is new.", "1"]] as const) {
+    const g = readingGuild(), shown = g.stamp(), knows = structuredClone(g.c.spells);
+    editSpell(g.h, g.id, g.words(title, body, plain));
+    // A request that doesn't say what the player was shown takes nothing off either.
+    for (const stamp of [shown, "", "undefined"]) assert.throws(() => removeSpell(g.h, g.w, g.id, stamp), /changed while you were reading it/);
+    assert.deepEqual([g.now(), g.c.spells], [[title, body, plain, version], knows]);
+    assert.equal(removeSpell(g.h, g.w, g.id, g.stamp()).title, title);
+    assert.deepEqual([g.now(), g.c.spells, existsSync(join(g.h, "spells", `${g.id}.md`))], [undefined, { known: [], ready: [] }, false]);
+    assert.throws(() => removeSpell(g.h, g.w, g.id, shown), /no spell called/);
+    // Another spell under the same name is not the one the player was shown, even with the same words.
+    assert.equal(makeSpell(g.h, g.words("Old notes", "First draft to discard.")).id, g.id);
+    assert.throws(() => removeSpell(g.h, g.w, g.id, shown), /changed while you were reading it/);
+    assert.equal(g.now()![0], "Old notes");
+  }
+});
+
+test("a spell that changes while its removal waits for the shelf stays", () => {
+  const g = readingGuild(), shown = g.stamp(), knows = structuredClone(g.c.spells), other = tryDirectoryLock(join(g.h, "spells"), ".shelf.lock", ".test-")!;
+  let waited = false;
+  interrupt(12, () => assert.throws(() => removeSpell(g.h, g.w, g.id, shown), /changed while you were reading it/), () => {
+    waited = true; other.release();
+    editSpell(g.h, g.id, g.words("New guide", "Keep this finished guide."));
+  });
+  assert.ok(waited);
+  assert.deepEqual([g.now(), g.c.spells], [["New guide", "Keep this finished guide.", "", "2"], knows]);
+});
+
+test("a removal that is paused anywhere, until another window has saved, takes only the old spell or nothing", () => {
+  for (let step = 0, kept = 0; ; step++) {
+    const g = readingGuild(), shown = g.stamp(), knows = structuredClone(g.c.spells);
+    let removed: Error | undefined, saved = false;
+    const reached = interrupt(step, () => { try { removeSpell(g.h, g.w, g.id, shown); } catch (e) { removed = e as Error; } }, () => {
+      const lock = join(g.h, "spells", ".shelf.lock"), long = new Date(Date.now() - 120_000);
+      if (existsSync(lock)) fs.utimesSync(lock, long, long);
+      try { editSpell(g.h, g.id, g.words("New guide", "Keep this finished guide.")); saved = true; } catch { /* the spell was gone already */ }
+    });
+    if (!reached) { assert.ok(kept > 5); break; }
+    // Saved means kept, with its heroes. Not saved means that the old one was off the shelf before.
+    assert.deepEqual([g.now(), g.c.spells], saved ? [["New guide", "Keep this finished guide.", "", "2"], knows] : [undefined, { known: [], ready: [] }], `step ${step}`);
+    assert.equal(removed !== undefined, saved, `step ${step}`);
+    if (saved) { kept++; assert.match(removed!.message, /changed while you were reading it|Nothing was changed/); }
+  }
 });
 
 test("a hero reads its spells as quoted advice, and no spell changes what it may do", () => {

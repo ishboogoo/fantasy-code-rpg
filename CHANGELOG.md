@@ -29,7 +29,7 @@ In earlier versions, a hero could run some commands without asking you. Using a 
 - The check that lets a hero look around without asking is stricter.
 - The Art Forge, old-code tries and finished-work numbers follow the same trust rules as battles.
 - A saved spell keeps only text you can see. If that changes a spell you opened before, it's sealed again and your heroes leave it behind. The Library marks it. Read it and open it once more, and your heroes carry it as before.
-- Several game windows can be open at once without losing each other's settings.
+- Several game windows can be open at once without losing each other's settings. The Library also keeps a spell that another window has changed since you opened its page, and shows you the new text first.
 - Judges get a shorter list with a count when a change has very many files.
 
 Found a safety problem? Please [report it privately](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/SECURITY.md), not in a public issue.
@@ -47,7 +47,7 @@ Found a safety problem? Please [report it privately](https://github.com/ishboogo
 - **更新後、オンラインの画家はオフに戻ります。** 以前の許可と個別に設定した上限もリセットされます。再びオンにする場合は、使用前に1日の上限を確認してください。画家の設定はプロジェクトごとに保存されますが、Cloudflareの使用枚数は、このパソコンの全プロジェクトを合わせて数えます。更新前に描いた枚数は、新しい集計に入りません。「いつも」は設定で取り消せます。
 - **プロジェクトの置き場所** の画面では、信頼の確認を待っている理由を説明し、設定を開けます。
 - **先読み** は、自分のプロジェクトも含め、信頼するまで型チェックを行いません。アプレンティス以上の知識レベルでは、報告に英語で表示します。クエストの確認は行います。
-- 仲間が確認なしで見て回れる範囲の判定を厳しくしました。アート工房、以前のコードでの試し、完了した仕事の数字も、戦闘と同じ信頼のルールに従います。保存した呪文には目に見える文字だけが残ります。そのために前に開いた呪文の文が変わった場合は、もう一度封印され、仲間は使いません。書庫に印が出るので、読んで封を解けば、また使えます。ゲームの画面をいくつか同時に開いていても、設定が互いに消えることはありません。変更したファイルがとても多いときは、審判に渡す一覧を短くし、残りの件数を示します。
+- 仲間が確認なしで見て回れる範囲の判定を厳しくしました。アート工房、以前のコードでの試し、完了した仕事の数字も、戦闘と同じ信頼のルールに従います。保存した呪文には目に見える文字だけが残ります。そのために前に開いた呪文の文が変わった場合は、もう一度封印され、仲間は使いません。書庫に印が出るので、読んで封を解けば、また使えます。ゲームの画面をいくつか同時に開いていても、設定が互いに消えることはありません。ページを開いたあとに別の画面で変わった呪文も、書庫から消えません。先に新しい内容を表示します。変更したファイルがとても多いときは、審判に渡す一覧を短くし、残りの件数を示します。
 - 安全上の問題は、公開の Issue ではなく[非公開の報告](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/SECURITY.md)でお知らせください。
 
 ## [0.5.1]

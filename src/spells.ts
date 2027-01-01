@@ -14,7 +14,7 @@
 // its parent, says what is different, keeps the credits above it, and starts a win record of its own.
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLine } from "./heroes.ts";
@@ -356,12 +356,13 @@ function newSpell(home: string, draft: SpellDraft, from?: string): Spell {
   return atFreePlace(home, shelf, s);
 }
 
+const changed = (): Error => new Error("This spell changed while you were reading it. Read it again first.");
+
 /**
  * Change a spell the player made. New words are a new version of it, with a record that starts empty. `stamp` names
  * what the player started from, the description included.
  */
 export function editSpell(home: string, id: string, draft: SpellDraft, stamp?: string): ShelfSpell {
-  const changed = (): Error => new Error("This spell changed while you were reading it. Read it again first.");
   const text = (): string => existsSync(guildFile(home, id)) ? readFileSync(guildFile(home, id), "utf8") : "", seen = text(), old = findSpell(home, id);
   if (stamp && spellStamp(old) !== stamp) throw changed();
   if (!old.yours) throw new Error(`${old.title} isn't yours to change. Make your own version of it.`);
@@ -382,13 +383,19 @@ export function openSpell(home: string, id: string, hash: string): ShelfSpell {
   return { ...s, open: true };
 }
 
-/** Take a guild's own spell off the shelf. Heroes who knew it forget it. */
-export function removeSpell(home: string, world: World, id: string): ShelfSpell {
-  const s = findSpell(home, id);
-  if (s.builtIn || (s.shared && !existsSync(guildFile(home, id)))) throw new Error(`${s.title} belongs to the Library and stays there.`);
-  takeTurn(shelfFile(home), () => rmSync(guildFile(home, id), { force: true }));
-  for (const c of world.party) forget(c, id);
-  return s;
+/**
+ * Take a guild's own spell off the shelf. Heroes who knew it forget it. `stamp` names what the player was shown: if
+ * another window has saved something else by now, that stays, and so does what the heroes know.
+ */
+export function removeSpell(home: string, world: World, id: string, stamp: string): ShelfSpell {
+  return takeTurn(shelfFile(home), (guild) => {
+    const s = findSpell(home, id);
+    if (s.builtIn || (s.shared && !existsSync(guildFile(home, id)))) throw new Error(`${s.title} belongs to the Library and stays there.`);
+    if (spellStamp(s) !== stamp) throw changed();
+    guild.remove(guildFile(home, id));
+    for (const c of world.party) forget(c, id);
+    return s;
+  });
 }
 
 // ---------- Heroes ----------
