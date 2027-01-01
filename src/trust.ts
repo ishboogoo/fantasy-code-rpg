@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { changeShared, readShared } from "./shared-file.ts";
 
 /** Your own config folder. Override with FCRPG_CONFIG. */
 export function configDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -21,32 +22,35 @@ export function configDir(env: NodeJS.ProcessEnv = process.env): string {
 function trustFile(): string { return join(configDir(), "trust.json"); }
 
 /** One name per folder, however it was reached. */
-function key(projectDir: string): string {
+export function folderKey(projectDir: string): string {
   try { return realpathSync.native(projectDir); } catch { return resolve(projectDir); }
 }
 
+function trustedIn(saved: unknown): string[] {
+  const list = (saved as { trusted?: unknown } | undefined)?.trusted;
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+}
+
 function trustedList(): string[] {
-  try {
-    const j = JSON.parse(readFileSync(trustFile(), "utf8")) as { trusted?: unknown };
-    return Array.isArray(j.trusted) ? j.trusted.filter((x): x is string => typeof x === "string") : [];
-  } catch { return []; }
+  try { return trustedIn(readShared(trustFile())); } catch { return []; }
 }
 
 export function isTrusted(projectDir: string): boolean {
-  return trustedList().includes(key(projectDir));
+  return trustedList().includes(folderKey(projectDir));
 }
 
 /** True when the player trusts this folder or one inside it. */
 export function trustedWithin(root: string): boolean {
-  const base = key(root);
+  const base = folderKey(root);
   return trustedList().some((t) => { const rel = relative(base, t); return rel === "" || (!/^\.\.([\\/]|$)/.test(rel) && !isAbsolute(rel)); });
 }
 
 export function setTrust(projectDir: string, on: boolean): void {
-  const k = key(projectDir);
-  const rest = trustedList().filter((x) => x !== k);
-  mkdirSync(dirname(trustFile()), { recursive: true });
-  writeFileSync(trustFile(), JSON.stringify({ trusted: on ? [...rest, k] : rest }, null, 2) + "\n", { mode: 0o600 });
+  const k = folderKey(projectDir);
+  changeShared(trustFile(), undefined, (saved) => {
+    const rest = trustedIn(saved).filter((x) => x !== k);
+    return { trusted: on ? [...rest, k] : rest };
+  });
 }
 
 /** Setup files for AI apps that this folder carries. Heroes only use them in a project you trust. */
@@ -68,14 +72,14 @@ export function geminiSetup(dir: string): string[] {
 
 /** One small record per guild, named after the folder and the guild's own id, so a copy elsewhere doesn't match. */
 function guildRecord(projectDir: string, guildId: string): string {
-  return join(configDir(), "guilds", createHash("sha256").update(`${key(projectDir)}\0${guildId}`).digest("hex"));
+  return join(configDir(), "guilds", createHash("sha256").update(`${folderKey(projectDir)}\0${guildId}`).digest("hex"));
 }
 
 /** Remember that the game made this guild here. The record stays with the player: nothing inside a project counts. */
 export function rememberGuild(projectDir: string, guildId: string): void {
   const file = guildRecord(projectDir, guildId);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${key(projectDir)}\n`, { mode: 0o600 });
+  writeFileSync(file, `${folderKey(projectDir)}\n`, { mode: 0o600 });
 }
 
 /**

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,6 +13,7 @@ import { startPlay } from "../src/play.ts";
 import { newCharacter } from "../src/roster.ts";
 import { Store } from "../src/store.ts";
 import { forwardGit, writeCli } from "./support/fake-cli.ts";
+import { setTrust } from "../src/trust.ts";
 
 // Windows caches the resolved script path. Only the state and repository directory change per test.
 const tools = realpathSync(mkdtempSync(join(tmpdir(), "fcrpg-tools-")));
@@ -259,6 +260,57 @@ test("a staged key file that was edited afterwards still stays off GitHub", asyn
     assert.deepEqual(hub.has("held-back"), ["a.js"]);
     assert.ok(existsSync(join(dir, ".env")), "the key file itself stays");
     assert.equal(git(dir, "ls-files"), "a.js");
+  });
+});
+
+test("a project waits for the player's trust, in words", async () => {
+  await withGithub({}, async (hub) => {
+    const dir = project({ "a.txt": "1" });
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "config", "core.fsmonitor", "./watch.sh");
+    const s = await homeStatus(dir);
+    assert.equal(s.step, "needs-trust");
+    assert.match(s.message, /core\.fsmonitor.*Trust this project/);
+    await assert.rejects(makeHome(dir, "shop"), /Trust this project/);
+    assert.deepEqual(hub.log(), [], "GitHub isn't asked anything yet");
+    writeFileSync(join(dir, "watch.sh"), "#!/bin/sh\nexit 1\n");
+    chmodSync(join(dir, "watch.sh"), 0o755);
+    setTrust(dir, true);
+    assert.equal((await homeStatus(dir)).step, "ready");
+  });
+});
+
+test("the home and its checks run git the way battles do", async () => {
+  await withGithub({}, async () => {
+    const url = "https://github.com/mira-dev/shop";
+    const dir = project({ "a.txt": "1" }), ran = join(dir, "..", `ran-${Date.now()}`);
+    const tool = join(dir, "tool.sh");
+    writeFileSync(tool, `#!/bin/sh\necho x >> "${ran.replaceAll("\\", "/")}"\n`);
+    chmodSync(tool, 0o755);
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "one");
+    // A hook of the project's own stays quiet, and nothing else changes.
+    writeFileSync(join(dir, ".git", "hooks", "pre-push"), readFileSync(tool));
+    chmodSync(join(dir, ".git", "hooks", "pre-push"), 0o755);
+    assert.equal((await makeHome(dir, "shop")).state, "made");
+    assert.equal((await sendHome(dir, url)).state, "sent");
+    assert.equal(existsSync(ran), false);
+
+    // A setting that starts a program is named, and nothing runs until the player has looked.
+    const theirs = project({ "a.txt": "1" });
+    git(theirs, "init", "-q", "-b", "main");
+    git(theirs, "add", "-A");
+    git(theirs, "commit", "-q", "-m", "one");
+    git(theirs, "remote", "add", "origin", `${url}.git`);
+    git(theirs, "config", "core.fsmonitor", tool.replaceAll("\\", "/"));
+    assert.equal((await homeStatus(theirs)).step, "needs-trust");
+    for (const go of [() => makeHome(theirs, "other"), () => sendHome(theirs, url), () => lookAtChecks(theirs, url)]) {
+      await assert.rejects(go(), /git settings that can start programs.*core\.fsmonitor/);
+    }
+    assert.equal(existsSync(ran), false);
+    setTrust(theirs, true);
+    assert.equal((await homeStatus(theirs)).step, "has-home");
   });
 });
 

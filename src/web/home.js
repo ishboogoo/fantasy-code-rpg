@@ -29,7 +29,10 @@
     var note = el('div', 'quiet home-note'); note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite'); note.style.margin = '10px 0';
     function leave() { G.go(params.from === 'settings' ? 'settings' : 'town', params.from === 'settings' ? { from: 'town' } : {}); }
     function here() { G.cmd('homeHere').then(function (r) { G.toast(window.tEngine ? window.tEngine(r.message) : r.message); leave(); }); }
-    var stay = { label: t('homeHere'), action: here };
+    var back = { label: params.from === 'settings' ? t('back') : t('enterTown'), action: leave };
+    // A project that has its home keeps it: "only on this computer" is a choice for a project without one.
+    var own = G.state && G.state.settings && G.state.settings.home;
+    var stay = own && own.on === 'github' ? back : { label: t('homeHere'), action: here };
     function say(text) { note.textContent = window.tEngine ? window.tEngine(text) : text; }
     /** A little air between the words and the choices. */
     function menu(items, opts) { var gap = el('div'); gap.style.height = '12px'; body.appendChild(gap); G.menu(body, items, opts || {}); }
@@ -131,6 +134,11 @@
       if (guided && !params.explore && s.step !== 'wrong-folder') {
         say(t('homeWhy'));
         menu([stay, { label: t('firstSteps.show'), action: function () { params.explore = true; paint(s); } }]);
+        return;
+      }
+      if (s.step === 'needs-trust') {
+        say(s.message);
+        menu([{ label: t('homeToSettings'), action: function () { G.go('settings', { from: 'town' }); } }, stay], {});
         return;
       }
       if (!guided) body.insertBefore(el('div', '', t('homeWhy')), note);

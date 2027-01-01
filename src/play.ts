@@ -26,8 +26,8 @@ import { attachAffinities, recentScan } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
 import {
-  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
-  editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type Spell, type SpellDraft,
+  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, spellStamp, teach,
+  editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type ShelfSpell, type Spell, type SpellDraft,
 } from "./spells.ts";
 import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, sharingOpen, shelfCopy, shelfOnline } from "./shelf.ts";
 import { askWizard, wizardsVoice, type WizardAsk } from "./wizard.ts";
@@ -111,6 +111,11 @@ const VERSION = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as
 function spellCard(s: Spell): Record<string, unknown> {
   const { body: text, ...rest } = s;
   return { ...rest, words: text.split(/\s+/).filter(Boolean).length };
+}
+
+/** Everything the Library says about a spell, its place on this shelf and its record included. */
+function libraryCard(w: World, s: ShelfSpell, shelf: ShelfSpell[]): Record<string, unknown> {
+  return { ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), trouble: troubleWith(w, s).map((x) => x.why).slice(-3) };
 }
 
 function draftOf(v: unknown): SpellDraft {
@@ -210,7 +215,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
     inventory: gearCatalog(w).map((g) => ({ ...g, text: explainGear(knowledgeOf(w.settings), g.slot, g.name, { plain: g.plain, tech: g.tech, id: g.id }) })),
     wizardsVoice: wizardsVoice(w)?.name ?? null,
     sharing: { open: sharingOpen(), online: sharingOpen() && shelfCopy().online },
-    spells: spellShelf(store.root).map((s, _i, shelf) => ({ ...spellCard(s), family: familyOf(s), ...spellPlace(shelf, s), record: spellRecord(w, s), trouble: troubleWith(w, s).map((x) => x.why).slice(-3) })),
+    spells: spellShelf(store.root).map((s, _i, shelf) => libraryCard(w, s, shelf)),
     knowledge: knowledgeOf(w.settings),
     knowledgeBanner: knowledgeBanner(knowledgeOf(w.settings)),
     checkpoints: new CheckpointBook(store.chronicleDir).waiting().filter((c) => !stopped.some((r) => r.id === c.battle)),
@@ -226,7 +231,7 @@ export function snapshot(store: Store, council: Council, extra: Record<string, u
       return {
         ...prefs,
         cloudflareCapMax: packed.cloudflareDailyCapMax,
-        cloudflareUsed: cloudflareUsedToday(store.root),
+        cloudflareUsed: cloudflareUsedToday(),
         always: loadConsent(store.root).always,
         hasCloudflareKey: !!cloudflareKeys(process.env),
       };
@@ -709,8 +714,9 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { message: `${c.name} unequips ${slot}.` };
       });
       case "readSpell": {
-        const s = findSpell(store.root, String(b.spell ?? ""));
-        return { spell: { ...spellCard(s), body: s.body }, hash: spellHash(s), notes: s.builtIn ? [] : spellNotes(s), message: s.title };
+        // One reading of the shelf answers for the whole page, so the page never has to add to it from an earlier one.
+        const shelf = spellShelf(store.root), s = findSpell(store.root, String(b.spell ?? ""), shelf);
+        return { spell: { ...libraryCard(store.load(), s, shelf), body: s.body }, hash: spellHash(s), stamp: spellStamp(s), notes: s.builtIn ? [] : spellNotes(s), message: s.title };
       }
       case "teachSpell": return change(async (w) => {
         const c = w.party.find((x) => x.id === b.hero);
@@ -756,7 +762,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { message: `Counted as a lost battle for ${s.title}.` };
       });
       case "makeSpell": {
-        const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft)) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
+        const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft), b.stamp ? String(b.stamp) : undefined) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
         return { message: `${s.title} is on the shelf.`, id: s.id, mark: s.mark ?? null };
       }
       case "shelfOnline": {
@@ -783,7 +789,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { code: encodeSpell(s), message: "Share code ready." };
       }
       case "removeSpell": return change(async (w) => {
-        const s = removeSpell(store.root, w, String(b.spell ?? ""));
+        const s = removeSpell(store.root, w, String(b.spell ?? ""), String(b.stamp ?? ""));
         return { message: `${s.title} left the shelf.` };
       });
       case "forgePreview": {
@@ -865,8 +871,8 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         if (b.cloudflare === true || b.cloudflare === false) patch.cloudflare = b.cloudflare;
         if (b.horde === true || b.horde === false) patch.horde = b.horde;
         if (b.cloudflareCap !== undefined) patch.cloudflareCap = Number(b.cloudflareCap);
-        const prefs = savePrefs(store.root, patch, packed.cloudflareDailyCapMax);
-        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday(store.root) } };
+        const prefs = savePrefs(store.root, patch, packed.cloudflareDailyCapMax, b.askAgain === "cloudflare" || b.askAgain === "horde" ? b.askAgain : undefined);
+        return { message: "Saved.", prefs: { ...prefs, cloudflareCapMax: packed.cloudflareDailyCapMax, cloudflareUsed: cloudflareUsedToday() } };
       }
       case "forgeShelf": {
         const w = store.load();

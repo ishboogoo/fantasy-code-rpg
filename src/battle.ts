@@ -28,7 +28,7 @@ import { acceptDebrief, debrief, lastJson, stuckCall, type StuckCall } from "./s
 import { briefing, excerpt, lastHandoff, previousWork, projectRules, recordChecks, rememberTurn, rewind, turnEvidence, type Handoff, type TurnNote } from "./memory.ts";
 import { addProof } from "./heroes.ts";
 import { QUEST_TYPES } from "./quests.ts";
-import { spellPrompt, spellTrial } from "./spells.ts";
+import { sealedSpells, spellPrompt, spellTrial } from "./spells.ts";
 import { differentVendors, vendor } from "./party.ts";
 import { preflightParty } from "./providers.ts";
 import { guildNotYours, isTrusted, projectSetup } from "./trust.ts";
@@ -581,6 +581,7 @@ export async function battle(opts: BattleOptions): Promise<BattleReport> {
   else say("⚠ Not a git project with a commit, so the party works in your folder directly and nothing can be undone.");
   const setup = projectSetup(workdir);
   if (setup.length && !isTrusted(cwd)) say(`🔒 This project brings its own setup for AI apps (${setup.join(", ")}). Heroes don't use it until you trust the project: fcrpg trust, or Settings.`);
+  for (const c of party) for (const s of sealedSpells(store.root, c)) say(`🔒 ${c.name} leaves ${s.title} behind: that spell is sealed. Read it in the Library and open it.`);
   enemy.status = "engaged";
 
   const know = () => knowledgeOf(world.settings);

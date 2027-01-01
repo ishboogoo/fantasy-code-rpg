@@ -18,7 +18,7 @@ import { MAX_SIEGE_PARTS, battle, keepBattle, undoBattle, type JudgeSpec } from 
 import { CheckpointBook, commandFrom, commandWord } from "./commands.ts";
 import { attachAffinities } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
-import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellName, spellNotes, spellRecord, spellShelf, teach, writeSpell } from "./spells.ts";
+import { addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellName, spellNotes, spellRecord, spellShelf, spellStamp, teach, writeSpell } from "./spells.ts";
 import { payFor, planMatch, readyMatch, runMatch, sparQuests, type Corner } from "./spar.ts";
 import { equip, gearCatalog, unequip, type GearSlot } from "./gear.ts";
 import { explainAffinity, explainGear, knowledgeBanner, knowledgeOf, KNOWLEDGE_LABELS } from "./knowledge.ts";
@@ -36,6 +36,7 @@ import { ADAPTERS } from "./adapters/index.ts";
 import { JOB_TITLES } from "./rules.ts";
 import { importGithub } from "./importers.ts";
 import { describeHeroFile, exportHero, importHero, readHero, saveArt } from "./heroes.ts";
+import { askLines, questionFor, readable } from "./question.ts";
 import { AskBook, NEED_WORDS } from "./asks.ts";
 import { allowOutput, decideTool, moveFor, denyOutput, guardFailure, keepGoingOutput, pageGate, stopGate, type HookCli, checkOutput, checkRequest, heroChecks, normalizeTool, runHeroCheck } from "./hooks.ts";
 import { movedGround } from "./check-ground.ts";
@@ -598,7 +599,7 @@ async function guildCommand(): Promise<void> {
           const r = spellRecord(world, s), n = r.won + r.lost;
           const who = world.party.filter((c) => c.spells?.known.includes(s.id)).map((c) => c.name + (c.spells!.ready.includes(s.id) ? " (ready)" : ""));
           return [`${s.open ? "✦" : "🔒"} ${spellName(s)}${s.yours ? " (yours)" : ""} · ${s.id}`, `  ${s.plain}`, `  By ${s.author ?? "unknown"}${s.licence ? ` · ${s.licence}` : ""} · ${n ? `won ${r.won} of ${n} fair quests` : "not tried yet"}`,
-            ...(s.open ? [] : [`  Sealed: it came with this project. Read it first: fcrpg spells open ${s.id}`]), ...(who.length ? [`  Known by ${who.join(", ")}`] : [])];
+            ...(s.open ? [] : [`  Sealed: ${s.again ? "you opened it before, but an update took out characters nobody can see, so its text has changed. Read it again" : "it came with this project. Read it first"}: fcrpg spells open ${s.id}`]), ...(who.length ? [`  Known by ${who.join(", ")}`] : [])];
         })));
         return;
       }
@@ -606,7 +607,7 @@ async function guildCommand(): Promise<void> {
       if (what === "teach") { const c = heroOf(a), t = teach(home, c, String(bArg)); save(); console.log(`${c.name} learned ${t.spell.title}${t.ready ? " and has it ready" : ". Three are ready already, so put one away to use it"}.`); return; }
       if (what === "ready") { const c = heroOf(a), s = setReady(home, c, String(bArg), !values.off); save(); console.log(values.off ? `${c.name} puts ${s.title} away.` : `${c.name} has ${s.title} ready.`); return; }
       if (what === "forget") { const c = heroOf(a); forget(c, String(bArg)); save(); console.log(`${c.name} forgets ${bArg}.`); return; }
-      if (what === "remove") { const s = removeSpell(home, world, String(a)); save(); console.log(`${s.title} left the shelf.`); return; }
+      if (what === "remove") { const s = removeSpell(home, world, String(a), spellStamp(findSpell(home, String(a)))); save(); console.log(`${s.title} left the shelf.`); return; }
       if (what === "share") {
         const s = findSpell(home, String(a));
         if (values.file) { writeFileSync(resolve(cwd, values.file), writeSpell(s)); console.log(`Wrote ${values.file}.`); } else console.log(encodeSpell(s));
@@ -929,7 +930,7 @@ async function guildCommand(): Promise<void> {
       const stopped = visibleRecoveries(store, world);
       const waiting = new AskBook(store.chronicleDir).waiting().filter((a) => !stopped.some((r) => r.quest === a.quest));
       if (!waiting.length) { console.log("No hero is waiting for you."); return; }
-      for (const a of waiting) console.log(`? ${a.id} · ${world.party.find((c) => c.id === a.hero)?.name ?? a.hero} wants to ${NEED_WORDS[a.need]}: ${a.target}\n    fcrpg allow ${a.id} · fcrpg deny ${a.id} · fcrpg handoff ${a.id} <hero>`);
+      for (const a of waiting) console.log(`? ${a.id} · ${world.party.find((c) => c.id === a.hero)?.name ?? a.hero} wants to ${NEED_WORDS[a.need]}:\n${askLines(a)}\n    fcrpg allow ${a.id} · fcrpg deny ${a.id} · fcrpg handoff ${a.id} <hero>`);
       return;
     }
     case "allow": case "deny": case "handoff": {
@@ -1157,8 +1158,9 @@ async function gate(): Promise<void> {
     return;
   }
   // Above its rank (not forbidden): pause and ask the Guild Master. Forbidden actions are never asked about.
-  // Desk jobs never ask, and nobody asks for more than one rank above their own.
-  const oneUp = c && decision.need && tierFor(decision.need) <= c.tier + 1 && process.env.FCRPG_DESK !== "1";
+  // Desk jobs never ask, and nobody asks for more than one rank above their own. No rank may publish,
+  // so whoever may ask to run a command may ask for that.
+  const oneUp = c && decision.need && tierFor(decision.need === "publish" ? "exec" : decision.need) <= c.tier + 1 && process.env.FCRPG_DESK !== "1";
   if (c && decision.need && !oneUp) {
     s.event({ type: "action", hero: id, quest, move: m.move, target: m.target, allowed: false, reason: decision.reason });
     console.log(denyOutput(cli, `${decision.reason} ${process.env.FCRPG_DESK === "1" ? "This is a read-only job." : "That is more than one rank above yours, so it can't be asked for yet."} Describe what you would do instead.`));
@@ -1166,7 +1168,8 @@ async function gate(): Promise<void> {
   }
   if (c && decision.need) {
     const book = new AskBook(s.chronicleDir);
-    const ask = book.create({ hero: id, quest, tool, move: m.move, target: m.target, need: decision.need, reason: decision.reason });
+    const ask = book.create({ hero: id, quest, tool, move: m.move, target: m.target, need: decision.need, reason: decision.reason,
+      ...questionFor(cli, tool, event.tool_input ?? {}, decision.need === "publish", here, battleDir) });
     s.event({ type: "ask", ask: ask.id, hero: id, quest, move: m.move, target: m.target, need: decision.need, needWords: NEED_WORDS[decision.need] });
     const timeoutMs = (s.load().settings?.askTimeoutSec ?? 300) * 1000;
     const answer = await book.wait(ask.id, timeoutMs);
@@ -1203,7 +1206,7 @@ async function heroCheck(cli: HookCli, s: Store, c: Character, foe: Enemy | unde
       : moved ? `This battle changed what the check starts from (${moved.files.slice(0, 3).join(", ")}${moved.files.length > 3 ? ` and ${moved.files.length - 3} more` : ""}), so it may not do what you approved.`
       : "The game can't tell whether this battle changed what the check starts from.";
     const book = new AskBook(s.chronicleDir);
-    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: why });
+    const ask = book.create({ hero: c.id, quest: foe.id, tool: "check", move: "TRIAL", target, need: "exec", reason: why, full: readable(check.check) });
     s.event({ type: "ask", ask: ask.id, hero: c.id, quest: foe.id, move: "TRIAL", target, need: "exec", needWords: NEED_WORDS.exec });
     const answer = await book.wait(ask.id, (s.load().settings?.askTimeoutSec ?? 300) * 1000);
     s.event({ type: "answer", ask: ask.id, hero: c.id, decision: answer.decision, to: answer.to, expired: answer.status === "expired" });

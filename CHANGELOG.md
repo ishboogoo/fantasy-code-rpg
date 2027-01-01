@@ -4,6 +4,52 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+## [0.5.2]
+
+**This is a safety update. Please update from 0.5.1 or any earlier version.**
+
+In earlier versions, a hero could run some commands without asking you. Using a project made by someone else could also start programs, use your painter choices, or send your API key to a server you didn't choose, before you had decided to trust that project. If you used the game with an API key in a project from someone you don't know, please replace that key.
+
+### How to update
+
+- **Browser and terminal:** run `npx fantasy-code-rpg@latest play`, or `npm install -g fantasy-code-rpg@latest` if you installed it.
+- **Windows app:** the app shows a link to the new release when it's out. The installer may appear there a little later. The installer is unsigned. Keep Windows protections on.
+- Finish active battles and close the game first. Saved guilds and drafts from 0.5.1 still open. Some older quest checks may require a new quest and approval before you can keep the draft. Coming from 0.5.0 or earlier? Read the [0.5.1 notes](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/CHANGELOG.md#051) on older drafts before you update.
+- **Can't update yet?** Use connected heroes only on projects and files you trust.
+
+### What you will notice
+
+- **Publishing and deploying always ask you**, whatever the hero's rank. The question shows the whole command and picks out the action, the package and the destination where the command names them plainly. Where the game can't be sure what a command names, it shows that command as it was typed. With several publishing steps in one command, it lists the first five and counts the rest. Each yes covers one command, and no answer means no. The game knows the common tools by name and can't catch every way to publish, so a script of your own with another name still counts as an ordinary command.
+- **Online painters start switched off after this update.** Your previous permissions and custom limits are reset. If you enable online painters again, check your daily limit before using them. Painter preferences are stored separately for each project, while Cloudflare usage is counted across all projects on this computer. Pictures made before the update aren't in the new count. **Settings** can take back an "always".
+- **Where it lives** says in words when a project waits for your trust, and opens Settings.
+- **Foresight** leaves out the type check until you trust the project, including your own. From the Apprentice level up, its report says so. The quest's own checks still run.
+
+### Also safer
+
+- The check that lets a hero look around without asking is stricter.
+- The Art Forge, old-code tries and finished-work numbers follow the same trust rules as battles.
+- A saved spell keeps only text you can see. If that changes a spell you opened before, it's sealed again and your heroes leave it behind. The Library marks it. Read it and open it once more, and your heroes carry it as before.
+- Several game windows can be open at once without losing each other's settings. The Library also keeps a spell that another window has changed since you opened its page, and shows you the new text first.
+- Judges get a shorter list with a count when a change has very many files.
+
+Found a safety problem? Please [report it privately](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/SECURITY.md), not in a public issue.
+
+### 日本語
+
+**安全のための更新です。0.5.1 以前をお使いの方は、更新してください。**
+
+以前のバージョンでは、仲間が確認なしで一部のコマンドを実行できることがありました。また、ほかの人が作ったプロジェクトを使うと、信頼するかどうかを決める前に、プログラムが動いたり、あなたの画家の設定が使われたり、API キーが意図しないサーバーに送られたりすることがありました。知らない人のプロジェクトで API キーを使ったことがある場合は、キーを新しいものに交換してください。
+
+- **更新方法**　ブラウザー版とターミナル版は `npx fantasy-code-rpg@latest play`、インストール済みの場合は `npm install -g fantasy-code-rpg@latest` を実行します。Windows 版は、新しいリリースが公開されるとアプリにリンクが表示されます。インストーラーは少し遅れて追加されることがあります。Windows 版は未署名です。安全設定は変えないでください。
+- 更新前に戦闘を終え、ゲームを閉じてください。0.5.1 のギルドと下書きは引き続き開けます。ただし、以前のクエストの確認内容によっては、下書きを採用する前に、新しいクエストを作成し、再度承認する必要があります。0.5.0 以前から更新する場合は、先に [0.5.1 の説明](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/CHANGELOG.md#051)で以前の下書きの扱いを確認してください。
+- **すぐに更新できない場合**は、実際の AI の仲間を、信頼できるプロジェクトとファイルだけで使ってください。
+- **公開とデプロイは、どの階級でも毎回あなたに確認します。** 確認画面にはコマンドの全文が出ます。操作、パッケージ、公開先も、コマンドにはっきり書かれていれば分けて表示します。ゲームが確定できない場合は、そのコマンドを書かれたまま表示します。1つのコマンドに公開の操作がいくつもあれば、最初の5件を並べ、残りは件数を示します。「今回だけ許可」で進むのはそのコマンド1回だけで、返事がなければ実行しません。ゲームはよく使われる道具を名前で見分けるため、すべての公開方法は見つけられません。別の名前の自作スクリプトは、普通のコマンドとして扱います。
+- **更新後、オンラインの画家はオフに戻ります。** 以前の許可と個別に設定した上限もリセットされます。再びオンにする場合は、使用前に1日の上限を確認してください。画家の設定はプロジェクトごとに保存されますが、Cloudflareの使用枚数は、このパソコンの全プロジェクトを合わせて数えます。更新前に描いた枚数は、新しい集計に入りません。「いつも」は設定で取り消せます。
+- **プロジェクトの置き場所** の画面では、信頼の確認を待っている理由を説明し、設定を開けます。
+- **先読み** は、自分のプロジェクトも含め、信頼するまで型チェックを行いません。アプレンティス以上の知識レベルでは、報告に英語で表示します。クエストの確認は行います。
+- 仲間が確認なしで見て回れる範囲の判定を厳しくしました。アート工房、以前のコードでの試し、完了した仕事の数字も、戦闘と同じ信頼のルールに従います。保存した呪文には目に見える文字だけが残ります。そのために前に開いた呪文の文が変わった場合は、もう一度封印され、仲間は使いません。書庫に印が出るので、読んで封を解けば、また使えます。ゲームの画面をいくつか同時に開いていても、設定が互いに消えることはありません。ページを開いたあとに別の画面で変わった呪文も、書庫から消えません。先に新しい内容を表示します。変更したファイルがとても多いときは、審判に渡す一覧を短くし、残りの件数を示します。
+- 安全上の問題は、公開の Issue ではなく[非公開の報告](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/SECURITY.md)でお知らせください。
+
 ## [0.5.1]
 
 ### Your first quest

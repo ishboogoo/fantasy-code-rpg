@@ -11,6 +11,7 @@
 
 import { isAbsolute, matchesGlob, relative, resolve } from "node:path";
 import type { Permissions } from "./types.ts";
+import { publishes } from "./publishes.ts";
 import { commandReadsOutside, isReadOnlyCommand, mayWrite, toolReadsOutside, type ReadScope } from "./reads.ts";
 
 export { isReadOnlyCommand };
@@ -25,7 +26,7 @@ const NET_TOOLS = /^(WebFetch|WebSearch)$/;
 const COMMAND_RULES: Array<[RegExp, Need, string]> = [
   [/\bgh\s+pr\s+merge\b|\bgit\s+push\b[^\n]*\b(main|master)\b/, "merge", "merging / pushing to the main branch"],
   [/\bgit\s+push\b|\bgh\s+pr\s+create\b/, "openPr", "pushing or opening a PR"],
-  [/\b(curl|wget|ssh|scp|nc|npm\s+publish|pip\s+install|npm\s+(i|install)\b)/, "network", "network access"],
+  [/\b(curl|wget|ssh|scp|nc|pip\s+install|npm\s+(i|install)\b)/, "network", "network access"],
   // PowerShell (Claude Code on Windows): the same powers under their native names.
   [/\b(Invoke-WebRequest|Invoke-RestMethod|iwr|irm|Start-BitsTransfer|New-Object\s+[\w.]*WebClient|Install-Module|Install-Package|winget|choco|scoop)\b/i, "network", "network access"],
 ];
@@ -168,11 +169,12 @@ export function classify(toolName: string, input: Record<string, unknown>, p: Pe
   }
   if (toolName === "Bash") {
     if (isReadOnlyCommand(command)) return { allow: true, reason: "read-only command" };
-    if (!p.exec) return { allow: false, need: "exec", reason: "Running commands unlocks at Tier 2." };
-    for (const [re, need, why] of COMMAND_RULES) {
-      if (re.test(command) && !p[need]) return { allow: false, need, reason: `Not yet permitted: ${why}.` };
-    }
-    return { allow: true, reason: "exec" };
+    const rule = COMMAND_RULES.find(([re, need]) => re.test(command) && !p[need]);
+    const blocked: GateDecision | null = !p.exec ? { allow: false, need: "exec", reason: "Running commands unlocks at Tier 2." }
+      : rule ? { allow: false, need: rule[1], reason: `Not yet permitted: ${rule[2]}.` } : null;
+    // A command that also does something two ranks up is still refused, not asked about.
+    if (!p.publish && !(blocked?.need === "merge" && !p.openPr) && publishes(command)) return { allow: false, need: "publish", reason: "Publishing and deploying are the Guild Master's call, whatever your rank." };
+    return blocked ?? { allow: true, reason: "exec" };
   }
   if (toolName.startsWith("mcp__")) {
     return p.exec ? { allow: true, reason: "mcp" } : { allow: false, need: "exec", reason: "MCP tools unlock at Tier 2." };

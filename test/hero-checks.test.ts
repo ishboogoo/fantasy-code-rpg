@@ -145,6 +145,15 @@ test("with no private copy the player is asked first, and silence means no", asy
   assert.equal(g.ran(), 1);
 });
 
+test("the label of a check holds up to 80 characters with its number, in the question and in the Chronicle", async () => {
+  const g = guild(), answer = answering(g), w = g.store.load(), long = `node one.cjs ${"x".repeat(100)}`;
+  w.enemies[0]!.criteria[0]!.check = long; g.store.save(w);
+  const [, q] = await Promise.all([ask(g, "fcrpg check 1", { env: { FCRPG_BASE: "" } }), answer("deny")]);
+  const label = `check 1: ${long}`.slice(0, 80), log = readFileSync(g.store.eventsFile, "utf8");
+  assert.deepEqual([q.target, label.length], [label, 80]);
+  assert.ok(log.includes(JSON.stringify(label)) && !log.includes(long), log.slice(-600));
+});
+
 test("a hero can't keep the computer busy", async () => {
   const g = guild();
   mkdirSync(join(g.store.root, "hooks"), { recursive: true });

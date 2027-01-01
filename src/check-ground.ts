@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { runProcess } from "./adapters/adapter.ts";
+import { runGit } from "./git.ts";
 
 /** Files that decide what a test, build or lint command does, by name, in any folder. */
 const SETTINGS = new RegExp("^(?:" + [
@@ -44,7 +44,7 @@ function spelledOut(check: string, scripts: Record<string, string>): string {
  * `null` means it can't be told (no git, no such commit), which callers must treat as changed.
  */
 export async function movedGround(cwd: string, base: string, check: string): Promise<{ files: string[]; stamp: string } | null> {
-  const git = (...args: string[]) => runProcess("git", args, { cwd, timeoutMs: 30_000 });
+  const git = (...args: string[]) => runGit(args, { cwd, timeoutMs: 30_000 }).catch(() => ({ code: 1, stdout: "" }));
   const [diff, fresh] = await Promise.all([git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--name-only", "-z", base, "--"), git("ls-files", "--others", "--exclude-standard", "-z")]);
   if (diff.code !== 0 || fresh.code !== 0) return null;
   const changed = [...new Set((diff.stdout + fresh.stdout).split("\0").filter(Boolean))];

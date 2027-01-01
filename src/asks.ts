@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readAnswer, recordAnswer } from "./answer.ts";
 import type { Need } from "./gate.ts";
+import type { AskStep } from "./question.ts";
 
 export type AskDecision = "allow" | "deny" | "handoff";
 
@@ -19,7 +20,13 @@ export interface Ask {
   quest?: string;
   tool: string;
   move: string;
+  /** The short label of the battle screen. The player decides on `full`. */
   target: string;
+  /** The whole request and, for publishing, its parts. Kept only while the question waits. */
+  full?: string;
+  steps?: AskStep[];
+  more?: number;
+  unclear?: boolean;
   need: Need;
   reason: string;
   at: string;
@@ -33,13 +40,24 @@ export interface Ask {
 /** What each permission means, in plain words, for the question you are asked. */
 export const NEED_WORDS: Record<Need, string> = {
   read: "read files", write: "change files", exec: "run a command", network: "use the internet",
-  openPr: "push code or open a pull request", merge: "merge into the main branch", recruit: "call in helpers",
+  openPr: "push code or open a pull request", merge: "merge into the main branch", publish: "publish or deploy something", recruit: "call in helpers",
 };
 
 function closedQuestion(a: Ask): Error {
   return new Error(a.status === "expired"
     ? "That question was already closed: nobody answered in time."
     : "That question was already answered.");
+}
+
+/**
+ * A command may hold a token, so the whole text and its parts go once the question is settled. The label stays, here and
+ * in the Chronicle, like that of every other action. How much fits in it depends on the action: of a command, a file,
+ * a web address or a search up to 48 characters, and of one of a quest's checks up to 80 with its number in front. Of a
+ * connected tool it is the tool's whole name, however long, and nothing of what it was given.
+ */
+function settled(a: Ask): Ask {
+  const { full, steps, more, unclear, ...rest } = a;
+  return rest;
 }
 
 export class AskBook {
@@ -79,7 +97,7 @@ export class AskBook {
     if (!a) throw new Error(`No question ${id}.`);
     if (a.status !== "waiting") throw closedQuestion(a);
     if (decision === "handoff" && !to) throw new Error("Say which hero should take over.");
-    const done: Ask = { ...a, status: "decided", decision, to: decision === "handoff" ? to : undefined, decidedAt: new Date().toISOString() };
+    const done: Ask = { ...settled(a), status: "decided", decision, to: decision === "handoff" ? to : undefined, decidedAt: new Date().toISOString() };
     const result = recordAnswer(this.file(id), done);
     if (result !== done) throw closedQuestion(result);
     return done;
@@ -92,7 +110,7 @@ export class AskBook {
       const a = this.get(id);
       if (a && a.status !== "waiting") return a;
       if (Date.now() >= end) {
-        const expired: Ask = { ...(a as Ask), status: "expired", decision: "deny", decidedAt: new Date().toISOString() };
+        const expired: Ask = { ...settled(a as Ask), status: "expired", decision: "deny", decidedAt: new Date().toISOString() };
         return recordAnswer(this.file(id), expired);
       }
       await new Promise((r) => setTimeout(r, pollMs));

@@ -1,19 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   BUILT_IN_LIST, destination, freePrompt, localFreeList, paintFree, readFreeList, sniff,
 } from "../src/forge/free.ts";
 import {
-  cacheKey, clampCloudflareCap, cloudflareUsedToday, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
-  readCache, savePrefs, takeCloudflareSlot, writeCache,
+  cacheKey, clampCloudflareCap, cloudflareFull, cloudflareUsedToday, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
+  readCache, rememberAlways, savePrefs, takeCloudflareSlot, writeCache,
 } from "../src/forge/online-store.ts";
 import { previewPicture } from "../src/forge/index.ts";
 import { encodePng } from "../src/forge/png.ts";
 import { startPlay } from "../src/play.ts";
 import { Store } from "../src/store.ts";
+import { tryDirectoryLock } from "../src/directory-lock.ts";
+import { windows } from "./support/settings-window.ts";
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]);
 const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(32)]);
@@ -22,7 +24,9 @@ const KEYS = { CLOUDFLARE_ART_KEY: `${ACCOUNT}:cf-secret-token` } as NodeJS.Proc
 const wait = async () => undefined;
 const once = async () => "once" as const;
 
+/** A new player each time: the switches, the answers and the day's count are the player's, not the guild's. */
 function guild(): string {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "fcrpg-free-config-"));
   const dir = mkdtempSync(join(tmpdir(), "fcrpg-free-"));
   const store = new Store(dir);
   store.init();
@@ -125,6 +129,181 @@ test("always is stored per service and skips the next ask", async () => {
   assert.equal(asks, 1, "always for Cloudflare does not ask again");
 });
 
+test("the switches and answers are the player's own, one set per project, and the day's count is one for all of them", async () => {
+  const root = guild();
+  const said = { online: true, cloudflare: true, horde: true, cloudflareCap: 89, always: { cloudflare: true, horde: true } };
+  for (const name of ["forge-online.json", "forge-consent.json"]) writeFileSync(join(root, name), JSON.stringify(said));
+  writeFileSync(join(root, "forge-cloudflare-day.json"), JSON.stringify({ day: new Date().toISOString().slice(0, 10), count: -500 }));
+  assert.deepEqual([loadPrefs(root).online, loadPrefs(root).cloudflare, loadPrefs(root).horde, loadConsent(root).always], [false, false, false, {}]);
+  assert.equal(cloudflareUsedToday(), 0);
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })], ["aihorde", () => json({}, 429)]]);
+  assert.match((await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait })).message, /off/);
+
+  // Switched on by the player, it still asks first.
+  savePrefs(root, { online: true, horde: true });
+  assert.equal((await paintFree("hero", "an elf", { root, env: {}, fetch: net.fetch, wait })).needConsent?.service, "horde");
+  assert.equal(net.calls.length, 0);
+
+  // Another project starts from nothing, but the day's count follows the player.
+  savePrefs(root, { cloudflare: true });
+  rememberAlways(root, "cloudflare");
+  assert.equal((await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait })).service, "cloudflare");
+  const other = new Store(mkdtempSync(join(tmpdir(), "fcrpg-free-other-")));
+  other.init();
+  assert.deepEqual([loadPrefs(other.root).online, loadConsent(other.root).always], [false, {}]);
+  assert.equal(takeCloudflareSlot(1), undefined, "one picture was already used in the first project");
+  assert.deepEqual(loadConsent(root).always, { cloudflare: true }, "saving a switch keeps the answers");
+});
+
+const CONFIG = (name: string) => join(process.env.FCRPG_CONFIG!, name);
+const NOON = Date.UTC(2027, 0, 1, 12);
+
+test("simultaneous consent changes in different projects preserve both projects' settings and revocations", async () => {
+  for (let round = 0; round < 8; round++) {
+    const a = guild(), other = new Store(mkdtempSync(join(tmpdir(), "fcrpg-free-other-")));
+    other.init();
+    for (const [root, cloudflareCap] of [[a, 20], [other.root, 30]] as const) {
+      savePrefs(root, { online: true, cloudflare: true, horde: true, cloudflareCap });
+      rememberAlways(root, "cloudflare");
+      rememberAlways(root, "horde");
+    }
+    await windows([{ do: "askAgain", root: a }, { do: "askAgain", root: other.root }]);
+    for (const [root, cloudflareCap] of [[a, 20], [other.root, 30]] as const) {
+      assert.deepEqual(loadConsent(root).always, { horde: true }, `round ${round}`);
+      assert.deepEqual(loadPrefs(root), { online: true, cloudflare: true, horde: true, cloudflareCap }, `round ${round}`);
+    }
+  }
+});
+
+test("a switch and a taken-back \"always\" are saved in one step", () => {
+  const root = guild();
+  savePrefs(root, { online: true, cloudflare: true });
+  rememberAlways(root, "cloudflare"); rememberAlways(root, "horde");
+  savePrefs(root, { horde: true }, MAX_CLOUDFLARE_CAP, "cloudflare");
+  assert.deepEqual([loadConsent(root).always, loadPrefs(root).cloudflare, loadPrefs(root).horde], [{ horde: true }, true, true]);
+});
+
+test("simultaneous Cloudflare requests are each counted", async () => {
+  for (let round = 0; round < 8; round++) {
+    guild();
+    const got = (await windows<number[]>([1, 2].map(() => ({ do: "slots", times: 1, cap: 60, now: NOON })))).flat();
+    assert.deepEqual([got.sort(), cloudflareUsedToday(NOON)], [[1, 2], 2], `round ${round}`);
+  }
+});
+
+test("simultaneous requests at the daily limit never pass it, and a new day starts again", async () => {
+  guild();
+  const ask = (now: number) => windows<number[]>([1, 2, 3, 4].map(() => ({ do: "slots", times: 4, cap: 10, now })));
+  const ten = Array.from({ length: 10 }, (_, i) => i + 1);
+  assert.deepEqual((await ask(NOON)).flat().sort((x, y) => x - y), ten, "ten of sixteen got a number, each a different one");
+  assert.equal(cloudflareUsedToday(NOON), 10);
+  const midnight = Date.UTC(2027, 0, 2);
+  assert.equal(takeCloudflareSlot(10, midnight - 1), undefined, "the day is counted in UTC");
+  assert.deepEqual((await ask(midnight)).flat().sort((x, y) => x - y), ten);
+});
+
+test("a request that finishes late never takes the count back to the day before", () => {
+  guild();
+  const midnight = Date.UTC(2027, 0, 2), saved = () => JSON.parse(readFileSync(CONFIG("forge-cloudflare-day.json"), "utf8")) as { day: string; count: number };
+  const got: Array<number | undefined> = [];
+  for (const at of [midnight, midnight - 1, midnight + 1, midnight - 5000, ...Array.from({ length: 12 }, (_, i) => midnight + 2 + i)]) {
+    const before = got.length ? saved() : { day: "", count: 0 };
+    got.push(takeCloudflareSlot(10, at));
+    assert.ok(saved().day >= before.day && saved().count >= before.count, `after ${at - midnight} ms: ${JSON.stringify(saved())}`);
+  }
+  assert.deepEqual(got.filter((n) => n !== undefined), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(saved(), { day: "2027-01-02", count: 10 });
+  assert.equal(takeCloudflareSlot(10, midnight + 86_400_000), 1, "the next day starts again");
+});
+
+test("a window that had to wait past midnight counts on the new day", () => {
+  guild();
+  const real = Date.now, midnight = Date.UTC(2027, 0, 2);
+  let now = midnight - 1;
+  Date.now = () => now;
+  const busy = tryDirectoryLock(process.env.FCRPG_CONFIG!, ".forge-cloudflare-day.json.lock", ".test-")!, wait = Atomics.wait;
+  utimesSync(CONFIG(".forge-cloudflare-day.json.lock"), now / 1000, now / 1000);
+  Atomics.wait = ((...args: Parameters<typeof wait>) => { if (now < midnight) { now = midnight + 5; busy.release(); } return wait(...args); }) as typeof wait;
+  try { assert.equal(takeCloudflareSlot(10), 1); } finally { Date.now = real; Atomics.wait = wait; }
+  assert.equal((JSON.parse(readFileSync(CONFIG("forge-cloudflare-day.json"), "utf8")) as { day: string }).day, "2027-01-02");
+});
+
+test("once a clock that was far ahead is put right, the player waits until tomorrow", () => {
+  guild();
+  const day = 86_400_000;
+  takeCloudflareSlot(10, NOON + 900 * day);
+  assert.deepEqual([cloudflareUsedToday(NOON) >= 10, takeCloudflareSlot(10, NOON), takeCloudflareSlot(10, NOON + day)], [true, undefined, 1]);
+  // One day ahead is not told apart from midnight: what was used there counts until that day is over.
+  takeCloudflareSlot(10, NOON + 2 * day);
+  assert.deepEqual([takeCloudflareSlot(10, NOON + day), takeCloudflareSlot(10, NOON + 2 * day), takeCloudflareSlot(10, NOON + 3 * day)], [2, 3, 1]);
+});
+
+test("a clock set back and then put right finds the day's count again", () => {
+  guild();
+  const day = 86_400_000, all = (now: number, cap = 60) => { let n = 0; while (takeCloudflareSlot(cap, now) !== undefined) n++; return n; };
+  assert.equal(all(NOON), 60);
+  assert.equal(cloudflareFull(60, NOON - 10 * day), true);
+  assert.deepEqual([all(NOON - 10 * day), all(NOON - 20 * day)], [0, 0]);
+  assert.equal(all(NOON - 9 * day), 60, "a day of its own");
+  assert.deepEqual([all(NOON), cloudflareUsedToday(NOON)], [0, 60]);
+  assert.equal(all(NOON + day), 60);
+});
+
+test("a count that is damaged or far ahead stops the painter for that day only", async () => {
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  for (const record of ['{"day":"2027-', '{"day":"soon","count":3}', '{"day":"2027-01-01"}', "[]", '{"day":"2031-05-05","count":1}',
+    '{"day":"2027-02-29","count":1}', '{"day":"2027-01-32","count":1}', '{"day":"2027-13-01","count":1}', '{"day":"2027-01-01","count":9.5}', '{"day":"2027-01-01","count":0.5}', '{"day":"2027-01-01","count":-1}', '{"day":"2027-01-01","count":"1"}', '{"day":"2027-01-01","count":1e300}']) {
+    const root = guild();
+    savePrefs(root, { online: true, cloudflare: true });
+    writeFileSync(CONFIG("forge-cloudflare-day.json"), record);
+    const before = net.calls.length, paint = (now: number) => paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once, now });
+    for (const hour of [0, 3]) assert.match((await paint(NOON + hour * 3_600_000)).message, /reached today's cap/, record);
+    assert.equal(net.calls.length, before, record);
+    assert.equal((await paint(NOON + 86_400_000)).service, "cloudflare", record);
+    assert.equal(cloudflareUsedToday(NOON + 86_400_000), 1, record);
+  }
+});
+
+test("a real day counts as it stands, the 29th of February of a leap year too", async () => {
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  for (const [day, count, sent] of [["2028-02-29", 9, 1], ["2028-02-29", 10, 0], ["2027-02-28", 9, 1], ["2027-12-31", 10, 0]] as const) {
+    const root = guild(), before = net.calls.length;
+    savePrefs(root, { online: true, cloudflare: true, cloudflareCap: 10 });
+    writeFileSync(CONFIG("forge-cloudflare-day.json"), JSON.stringify({ day, count }));
+    const r = await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once, now: Date.parse(day) + 3_600_000 });
+    assert.deepEqual([net.calls.length - before, cloudflareUsedToday(Date.parse(day))], [sent, 10], `${day} ${count} ${r.message}`);
+  }
+});
+
+test("when the count can't be had or read, nothing is sent to Cloudflare", async () => {
+  const root = guild();
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  const paint = () => paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
+  savePrefs(root, { online: true, cloudflare: true });
+  // Another window is busy with the count, and stays busy.
+  const busy = tryDirectoryLock(process.env.FCRPG_CONFIG!, ".forge-cloudflare-day.json.lock", ".test-")!;
+  assert.match((await paint()).message, /count couldn't be saved/);
+  busy.release();
+  // A damaged record counts as a full day.
+  writeFileSync(CONFIG("forge-cloudflare-day.json"), '{"day":"2027-');
+  assert.match((await paint()).message, /reached today's cap/);
+  assert.equal(net.calls.length, 0);
+  // Damaged answers are no answers: everything is off and asks again.
+  rememberAlways(root, "cloudflare");
+  writeFileSync(CONFIG("forge-online.json"), '{"');
+  assert.deepEqual([loadPrefs(root).online, loadConsent(root).always], [false, {}]);
+});
+
+test("a yes that can't be remembered still counts once, and the game asks again", async () => {
+  const root = guild();
+  savePrefs(root, { online: true, cloudflare: true });
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  const busy = tryDirectoryLock(process.env.FCRPG_CONFIG!, ".forge-online.json.lock", ".test-")!;
+  const made = await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: async () => "always" });
+  busy.release();
+  assert.deepEqual([made.service, loadConsent(root).always], ["cloudflare", {}]);
+});
+
 test("without consent the painter waits and does not fetch", async () => {
   const root = guild();
   savePrefs(root, { online: true, cloudflare: true });
@@ -171,14 +350,14 @@ test("Cloudflare is bring-your-own-account, and the daily cap cannot pass the fr
   const call = net.calls.find((c) => c.url.includes("cloudflare"))!;
   assert.equal(call.url, `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`);
   assert.equal(call.headers.authorization, "Bearer cf-secret-token");
-  assert.equal(cloudflareUsedToday(root), 1);
+  assert.equal(cloudflareUsedToday(), 1);
 
   await paintFree("enemy", "a different golem", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
-  assert.equal(cloudflareUsedToday(root), 2);
+  assert.equal(cloudflareUsedToday(), 2);
   const capped = await paintFree("enemy", "a third golem", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
   assert.equal(capped.picture, undefined);
   assert.match(capped.message, /today's cap of 2/);
-  assert.equal(takeCloudflareSlot(root, 2), undefined);
+  assert.equal(takeCloudflareSlot(2), undefined);
 });
 
 test("AI Horde stays off until the player turns it on", async () => {

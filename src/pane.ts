@@ -142,7 +142,7 @@ export function refreshPane(): void {
 // ---------- What it shows ----------
 
 const JA_NEEDS: Record<Need, string> = { read: "ファイルを読む", write: "ファイルを変更する", exec: "コマンドを実行する", network: "インターネットを使う",
-  openPr: "コードを送る、またはプルリクエストを開く", merge: "メインブランチに統合する", recruit: "助っ人を呼ぶ" };
+  openPr: "コードを送る、またはプルリクエストを開く", merge: "メインブランチに統合する", publish: "公開またはデプロイする", recruit: "助っ人を呼ぶ" };
 
 const WORDS = {
   en: {

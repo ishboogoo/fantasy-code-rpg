@@ -1,5 +1,11 @@
 # Roadmap — the World Map
 
+## 0.5.2
+
+A safety update, with no new features. Publishing and deploying always ask the player. Choices about online painters stay with the player. Anything that belongs to a project waits until the player trusts it. See the [release notes](CHANGELOG.md#052). Please report safety problems [privately](SECURITY.md).
+
+**安全のための更新です。** 新しい機能はありません。公開とデプロイは毎回プレイヤーに確認します。オンラインの画家の設定はプレイヤーのもとに残ります。プロジェクトに付いてきたものは、信頼するまで使いません。[変更点](CHANGELOG.md#052)をご覧ください。安全上の問題は[非公開で](SECURITY.md)お知らせください。
+
 ## 0.5.1
 
 The [original patch priorities](#patch-priorities-for-051) describe the published alpha. The tutorial and project library landed in [#164](https://github.com/ishboogoo/fantasy-code-rpg/pull/164). Start from current main. See the [branch inventory](docs/BRANCHES.md) for earlier proposals.

@@ -1,9 +1,15 @@
 // Local files for free online painters: opt-in, per-service consent, Cloudflare's daily cap, and a picture cache.
-// Everything stays under the guild folder on this computer. Nothing here talks to the internet.
+// Your switches and answers are kept in your own config folder, one entry per project, like trust.json. The count is
+// kept there too, for all projects together, because it is your one Cloudflare account that has the limit.
+// Several game windows may be open, so every change goes through shared-file.ts. In doubt, a painter stays off.
+// Only finished pictures are kept with the guild. Nothing here talks to the internet.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { changeShared, readShared } from "../shared-file.ts";
+import { configDir, folderKey } from "../trust.ts";
 
 export type FreeId = "cloudflare" | "horde";
 export type ConsentChoice = "once" | "always" | "cancel";
@@ -28,18 +34,34 @@ export interface ConsentBook {
 
 const DEFAULT_PREFS: OnlinePrefs = { online: false, cloudflare: false, horde: false, cloudflareCap: DEFAULT_CLOUDFLARE_CAP };
 
-function file(root: string, name: string): string {
-  return join(root, name);
-}
+const answersFile = (): string => join(configDir(), "forge-online.json");
+const dayFile = (): string => join(configDir(), "forge-cloudflare-day.json");
 
 function readJson(path: string): unknown {
   if (!existsSync(path)) return undefined;
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return undefined; }
 }
 
-function writeJson(path: string, value: unknown): void {
-  mkdirSync(join(path, ".."), { recursive: true });
-  writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+/** What the player chose for one guild. `root` is its .fcrpg folder. */
+type Answers = Partial<OnlinePrefs> & Partial<ConsentBook>;
+
+const everyAnswer = (raw: unknown): Record<string, Answers> => raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, Answers> : {};
+const project = (root: string): string => folderKey(dirname(root));
+
+function answers(root: string): Answers {
+  // An unreadable file means no permission was given.
+  try { return everyAnswer(readShared(answersFile()))[project(root)] ?? {}; } catch { return {}; }
+}
+
+/** Change one project's answers. `patch` sees them as they are saved at that moment. */
+function keepAnswers(root: string, patch: (mine: Answers) => Answers): Answers {
+  let mine: Answers = {};
+  changeShared(answersFile(), {}, (saved) => {
+    const all = everyAnswer(saved), key = project(root);
+    mine = { ...all[key], ...patch(all[key] ?? {}) };
+    return { ...all, [key]: mine };
+  });
+  return mine;
 }
 
 export function clampCloudflareCap(value: unknown, max = MAX_CLOUDFLARE_CAP): number {
@@ -48,66 +70,103 @@ export function clampCloudflareCap(value: unknown, max = MAX_CLOUDFLARE_CAP): nu
   return Math.max(1, Math.min(max, n));
 }
 
-export function loadPrefs(root: string, capMax = MAX_CLOUDFLARE_CAP): OnlinePrefs {
-  const raw = readJson(file(root, "forge-online.json")) as Partial<OnlinePrefs> | undefined;
+function prefsIn(raw: Answers, capMax: number): OnlinePrefs {
   return {
-    online: raw?.online === true,
-    cloudflare: raw?.cloudflare === true,
-    horde: raw?.horde === true,
-    cloudflareCap: clampCloudflareCap(raw?.cloudflareCap ?? DEFAULT_CLOUDFLARE_CAP, capMax),
+    online: raw.online === true,
+    cloudflare: raw.cloudflare === true,
+    horde: raw.horde === true,
+    cloudflareCap: clampCloudflareCap(raw.cloudflareCap ?? DEFAULT_CLOUDFLARE_CAP, capMax),
   };
 }
 
-export function savePrefs(root: string, patch: Partial<OnlinePrefs>, capMax = MAX_CLOUDFLARE_CAP): OnlinePrefs {
-  const next = { ...loadPrefs(root, capMax), ...patch };
-  next.online = next.online === true;
-  next.cloudflare = next.cloudflare === true;
-  next.horde = next.horde === true;
-  next.cloudflareCap = clampCloudflareCap(next.cloudflareCap, capMax);
-  writeJson(file(root, "forge-online.json"), next);
-  return next;
-}
-
-export function loadConsent(root: string): ConsentBook {
-  const raw = readJson(file(root, "forge-consent.json")) as ConsentBook | undefined;
+function consentIn(raw: Answers): ConsentBook {
   const always: ConsentBook["always"] = {};
   for (const id of ["cloudflare", "horde"] as const) {
-    if (raw?.always?.[id] === true) always[id] = true;
+    if (raw.always?.[id] === true) always[id] = true;
   }
   return { always };
 }
 
+export function loadPrefs(root: string, capMax = MAX_CLOUDFLARE_CAP): OnlinePrefs { return prefsIn(answers(root), capMax); }
+
+/** Save the switches. `askAgain` takes back an "always" in the same step, so it can't be saved without it. */
+export function savePrefs(root: string, patch: Partial<OnlinePrefs>, capMax = MAX_CLOUDFLARE_CAP, askAgain?: FreeId): OnlinePrefs {
+  return prefsIn(keepAnswers(root, (mine) => {
+    const { always } = consentIn(mine);
+    if (askAgain) delete always[askAgain];
+    return { ...prefsIn({ ...prefsIn(mine, capMax), ...patch }, capMax), always };
+  }), capMax);
+}
+
+export function loadConsent(root: string): ConsentBook { return consentIn(answers(root)); }
+
 export function rememberAlways(root: string, service: FreeId): ConsentBook {
-  const book = loadConsent(root);
-  book.always[service] = true;
-  writeJson(file(root, "forge-consent.json"), book);
-  return book;
+  return consentIn(keepAnswers(root, (mine) => ({ always: { ...consentIn(mine).always, [service]: true } })));
 }
 
 export function forgetAlways(root: string, service?: FreeId): ConsentBook {
-  const book = loadConsent(root);
-  if (service) delete book.always[service];
-  else book.always = {};
-  writeJson(file(root, "forge-consent.json"), book);
-  return book;
+  return consentIn(keepAnswers(root, (mine) => {
+    const { always } = consentIn(mine);
+    if (service) delete always[service];
+    return { always: service ? always : {} };
+  }));
 }
 
-function utcDay(now = Date.now()): string {
+function utcDay(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
-export function cloudflareUsedToday(root: string, now = Date.now()): number {
-  const raw = readJson(file(root, "forge-cloudflare-day.json")) as { day?: string; count?: number } | undefined;
-  return raw?.day === utcDay(now) ? Math.max(0, Math.floor(Number(raw.count) || 0)) : 0;
+interface DayCount { day: string; count: number; /** The count of a later day, from before the clock was set back. */ later?: { day: string; count: number } }
+
+/**
+ * The record that counts at this moment. In doubt the day is full, never empty, and it starts again tomorrow: for a
+ * damaged record, and for one more than a day ahead, left by a clock that was wrong. A record of the day that is just
+ * about to begin stays as it is, so a clock set back around midnight can't empty it. A record that had to make way is
+ * kept beside the new one, and counts again when its day comes.
+ */
+function countAt(raw: unknown, now = Date.now()): DayCount {
+  const today = utcDay(now), full = { day: today, count: MAX_CLOUDFLARE_CAP };
+  if (raw === undefined) return { day: today, count: 0 };
+  const sound = (x: unknown): { day: string; count: number } | undefined => {
+    const { day, count } = (x ?? {}) as { day?: unknown; count?: unknown };
+    // A day that is in the calendar, and a whole number. The game writes nothing else.
+    const real = typeof day === "string" && /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) && utcDay(Date.parse(day)) === day;
+    return real && Number.isSafeInteger(count) && (count as number) >= 0 ? { day, count: count as number } : undefined;
+  };
+  const saved = sound(raw), later = sound((raw as DayCount | null)?.later);
+  if (!saved) return full;
+  if (saved.day > utcDay(now + 86_400_000)) return { ...full, later: later ?? saved };
+  if (saved.day >= today) return { ...saved, ...(later ? { later } : {}) };
+  return later?.day === today ? later : { day: today, count: 0, ...(later && later.day > today ? { later } : {}) };
 }
 
-/** Count one Cloudflare request. Returns the new total, or undefined if today's cap is already used. */
-export function takeCloudflareSlot(root: string, cap: number, now = Date.now()): number | undefined {
-  const used = cloudflareUsedToday(root, now);
-  if (used >= cap) return undefined;
-  const count = used + 1;
-  writeJson(file(root, "forge-cloudflare-day.json"), { day: utcDay(now), count });
-  return count;
+export function cloudflareUsedToday(now?: number): number {
+  try { return countAt(readShared(dayFile()), now).count; } catch { return MAX_CLOUDFLARE_CAP; }
+}
+
+/** True when today's cap is used up. A record that is damaged or far ahead gets today's date, so it ends tomorrow. */
+export function cloudflareFull(cap: number, now?: number): boolean {
+  if (cloudflareUsedToday(now) < cap) return false;
+  const stands = (saved: unknown): boolean => isDeepStrictEqual(saved, countAt(saved, now));
+  let sound = false;
+  try { sound = stands(readShared(dayFile())); } catch { /* damaged */ }
+  if (!sound) try { changeShared(dayFile(), null, (saved) => stands(saved) ? undefined : countAt(saved, now)); } catch { /* still full */ }
+  return true;
+}
+
+/**
+ * Count one Cloudflare request. Returns the new total, or undefined if today's cap is already used.
+ * Throws when the request can't be counted, and then it must not be sent. The clock is read once it's this window's
+ * turn, because a window that had to wait may begin on one day and count on the next.
+ */
+export function takeCloudflareSlot(cap: number, now?: number): number | undefined {
+  let slot: number | undefined;
+  changeShared(dayFile(), null, (saved) => {
+    const counts = countAt(saved, now);
+    if (counts.count < cap) slot = ++counts.count;
+    return counts;
+  });
+  return slot;
 }
 
 export function cacheKey(service: FreeId, kind: string, prompt: string, model: string): string {
@@ -126,7 +185,7 @@ export function readCache(root: string, key: string): CachedPicture | undefined 
 export function writeCache(root: string, key: string, picture: CachedPicture): void {
   const dir = join(root, "forge-cache");
   mkdirSync(dir, { recursive: true });
-  writeJson(join(dir, `${key}.json`), { mime: picture.mime, bytes: picture.bytes.toString("base64") });
+  writeFileSync(join(dir, `${key}.json`), JSON.stringify({ mime: picture.mime, bytes: picture.bytes.toString("base64") }) + "\n", { mode: 0o600 });
 }
 
 export { DEFAULT_PREFS };
