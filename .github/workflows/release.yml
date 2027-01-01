@@ -1,10 +1,7 @@
 name: Release
-# Releases itself: whenever main carries a version (package.json) that has no tag yet, this runs the
-# tests, publishes that version to npm and creates the tag and GitHub release from CHANGELOG.md.
-# A release made by hand on GitHub (pushing a v* tag) works too.
-# Then, for a new version only, it builds the Windows app and attaches it to that GitHub release, which is
-# where installed copies look for updates. If that part fails, npm is already out: re-run the failed jobs.
-# Publishing uses npm trusted publishing (no token stored in GitHub); see docs/RELEASING.md.
+# Check npm, Git and GitHub before publishing. Only the original commit can finish an incomplete release.
+# The Windows job builds that same commit. An attachment retry reuses the artifact that passed its tests.
+# Publishing uses npm trusted publishing (no token stored in GitHub). See docs/RELEASING.md.
 on:
   push:
     branches: [main]
@@ -22,49 +19,107 @@ jobs:
     outputs:
       go: ${{ steps.plan.outputs.go }}
       tag: ${{ steps.plan.outputs.tag }}
+      tag_object: ${{ steps.plan.outputs.tag_object }}
       version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
-      - name: Is there a new version to release?
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, registry-url: "https://registry.npmjs.org" }
+      - name: Check the tag, npm commit and Windows files before making changes
         id: plan
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          set -euo pipefail
+          fail() { echo "::error::$*" >&2; exit 1; }
           VERSION=$(node -p 'require("./package.json").version')
           TAG="v$VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # Only main or a version tag may release, whatever the trigger (a manual run can pick any branch).
-          if [ "$GITHUB_REF_TYPE" = "branch" ] && [ "$GITHUB_REF_NAME" != "main" ]; then
-            echo "Releases only come from main or a v* tag, not $GITHUB_REF_NAME; nothing to do."
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            [[ $GITHUB_REF_NAME == "$TAG" ]] || fail "Tag $GITHUB_REF_NAME doesn't match package.json ($TAG)."
+          elif [[ $GITHUB_REF_TYPE != branch || $GITHUB_REF_NAME != main ]]; then
             echo "go=false" >> "$GITHUB_OUTPUT"
-          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            test "$GITHUB_REF_NAME" = "$TAG" || { echo "Tag $GITHUB_REF_NAME doesn't match package.json ($TAG)"; exit 1; }
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          elif git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "$TAG is already released; nothing to do."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            grep -q "^## \[$VERSION\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
-            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.plan.outputs.go == 'true'
-        with: { node-version: 24, registry-url: "https://registry.npmjs.org" }
-      - if: steps.plan.outputs.go == 'true'
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]] || fail "Checkout differs from the run commit."
+
+          # Capture the exact remote object for attachment retries. Peel annotated tags for commit comparisons.
+          tag_commit=
+          tag_object=$GITHUB_SHA
+          if ref=$(git ls-remote --exit-code --tags origin "refs/tags/$TAG"); then
+            tag_object=${ref%%$'\t'*}
+            [[ $tag_object =~ ^[0-9a-f]{40}$ && $ref == "$tag_object"$'\t'"refs/tags/$TAG" ]] || fail "Invalid tag lookup for $TAG."
+            tag_commit=$(git rev-parse --verify "$tag_object^{commit}") || fail "Cannot resolve $TAG to a commit."
+          else
+            status=$?
+            [[ $status == 2 ]] || fail "Tag lookup failed for $TAG (git exit $status). Retry the run."
+            [[ $GITHUB_REF_TYPE != tag ]] || fail "The triggering tag $TAG is missing."
+          fi
+
+          # npm reports a missing version in JSON on stdout. Keep diagnostics on stderr.
+          npm_status=0
+          npm view "fantasy-code-rpg@$VERSION" version gitHead --prefer-online --json > "$RUNNER_TEMP/npm.json" || npm_status=$?
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json" ||
+            fail "GitHub release lookup failed for $TAG. Retry the run."
+
+          # The reusable Windows job checks out the run's SHA. Never just switch this job to a different commit.
+          node - "$VERSION" "$tag_commit" "$tag_object" "$npm_status" >> "$GITHUB_OUTPUT" <<'NODE'
+          const fs = require('node:fs');
+          const [version, tagged, tagObject, status] = process.argv.slice(2);
+          const tag = 'v' + version, sha = process.env.GITHUB_SHA;
+          function fail(message) { console.error('::error::' + message); process.exit(1); }
+          function read(file) {
+            try { return JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/' + file + '.json', 'utf8')); }
+            catch { fail('Invalid ' + file + ' lookup response for ' + tag); }
+          }
+          const pkg = read('npm');
+          const publish = status === '1' && pkg?.error?.code === 'E404' &&
+            pkg.error.summary === 'No match found for version ' + version;
+          if (!publish) {
+            if (status !== '0' || pkg?.version !== version || pkg.error) fail('npm lookup failed for ' + tag);
+            if (typeof pkg.gitHead !== 'string' || !/^[0-9a-f]{40}$/.test(pkg.gitHead)) fail('Missing or invalid npm gitHead for ' + tag);
+            if (pkg.gitHead !== (tagged || sha)) {
+              fail('npm gitHead ' + pkg.gitHead + ' differs from ' + (tagged || sha) + '. Check the tag and rerun the original publish commit.');
+            }
+          }
+          const pages = read('releases');
+          if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) fail('Invalid GitHub release lookup.');
+          const releases = pages.flat();
+          if (releases.some(r => typeof r?.tag_name !== 'string')) fail('Invalid GitHub release lookup.');
+          const matches = releases.filter(r => r.tag_name === tag);
+          const release = matches[0];
+          if (matches.length > 1 || (release && (!tagged || release.draft !== false || !Array.isArray(release.assets)))) {
+            fail('Check the release and tag for ' + tag + ' before retrying.');
+          }
+          const assets = release?.assets ?? [];
+          const files = ['Fantasy-Code-RPG-Setup.exe', 'Fantasy-Code-RPG-Setup.exe.blockmap', 'latest.yml'];
+          const signatures = files.map(f => f + '.minisig');
+          if (assets.some(a => signatures.includes(a.name))) files.push(...signatures);
+          const build = !files.every(f => assets.some(a => a.name === f && a.state === 'uploaded' && a.size > 0));
+          if ((build || publish) && tagged && tagged !== sha) {
+            fail(tag + ' is incomplete. Rerun the release at commit ' + tagged + ' or dispatch on that tag.');
+          }
+          if (!release && process.env.GITHUB_REF_TYPE === 'branch' &&
+              !fs.readFileSync('CHANGELOG.md', 'utf8').split('\n').some(line => line.startsWith('## [' + version + ']'))) {
+            fail('CHANGELOG.md has no section for ' + version);
+          }
+          if (!publish && !build) console.error(tag + ' is complete. Leaving notes and downloads unchanged.');
+          const outputs = { version, tag, tag_object: tagObject, check: publish || build, publish, create: !release, go: build };
+          for (const [key, value] of Object.entries(outputs)) console.log(key + '=' + value);
+          NODE
+      - if: steps.plan.outputs.check == 'true'
         run: npm ci || npm install
-      - if: steps.plan.outputs.go == 'true'
+      - if: steps.plan.outputs.check == 'true'
         run: npm run typecheck && npm test
-      - name: Publish to npm (skipped if this version is already there)
-        if: steps.plan.outputs.go == 'true'
-        run: |
-          if npm view "fantasy-code-rpg@${{ steps.plan.outputs.version }}" version >/dev/null 2>&1; then echo "Already on npm."; else npm publish --access public; fi
-      - name: Tag and GitHub release (notes from CHANGELOG.md)
-        if: steps.plan.outputs.go == 'true'
+      - name: Publish the missing npm version
+        if: steps.plan.outputs.publish == 'true'
+        run: npm publish --access public
+      - name: Create the missing GitHub release with its changelog notes
+        if: steps.plan.outputs.create == 'true'
         env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ steps.plan.outputs.tag }}", VERSION: "${{ steps.plan.outputs.version }}" }
         run: |
           awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then gh release edit "$TAG" --notes-file notes.md
-          else gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md; fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
 
   # Builds and tests the app. It runs other people's build tools, so it can only read the repository.
   desktop:
@@ -124,9 +179,19 @@ jobs:
       - name: Attach the Windows app to the release
         working-directory: app
         shell: bash
-        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ needs.release.outputs.tag }}" }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          TAG_OBJECT: ${{ needs.release.outputs.tag_object }}
         run: |
           set -euo pipefail
+          # A failed-jobs rerun can reuse a plan made before a tag moved or disappeared.
+          live=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
+          [[ -n "$TAG_OBJECT" && "$live" == "$TAG_OBJECT" ]] || {
+            echo "::error::Tag $TAG changed since the release check. Stop and verify the tag."
+            exit 1
+          }
           shopt -s nullglob
           upload_checked() {
             gh release upload "$TAG" "$@" --clobber
