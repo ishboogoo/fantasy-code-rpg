@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { changeShared, readShared } from "../shared-file.ts";
 import { configDir, folderKey } from "../trust.ts";
 
@@ -111,33 +112,57 @@ export function forgetAlways(root: string, service?: FreeId): ConsentBook {
   }));
 }
 
-function utcDay(now = Date.now()): string {
+function utcDay(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
-/** How many of the day's pictures are used. A damaged record counts as a full day, never as an empty one. */
-function usedIn(raw: unknown, now: number): number {
-  if (raw === undefined) return 0;
-  const { day, count } = (raw ?? {}) as { day?: unknown; count?: unknown };
-  if (typeof day !== "string" || typeof count !== "number" || !(count >= 0)) return MAX_CLOUDFLARE_CAP;
-  return day === utcDay(now) ? Math.floor(count) : 0;
+interface DayCount { day: string; count: number; /** The count of a later day, from before the clock was set back. */ later?: { day: string; count: number } }
+
+/**
+ * The record that counts at this moment. In doubt the day is full, never empty, and it starts again tomorrow: for a
+ * damaged record, and for one more than a day ahead, left by a clock that was wrong. A record of the day that is just
+ * about to begin stays as it is, so a clock set back around midnight can't empty it. A record that had to make way is
+ * kept beside the new one, and counts again when its day comes.
+ */
+function countAt(raw: unknown, now = Date.now()): DayCount {
+  const today = utcDay(now), full = { day: today, count: MAX_CLOUDFLARE_CAP };
+  if (raw === undefined) return { day: today, count: 0 };
+  const sound = (x: unknown): { day: string; count: number } | undefined => {
+    const { day, count } = (x ?? {}) as { day?: unknown; count?: unknown };
+    return typeof day === "string" && /^\d{4}-\d\d-\d\d$/.test(day) && typeof count === "number" && count >= 0 ? { day, count: Math.floor(count) } : undefined;
+  };
+  const saved = sound(raw), later = sound((raw as DayCount | null)?.later);
+  if (!saved) return full;
+  if (saved.day > utcDay(now + 86_400_000)) return { ...full, later: later ?? saved };
+  if (saved.day >= today) return { ...saved, ...(later ? { later } : {}) };
+  return later?.day === today ? later : { day: today, count: 0, ...(later && later.day > today ? { later } : {}) };
 }
 
-export function cloudflareUsedToday(now = Date.now()): number {
-  try { return usedIn(readShared(dayFile()), now); } catch { return MAX_CLOUDFLARE_CAP; }
+export function cloudflareUsedToday(now?: number): number {
+  try { return countAt(readShared(dayFile()), now).count; } catch { return MAX_CLOUDFLARE_CAP; }
+}
+
+/** True when today's cap is used up. A record that is damaged or far ahead gets today's date, so it ends tomorrow. */
+export function cloudflareFull(cap: number, now?: number): boolean {
+  if (cloudflareUsedToday(now) < cap) return false;
+  const stands = (saved: unknown): boolean => isDeepStrictEqual(saved, countAt(saved, now));
+  let sound = false;
+  try { sound = stands(readShared(dayFile())); } catch { /* damaged */ }
+  if (!sound) try { changeShared(dayFile(), null, (saved) => stands(saved) ? undefined : countAt(saved, now)); } catch { /* still full */ }
+  return true;
 }
 
 /**
  * Count one Cloudflare request. Returns the new total, or undefined if today's cap is already used.
- * Throws when the request can't be counted, and then it must not be sent.
+ * Throws when the request can't be counted, and then it must not be sent. The clock is read once it's this window's
+ * turn, because a window that had to wait may begin on one day and count on the next.
  */
-export function takeCloudflareSlot(cap: number, now = Date.now()): number | undefined {
+export function takeCloudflareSlot(cap: number, now?: number): number | undefined {
   let slot: number | undefined;
   changeShared(dayFile(), null, (saved) => {
-    const used = usedIn(saved, now);
-    if (used < cap) slot = used + 1;
-    // A damaged record is written again as a full day, so the count works again tomorrow.
-    return { day: utcDay(now), count: slot ?? used };
+    const counts = countAt(saved, now);
+    if (counts.count < cap) slot = ++counts.count;
+    return counts;
   });
   return slot;
 }

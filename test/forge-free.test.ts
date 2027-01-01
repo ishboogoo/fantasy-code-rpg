@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   BUILT_IN_LIST, destination, freePrompt, localFreeList, paintFree, readFreeList, sniff,
 } from "../src/forge/free.ts";
 import {
-  cacheKey, clampCloudflareCap, cloudflareUsedToday, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
+  cacheKey, clampCloudflareCap, cloudflareFull, cloudflareUsedToday, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
   readCache, rememberAlways, savePrefs, takeCloudflareSlot, writeCache,
 } from "../src/forge/online-store.ts";
 import { previewPicture } from "../src/forge/index.ts";
@@ -202,6 +202,67 @@ test("simultaneous requests at the daily limit never pass it, and a new day star
   assert.deepEqual((await ask(midnight)).flat().sort((x, y) => x - y), ten);
 });
 
+test("a request that finishes late never takes the count back to the day before", () => {
+  guild();
+  const midnight = Date.UTC(2027, 0, 2), saved = () => JSON.parse(readFileSync(CONFIG("forge-cloudflare-day.json"), "utf8")) as { day: string; count: number };
+  const got: Array<number | undefined> = [];
+  for (const at of [midnight, midnight - 1, midnight + 1, midnight - 5000, ...Array.from({ length: 12 }, (_, i) => midnight + 2 + i)]) {
+    const before = got.length ? saved() : { day: "", count: 0 };
+    got.push(takeCloudflareSlot(10, at));
+    assert.ok(saved().day >= before.day && saved().count >= before.count, `after ${at - midnight} ms: ${JSON.stringify(saved())}`);
+  }
+  assert.deepEqual(got.filter((n) => n !== undefined), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(saved(), { day: "2027-01-02", count: 10 });
+  assert.equal(takeCloudflareSlot(10, midnight + 86_400_000), 1, "the next day starts again");
+});
+
+test("a window that had to wait past midnight counts on the new day", () => {
+  guild();
+  const real = Date.now, midnight = Date.UTC(2027, 0, 2);
+  let now = midnight - 1;
+  Date.now = () => now;
+  const busy = tryDirectoryLock(process.env.FCRPG_CONFIG!, ".forge-cloudflare-day.json.lock", ".test-")!, wait = Atomics.wait;
+  utimesSync(CONFIG(".forge-cloudflare-day.json.lock"), now / 1000, now / 1000);
+  Atomics.wait = ((...args: Parameters<typeof wait>) => { if (now < midnight) { now = midnight + 5; busy.release(); } return wait(...args); }) as typeof wait;
+  try { assert.equal(takeCloudflareSlot(10), 1); } finally { Date.now = real; Atomics.wait = wait; }
+  assert.equal((JSON.parse(readFileSync(CONFIG("forge-cloudflare-day.json"), "utf8")) as { day: string }).day, "2027-01-02");
+});
+
+test("once a clock that was far ahead is put right, the player waits until tomorrow", () => {
+  guild();
+  const day = 86_400_000;
+  takeCloudflareSlot(10, NOON + 900 * day);
+  assert.deepEqual([cloudflareUsedToday(NOON) >= 10, takeCloudflareSlot(10, NOON), takeCloudflareSlot(10, NOON + day)], [true, undefined, 1]);
+  // One day ahead is not told apart from midnight: what was used there counts until that day is over.
+  takeCloudflareSlot(10, NOON + 2 * day);
+  assert.deepEqual([takeCloudflareSlot(10, NOON + day), takeCloudflareSlot(10, NOON + 2 * day), takeCloudflareSlot(10, NOON + 3 * day)], [2, 3, 1]);
+});
+
+test("a clock set back and then put right finds the day's count again", () => {
+  guild();
+  const day = 86_400_000, all = (now: number, cap = 60) => { let n = 0; while (takeCloudflareSlot(cap, now) !== undefined) n++; return n; };
+  assert.equal(all(NOON), 60);
+  assert.equal(cloudflareFull(60, NOON - 10 * day), true);
+  assert.deepEqual([all(NOON - 10 * day), all(NOON - 20 * day)], [0, 0]);
+  assert.equal(all(NOON - 9 * day), 60, "a day of its own");
+  assert.deepEqual([all(NOON), cloudflareUsedToday(NOON)], [0, 60]);
+  assert.equal(all(NOON + day), 60);
+});
+
+test("a count that is damaged or far ahead stops the painter for that day only", async () => {
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  for (const record of ['{"day":"2027-', '{"day":"soon","count":3}', '{"day":"2027-01-01"}', "[]", '{"day":"2031-05-05","count":1}']) {
+    const root = guild();
+    savePrefs(root, { online: true, cloudflare: true });
+    writeFileSync(CONFIG("forge-cloudflare-day.json"), record);
+    const before = net.calls.length, paint = (now: number) => paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once, now });
+    for (const hour of [0, 3]) assert.match((await paint(NOON + hour * 3_600_000)).message, /reached today's cap/, record);
+    assert.equal(net.calls.length, before, record);
+    assert.equal((await paint(NOON + 86_400_000)).service, "cloudflare", record);
+    assert.equal(cloudflareUsedToday(NOON + 86_400_000), 1, record);
+  }
+});
+
 test("when the count can't be had or read, nothing is sent to Cloudflare", async () => {
   const root = guild();
   const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
@@ -211,12 +272,10 @@ test("when the count can't be had or read, nothing is sent to Cloudflare", async
   const busy = tryDirectoryLock(process.env.FCRPG_CONFIG!, ".forge-cloudflare-day.json.lock", ".test-")!;
   assert.match((await paint()).message, /count couldn't be saved/);
   busy.release();
-  // A damaged record counts as a full day, and the count works again the day after.
+  // A damaged record counts as a full day.
   writeFileSync(CONFIG("forge-cloudflare-day.json"), '{"day":"2027-');
   assert.match((await paint()).message, /reached today's cap/);
   assert.equal(net.calls.length, 0);
-  assert.equal(takeCloudflareSlot(60), undefined);
-  assert.equal(takeCloudflareSlot(60, Date.now() + 86_400_000), 1);
   // Damaged answers are no answers: everything is off and asks again.
   rememberAlways(root, "cloudflare");
   writeFileSync(CONFIG("forge-online.json"), '{"');

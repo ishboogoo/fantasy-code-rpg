@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { ForgeKind } from "./ai.ts";
 import { LOOK_WORDS, lookSheet } from "./look.ts";
 import {
-  cacheKey, cloudflareUsedToday, DEFAULT_CLOUDFLARE_CAP, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
+  cacheKey, cloudflareFull, DEFAULT_CLOUDFLARE_CAP, loadConsent, loadPrefs, MAX_CLOUDFLARE_CAP,
   readCache, rememberAlways, takeCloudflareSlot, writeCache,
   type ConsentChoice, type FreeId, type OnlinePrefs,
 } from "./online-store.ts";
@@ -282,7 +282,7 @@ export async function paintFree(kind: ForgeKind, description: string, opts: Part
 
     if (entry.id === "cloudflare") {
       const cap = Math.min(prefs.cloudflareCap, packed.cloudflareDailyCapMax);
-      if (cloudflareUsedToday(ctx.now) >= cap) {
+      if (cloudflareFull(cap, ctx.now)) {
         missed.push(`Cloudflare has reached today's cap of ${cap} pictures.`);
         continue;
       }
