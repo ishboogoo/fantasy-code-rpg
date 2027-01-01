@@ -165,7 +165,7 @@
     ["Runs one of this quest's checks in your own folder: this battle has no private copy.", 'この戦闘には専用のコピーがないため、クエストの確認をあなたのフォルダーで実行します。'],
     ['This battle changed what the check starts from ({a}), so it may not do what you approved.', '確認が使うファイルをこの戦闘が変更しました（{a}）。承認したときと違う動きをするかもしれません。'],
     ["The game can't tell whether this battle changed what the check starts from.", '確認が使うファイルをこの戦闘が変更したかどうか、ゲームには判断できません。'],
-    ['🔒 {a} leaves {b} behind: that spell is sealed. Read it in the Library and open it.', '🔒 {a}は呪文「{b}」を置いていきます。封印されています。図書館で読んでから封を解いてください。'],
+    ['🔒 {a} leaves {b} behind: that spell is sealed. Read it in the Library and open it.', '🔒 {a}は呪文「{b}」を置いていきます。封印されています。書庫で読んでから封を解いてください。'],
     ['That question was already answered.', 'その質問にはすでに返答しました。'],
     ['Assign each condition to one part only.', '各条件を一つの作業にだけ割り当ててください。'],
     ['A prerequisite is missing or the parts depend on each other in a loop.', '前提の作業がないか、依存関係が循環しています。'],
