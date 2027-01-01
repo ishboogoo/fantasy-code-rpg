@@ -87,13 +87,43 @@ const WINDOWS_SHELL = /^(?:powershell|pwsh|cmd|iex|invoke-expression)$/, UNIX_SH
 const CODE = /^(?:node|nodejs|deno|bun|tsx|python[\d.]*|py|perl|ruby|php)$/;
 const NPM_PUBLISH = /\bnpm\s+publish/;
 
-/** `inner` holds the commands inside other words, each with the number of the command it stands in. `cut` names the commands whose words may go on after a bracket. */
-interface Read { commands: string[][]; bare: string; inner: Array<{ at: number; text: string }>; cut: Set<number> }
+/**
+ * `source` is each command as it was typed. `inner` holds the commands inside other words, each with the number of the
+ * command it stands in. `cut` names the commands whose words may go on after a bracket.
+ */
+interface Read { commands: string[][]; source: string[]; bare: string; inner: Array<{ at: number; text: string }>; cut: Set<number> }
 /**
  * One command that publishes, with the number of the command in the line it stands in. `inside` when it is part of a
- * text in that command, such as `sh -c "…"`. No words: it can't be taken apart.
+ * text in that command, such as `sh -c "…"`. `written` is the command as it was typed, when its words aren't certain.
+ * No words: it can't be taken apart.
  */
-interface Found { words: string[]; at: number; inside?: boolean }
+interface Found { words: string[]; at: number; inside?: boolean; written?: string }
+
+/** Who reads a line. For `other`, the game doesn't know the rules for quotes and special letters. */
+type Reader = "sh" | "ps" | "cmd" | "other";
+/**
+ * The few ways to write a word where no one needs to know a shell's finer rules to say what the program gets. This is a
+ * list of what is certain, on purpose: whatever isn't on it is shown to the player as it was typed.
+ */
+const SURE: Record<Reader, { word: string; gap: string; end: string }> = {
+  sh: { word: "(?:[\\p{L}\\p{N}_@%+:,./-]|(?<!^|\\s)=|'[^'\\n]*'|\"(?:[^\"$`\\\\\\n]|\\\\[^\\n])*\"|\\\\[^\\r\\n])+", gap: "(?:[ \\t]+(?:\\\\\\n[ \\t]*)*)", end: "(?:#[^\\n]*)?" },
+  // Left out: backticks, commas, `@name`, numbers, a lone `--`, short options with a dot or a colon in them, and what a
+  // `.cmd` file would read once more.
+  ps: { word: "(?!--?(?:\\s|$)|-[^-\\s]*[.:]|[-+]?\\.?\\d(?!\\S*\\.\\S*\\.)[^\\s/\\\\]*(?:\\s|$)|[@~])[\\p{L}\\p{N}_.\\\\/:+=@~-]+|'(?!\\S*\\s[^']*\\\\')[^'\"%&|<>^!\\n\\u2018-\\u201e]+'|\"(?!\\S*\\s[^\"]*\\\\\")[^'\"$`%&|<>^!\\n\\u2018-\\u201e]+\"", gap: "(?:[ \\t]+(?:`\\r?\\n[ \\t]*)*)", end: "(?:#[^\\n]*)?" },
+  cmd: { word: "[\\p{L}\\p{N}_.\\\\/:+@~-]+(?:=[\\p{L}\\p{N}_.\\\\/:+@~-]*)?|\"[^\"%^!\\n]+\"", gap: "[ \\t]+", end: "" },
+  other: { word: "[\\p{L}\\p{N}_@+:,./-]+(?:=[\\p{L}\\p{N}_@+:,./-]*)?", gap: " +", end: "" },
+};
+const CERTAIN = Object.fromEntries(Object.entries(SURE).map(([k, { word, gap, end }]) => {
+  const to = k === "sh" ? "\\d?(?:>>?|<)" : "[\\d*]?>>?";
+  return [k, new RegExp(`^(?:(?:${word}|${to}(?:&\\d|[ \\t]*(?:${word})))(?:${gap}|$))*${end}$`, "u")];
+})) as Record<Reader, RegExp>;
+/** Letters that cut a line for the readers the game knows less well, each in its own way. Then none of it is certain. */
+const SPLITS: Record<Reader, RegExp | undefined> = { sh: undefined, ps: undefined, cmd: /[^\p{L}\p{N}\s_.\\/:+@~="&|>-]/u, other: /[^\p{L}\p{N} _@+:,./=&-]/u };
+const CD = /^(?:cd|chdir|set-location|sl)$/;
+/** Commands that can stand beside a publishing one and change nothing it names. */
+const QUIET = (w: string[]): boolean => /^(?:echo|true|git|ls|mkdir)$/.test(w[0]!) || /^(?:npm|pnpm|yarn|bun)$/.test(w[0]!) && /^(?:test|t|run|ci|install|i|version|view|whoami|pack|build)$/.test(w[1] ?? "");
+/** Programs that fill in words of their own, from a list or from what another program says. */
+const FILLS = /^(?:xargs|parallel|find)$/;
 
 /** Where the `)` stands that ends the `$(` before `i`. Quotes inside it are quotes of their own. */
 function closing(line: string, i: number, escape: string): number {
@@ -115,14 +145,16 @@ function closing(line: string, i: number, escape: string): number {
  * it the reading is rougher and finds more. The rule asks when either finds something; the question shows only the exact one.
  */
 function read(line: string, literal: boolean, exact: boolean): Read {
-  const commands: string[][] = [], inner: Read["inner"] = [], cut = new Set<number>(), windows = literal && exact;
+  const commands: string[][] = [], source: string[] = [], inner: Read["inner"] = [], cut = new Set<number>(), windows = literal && exact;
   // PowerShell takes typographic quotes as quotes, and a backtick before most letters just means the letter.
   const quote = (c?: string): string | undefined => c === "'" || c === '"' ? c : windows && c ? /[\u2018-\u201b]/.test(c) ? "'" : /[\u201c-\u201e]/.test(c) ? '"' : undefined : undefined;
   const unescaped = (c: string): string => /[0abefnrtuv]/.test(c) ? "`" + c : c;
-  let words: string[] = [], word = "", started = false, bare = "", file = false;
+  let words: string[] = [], word = "", started = false, bare = "", file = false, from = 0;
   // The name after `>` or `<` is a file, not a word of the command.
   const endWord = (): void => { if (started) { if (!file) words.push(word); file = false; } word = ""; started = false; };
-  const end = (): void => { endWord(); file = false; if (words.length || inner.at(-1)?.at === commands.length) commands.push(words.length ? words : [""]); words = []; };
+  // Without the blanks around it. For Bash, other characters that look like a blank belong to the word.
+  const typed = (a: number, b: number): string => { const blank = literal ? /\s/ : /[ \t\n]/; while (a < b && blank.test(line[a]!)) a++; while (b > a && blank.test(line[b - 1]!)) b--; return line.slice(a, b); };
+  const end = (i: number): void => { endWord(); file = false; if (words.length || inner.at(-1)?.at === commands.length) { commands.push(words.length ? words : [""]); source.push(typed(from, i)); } words = []; from = i + 1; };
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!, next = line[i + 1];
     const joined = (c === "\\" && !literal || c === "`" && literal) && /^\r?\n/.exec(line.slice(i + 1, i + 3));
@@ -165,7 +197,7 @@ function read(line: string, literal: boolean, exact: boolean): Read {
     }
     if (c === "#" && !started) { while (i + 1 < line.length && line[i + 1] !== "\n") { bare += line[i]!; i++; } bare += line[i]!; continue; }
     bare += c;
-    if (/[;&|()\n`{}]/.test(c) && !(/[{}]/.test(c) && (started || exact && !windows && next !== undefined && !/[\s;&|()<>]/.test(next)))) { if (/[({]/.test(c) && (words.length || started)) cut.add(commands.length); if (word === "$") { word = ""; started = false; } end(); continue; }
+    if (/[;&|()\n`{}]/.test(c) && !(/[{}]/.test(c) && (started || exact && !windows && next !== undefined && !/[\s;&|()<>]/.test(next)))) { if ((/[({]/.test(c) || c === "}" && !literal || c === "&" && next === ">") && (words.length || started) || word === "$") cut.add(commands.length); if (word === "$") { word = ""; started = false; } end(i); continue; }
     if (/\s/.test(c)) { endWord(); continue; }
     if (c === "<" || c === ">") {
       if (/^\d*$/.test(word) || windows && word === "*") { word = ""; started = false; }
@@ -175,8 +207,8 @@ function read(line: string, literal: boolean, exact: boolean): Read {
     }
     word += c; started = true;
   }
-  end();
-  return { commands, bare, inner, cut };
+  end(line.length);
+  return { commands, source, bare, inner, cut };
 }
 
 const name = (w = ""): string => w.replace(/^.*[\\/]/, "").replace(/(?<=.)@[^@]*$/, "").replace(/\.(?:cmd|exe|ps1|bat)$/i, "").toLowerCase();
@@ -273,33 +305,35 @@ function readings(words: string[]): string[][] | null {
  * With `found`, every command that publishes is added to it in order, as often as it stands there, each with the
  * settings written in front of it, and one without words for each that is in the text but can't be taken apart.
  */
-function inLine(line: string, literal: boolean, exact: boolean, depth = 0, found?: Found[]): boolean {
+function inLine(line: string, literal: boolean, exact: boolean, depth = 0, found?: Found[], by: Reader = "other"): boolean {
   if (depth > 5) { if (!NPM_PUBLISH.test(line)) return false; found?.push({ words: [], at: 0 }); return true; }
-  const { commands, bare, inner, cut } = read(line, literal, exact);
+  const { commands, source, bare, inner, cut } = read(line, literal, exact);
+  const first = found?.length ?? 0;
   let looks = 0, real = 0, hit = false;
   for (const [at, words] of commands.entries()) {
     // The same words can be read as the command itself, as texts that are commands, and as one text. These are not
     // more commands but other ways to read one, so the question shows the way that finds the most.
     const itself: Found[] = [], each: Found[] = [], joined: Found[] = [];
-    const see = (text: string, as: boolean, into: Found[]): void => {
+    const see = (text: string, as: boolean, into: Found[], reader: Reader): void => {
       const more: Found[] = [];
-      if (!(hit && !found) && inLine(text, as, exact, depth + 1, found && more)) hit = true;
+      if (!(hit && !found) && inLine(text, as, exact, depth + 1, found && more, reader)) hit = true;
       into.push(...more.map((f) => ({ ...f, inside: true })));
     };
-    for (const t of inner) if (t.at === at) see(t.text, literal, itself);
+    for (const t of inner) if (t.at === at) see(t.text, literal, itself, by);
     // A program that reads commands as text gets each piece of text read the same way.
     const names = words.slice(0, 12).map(name), texts = new Set<number>();
     const after = (re: RegExp): number => { const i = names.findIndex((x) => re.test(x)); return i < 0 ? words.length : i + 1; };
     const shell = after(SHELLS), told = words.slice(shell), which = names[shell - 1] ?? "";
     const as = !exact ? literal : WINDOWS_SHELL.test(which) || !UNIX_SHELL.test(which) && literal;
+    const reader: Reader = /^(?:powershell|pwsh|iex|invoke-expression)$/.test(which) ? "ps" : which === "cmd" ? "cmd" : /^(?:(?:ba|z|da|k|a)?sh|eval)$/.test(which) ? "sh" : "other";
     told.forEach((x, i) => { if (/\s/.test(x) || /^-\w*c$/.test(told[i - 1] ?? "")) texts.add(shell + i); });
     const call = after(/^(?:npx|npm|pnpm|env)$/);
     words.slice(call).forEach((x, i, rest) => { if (/\s/.test(x) && /^(?:-c|--call|-S|--split-string)$/.test(rest[i - 1] ?? "")) texts.add(call + i); });
-    for (const i of [...texts].sort((x, y) => x - y)) if (words[i]!.length < line.length) see(words[i]!, as, each);
+    for (const i of [...texts].sort((x, y) => x - y)) if (words[i]!.length < line.length) see(words[i]!, as, each, told.length && i >= shell ? reader : "other");
     // Read together, the words keep their options, except those that would make a command look like a rehearsal.
     const from = told.findIndex((x) => !/^-|^\/[a-z]$/i.test(x));
     const whole = told.slice(from < 0 ? told.length : from).filter((x) => !/^-(?:h|v)$|^--(?:dry-run|help|version)\b/i.test(x)).map((x) => exact && which === "cmd" && /\s/.test(x) ? `"${x}"` : x).join(" ");
-    if (whole.length < line.length) see(whole, as, joined);
+    if (whole.length < line.length) see(whole, as, joined, reader);
     if (words.slice(after(CODE)).some((x) => NPM_PUBLISH.test(x))) { hit = true; itself.push({ words: [], at }); }
     const w = program(words), does = weigh(w), others = readings(words);
     if (does === "publishes" || !others || others.length && (does || others.some((o) => weigh(program(o))))) {
@@ -315,12 +349,33 @@ function inLine(line: string, literal: boolean, exact: boolean, depth = 0, found
       const missed = ways.some((way) => way !== most && way.some((f) => !f.words.length || many(way, program(f.words)[0]!) > many(most, program(f.words)[0]!)));
       // Read as one text, the words stood outside quotes, so the plain search below sees them too.
       if (most === joined) real += clear(most).filter((f) => NPM_PUBLISH.test(f.words.join(" "))).length;
-      found.push(...clear(most).map((f) => ({ ...f, at })), ...(missed || most.length > clear(most).length ? [{ words: [], at }] : []));
+      const sure = source[at]!.length < 5000 && !SPLITS[by]?.test(line) && CERTAIN[by].test(source[at]!) && !cut.has(at) && !names.some((x) => FILLS.test(x))
+        && (most === itself ? plainStart(words, w) : getsAll(which, words, shell, [...texts], most === each));
+      found.push(...clear(most).map((f) => ({ ...f, at, ...(f.written !== undefined || !sure ? { written: source[at]! } : {}) })), ...(missed || most.length > clear(most).length ? [{ words: [], at }] : []));
     }
     if (does && name(w[0]) === "npm" && NPM_PUBLISH.test(`npm ${withoutValues(w).join(" ")}`) && w.some((x) => /^--dry-run/.test(x))) looks++;
   }
+  // Another command in the line can set what this one goes by: a registry, a folder, another program of that name.
+  if (found && (/<</.test(bare) || commands.some((w, at) => !QUIET(w) && !(depth === 0 && CD.test(name(w[0]))) && !found.slice(first).some((f) => f.at === at))))
+    for (const f of found.slice(first)) if (f.words.length) f.written ??= source[f.at]!;
   if ((bare.match(/\bnpm\s+publish/g)?.length ?? 0) > looks + real) { hit = true; found?.push({ words: [], at: commands.length }); }
   return hit;
+}
+
+/** True when nothing stands before the program that could change what it does, except settings, which the question looks at. */
+function plainStart(words: string[], w: string[]): boolean {
+  const before = words.slice(0, Math.max(0, words.length - w.length));
+  // Only the program itself and `env` are sure to hand a setting on.
+  if (before.some((x) => /^\w+=/.test(x)) && before.some((x) => !/^(?:\w+=|env$)/.test(x))) return false;
+  return w.every((x, i) => x === words[before.length + i]) && before.every((x, i) => /^\w+=/.test(x) || /^(?:sudo|env|time|nohup|command|exec|npx|bunx|pnpx|-y|--yes|timeout)$/.test(x) || before[i - 1] === "timeout" && /^\d+[smhd]?$/.test(x));
+}
+
+/** True when a program that runs commands gets this one whole: one text and nothing after it, or only the command's own words. */
+function getsAll(which: string, words: string[], shell: number, texts: number[], each: boolean): boolean {
+  if (!plainStart(words, words.slice(shell - 1)) || words.slice(0, shell).some((x) => /^\w+=/.test(x)) || WINDOWS_SHELL.test(which) && words.slice(shell).some((x) => x.includes('"'))) return false;
+  const own = UNIX_SHELL.test(which) && which !== "fish", last = texts[0]!;
+  if (!each) return !own;
+  return texts.length === 1 && (own ? /^-\w*c$/.test(words[last - 1] ?? "") && words.slice(shell, last).every((x) => /^-\w+$/.test(x)) : last === words.length - 1);
 }
 
 /** True when a shell command would publish or deploy. Every way to read the line counts, whichever shell it is for. */
@@ -333,23 +388,66 @@ export function publishes(command: string): boolean {
 /** One publishing command in words a player can check. Anything the command doesn't name is left out, never guessed. */
 export interface PublishStep {
   does: string; what: string[]; where: string[];
+  /** The command as it was typed, when only the shell knows for sure what its words come to. Then nothing is named. */
+  written?: string;
   /** The folder it runs in, seen from where the line starts. Only when the line itself leaves no doubt. */
   folder?: string;
   /** Nothing in the line can change which package stands in that folder. */
   plain?: boolean;
 }
 
-const WHAT = /^(?:-[wFCft]|--(?:workspace|filter|filter-prod|package|prefix|dir|cwd|directory|manifest-path|app|filename|file|tag))$/;
-const WHERE = /(?:^|[-_:.])registry$|^--(?:repository|repository-url|publish-url|index|index-url|source|host|context|kube-context|namespace|project|profile|region|endpoint-url|scope|team|account|repo|env|environment)$|^-[RHn]$/i;
-/** Switches that mean every package. */
-const ALL = /^(?:-ws|-r|--workspaces|--recursive)$/;
-/** Short options that mean something else in these programs: the place to publish to, and values that are neither. */
-const OWN_WHERE: Record<string, RegExp> = { twine: /^-r$/, poetry: /^-r$/, dotnet: /^-s$/, nuget: /^-source$/i };
-const OWN_OTHER: Record<string, RegExp> = { twine: /^-[upci]$|^--(?:username|password|config-file|identity)$/, poetry: /^-[up]$|^--(?:username|password)$/, uv: /^-[upt]$|^--(?:username|password|token)$/, dotnet: /^-(?:k|sk|t)$|^--(?:api-key|timeout)$/, nuget: /^-(?:apikey|timeout|configfile)$/i };
-/** For npm and its relatives `--tag` and `--scope` name neither the package nor the place. */
-const NODE = /^(?:npm|pnpm|yarn|bun|lerna)$/;
+/** What the game knows about a program: the action it can name, and every option it can read. `other` takes a value that is neither. */
+interface Known { act: RegExp; what: RegExp; where: RegExp; other: RegExp; flag: RegExp; /** Most of them publish one thing. */ one?: boolean }
+const NPM: Known = { act: /^(?:un)?publish$/, one: true, what: /^(?:-w|--workspace)$/, where: /^--registry$/, other: /^--(?:tag|access|otp|loglevel|scope|auth-type|provenance-file)$/,
+  flag: /^(?:-[fydsq]|--(?:provenance|dry-run|json|force|ignore-scripts|foreground-scripts|silent|quiet|verbose|yes))$/ };
+/**
+ * The programs whose packages and destinations the question names. With any other program, and with any option that
+ * isn't here, a word could be something else than it seems, so the command is shown as it was typed.
+ */
+const KNOWN: Record<string, Known> = {
+  npm: NPM,
+  pnpm: { ...NPM, act: /^publish$/, what: /^(?:-[FC]|--(?:filter|dir))$/, other: /^--(?:tag|access|otp|publish-branch)$/, flag: /^--(?:no-git-checks|dry-run|json|force|ignore-scripts|report-summary|provenance)$/ },
+  yarn: { ...NPM, act: /^(?:npm )?publish$/, what: /^--cwd$/, other: /^--(?:tag|access|otp|new-version|message)$/, flag: /^--(?:non-interactive|no-git-tag-version|tolerate-republish|patch|minor|major)$/ },
+  bun: { ...NPM, act: /^publish$/, what: /^--cwd$/, other: /^--(?:tag|access|otp|auth-type)$/, flag: /^--(?:dry-run|tolerate-republish|ignore-scripts)$/ },
+  vercel: { act: /^(?:deploy)?$/, one: true, what: /^--cwd$/, where: /^(?:-S|--scope)$/, other: /^(?:-[tembA]|--(?:token|target|env|build-env|meta|local-config))$/, flag: /^(?:-[yf]|--(?:prod|yes|force|prebuilt|no-wait|public))$/ },
+  docker: { act: /^(?:image )?push$/, one: true, what: /^$/, where: /^$/, other: /^--platform$/, flag: /^(?:-[aq]|--(?:all-tags|quiet))$/ },
+  gh: { act: /^release (?:create|new|upload|edit|delete)$/, what: /^$/, where: /^(?:-R|--repo)$/, other: /^(?:-[tnF]|--(?:title|notes|notes-file|notes-start-tag|target|discussion-category|tag))$/, flag: /^(?:-[dpy]|--(?:draft|prerelease|generate-notes|verify-tag|latest|clobber|yes|cleanup-tag))$/ },
+  cargo: { act: /^publish$/, what: /^(?:-p|--(?:package|manifest-path))$/, where: /^--(?:registry|index)$/, other: /^(?:-[Fj]|--(?:token|target|target-dir|features|jobs|color))$/, flag: /^(?:-[nqv]|--(?:dry-run|allow-dirty|no-verify|all-features|no-default-features|locked|offline|frozen|quiet|verbose))$/ },
+  twine: { act: /^upload$/, what: /^$/, where: /^(?:-r|--repository|--repository-url)$/, other: /^(?:-[upci]|--(?:username|password|comment|identity|config-file|cert|client-cert|sign-with))$/, flag: /^(?:-s|--(?:sign|skip-existing|non-interactive|verbose|disable-progress-bar))$/ },
+  dotnet: { act: /^nuget push$/, what: /^$/, where: /^(?:-s|--source)$/, other: /^(?:-[kt]|--(?:api-key|timeout))$/, flag: /^(?:-[dn]|--(?:disable-buffering|no-symbols|skip-duplicate|interactive))$/ },
+  poetry: { act: /^publish$/, what: /^(?:-[CP]|--(?:directory|project))$/, where: /^(?:-r|--repository)$/, other: /^(?:-[up]|--(?:username|password|cert|client-cert))$/, flag: /^(?:-[nqv]|--(?:build|dry-run|skip-existing|no-interaction|quiet))$/ },
+  uv: { act: /^publish$/, what: /^--(?:directory|project)$/, where: /^--(?:publish-url|index)$/, other: /^(?:-[upt]|--(?:username|password|token|check-url|trusted-publishing|keyring-provider))$/, flag: /^(?:-[qv]|--(?:quiet|verbose|offline))$/ },
+};
+KNOWN.vc = KNOWN.vercel!; KNOWN.podman = KNOWN.docker!;
 
-const CD = /^(?:cd|chdir|set-location|sl)$/;
+/** What one command names, or undefined when a part of it could mean something else. `words` can start with settings. */
+function named(words: string[]): { does: string; what: string[]; where: string[] } | undefined {
+  const at = words.findIndex((x) => !/^\w+=/.test(x)), w = words.slice(at), p = name(w[0]), k = has2(KNOWN, p) ? KNOWN[p]! : undefined, rest: string[] = [], what: string[] = [], where: string[] = [];
+  let folders = 0, every = false;
+  // A program of a fixed version may know other options, and one at a path of its own may be anything.
+  if (!k || /[\\/]|.@(?!latest$)/.test(w[0]!)) return undefined;
+  for (const set of words.slice(0, at)) {
+    if (p === "npm" && /^npm_config_registry=./i.test(set)) where.push(set.slice(set.indexOf("=") + 1));
+    else if (!/^(?:CI|NODE_ENV)=/.test(set)) return undefined;
+  }
+  for (let i = 1; i < w.length; i++) {
+    const x = w[i]!, eq = x.startsWith("--") ? x.indexOf("=") : -1, option = eq < 0 ? x : x.slice(0, eq), next = w[i + 1];
+    if (!x.startsWith("-")) { rest.push(x); continue; }
+    const all = p === "npm" && /^(?:-ws|--workspaces)$/.test(x) || p === "pnpm" && /^(?:-r|--recursive)$/.test(x);
+    if (all || k.flag.test(x)) { if (/^(?:true|false|null)$/.test(next ?? "")) return undefined; if (all) { what.push(x); every = true; } continue; }
+    const into = k.where.test(option) ? where : k.what.test(option) ? what : k.other.test(option) ? [] : undefined, value = eq < 0 ? next : x.slice(eq + 1);
+    if (!into || !value || value.startsWith("-") || /^(?:-C|--(?:dir|cwd|directory|project|manifest-path))$/.test(option) && folders++) return undefined;
+    into.push(value);
+    if (eq < 0) i++;
+  }
+  // The first words name the action, as in `gh release create`; what follows is what it acts on.
+  const n = [2, 1, 0].find((i) => i <= rest.length && k.act.test(rest.slice(0, i).join(" ")) && (i > 0 || !rest.length)) ?? -1, acts = rest.slice(n);
+  if (n < 0 || k.one && acts.length + Math.min(what.length, 1) > 1 || every && what.length > 1 || where.length > 1) return undefined;
+  // npm and its relatives go to their usual registry when the address isn't a whole one.
+  if (k.where === NPM.where && where.some((x) => !/^https?:\/\/[^/]/i.test(x) || !URL.canParse(x))) return undefined;
+  if (/^(?:docker|podman)$/.test(p)) where.push(...acts.filter((x) => /^(?:localhost|[^/]*[.:A-Z][^/]*)\//.test(x)).map((x) => x.split("/")[0]!));
+  return { does: [p, ...rest.slice(0, n)].join(" "), what: [...what, ...acts], where };
+}
 
 /**
  * The folder each command of a line runs in. Undefined unless every step to it is certain: only simple commands joined
@@ -357,14 +455,14 @@ const CD = /^(?:cd|chdir|set-location|sl)$/;
  * Bash on Windows takes some paths with backslashes too, and only the system knows which, so those are not certain.
  */
 function folders(command: string, literal: boolean): { at: string[]; moves: boolean; plain: boolean } | undefined {
-  const { commands, bare, inner } = read(command, literal, true), path = literal ? win32 : posix, at: string[] = [];
+  const { commands, source, bare, inner } = read(command, literal, true), path = literal ? win32 : posix, at: string[] = [];
   if (/[;&|()\n\r`{}<>$#*?~%]/.test(bare.trim().replace(/&&/g, "")) || inner.length) return undefined;
   let here = ".", moves = false, plain = true;
-  for (const w of commands) {
+  for (const [i, w] of commands.entries()) {
     const p = name(w[0]);
     if (CD.test(p)) {
       const to = w[1] ?? "";
-      if (w.length !== 2 || !to || /^[-+]|[$`*?~%[\]]|^[a-z]:(?![\\/])/i.test(to) || !literal && to.includes("\\")) return undefined;
+      if (w.length !== 2 || !to || /^[-+]|[$`*?~%[\]]|^[a-z]:(?![\\/])/i.test(to) || !literal && to.includes("\\") || !CERTAIN[literal ? "ps" : "sh"].test(source[i]!)) return undefined;
       here = /^[a-z]:/i.test(to) || path.isAbsolute(to) ? path.normalize(to) : path.join(here, to);
       moves = true;
     } else if (!has2(PUBLISHES, p) && !/^(?:npx|node|git|echo)$/.test(p)) return undefined;
@@ -379,24 +477,16 @@ function folders(command: string, literal: boolean): { at: string[]; moves: bool
  * PowerShell. `unclear` when something else in it publishes and can't be taken apart.
  */
 export function publishSteps(command: string, literal = false): { steps: PublishStep[]; unclear: boolean } {
-  const found: Found[] = [], steps: PublishStep[] = [], folder = folders(command, literal);
-  inLine(command, literal, true, 0, found);
-  for (const { words, at: nth, inside } of found.filter((x) => x.words.length)) {
-    const at = words.findIndex((x) => !/^\w+=/.test(x)), w = words.slice(at), p = name(w[0]), t = takes(w), rest: string[] = [], what: string[] = [], where: string[] = [];
-    for (const set of words.slice(0, at)) { const i = set.indexOf("="); if (WHERE.test(set.slice(0, i))) where.push(set.slice(i + 1)); }
-    for (let i = 1; i < w.length; i++) {
-      const x = w[i]!, eq = x.startsWith("-") ? x.indexOf("=") : -1, option = eq < 0 ? x : x.slice(0, eq);
-      if (!x.startsWith("-")) { rest.push(x); continue; }
-      if (NODE.test(p) && ALL.test(x)) { what.push(x); continue; }
-      if (has2(OWN_OTHER, p) && OWN_OTHER[p]!.test(x)) { i++; continue; }
-      const into = has2(OWN_WHERE, p) && OWN_WHERE[p]!.test(option) ? where : NODE.test(p) && /^--(?:tag|scope|project|env)$|^-[ft]$/.test(option) ? undefined : WHERE.test(option) ? where : WHAT.test(option) ? what : undefined;
-      if (eq >= 0) into?.push(x.slice(eq + 1)); else if (into || t?.test(x)) { i++; if (w[i] !== undefined) into?.push(w[i]!); }
-    }
-    // The first words name the action, as in `gh release create`; what follows is what it acts on.
-    const action = /^(?:gcloud|az)$/.test(p) ? rest.length : /^(?:gh|dotnet|aws|supabase)$/.test(p) || /^(?:run|run-script|npm|compose|image|buildx|manifest|stack|pages|versions|container:release)$/.test(rest[0] ?? "") ? 2 : 1;
-    if (/^(?:docker|podman)$/.test(p) && /push$/.test(rest.slice(0, action).join(" "))) where.push(...rest.slice(action).filter((x) => /^[^/]*[.:][^/]*\//.test(x)).map((x) => x.replace(/^\w+:\/\//, "").split("/")[0]!));
-    steps.push({ does: [p, ...rest.slice(0, action)].join(" "), what: [...what, ...rest.slice(action)], where,
-      ...(folder?.moves && !inside ? { folder: folder.at[nth] } : {}), ...(folder?.plain && !inside ? { plain: true } : {}) });
+  const found: Found[] = [], steps: PublishStep[] = [], folder = folders(command, literal), { commands, source } = read(command, literal, true);
+  const lost = !folder && commands.some((w) => CD.test(name(w[0])));
+  inLine(command, literal, true, 0, found, literal ? "ps" : "sh");
+  for (const { words, at: nth, inside, written } of found.filter((x) => x.words.length)) {
+    const sure = written === undefined && !lost ? named(words) : undefined, where = !inside && folder?.moves ? { folder: folder.at[nth] } : {};
+    if (sure) { steps.push({ ...sure, ...where, ...(folder?.plain && !inside ? { plain: true } : {}) }); continue; }
+    // Of any other command, only the plain words up to the one that publishes are its action.
+    const w = words.slice(words.findIndex((x) => !/^\w+=/.test(x))), args = w.slice(1).filter((x, i) => !x.startsWith("-") && !takes(w)?.test(w[i]!)), typed = written ?? source[nth] ?? command;
+    const odd = args.findIndex((x) => !/^[a-z][a-z:-]*$/.test(x) || !typed.includes(x)), acts = (x?: string): boolean => /^(?:deploy|publish|push|create|upload|release|submit|apply|up)$/.test(x ?? ""), verb = args.findIndex(acts) + (args.find(acts) === "release" && acts(args[args.findIndex(acts) + 1]) ? 1 : 0);
+    steps.push({ does: [name(w[0]), ...args.slice(0, Math.min(odd < 0 ? 9 : odd, verb < 0 ? 1 : verb + 1))].join(" "), what: [], where: [], written: typed, ...where });
   }
   return { steps, unclear: !steps.length || found.some((x) => !x.words.length) };
 }

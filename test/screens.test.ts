@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { AskBook } from "../src/asks.ts";
 import { questionFor } from "../src/question.ts";
 import { Store } from "../src/store.ts";
-import { findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
+import { editSpell, findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
 import { loadConsent, rememberAlways } from "../src/forge/online-store.ts";
 import { timeScreen } from "../scripts/speed.ts";
@@ -597,6 +597,19 @@ test("coming back to the same spell keeps the half-written draft", { skip: skipB
       await waitFor(async () => /EDIT/.test(String(await evalPage("document.body.innerText"))), 5000, "the spell page again");
       assert.equal(await press("EDIT"), true);
       await waitFor(async () => Boolean(await evalPage("[...document.querySelectorAll('.lib-field')].some((f) => f.value === 'Keep this draft.')")), 5000, "the draft to still be there");
+      // Another window saves its own words first. The draft stays, and goes on the shelf once the player has read the new text.
+      const kept = () => findSpell(store.root, made.id);
+      editSpell(store.root, made.id, { title: "Quiet Hands", plain: "Changes little.", body: "From the other window." });
+      assert.equal(await press("KEEP"), true);
+      await waitFor(async () => /changed while you were reading/.test(String(await evalPage("document.body.innerText"))), 5000, "the reason");
+      assert.deepEqual([kept().body, kept().version], ["From the other window.", "2"]);
+      await evalPage(`G.go('library', { spell: '${made.id}' })`);
+      await waitFor(async () => /From the other window/.test(String(await evalPage("document.body.innerText"))), 5000, "the new text");
+      assert.equal(await press("EDIT"), true);
+      await waitFor(async () => Boolean(await evalPage("[...document.querySelectorAll('.lib-field')].some((f) => f.value === 'Keep this draft.')")), 5000, "the draft again");
+      assert.equal(await press("KEEP"), true);
+      await waitFor(async () => kept().version === "3", 5000, "the third version");
+      assert.equal(kept().body, "Keep this draft.");
     });
   } finally {
     server.close();
@@ -679,6 +692,8 @@ test("the publishing question names the action, the package and the destination,
         for (const [tool, command, parts] of [
           ["PowerShell", "npm publish .\\dist\\sample.tgz", [".\\dist\\sample.tgz"]],
           ["PowerShell", 'npm publish "C:\\dir name\\dist\\sample.tgz"', ["C:\\dir name\\dist\\sample.tgz"]],
+          // What the game can't be sure of stands there as it was typed.
+          ["PowerShell", "npm publish .\\dist\\caf`u{00e9}.tgz", [".\\dist\\caf`u{00e9}.tgz", language === "en" ? "As written" : "書かれたまま", language === "en" ? "can't tell for sure" : "確定できません"]],
           ["Bash", "cd packages/alpha && npm publish && cd ../beta && npm publish", ["packages/alpha", "packages/beta", language === "en" ? "2 publishing steps" : "2件", language === "en" ? "Folder" : "フォルダー"]],
         ] as const) {
           const ask = put(command, tool);
@@ -686,7 +701,9 @@ test("the publishing question names the action, the package and the destination,
           const list = String(await evalPage("document.querySelector('.ask-parts').innerText")), all = await panel();
           for (const part of parts) assert.ok((part.startsWith("2") ? all : list).includes(part), `${language}: ${part} in ${all}`);
           assert.ok(all.includes(command), all);
-          assert.equal(list.split("npm publish").length - 1, tool === "Bash" ? 2 : 1);
+          const unsure = command.includes("`");
+          assert.equal(list.split("npm publish").length - 1, tool === "Bash" || unsure ? 2 : 1);
+          assert.equal(list.includes(labels[1]), !unsure);
           assert.equal(await evalPage(fits), true, command);
           book.decide(ask.id, "deny");
           await evalPage("G.closeAsk()");

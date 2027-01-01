@@ -50,8 +50,10 @@ function closedQuestion(a: Ask): Error {
 }
 
 /**
- * A command may hold a token, so the whole text and its parts go once the question is settled. The short label stays,
- * here and in the Chronicle, like that of every other action. A command of up to 48 characters fits in it whole.
+ * A command may hold a token, so the whole text and its parts go once the question is settled. The label stays, here and
+ * in the Chronicle, like that of every other action. How much fits in it depends on the action: of a command, a file,
+ * a web address or a search up to 48 characters, and of one of a quest's checks up to 80 with its number in front. Of a
+ * connected tool it is the tool's whole name, however long, and nothing of what it was given.
  */
 function settled(a: Ask): Ask {
   const { full, steps, more, unclear, ...rest } = a;

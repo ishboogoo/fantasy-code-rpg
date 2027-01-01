@@ -2253,10 +2253,11 @@
       if (total > 1) w.appendChild(el('div', 'bad', t('askParts.count', { n: total })));
       var parts = el('div', 'ask-parts'); parts.style.cssText = 'display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;max-height:108px;overflow:auto;font-size:16px;flex:none'; parts.tabIndex = 0;
       a.steps.forEach(function (s) {
-        [['does', s.does]].concat(s.folder ? [['folder', s.folder]] : [], [['what', s.what.join(', ')], ['where', s.where.join(', ')]]).forEach(function (row) {
+        [['does', s.does]].concat(s.folder ? [['folder', s.folder]] : [], s.written !== undefined ? [['written', s.written]] : [['what', s.what.join(', ')], ['where', s.where.join(', ')]]).forEach(function (row) {
           parts.appendChild(el('div', 'quiet', t('askParts.' + row[0])));
           var v = el('div', row[1] ? 'gold' : 'quiet', row[1] || t('askParts.none')); if (row[1]) v.style.cssText = plain; parts.appendChild(v);
         });
+        if (s.written !== undefined) { var unsure = el('div', 'bad', t('askParts.unsure')); unsure.style.gridColumn = '1 / -1'; parts.appendChild(unsure); }
       });
       if (a.more) { var more = el('div', 'bad', t('askParts.more', { n: a.more })); more.style.gridColumn = '1 / -1'; parts.appendChild(more); }
       if (a.steps.length) w.appendChild(parts);

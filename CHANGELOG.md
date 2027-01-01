@@ -19,7 +19,7 @@ In earlier versions, a hero could run some commands without asking you. Using a 
 
 ### What you will notice
 
-- **Publishing and deploying always ask you**, whatever the hero's rank. The question shows the whole command and picks out the action, the package and the destination where the command names them. With several publishing steps in one command, it lists the first five and counts the rest. Each yes covers one command, and no answer means no. The game knows the common tools by name and can't catch every way to publish, so a script of your own with another name still counts as an ordinary command.
+- **Publishing and deploying always ask you**, whatever the hero's rank. The question shows the whole command and picks out the action, the package and the destination where the command names them plainly. Where the game can't be sure what a command names, it shows that command as it was typed. With several publishing steps in one command, it lists the first five and counts the rest. Each yes covers one command, and no answer means no. The game knows the common tools by name and can't catch every way to publish, so a script of your own with another name still counts as an ordinary command.
 - **Online painters start switched off after this update.** Your previous permissions and custom limits are reset. If you enable online painters again, check your daily limit before using them. Painter preferences are stored separately for each project, while Cloudflare usage is counted across all projects on this computer. Pictures made before the update aren't in the new count. **Settings** can take back an "always".
 - **Where it lives** says in words when a project waits for your trust, and opens Settings.
 - **Foresight** leaves out the type check until you trust the project, including your own. From the Apprentice level up, its report says so. The quest's own checks still run.
@@ -43,7 +43,7 @@ Found a safety problem? Please [report it privately](https://github.com/ishboogo
 - **更新方法**　ブラウザー版とターミナル版は `npx fantasy-code-rpg@latest play`、インストール済みの場合は `npm install -g fantasy-code-rpg@latest` を実行します。Windows 版は、新しいリリースが公開されるとアプリにリンクが表示されます。インストーラーは少し遅れて追加されることがあります。Windows 版は未署名です。安全設定は変えないでください。
 - 更新前に戦闘を終え、ゲームを閉じてください。0.5.1 のギルドと下書きは引き続き開けます。ただし、以前のクエストの確認内容によっては、下書きを採用する前に、新しいクエストを作成し、再度承認する必要があります。0.5.0 以前から更新する場合は、先に [0.5.1 の説明](https://github.com/ishboogoo/fantasy-code-rpg/blob/main/CHANGELOG.md#051)で以前の下書きの扱いを確認してください。
 - **すぐに更新できない場合**は、実際の AI の仲間を、信頼できるプロジェクトとファイルだけで使ってください。
-- **公開とデプロイは、どの階級でも毎回あなたに確認します。** 確認画面にはコマンドの全文が出ます。操作、パッケージ、公開先も、コマンドに書かれていれば分けて表示します。1つのコマンドに公開の操作がいくつもあれば、最初の5件を並べ、残りは件数を示します。「今回だけ許可」で進むのはそのコマンド1回だけで、返事がなければ実行しません。ゲームはよく使われる道具を名前で見分けるため、すべての公開方法は見つけられません。別の名前の自作スクリプトは、普通のコマンドとして扱います。
+- **公開とデプロイは、どの階級でも毎回あなたに確認します。** 確認画面にはコマンドの全文が出ます。操作、パッケージ、公開先も、コマンドにはっきり書かれていれば分けて表示します。ゲームが確定できない場合は、そのコマンドを書かれたまま表示します。1つのコマンドに公開の操作がいくつもあれば、最初の5件を並べ、残りは件数を示します。「今回だけ許可」で進むのはそのコマンド1回だけで、返事がなければ実行しません。ゲームはよく使われる道具を名前で見分けるため、すべての公開方法は見つけられません。別の名前の自作スクリプトは、普通のコマンドとして扱います。
 - **更新後、オンラインの画家はオフに戻ります。** 以前の許可と個別に設定した上限もリセットされます。再びオンにする場合は、使用前に1日の上限を確認してください。画家の設定はプロジェクトごとに保存されますが、Cloudflareの使用枚数は、このパソコンの全プロジェクトを合わせて数えます。更新前に描いた枚数は、新しい集計に入りません。「いつも」は設定で取り消せます。
 - **プロジェクトの置き場所** の画面では、信頼の確認を待っている理由を説明し、設定を開けます。
 - **先読み** は、自分のプロジェクトも含め、信頼するまで型チェックを行いません。アプレンティス以上の知識レベルでは、報告に英語で表示します。クエストの確認は行います。

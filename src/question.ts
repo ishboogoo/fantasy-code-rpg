@@ -11,6 +11,8 @@ export interface AskStep {
   does: string; what: string[]; where: string[];
   /** The folder it runs in, when the command says so without any doubt. */
   folder?: string;
+  /** The command as it was typed, when the game can't say for sure what it names. */
+  written?: string;
 }
 export interface Question {
   /** The whole request, as the player reads it. */
@@ -66,7 +68,7 @@ export function questionFor(cli: HookCli, toolName: string, input: Record<string
       const here = packageIn(resolve(cwd, s.folder ?? "."), root);
       if (here) s.what.push(here);
     }
-    q.steps = steps.slice(0, 5).map((s) => ({ does: line(s.does), ...(s.folder ? { folder: line(s.folder) } : {}), what: s.what.slice(0, 6).map(line).concat(s.what.length > 6 ? [`+${s.what.length - 6}`] : []), where: s.where.slice(0, 6).map(line).concat(s.where.length > 6 ? [`+${s.where.length - 6}`] : []) }));
+    q.steps = steps.slice(0, 5).map((s) => ({ does: line(s.does), ...(s.folder ? { folder: line(s.folder) } : {}), ...(s.written !== undefined ? { written: line(s.written) } : {}), what: s.what.slice(0, 6).map(line).concat(s.what.length > 6 ? [`+${s.what.length - 6}`] : []), where: s.where.slice(0, 6).map(line).concat(s.where.length > 6 ? [`+${s.where.length - 6}`] : []) }));
     if (steps.length > 5) q.more = steps.length - 5;
     if (unclear) q.unclear = true;
     return q;
@@ -80,7 +82,8 @@ export function questionFor(cli: HookCli, toolName: string, input: Record<string
 /** The question in a terminal. */
 export function askLines(a: { target: string; reason?: string; tool?: string } & Partial<Question>): string {
   const found = (of: string[]): string => of.join(", ") || "not found in the command; read it below";
-  return [...(a.steps ?? []).flatMap((s) => [`Action: ${s.does}`, ...(s.folder ? [`  Folder: ${s.folder}`] : []), `  Package or target: ${found(s.what)}`, `  Destination: ${found(s.where)}`]),
+  return [...(a.steps ?? []).flatMap((s) => [`Action: ${s.does}`, ...(s.folder ? [`  Folder: ${s.folder}`] : []),
+    ...(s.written !== undefined ? ["  The game can't tell for sure what this names. As written:", `  ${s.written}`] : [`  Package or target: ${found(s.what)}`, `  Destination: ${found(s.where)}`])]),
     ...(a.unclear ? ["Part of this command publishes in a way the game can't take apart. Read all of it."] : []),
     ...(a.more ? [`And ${a.more} more publishing command(s).`] : []), ...(a.tool === "check" && a.reason ? [a.reason] : []),
     ...(a.steps ? ["Whole command:"] : []), ...(a.full ?? readable(a.target)).split("\n").map((l) => `  ${l}`)].map((l) => `    ${l}`).join("\n");

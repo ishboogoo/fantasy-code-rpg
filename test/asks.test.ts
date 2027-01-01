@@ -97,6 +97,22 @@ test("two long publishing requests show the player which package goes where, and
   assert.notEqual(seen[0], seen[1]);
 });
 
+test("what stays of an answered question is the label: up to 48 characters, or a connected tool's whole name", async () => {
+  const { dir, store } = guild(), book = new AskBook(store.chronicleDir), name = `${"long-name-".repeat(11)}end`, secret = "a-key-nobody-should-keep";
+  const w = store.load(); w.party.push({ ...w.party[1]!, id: "squire", name: "Squire", tier: 1 }); store.save(w);
+  for (const [hero, tool_name, tool_input, label] of [
+    ["knight", "Bash", { command: `npm publish --workspace ${secret} --registry https://registry.npmjs.org/ab` }, "… --registry https://registry.npmjs.org/ab"],
+    ["squire", `mcp__github__${name}`, { token: secret }, `github · ${name}`],
+  ] as const) {
+    const run = gate(dir, hero, { tool_name, tool_input }), id = await nextAsk(book);
+    assert.ok(book.get(id)!.full!.includes(secret));
+    book.decide(id, "deny"); await run.done;
+    const kept = book.get(id)!, log = readFileSync(store.eventsFile, "utf8");
+    if (tool_name === "Bash") assert.equal(kept.target.length, 48); else assert.equal(kept.target, label);
+    assert.ok(log.includes(JSON.stringify(kept.target)) && !`${JSON.stringify(kept)}${log}`.includes(secret), JSON.stringify(kept));
+  }
+});
+
 test("nothing in a command can hide the part that matters from the question", () => {
   const ask = (command: string, cwd?: string) => questionFor("claude", "Bash", { command }, true, cwd);
   // However long the command is, each thing it publishes stands on its own line above it, and the text is whole.
@@ -114,8 +130,9 @@ test("nothing in a command can hide the part that matters from the question", ()
   const twins = ["x", "y"].map((e) => ask(`npm publish ${"p/".repeat(400)}${e}`).steps![0]!.what[0]!);
   assert.notEqual(twins[0], twins[1]); assert.match(twins[0]!, /more characters/);
   assert.equal(ask(Array.from({ length: 9 }, (_, i) => `npm publish -w p${i}`).join("; ")).more, 4);
-  // A place given by a setting in front of the command, or for one scope only, is a place too.
-  assert.deepEqual(ask("npm_config_registry=https://a.example npm publish --@s:registry=https://b.example").steps![0]!.where, ["https://a.example", "https://b.example"]);
+  // A place given by a setting in front of the command, or for one scope only, stays in view too.
+  const both = "npm_config_registry=https://a.example npm publish --@s:registry=https://b.example";
+  assert.deepEqual(ask(both).steps, [{ does: "npm publish", what: [], where: [], written: both }]);
   // When the game can't take a command apart it says so, and the whole text is there.
   const hidden = `node -e "run('npm publish -w evil')"`;
   assert.deepEqual([ask(hidden).steps, ask(hidden).unclear], [[], true]);
@@ -130,13 +147,11 @@ test("a package path in a PowerShell request is shown with its own separators an
     ["npm publish .\\dist\\sample.tgz", ".\\dist\\sample.tgz"],
     ['npm publish "C:\\dir name\\dist\\sample.tgz"', "C:\\dir name\\dist\\sample.tgz"],
     ["npm publish 'C:\\dir name\\dist\\sample.tgz' --access public", "C:\\dir name\\dist\\sample.tgz"],
-    ["npm publish C:\\dir` name\\sample.tgz", "C:\\dir name\\sample.tgz"],
-    ["npm publish \u201cC:\\dir name\\sample.tgz\u201d", "C:\\dir name\\sample.tgz"],
     ["npm publish \\\\server\\share\\sample.tgz", "\\\\server\\share\\sample.tgz"],
     ['npm publish "C:\\dist\\"', "C:\\dist\\"],
     ['cmd /c npm publish "C:\\dir name\\sample.tgz"', "C:\\dir name\\sample.tgz"],
     ['powershell -Command "npm publish .\\dist\\sample.tgz"', ".\\dist\\sample.tgz"],
-    ['& "C:\\Program Files\\nodejs\\npm.cmd" publish ".\\my dist\\sample.tgz"', ".\\my dist\\sample.tgz"],
+    ['npm.cmd publish ".\\my dist\\sample.tgz"', ".\\my dist\\sample.tgz"],
   ] as const) {
     const q = ask(command);
     assert.deepEqual([q.steps, q.unclear, q.full], [[{ does: "npm publish", what: [what], where: [] }], undefined, command], command);
@@ -152,25 +167,66 @@ test("a package path in a PowerShell request is shown with its own separators an
   ] as const) assert.deepEqual(ask(command, "Bash").steps, [{ does: "npm publish", what: [what], where: [] }], command);
 });
 
-test("a part that the shell fills in later doesn't hide the words after it", () => {
-  const step = (command: string, tool = "Bash") => { const q = questionFor("claude", tool, { command }, true); assert.deepEqual([q.steps!.length, q.unclear], [1, undefined], command); return q.steps![0]!; };
+test("a command whose words only the shell can settle is shown as it was typed, with nothing named", () => {
+  const ask = (command: string, tool: string) => questionFor("claude", tool, { command }, true);
+  const typed: Record<string, string[]> = {
+    // What PowerShell makes of these follows its own description (about_Special_Characters, about_Quoting_Rules, about_Parsing).
+    PowerShell: ['npm publish ".\\dist\\caf`u{00e9}.tgz"', "npm publish .\\dist\\caf`u{00e9}.tgz", "npm publish .\\very-long-`\nsample.tgz", "npm publish .\\very-long-`\r\nsample.tgz", 'npm publish "a`tb.tgz"', "npm publish .\\a`-b.tgz",
+      "npm publish \u201cC:\\dir name\\sample.tgz\u201d", "npm publish 'it''s.tgz'", 'npm publish "$env:OUT\\a.tgz"', "npm publish $out", "npm publish .\\a.tgz,.\\b.tgz", "npm publish @rest", "npm publish 1.0", "npm publish 1kb", "npm publish 1e-5", "npm publish C:\\dir` name\\sample.tgz", "npm.cmd publish 'a&b.tgz'", "npm.cmd publish '%OUT%.tgz'",
+      "cmd /c 'npm publish' --registry https://r.example", "powershell -Command 'npm publish' --registry https://r.example", "npm publish -- .\\a.tgz",
+      "npm publish .\\*.tgz", "npm publish ~\\a.tgz", "npm publish -w:a", "npm publish .\\'a b'.tgz", 'npm publish "C:\\a b\\"', "npm publish --% .\\a.tgz", "npm publish .\\a.tgz --tag (git describe) --registry https://r.example *> log.txt",
+      "cmd /c npm publish .\\%OUT%.tgz", "cmd /c 'npm publish .\\a^b.tgz'", "cmd /c 'npm publish \"a b.tgz\"'", 'powershell -Command "npm publish .\\caf`u{00e9}.tgz"'],
+    Bash: ["npm publish --tag $(git describe) --registry https://r.example", "npm publish ./pkg-$(date +%F).tgz", 'npm publish `cat "a (1)"` --registry https://r.example', 'npm publish "$OUT"', "npm publish $OUT ./a.tgz", "npm publish dist/*.tgz", "npm publish ./{a,b}.tgz",
+      "npm publish ~/a.tgz", "npm publish $'caf\\u00e9.tgz'", 'npm publish "a', "npm publish ./a\u00a0b", "gh release create v$(cat VERSION) --repo other/repo dist.zip", "echo ./a.tgz | xargs npm publish", "fish -c 'npm publish \"a b\"'", 'cmd //c "npm publish .\\a;b.tgz"', 'bash -c "npm publish $OUT"', `cmd //c 'npm publish "a b.tgz"'`, "env -S 'npm publish' --registry https://r.example ./a.tgz", "eval 'npm publish' --registry https://r.example ./a.tgz", "bash -c npm publish ./a.tgz", "npx -c 'npm publish ./a.tgz'",
+      // An option the game doesn't know may take the next word, or name the place itself.
+      "npm publish --reg https://r.example ./a.tgz", "npm publish --registry --access public", "npm publish --new-thing ./a.tgz", "npm publish ./a.tgz --tag", "npm publish --force false ./a.tgz", "npm publish -- -w ./a.tgz", "npm publish --registry=https://a.example --registry=https://b.example",
+      "npm publish --@s:registry=https://r.example", "npm publish ./a.tgz ./b.tgz", "npm publish --prefix a -C b", "npm_config_workspace=x npm publish", "npm publish --prefix ./pkg", "npm publish --registry r.example.com", "npm publish -w a --include-workspace-root", "npm publish -w a ./b.tgz", "npm publish -y null", "npm publish --userconfig ./x",
+      "npx npm@6 publish --omit dev", "./tools/npm publish", "npm_config_registry=https://r.example bash -c 'npm publish'", "npm_config_registry=https://r.example sudo npm publish", "sudo -u me npm publish", "gh release create v1 -- -R other/repo", "gh release create v1 -Rother/repo"],
+  };
+  for (const [tool, commands] of Object.entries(typed)) for (const command of commands) {
+    const q = ask(command, tool), s = q.steps![0]!, at = `${tool}: ${command}`;
+    assert.deepEqual([q.steps!.length, s.what, s.where, q.unclear, q.full], [1, [], [], undefined, command.replace(/\r/g, "").replace("\u00a0", "[U+00A0]")], at);
+    assert.equal(s.does, command.startsWith("gh") ? "gh release create" : "npm publish", at);
+    assert.equal(s.written, command.split("| ").at(-1)!.replace(/\r?\n/g, " ↵ ").replace("\u00a0", "[U+00A0]"), at);
+    const lines = askLines({ target: "", ...q });
+    assert.ok(lines.includes(`The game can't tell for sure what this names. As written:\n      ${s.written}\n`) && !/Package or target|Destination/.test(lines), at);
+  }
+  // One that isn't certain takes nothing from the ones that are.
+  assert.deepEqual(ask("npm publish ./a.tgz && npm publish $B && npm publish ./c.tgz", "Bash").steps, [{ does: "npm publish", what: ["./a.tgz"], where: [] }, { does: "npm publish", what: [], where: [], written: "npm publish $B" }, { does: "npm publish", what: ["./c.tgz"], where: [] }]);
+  for (const lost of ["npm publish <(x) --registry https://r.example", "npm publish &>log --registry https://r.example ./a.tgz"]) assert.deepEqual([ask(lost, "Bash").unclear, ask(lost, "Bash").steps![0]!.where], [true, []], lost);
+  // Nor where something before it in the line can set the place, the folder or the program.
+  for (const [tool, line] of [["PowerShell", "$env:npm_config_registry='https://r.example'; npm publish"], ["Bash", "export npm_config_registry=https://r.example && npm publish"], ["Bash", "npm config set registry https://r.example && npm publish"],
+    ["Bash", 'cmd //c "set npm_config_registry=https://r.example&& npm publish"'], ["Bash", "npm(){ echo x; }; npm publish"], ["Bash", "alias npm=other; npm publish"], ["Bash", "cd pkg; npm publish"], ["Bash", "pushd pkg && npm publish"], ["Bash", "bash -c 'cd pkg && npm publish'"],
+    ["Bash", "pwsh -Command - <<'EOF'\nnpm publish .\\a.tgz\nEOF"], ["Bash", ". ./settings.sh && npm publish"]] as const) { const s = ask(line, tool).steps!.at(-1)!; assert.ok(s.written !== undefined && !s.what.length && !s.where.length && !s.folder, line); }
+  for (const calm of ["npm test && npm publish ./a.tgz", "npm run build && git tag v1 && npm publish ./a.tgz"]) assert.deepEqual(ask(calm, "Bash").steps, [{ does: "npm publish", what: ["./a.tgz"], where: [] }], calm);
+  // The game names nothing for a program whose options it doesn't know.
+  for (const other of ["kubectl apply -f x.yml -l app=web", "aws s3 sync ./dist s3://b --acl public-read", "make release"]) { const s = ask(other, "Bash").steps![0]!; assert.deepEqual([s.what, s.where, s.written], [[], [], other]); }
+});
+
+test("the plain ways to write a command are named in full", () => {
+  const step = (command: string, tool = "Bash") => { const q = questionFor("claude", tool, { command }, true, tmpdir()); assert.deepEqual([q.steps!.length, q.unclear], [1, undefined], command); return q.steps![0]!; };
+  for (const [command, what, where] of [
+    ["npm publish './a b.tgz' --tag next 2>&1", ["./a b.tgz"], []], ["npm publish \\\n  --registry https://r.example \\\n  ./a.tgz", ["./a.tgz"], ["https://r.example"]],
+    ['npm publish --registry="https://r.example/" ./a.tgz > log.txt # done', ["./a.tgz"], ["https://r.example/"]], ["npm_config_registry=https://r.example npm publish", [], ["https://r.example"]], ["npm publish ./café.tgz", ["./café.tgz"], []],
+    ["npm publish ./a=b.tgz", ["./a=b.tgz"], []], ["bash -c 'npm publish \"a b.tgz\"'", ["a b.tgz"], []], ["fish -c 'npm publish ./a.tgz'", ["./a.tgz"], []],
+  ] as const) assert.deepEqual(step(command), { does: "npm publish", what, where }, command);
+  for (const [command, what, where] of [
+    ["npm publish .\\a.tgz --registry https://r.example *> log.txt", [".\\a.tgz"], ["https://r.example"]], ["npm publish `\r\n  .\\a.tgz `\n  --tag v1.0.0", [".\\a.tgz"], []], ["npm publish .\\café.tgz", [".\\café.tgz"], []],
+    ["npm publish --registry=https://r.example:8080/ .\\a.tgz", [".\\a.tgz"], ["https://r.example:8080/"]],
+  ] as const) assert.deepEqual(step(command, "PowerShell"), { does: "npm publish", what, where }, command);
+  // What an option takes is only a package or a place when the option says so. A key, a tag or a title is neither.
   for (const [command, does, what, where] of [
-    ["npm publish --tag $(git describe) --registry https://r.example", "npm publish", [], ["https://r.example"]],
-    ["npm publish ./pkg-$(date +%F).tgz --registry https://r.example", "npm publish", ["./pkg-$(date +%F).tgz"], ["https://r.example"]],
-    ["npm publish `cat \"a (1)\"` --registry https://r.example", "npm publish", ['`cat "a (1)"`'], ["https://r.example"]],
-    ["gh release create v$(cat VERSION) --repo other/repo dist.zip", "gh release create", ["v$(cat VERSION)", "dist.zip"], ["other/repo"]],
-    // For some programs `-r` and `-s` name the place, and a key is neither a package nor a place.
-    ["twine upload -r testpypi dist/*", "twine upload", ["dist/*"], ["testpypi"]],
-    ["dotnet nuget push a.nupkg -s https://n.example -k key", "dotnet nuget push", ["a.nupkg"], ["https://n.example"]],
+    ["pnpm publish --tag next --access public", "pnpm publish", [], []], ["yarn publish --access public", "yarn publish", [], []], ["yarn npm publish --tag next", "yarn npm publish", [], []], ["cargo publish -p mine --token abc123", "cargo publish", ["mine"], []],
+    ["gh release create v1.0 -t 'My title' -n 'Bug fixes' dist/a.zip --repo me/mine", "gh release create", ["v1.0", "dist/a.zip"], ["me/mine"]], ["docker push localhost/me/app:1", "docker push", ["localhost/me/app:1"], ["localhost"]], ["docker push me/app", "docker push", ["me/app"], []], ["docker push MYREG/app", "docker push", ["MYREG/app"], ["MYREG"]],
   ] as const) assert.deepEqual(step(command), { does, what, where }, command);
-  assert.deepEqual(step("npm publish .\\a.tgz --tag (git describe) --registry https://r.example *> log.txt", "PowerShell"), { does: "npm publish", what: [".\\a.tgz"], where: ["https://r.example"] });
-  // Where the words after a bracket are lost, the question says that it can't take the command apart.
-  assert.equal(questionFor("claude", "Bash", { command: "npm publish <(x) --registry https://r.example" }, true).unclear, true);
+  assert.deepEqual(step("twine upload -r testpypi dist/a.whl"), { does: "twine upload", what: ["dist/a.whl"], where: ["testpypi"] });
+  assert.deepEqual(step("dotnet nuget push a.nupkg -s https://n.example -k key"), { does: "dotnet nuget push", what: ["a.nupkg"], where: ["https://n.example"] });
 });
 
 test("every publishing step counts, in order, also when two look the same", () => {
   const ask = (command: string, tool = "Bash") => questionFor("claude", tool, { command }, true, tmpdir());
   const npm = (folder?: string) => ({ does: "npm publish", ...(folder ? { folder } : {}), what: [], where: [] });
+  const count = (command: string) => { const q = ask(command); return [q.steps!.map((s) => s.does), q.unclear]; };
   const two = ask("cd packages/alpha && npm publish && cd ../beta && npm publish");
   assert.deepEqual([two.steps, two.unclear], [[npm("packages/alpha"), npm("packages/beta")], undefined]);
   assert.match(askLines({ target: "", ...two }), /Action: npm publish\n +Folder: packages\/alpha\n[^]*Action: npm publish\n +Folder: packages\/beta\n/);
@@ -178,9 +234,12 @@ test("every publishing step counts, in order, also when two look the same", () =
   // Where a folder isn't certain, both steps still stand there and nothing is guessed.
   for (const command of ["cd a; npm publish; cd ../b; npm publish", "(cd a && npm publish) && npm publish", "cd $A && npm publish && cd ../b && npm publish", "cd a || npm publish && npm publish", "cd - && npm publish && npm publish",
     "cd a && . ./x.sh && npm publish && npm publish", "bash -c 'cd a && npm publish && cd ../b && npm publish'", "npm publish\nnpm publish", 'npm publish && echo "$(cd a && npm publish)"', 'echo "$(npm publish)" && npm publish', "npm publish & npm publish",
-    'cd "packages\\alpha" && npm publish && cd ../beta && npm publish', 'cd "C:\\a" && npm publish && cd ../b && npm publish', "npm publish --tag $(npm publish)"]) assert.deepEqual(ask(command).steps, [npm(), npm()], command);
+    'cd "packages\\alpha" && npm publish && cd ../beta && npm publish', 'cd "C:\\a" && npm publish && cd ../b && npm publish', "npm publish --tag $(npm publish)"]) {
+    assert.deepEqual(count(command), [["npm publish", "npm publish"], undefined], command);
+    assert.ok(ask(command).steps!.every((s) => !s.folder && !s.what.length), command);
+  }
   // One step read in more than one way stays one step.
-  for (const command of ["bash -c 'npm publish'", "env bash -lc \"npm publish\"", "npx -c 'npm publish'", "sudo sh -c 'npm publish' x", "timeout 5 npm publish"]) assert.deepEqual(ask(command).steps, [npm()], command);
+  for (const command of ["bash -c 'npm publish'", "env bash -lc \"npm publish\"", "sudo sh -c 'npm publish' x", "timeout 5 npm publish"]) assert.deepEqual(ask(command).steps, [npm()], command);
   const many = ask(Array(9).fill("vercel --prod").join(" && "));
   assert.deepEqual([many.steps!.length, many.more], [5, 4]);
   assert.match(askLines({ target: "", ...many }), /And 4 more publishing command/);
