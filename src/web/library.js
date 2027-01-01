@@ -131,6 +131,7 @@
       d.appendChild(top);
       if (more.length) top.appendChild(el('span', 'lib-small lib-stars', '  ✦ ' + t(more.length > 1 ? 'lib.versions' : 'lib.oneVersion', { n: more.length })));
       d.appendChild(el('div', '', plainOf(s)));
+      if (s.again) d.appendChild(el('div', 'warn lib-small', '⚠ ' + t('lib.again')));
       row.appendChild(d);
       if (st) row.appendChild(el('span', 'pill lib-' + st, t('lib.' + st) + (worn ? ' ' + worn.mark : '')));
       row.addEventListener('click', function () { G.playSfx('confirm'); G.go('library', more.length ? { page: 'sky', spell: (worn || s).id } : { spell: s.id }); });
@@ -275,7 +276,7 @@
         var sky = (s.open || s.shared) && find(id) && (s.from || (G.state.spells || []).some(function (x) { return x.from === id && (x.open || x.shared); }));
         G.go('library', sky ? { page: 'sky', spell: id } : {});
       };
-      wizard(t(!s.open ? (s.shared ? 'lib.sayingStranger' : 'lib.sayingSealed') : dim ? 'lib.sayingDim' : !c ? 'lib.helloNobody' : st === 'ready' ? 'lib.sayingReady' : st === 'known' ? 'lib.sayingKnown' : 'lib.sayingNew', { name: c ? c.name : '' }), here);
+      wizard(t(!s.open ? (s.shared ? 'lib.sayingStranger' : s.again ? 'lib.sayingAgain' : 'lib.sayingSealed') : dim ? 'lib.sayingDim' : !c ? 'lib.helloNobody' : st === 'ready' ? 'lib.sayingReady' : st === 'known' ? 'lib.sayingKnown' : 'lib.sayingNew', { name: c ? c.name : '' }), here);
       var paper = page(s, r.spell.body, r.notes);
       var foot = G.win(340, 536, 800, null), items = [];
       if (!s.open) items.push({ label: t('lib.open'), action: function () { act('openSpell', { spell: id, hash: r.hash }, t('lib.opened', v), here); } });

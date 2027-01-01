@@ -599,7 +599,7 @@ async function guildCommand(): Promise<void> {
           const r = spellRecord(world, s), n = r.won + r.lost;
           const who = world.party.filter((c) => c.spells?.known.includes(s.id)).map((c) => c.name + (c.spells!.ready.includes(s.id) ? " (ready)" : ""));
           return [`${s.open ? "✦" : "🔒"} ${spellName(s)}${s.yours ? " (yours)" : ""} · ${s.id}`, `  ${s.plain}`, `  By ${s.author ?? "unknown"}${s.licence ? ` · ${s.licence}` : ""} · ${n ? `won ${r.won} of ${n} fair quests` : "not tried yet"}`,
-            ...(s.open ? [] : [`  Sealed: it came with this project. Read it first: fcrpg spells open ${s.id}`]), ...(who.length ? [`  Known by ${who.join(", ")}`] : [])];
+            ...(s.open ? [] : [`  Sealed: ${s.again ? "you opened it before, but an update took out characters nobody can see, so its text has changed. Read it again" : "it came with this project. Read it first"}: fcrpg spells open ${s.id}`]), ...(who.length ? [`  Known by ${who.join(", ")}`] : [])];
         })));
         return;
       }

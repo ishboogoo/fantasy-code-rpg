@@ -61,6 +61,8 @@ export interface ShelfSpell extends Spell {
   builtIn: boolean;
   /** Heroes may read it. A guild's own spell is sealed until the player opens it. */
   open: boolean;
+  /** Sealed, though the player opened it in 0.5.1 or earlier: less of its text counts as visible since. */
+  again?: boolean;
   /** The player made it, on this computer. */
   yours: boolean;
   /** On the shared shelf too. */
@@ -72,6 +74,9 @@ export interface ShelfSpell extends Spell {
 /** Characters nobody can see, which could hide text from the person reading a spell before opening it. */
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2028\u2029\u2800\u3164\ufe00-\ufe0f\uffa0]|[\u{e0000}-\u{e0fff}]|\p{Cf}|\p{Co}/gu;
 
+/** What 0.5.1 and earlier took out. Only used to recognise a spell the player opened back then. */
+const HIDDEN_BEFORE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\ufff9-\ufffb]|[\u{e0000}-\u{e0fff}]/gu;
+
 function unquote(s: string): string {
   const v = s.trim();
   if (v.length > 1 && v.startsWith('"') && v.endsWith('"')) { try { return String(JSON.parse(v)); } catch { return v.slice(1, -1); } }
@@ -79,7 +84,7 @@ function unquote(s: string): string {
 }
 
 /** The few header lines we use. Everything else (tool permissions, hooks, nested settings) is dropped on purpose. */
-function header(text: string): Map<string, string> {
+function header(text: string, hidden: RegExp): Map<string, string> {
   const out = new Map<string, string>();
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -91,7 +96,7 @@ function header(text: string): Map<string, string> {
       while (i + 1 < lines.length && (/^\s+\S/.test(lines[i + 1]) || !lines[i + 1].trim())) block.push(lines[++i].trim());
       value = block.join(" ");
     } else value = unquote(value);
-    out.set(m[1].toLowerCase(), value.replace(HIDDEN, ""));
+    out.set(m[1].toLowerCase(), value.replace(hidden, ""));
   }
   return out;
 }
@@ -115,12 +120,12 @@ function parseRef(v: string | undefined): SpellRef | undefined {
 }
 
 /** Read a spell from a SKILL.md-style file: a short header, then the text. Works on packs written for other apps too. */
-export function parseSpell(raw: string): Spell {
+export function parseSpell(raw: string, hidden = HIDDEN): Spell {
   if (Buffer.byteLength(raw) > MAX_SPELL_BYTES) throw new Error("That file is too large to be a spell.");
-  const text = raw.replace(/\r\n?/g, "\n").replace(HIDDEN, "");
+  const text = raw.replace(/\r\n?/g, "\n").replace(hidden, "");
   const m = text.match(/^\s*---\n([\s\S]*?)\n---[ \t]*(?:\n|$)([\s\S]*)$/);
   if (!m) throw new Error("That isn't a spell. A spell starts with a header between two --- lines that gives its name.");
-  const h = header(m[1]);
+  const h = header(m[1], hidden);
   const body = m[2].trim();
   const title = cleanLine(h.get("title") || h.get("name"), 60);
   if (!title) throw new Error("The spell has no name.");
@@ -224,12 +229,13 @@ export function spellShelf(home: string): ShelfSpell[] {
     // The file's name is the spell's id, so a file can't pass itself off as one of the game's spells.
     if (!f.endsWith(".md") || spellId(id) !== id || out.some((s) => s.id === id)) continue;
     try {
-      const s = parseSpell(readFileSync(join(guildDir(home), f), "utf8"));
+      const raw = readFileSync(join(guildDir(home), f), "utf8"), s = parseSpell(raw);
       // Nothing in a project may answer to the name of a spell that ships with the game.
       if (out.some((x) => x.builtIn && x.key === s.key)) s.key = keyFor(s.title, s.author, `not-the-library:${s.source ?? ""}`);
       // A reported or withdrawn public spell also leaves a copy that arrived by share code.
       if (gone.has(s.key) && !mine.made.includes(s.key)) continue;
-      out.push({ ...s, id, builtIn: false, open: opened.has(spellHash(s)), yours: mine.made.includes(s.key) });
+      const open = opened.has(spellHash(s)), again = !open && opened.has(spellHash(parseSpell(raw, HIDDEN_BEFORE)));
+      out.push({ ...s, id, builtIn: false, open, yours: mine.made.includes(s.key), ...(again ? { again } : {}) });
     } catch { /* not a spell: leave it out */ }
   }
   for (const s of shared) {
@@ -381,6 +387,12 @@ export function readySpells(home: string, hero: Character): ShelfSpell[] {
   const shelf = spellShelf(home), families = new Set<string>();
   return ready.filter((id) => known.includes(id)).flatMap((id) => shelf.filter((s) => s.id === id && s.open))
     .filter((s) => !families.has(familyOf(s)) && families.add(familyOf(s))).slice(0, MAX_READY);
+}
+
+/** The spells a hero has ready and leaves behind, because they are sealed. */
+export function sealedSpells(home: string, hero: Character): ShelfSpell[] {
+  const ready = hero.spells?.ready ?? [];
+  return ready.length ? spellShelf(home).filter((s) => !s.open && ready.includes(s.id)) : [];
 }
 
 /** What a hero with these spells ready reads before it acts. */
