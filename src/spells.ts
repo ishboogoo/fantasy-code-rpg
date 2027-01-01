@@ -284,8 +284,8 @@ export function spellShelf(home: string): ShelfSpell[] {
   return out;
 }
 
-export function findSpell(home: string, id: string): ShelfSpell {
-  const s = spellShelf(home).find((x) => x.id === id);
+export function findSpell(home: string, id: string, shelf = spellShelf(home)): ShelfSpell {
+  const s = shelf.find((x) => x.id === id);
   if (!s) throw new Error(`The Library has no spell called ${id}.`);
   return s;
 }

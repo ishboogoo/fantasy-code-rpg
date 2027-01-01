@@ -270,8 +270,9 @@
     var c = hero();
     G.cmd('readSpell', { spell: id }).then(function (r) {
       if (G.current() !== 'library') return;
-      // What the page says about the spell comes from the same reading as its text and its stamp.
-      var s = Object.assign({}, find(id), r.spell), st = stateOf(s, c), here = { spell: id }, v = { name: c ? c.name : '', spell: titleOf(s) };
+      // All the page says about the spell comes from the reading its text and its stamp came from. An earlier card of the
+      // shelf may be about another spell, so nothing is added from it.
+      var s = r.spell, st = stateOf(s, c), here = { spell: id }, v = { name: c ? c.name : '', spell: titleOf(s) };
       var dim = s.record && s.record.light === 'dim', out = function () {
         // A sealed local spell is not a star yet, so Back returns to the shelf. A shared one still hangs in the sky.
         var sky = (s.open || s.shared) && find(id) && (s.from || (G.state.spells || []).some(function (x) { return x.from === id && (x.open || x.shared); }));

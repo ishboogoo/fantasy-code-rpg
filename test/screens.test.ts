@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AskBook } from "../src/asks.ts";
 import { questionFor } from "../src/question.ts";
 import { Store } from "../src/store.ts";
-import { editSpell, findSpell, openSpell, spellHash, writeSpell } from "../src/spells.ts";
+import { addSpell, editSpell, encodeSpell, findSpell, makeSpell, openSpell, parseSpell, removeSpell, reportTrouble, spellHash, spellStamp, teach, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
 import { loadConsent, rememberAlways } from "../src/forge/online-store.ts";
 import { timeScreen } from "../scripts/speed.ts";
@@ -659,6 +659,95 @@ test("taking a spell off the shelf takes the one on the page, never a newer one 
         await waitFor(async () => (await evalPage("window.said") as string[]).some((x) => x.includes(gone) && x.includes("New guide")), 5000, "the spell to leave");
         assert.throws(kept, /no spell called/); assert.equal(knows(), false);
       }
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("a spell's page shows one spell only, also when another window replaces it while the page opens", { skip: skipBrowser }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-replaced-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-replaced-")), store = new Store(dir);
+  store.init();
+  const w = store.load();
+  w.party.push({ id: "aria", name: "Aria", adapter: "mock", job: "fighter", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(w);
+  const inJapanese = () => addSpell(store.root, encodeSpell(parseSpell("---\nname: notes\ntitle: Old notes\ntitle-ja: 古いメモ\ndescription: Temporary\ndescription-ja: 一時的なメモ\n---\n\n目次を確認してから読み始める。\n")));
+  const replaced = { title: "新しい原稿 Notes", plain: "大切な原稿" };
+  // A version brings a mark, credits, a licence and a line on what is different. A spell of its own has none of them.
+  const aVersion = () => makeSpell(store.root, { title: "", plain: "Only an old version.", body: "Look at the exits first.", changes: "Exits before traps." }, "trap-sense");
+  const ofItsOwn = { title: "Trap Sense I", plain: "My finished guide.", body: "Keep this finished guide." };
+  const cases = [
+    { at: "Japanese, the same text", language: "ja", knowledge: "beginner", old: inJapanese, draft: { ...replaced, body: "目次を確認してから読み始める。" }, never: ["古いメモ", "一時的なメモ", "Old notes"] },
+    { at: "Japanese, another text", language: "ja", knowledge: "beginner", old: inJapanese, draft: { ...replaced, body: "他の画面で保存した大切な作品です。" }, never: ["古いメモ", "一時的なメモ", "Old notes"] },
+    { at: "English", language: "en", knowledge: "beginner", old: aVersion, draft: ofItsOwn, never: ["Trap Sense I I", "Only an old version.", "Exits before traps.", "Apache", "Builds on"] },
+    { at: "English, without the question", language: "en", knowledge: "engineer", old: aVersion, draft: ofItsOwn, never: ["Trap Sense I I", "Only an old version.", "Exits before traps.", "Apache", "Builds on"] },
+  ] as const;
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const text = async () => String(await evalPage("document.querySelector('#scene').innerText")), asked = async () => String(await evalPage("(document.querySelector('dialog[open]') || {}).innerText || ''"));
+      const press = (label: string) => evalPage(`(() => { const b = [...document.querySelectorAll('#scene button, dialog[open] button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true; })()`);
+      await evalPage("window.said = []; G.toast = ((real) => (x, bad) => { window.said.push(window.tEngine ? tEngine(x) : x); real(x, bad); })(G.toast)");
+      for (const { at, language, knowledge, old, draft, never } of cases) {
+        const [remove, yes] = language === "ja" ? ["呪文を消す", "はい、呪文を消す"] : knowledge === "beginner" ? ["Remove spell", "Yes, remove"] : ["TAKE OFF THE SHELF", ""];
+        const clean = (shown: string, where: string) => { for (const x of never) assert.ok(!shown.includes(x), `${at}, ${where}: ${x}`); };
+        await evalPage(`G.cmd('settings', { language: '${language}', knowledge: '${knowledge}' })`);
+        const first = old(), file = join(store.root, "spells", `${first.id}.md`);
+        // The page has the shelf. Its own reading of the spell waits once, and nothing in it is changed.
+        await evalPage(`(() => { const real = G.cmd; window.goOn = null; window.said = []; G.cmd = function (cmd, args) { if (cmd !== 'readSpell') return real.call(G, cmd, args); G.cmd = real; return new Promise((done) => { window.goOn = () => done(real.call(G, cmd, args)); }); }; G.go('library', { spell: '${first.id}' }); return true; })()`);
+        await waitFor(async () => Boolean(await evalPage("typeof window.goOn === 'function'")), 8000, "the page to read the spell");
+        const world = store.load();
+        removeSpell(store.root, world, first.id, spellStamp(findSpell(store.root, first.id)));
+        const next = makeSpell(store.root, draft);
+        assert.equal(next.id, first.id, at); assert.notEqual(next.key, first.key);
+        teach(store.root, world.party[0]!, next.id);
+        store.save(world);
+        const bytes = readFileSync(file, "utf8"), lists = () => { const s = store.load().party[0]!.spells!; return [s.known.includes(next.id), s.ready.includes(next.id)]; };
+        assert.deepEqual(lists(), [true, true]);
+        await evalPage("window.goOn(), true");
+        await waitFor(async () => (await text()).includes(remove), 8000, "the spell's page");
+        const shown = await text();
+        for (const x of [draft.title, draft.plain, draft.body]) assert.ok(shown.includes(x), `${at}: ${x} in ${shown}`);
+        clean(shown, "the page");
+        if (yes) {
+          // The question names the spell that would go. Saying no changes nothing.
+          assert.equal(await press(remove), true, at);
+          await waitFor(async () => Boolean(await asked()), 5000, "the question");
+          assert.ok((await asked()).includes(draft.title), at); clean(await asked(), "the question");
+          assert.equal(await evalPage(`(() => { const b = [...document.querySelectorAll('dialog[open] button')].find((x) => !x.textContent.includes(${JSON.stringify(yes)})); b.click(); return !document.querySelector('dialog[open]'); })()`), true, at);
+          assert.deepEqual([readFileSync(file, "utf8"), lists()], [bytes, [true, true]], at);
+        }
+        assert.equal(await press(remove), true, at);
+        if (yes) { await waitFor(async () => (await asked()).includes(draft.title), 5000, "the question again"); assert.equal(await press(yes), true, at); }
+        await waitFor(async () => (await evalPage("window.said") as string[]).some((x) => x.includes(draft.title)), 5000, "the spell to leave");
+        clean((await evalPage("window.said") as string[]).join("\n"), "the message");
+        assert.deepEqual([existsSync(file), lists()], [false, [false, false]], at);
+      }
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("one reading of a spell says all that the shelf says about it", { skip: skipBrowser }, async () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-screens-card-cfg-"));
+  const dir = mkdtempSync(join(tmpdir(), "sp-screens-card-")), store = new Store(dir);
+  store.init();
+  const made = makeSpell(store.root, { title: "", plain: "Exits first.", body: "Look at the exits first.", changes: "Exits before traps." }, "trap-sense"), w = store.load();
+  reportTrouble(w, made, "It skipped the cellar.");
+  store.save(w);
+  const server = await startPlay(dir, 0);
+  try {
+    await withGame(server.url, async (evalPage) => {
+      const shelf = await evalPage("G.refresh().then((s) => s.spells)") as Array<Record<string, unknown>>;
+      for (const id of [made.id, "trap-sense"]) {
+        const { body, ...card } = (await evalPage(`G.cmd('readSpell', { spell: '${id}' })`) as { spell: Record<string, unknown> }).spell;
+        assert.ok(body); assert.deepEqual(card, shelf.find((s) => s.id === id));
+      }
+      assert.deepEqual([shelf.find((s) => s.id === made.id)!.from, shelf.find((s) => s.id === made.id)!.trouble], ["trap-sense", ["It skipped the cellar."]]);
+      await evalPage(`G.go('library', { spell: '${made.id}' })`);
+      await waitFor(async () => /Trap Sense I\b[\s\S]*Exits before traps/.test(String(await evalPage("document.body.innerText"))), 8000, "a version with its mark and what is different");
     });
   } finally {
     server.close();
