@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -92,11 +92,14 @@ test("phoenix rollback helper rewinds a worktree save point", async () => {
   assert.deepEqual(inst.savePoints, [first]);
 });
 
-test("Foresight's type check waits until the player trusts the project", { skip: process.platform === "win32" }, async () => {
+test("Foresight's type check waits until the player trusts the project", async () => {
   const dir = repo(), mark = join(mkdtempSync(join(tmpdir(), "sp-tac-mark-")), "ran"), bin = join(dir, "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(dir, "package.json"), "{}"); writeFileSync(join(dir, "tsconfig.json"), "{}");
-  writeFileSync(join(bin, "tsc"), `#!/bin/sh\necho ran > "${mark}"\n`); chmodSync(join(bin, "tsc"), 0o755);
+  // A stand-in type checker, found the way npx finds the real one on each system.
+  writeFileSync(join(bin, "tsc.cjs"), `require("node:fs").writeFileSync(${JSON.stringify(mark)}, "ran")`);
+  writeFileSync(join(bin, "tsc"), `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/tsc.cjs"\n`, { mode: 0o755 });
+  if (process.platform === "win32") writeFileSync(join(bin, "tsc.cmd"), `@"${process.execPath}" "%~dp0tsc.cjs" %*\r\n`);
   const quest = { criteria: [{ id: "ok", description: "works", check: passCheck, met: false }] } as unknown as Enemy;
   const first = await libraScout(quest, dir);
   assert.equal(existsSync(mark), false);

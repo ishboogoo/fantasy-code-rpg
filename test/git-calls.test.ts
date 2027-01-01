@@ -33,7 +33,7 @@ test("git in a player's project is started in one place", () => {
   assert.deepEqual(loose, []);
 });
 
-test("the newer features wait for the player's trust, like battles do", { skip: process.platform === "win32" }, async () => {
+test("the newer features wait for the player's trust, like battles do", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "sp-calls-"))), mark = join(mkdtempSync(join(tmpdir(), "sp-mark-")), "ran");
   const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...a], { cwd: dir, encoding: "utf8" }).trim();
   git("init", "-q");
@@ -41,12 +41,15 @@ test("the newer features wait for the player's trust, like battles do", { skip: 
   git("add", "-A"); git("commit", "-q", "-m", "start");
   const base = git("rev-parse", "HEAD"), branch = git("rev-parse", "--abbrev-ref", "HEAD");
   const hook = join(dir, ".git", "hooks", "pre-commit");
-  writeFileSync(hook, `#!/bin/sh\necho ran > "${mark}"\n`);
+  // Git for Windows runs hooks with the shell it brings, and takes paths with forward slashes.
+  writeFileSync(hook, `#!/bin/sh\necho ran > "${mark.replaceAll("\\", "/")}"\n`);
   chmodSync(hook, 0o755);
 
   const commit = () => runInProject("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: dir });
   assert.equal((await commit()).code, 0);
-  assert.equal((await runInProject("sh", ["-c", "git -c user.name=t -c user.email=t@localhost commit -q --allow-empty -m x"], { cwd: dir })).code, 0);
+  // The same for git started by another program.
+  const other = 'require("child_process").execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "x"])';
+  assert.equal((await runInProject(process.execPath, ["-e", other], { cwd: dir })).code, 0);
   assert.equal(existsSync(mark), false);
 
   git("config", "filter.paint.clean", "./paint.sh");
@@ -54,7 +57,7 @@ test("the newer features wait for the player's trust, like battles do", { skip: 
   assert.equal(await movedGround(dir, base, "npm test"), null, "can't be told counts as changed");
   await assert.rejects(lossesOf(dir, { base, branch }), /fcrpg trust/);
   await assert.rejects(sendHome(dir, "https://github.com/a/b"), /fcrpg trust/);
-  await assert.rejects(runInProject("sh", ["-c", "true"], { cwd: dir }), /fcrpg trust/);
+  await assert.rejects(runInProject(process.execPath, ["-e", "0"], { cwd: dir }), /fcrpg trust/);
 
   setTrust(dir, true);
   assert.equal((await lossesOf(dir, { base, branch })).total, 0);

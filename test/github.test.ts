@@ -263,7 +263,7 @@ test("a staged key file that was edited afterwards still stays off GitHub", asyn
   });
 });
 
-test("a project waits for the player's trust, in words", { skip: process.platform === "win32" }, async () => {
+test("a project waits for the player's trust, in words", async () => {
   await withGithub({}, async (hub) => {
     const dir = project({ "a.txt": "1" });
     git(dir, "init", "-q", "-b", "main");
@@ -280,12 +280,12 @@ test("a project waits for the player's trust, in words", { skip: process.platfor
   });
 });
 
-test("the home and its checks run git the way battles do", { skip: process.platform === "win32" }, async () => {
+test("the home and its checks run git the way battles do", async () => {
   await withGithub({}, async () => {
     const url = "https://github.com/mira-dev/shop";
     const dir = project({ "a.txt": "1" }), ran = join(dir, "..", `ran-${Date.now()}`);
     const tool = join(dir, "tool.sh");
-    writeFileSync(tool, `#!/bin/sh\necho x >> "${ran}"\n`);
+    writeFileSync(tool, `#!/bin/sh\necho x >> "${ran.replaceAll("\\", "/")}"\n`);
     chmodSync(tool, 0o755);
     git(dir, "init", "-q", "-b", "main");
     git(dir, "add", "-A");
@@ -303,7 +303,7 @@ test("the home and its checks run git the way battles do", { skip: process.platf
     git(theirs, "add", "-A");
     git(theirs, "commit", "-q", "-m", "one");
     git(theirs, "remote", "add", "origin", `${url}.git`);
-    git(theirs, "config", "core.fsmonitor", tool);
+    git(theirs, "config", "core.fsmonitor", tool.replaceAll("\\", "/"));
     assert.equal((await homeStatus(theirs)).step, "needs-trust");
     for (const go of [() => makeHome(theirs, "other"), () => sendHome(theirs, url), () => lookAtChecks(theirs, url)]) {
       await assert.rejects(go(), /git settings that can start programs.*core\.fsmonitor/);
