@@ -5,10 +5,26 @@
 /** Less than this of a file tells a judge nothing, so the room goes to other files. */
 const LEAST = 300;
 
+/**
+ * The file a part of a diff is about. Git writes a name with other letters than English ones in quotes, each byte as
+ * a number (`"b/\346\211\213.md"`), which would tell a judge nothing. Anything that isn't a visible letter stays out.
+ */
+function nameOf(part: string): string {
+  const head = /^diff --git (.+)$/m.exec(part)?.[1] ?? "", quoted = /"((?:[^"\\]|\\.)*)"$/.exec(head)?.[1];
+  if (quoted !== undefined) {
+    const plain: Record<string, string> = { '"': '"', "\\": "\\" };
+    const bytes = quoted.match(/\\[0-3][0-7]{2}|\\.|[^\\]+/g)?.map((x) => /^\\\d/.test(x) ? Buffer.from([parseInt(x.slice(1), 8)]) : Buffer.from(x[0] === "\\" ? plain[x[1]!] ?? "\ufffd" : x)) ?? [];
+    return Buffer.concat(bytes).toString("utf8").replace(/^b\//, "").replace(/[\p{C}\u2028\u2029]/gu, "\ufffd") || "a file";
+  }
+  // The same name twice, unless the file moved.
+  const half = (head.length - 1) / 2;
+  return head.slice(2, half) === head.slice(half + 3) && head[half] === " " ? head.slice(2, half) : / b\/(.+)$/.exec(head)?.[1] ?? "a file";
+}
+
 /** Fit a git diff into `limit` characters, notices and names included. `where` tells the judge how to see the rest, if it can. */
 export function fitDiff(diff: string, limit: number, where = ""): { text: string; cut: string[] } {
   if (diff.length <= limit) return { text: diff, cut: [] };
-  const files = diff.split(/^(?=diff --git )/m).filter(Boolean).map((text) => ({ text, name: /^diff --git a\/.+? b\/(.+)$/m.exec(text)?.[1] ?? "a file" }));
+  const files = diff.split(/^(?=diff --git )/m).filter(Boolean).map((text) => ({ text, name: nameOf(text) }));
   const notice = (missing: number, name: string) => `[CUT HERE: ${missing} more line(s) of ${name} are not shown.${where}]\n`;
   const lines = (text: string) => text.split("\n").length - 1;
   // The names of cut files come first and get up to 40% of the room.
