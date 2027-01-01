@@ -309,6 +309,8 @@
     var base = text && { title: titleOf(text), plain: plainOf(text) || '', body: text.body, changes: of.edit ? text.changes || '' : '' };
     return { step: of.edit ? 'draft' : 'wish', wish: '', talk: [], questions: [], from: of.from, edit: of.edit, key: text && text.key, stamp: of.stamp, name: base ? base.title : '', base: base, branch: !!(of.from || (text && text.parent)), draft: of.edit ? base : null };
   }
+  /** What the player has told the wizard: the wish, or without one the answers to his questions. */
+  function told(w) { return w.wish.trim() || w.talk.map(function (x) { return x.a.trim(); }).filter(Boolean).join('\n'); }
   /** Start writing. If another spell is half written, ask before it goes. `trouble` is what went wrong with the one it comes from. */
   function startOn(of, text, trouble) {
     var next = newWork(of, text), id = of.edit || of.from, same = work && (work.edit || work.from) === id && work.key === next.key && !work.edit === !of.edit;
@@ -317,7 +319,7 @@
     // its key has to match too. Changing a spell and making a version of it are two pieces of work, whichever came first.
     // A stamp comes only from the spell's page, where the player has read it as it stands.
     if (same) { if (of.stamp) work.stamp = of.stamp; G.go('library', { page: 'make' }); return; }
-    if (work && (work.step !== 'wish' || work.wish.trim())) { G.go('library', { page: 'make', then: next }); return; }
+    if (work && (work.step !== 'wish' || told(work))) { G.go('library', { page: 'make', then: next }); return; }
     work = next; G.go('library', { page: 'make' });
   }
   /** One question to the wizard is one run of the player's AI, and the button says so. */
@@ -345,7 +347,7 @@
     if (params.then && work) { // a half-written spell is in the way: say which one, and whether it is a change or a version
       wizard(t('lib.sayingHalf'), {});
       var half = G.win(340, 398, 800, 126, 'scroll'); heading(half);
-      half.appendChild(el('div', '', work.edit ? work.name : (work.draft && work.draft.title) || work.wish));
+      half.appendChild(el('div', '', work.edit ? work.name : (work.draft && work.draft.title) || told(work)));
       // While that one is being kept it can't go yet: the answer may be no.
       show({ work: work, then: params.then, open: function () { G.go('library', params); } });
       G.menu(G.win(340, 536, 800, null), [
@@ -401,8 +403,10 @@
       right.appendChild(el('div', 'gold', titleOf(s))); right.appendChild(el('div', '', plainOf(s)));
       if (w.why) right.appendChild(el('div', 'lib-gist', w.why));
       items = [{ label: t('lib.read'), disabled: !!w.busy, action: function () { G.go('library', { spell: s.id }); } },
-        { label: t('lib.own'), disabled: !!w.busy, action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) {
-          if (!shown || shown.work !== w || shown.then || work !== w || w.busy) return; // the player has gone on to something else
+        { label: t('lib.own'), disabled: !!w.busy, action: function () { var on = shown; G.cmd('readSpell', { spell: s.id }).then(function (r) {
+          // Every drawing of a page is its own `shown`. So this opens only from the page it was pressed on: not after another
+          // question to the wizard, a draft, a second suggestion or a walk elsewhere, also within the same work.
+          if (!on || shown !== on || work !== w) return;
           work = newWork({ from: s.id }, r.spell); work.wish = w.wish; work.talk = w.talk; G.go('library', { page: 'make' });
         }); } },
         wizardButton('lib.another', function () { return { fresh: true }; })];

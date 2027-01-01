@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { AskBook } from "../src/asks.ts";
 import { questionFor } from "../src/question.ts";
 import { Store } from "../src/store.ts";
-import { addSpell, editSpell, encodeSpell, findSpell, makeSpell, openSpell, parseSpell, removeSpell, reportTrouble, spellHash, spellStamp, teach, writeSpell } from "../src/spells.ts";
+import { addSpell, editSpell, encodeSpell, findSpell, makeSpell, openSpell, parseSpell, removeSpell, reportTrouble, spellHash, spellShelf, spellStamp, teach, writeSpell } from "../src/spells.ts";
 import { startPlay } from "../src/play.ts";
 import { loadConsent, rememberAlways } from "../src/forge/online-store.ts";
 import { timeScreen } from "../scripts/speed.ts";
@@ -940,6 +940,76 @@ test("the answers to the wizard come along to a spell he found, and a late one r
   await found(); goOn = await hold("readSpell"); await press("lib.own"); await evalPage("G.go('town')"); await waitFor(async () => (await evalPage("G.current()")) === "town", 8000, "the town"); await goOn();
   await new Promise((done) => setTimeout(done, 300)); assert.equal(await evalPage("G.current()"), "town");
   await evalPage("G.go('library')"); await press("lib.goOn"); await seen("It does this already."); await answers("the spell he found, after a walk");
+}));
+
+type LibraryPage = Parameters<Parameters<typeof inTheLibrary>[1]>[0];
+/** A walk with the wizard up to a spell he found on the shelf. His answers come from the test, so no AI runs. */
+async function withHisFind({ store, evalPage, press, seen, fields, write, text }: LibraryPage, language: string, knowledge: string, answer: string, name = language) {
+  const world = store.load();
+  if (!world.party.length) { world.party.push({ id: "aria", name: "Aria", adapter: "claude-code", job: "mage", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" }); store.save(world); }
+  const lists = makeSpell(store.root, { title: `Lists ${name}`, plain: "Mine.", body: "List first." }), notes = makeSpell(store.root, { title: `Notes ${name}`, plain: "Mine.", body: "Take notes." });
+  await evalPage(`G.cmd('settings', { language: '${language}', knowledge: '${knowledge}' })`);
+  await evalPage(`(() => { const real = window.realCmd = window.realCmd || G.cmd; G.cmd = (c, a) => c !== 'askWizard' ? real.call(G, c, a) : Promise.resolve({ reply: a.ask.fresh ? { kind: 'draft', draft: { title: 'New draft', plain: 'Separate words.', body: 'Start this draft here.' } } : a.ask.talk.length ? { kind: 'shelf', spell: '${lists.id}', why: 'It does this already.' } : { kind: 'ask', questions: ['When does it happen?', 'How often?'] } }); })()`);
+  const sure = async (key: string, yes: string) => { await press(key); if (knowledge === "beginner") await press(yes); };
+  return {
+    lists, notes, sure,
+    find: async () => {
+      await evalPage("G.go('library')"); await press("lib.make"); await waitFor(async () => (await fields()).length === 1, 8000, "the wish"); await write("My wish."); await sure("lib.askHim", "sideGuide.wizardYes");
+      await waitFor(async () => (await fields()).length === 2, 8000, "his questions"); if (answer) await write(answer, 0); await sure("lib.answer", "sideGuide.wizardYes"); await seen("It does this already.");
+    },
+    answered: async () => { const x = await text(); return answer.split("\n").every((line) => x.includes(line)); },
+  };
+}
+
+test("a spell the wizard found, slow to open, never replaces the draft that came after it", { skip: skipBrowser }, () => inTheLibrary("late-find", async (page) => {
+  const { store, evalPage, press, shows, seen, fields, write, hold } = page, later = () => new Promise((done) => setTimeout(done, 300));
+  for (const [language, knowledge, body] of [["en", "engineer", "User edits. Keep the selected word,\nthe complete history, and the glossary."], ["ja", "beginner", "自分で直した文章。\n選んだ言葉と用語集を残すこと。"]] as const) {
+    const { lists, notes, find, sure, answered } = await withHisFind(page, language, knowledge, "After every change, check the language selector.");
+    const file = join(store.root, "spells", `${lists.id}.md`), before = readFileSync(file);
+    await find(); const goOn = await hold("readSpell"); await press("lib.own"); await sure("lib.another", "sideGuide.wizardYes");
+    await waitFor(async () => (await fields()).includes("Start this draft here."), 8000, "the new draft");
+    const mine = [`Kept words ${language}`, "My own line.", body, "Shorter, please."];
+    for (const [i, words] of mine.entries()) await write(words, i);
+    await goOn(); await later(); assert.deepEqual(await fields(), mine, language);
+    await press("back"); await press("lib.goOn"); await waitFor(async () => (await fields()).length === 4, 8000, "the draft again"); assert.deepEqual(await fields(), mine);
+    assert.ok(await answered()); await press("lib.keep"); await seen(body.split("\n")[0]!); await waitFor(async () => (await fields()).length === 0, 8000, "the spell's page");
+    assert.equal(spellShelf(store.root).find((x) => x.title === mine[0])!.body, body);
+    assert.deepEqual(readFileSync(file), before);
+
+    // Leaving the page calls the opening off too, also when the player comes back to the same find. Pressed again, it opens.
+    await find(); const late = await hold("readSpell"); await press("lib.own"); await press("back"); await press("lib.goOn"); await seen("It does this already."); await late(); await later();
+    await seen("It does this already."); assert.deepEqual(await fields(), []);
+    await press("lib.own"); await waitFor(async () => JSON.stringify(await fields()) === '["My wish."]', 8000, "the wish for a version"); assert.ok(await answered());
+
+    // And so does a question about another spell, whichever way it is answered.
+    await sure("lib.throwAway", "sideGuide.discardYes"); await find(); const last = await hold("readSpell"); await press("lib.own"); await evalPage(`G.go('library', { page: 'sky', spell: '${notes.id}' })`); await press("lib.own");
+    await shows("lib.sayingHalf"); await last(); await later(); await shows("lib.sayingHalf"); await press("lib.goOn"); await seen("It does this already."); assert.ok(await answered()); await sure("lib.throwAway", "sideGuide.discardYes");
+  }
+}));
+
+test("answers to the wizard go only when the player says so, also with an empty wish", { skip: skipBrowser }, () => inTheLibrary("only-answers", async (page) => {
+  const { store, evalPage, press, shows, seen, fields, write, text } = page;
+  for (const [language, knowledge, blank, answer] of [["en", "engineer", "", "After every change, check the language selector\nand preserve the player choice."], ["ja", "beginner", " \n　", "設定を変えるたびに、言語を確かめる。\n選んだものは残すこと。"]] as const) {
+    const { lists, notes, find, sure, answered } = await withHisFind(page, language, knowledge, answer);
+    const edit = async () => { await evalPage(`G.go('library', { spell: '${notes.id}' })`); await press("lib.edit"); };
+    const same = async (where: string) => { await waitFor(async () => (await fields()).length === 1, 8000, `the wish, ${where}`); assert.deepEqual([await fields(), await answered()], [[blank], true], `${language}, ${where}`); };
+    // The version's page, and the page the player lands on when the spell he found has gone.
+    for (const way of ["a version", "the find has gone"] as const) {
+      await find();
+      if (way === "a version") await press("lib.own"); else { removeSpell(store.root, store.load(), lists.id, spellStamp(findSpell(store.root, lists.id))); await press("back"); await press("lib.goOn"); }
+      await waitFor(async () => (await fields()).length === 1, 8000, "the wish"); await write(blank); await same(way);
+      await press("back"); await press("lib.goOn"); await same(`${way}, after Back`);
+      for (const answerTo of ["back", "lib.goOn"] as const) {
+        await edit(); await shows("lib.sayingHalf"); for (const line of answer.split("\n")) assert.ok((await text()).includes(line), `the question, ${way}: ${line}`);
+        await press(answerTo); if (answerTo === "back") await press("lib.goOn"); await same(`${way}, after ${answerTo}`);
+      }
+      await edit(); await shows("lib.sayingHalf"); await press("lib.startOver"); await waitFor(async () => (await fields()).includes("Take notes."), 8000, "the other spell"); assert.equal(await answered(), false);
+      await sure("lib.throwAway", "sideGuide.discardYes");
+    }
+  }
+  // His questions alone are nothing the player wrote.
+  const { notes, find } = await withHisFind(page, "en", "engineer", "", "unanswered");
+  await find(); await press("lib.own"); await waitFor(async () => (await fields()).length === 1, 8000, "the wish"); await write(" "); await evalPage(`G.go('library', { spell: '${notes.id}' })`); await press("lib.edit"); await waitFor(async () => (await fields()).includes("Take notes."), 8000, "the editor, without a question");
 }));
 
 test("taking a spell off the shelf takes the one on the page, never a newer one from another window", { skip: skipBrowser }, async () => {
