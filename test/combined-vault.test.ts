@@ -13,7 +13,7 @@ import { Store } from "../src/store.ts";
 import { recheckBattle, reviewGoal, vaultView } from "../src/vault.ts";
 import { testEnv } from "./support/fake-cli.ts";
 
-async function pending(t: TestContext, kind: "mixed" | "automatic" | "no-file" | "review" | "votes") {
+async function pending(t: TestContext, kind: "mixed" | "automatic" | "no-file" | "review" | "votes", check = "node verify.cjs") {
   const root = mkdtempSync(join(tmpdir(), "guild-combined-vault-"));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 6 }));
   testEnv(t, "FCRPG_INSTANCES", join(root, "copies"));
@@ -33,7 +33,10 @@ async function pending(t: TestContext, kind: "mixed" | "automatic" | "no-file" |
     fs.writeFileSync(${JSON.stringify(observation)}, JSON.stringify({ state, widget, base: process.env.FCRPG_BASE, copy: fs.realpathSync('.') }));
     if (state === 'closed' || (!widget && process.argv[2] !== 'guard')) process.exitCode = 1;
   `);
-  git("add", ".gitignore", "verify.cjs");
+  // A part of the project whose folder has a publishing name, with an ordinary test of its own.
+  mkdirSync(join(cwd, "release"));
+  writeFileSync(join(cwd, "release", "package.json"), JSON.stringify({ name: "release", private: true, scripts: { test: "cd .. && node verify.cjs" } }));
+  git("add", ".gitignore", "verify.cjs", "release");
   const move = (state: string) => {
     writeFileSync(join(cwd, "state.txt"), state);
     git("add", "state.txt");
@@ -54,7 +57,7 @@ async function pending(t: TestContext, kind: "mixed" | "automatic" | "no-file" |
   });
   const [q, next] = w.enemies;
   if (kind === "no-file") q.guard = "node verify.cjs guard";
-  else q.criteria.push({ id: "works", description: "Widget works", proof: "command", check: "node verify.cjs", met: false });
+  else q.criteria.push({ id: "works", description: "Widget works", proof: "command", check, met: false });
   if (kind !== "automatic") q.criteria.push({ id: "looks", description: "Looks right", proof: "human", met: false });
   if (kind === "review") {
     q.criteria.push({ id: "size", description: "Fits", proof: "human", met: false });
@@ -131,6 +134,23 @@ test("combined checks run in a new copy only after approval. A second project ch
   assert.equal((await questQueue(saved, store)).next, next.id);
   assert.ok((await prerequisiteContext(saved, saved.enemies[1], cwd)).includes(final.revision!));
   assert.equal(worker.mock.callCount(), 1);
+});
+
+test("a saved quest that tests a folder called release can be checked again, approved again and kept", async t => {
+  const { store, w, cwd, git, b, move, view, answer, recheck, keep, observation } = await pending(t, "mixed", "npm --prefix release test");
+  await answer((await view()).key);
+  const head = move("new setting");
+  const moved = await view();
+  assert.equal(moved.needsCheck, true);
+  const combined = await recheck(moved.key);
+  assert.deepEqual([combined.needsCheck, combined.complete, JSON.parse(readFileSync(observation, "utf8")).base], [false, false, head]);
+  const accepted = await answer(combined.key);
+  assert.ok(accepted.complete);
+  store.save(w);
+  await keep(accepted.key);
+  assert.equal(git("rev-parse", "HEAD"), accepted.revision);
+  assert.ok(existsSync(join(cwd, "widget.txt")));
+  assert.equal(b.review, "kept");
 });
 
 test("replacing a combined draft and keeping the next one preserve private notes and later commits", async t => {

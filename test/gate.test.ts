@@ -109,10 +109,29 @@ test("publishing and deploying are never settled by rank", () => {
   for (const command of everyday) assert.equal(classify("Bash", { command }, T(4)).allow, true, command);
 });
 
+test("a folder, workspace or profile with a publishing name is not an action", () => {
+  const everyday = ["npm --prefix release test", "npm -C deploy test", "npm --prefix release run build", "npm -w deploy run test", "npm --workspace release test", "npm run --prefix release lint", "npm --prefix=release test",
+    "npm run test --workspace release", "npm --prefix 'my release' test", "npm --prefix \"release\" test", "npm --workspace @x/release --workspace deploy test", "npm --silent --prefix release test", "npm --prefix release exec tsc",
+    "pnpm --filter release test", "pnpm -r --filter deploy run lint", "pnpm -C release exec tsc", "pnpm --dir release test", "yarn --cwd deploy test", "yarn workspace release test", "bun --cwd deploy test", "lerna run test --scope release",
+    "make -C release test", "make -f deploy test", "just -f release test", "mvn -pl deploy test", "mvn -P deploy verify", "docker build -t push .", "docker compose -p push up -d", "docker compose -f push ps",
+    "cargo test -p publish", "kubectl -n apply get pods", "gcloud --project deploy run list", "az group show -n deploy", "vercel --token abc ls", "env -C release npm test", "timeout 60 npm --prefix release test",
+    "cd release && npm test", "watch npm --prefix release test", "bash -c 'npm --prefix release test'"];
+  for (const command of everyday) assert.equal(classify("Bash", { command }, T(4)).allow, true, command);
+  for (const command of everyday) assert.equal(classify("Bash", { command }, T(2)).need === "publish", false, command);
+  const out = ["npm --prefix release publish", "npm --prefix release run deploy", "npm -w a -w b publish", "npm run --workspace app deploy", "npm --prefix 'my app' publish", "npm --prefix app exec vercel", "npm exec -C deploy vercel --prod", "pnpm exec vercel --prod", "yarn dlx -p vercel vercel --prod", "npx --prefix test vercel", "npm --silent exec vercel --prod",
+    "pnpm --filter a --filter b publish", "pnpm -F test publish", "pnpm -w publish", "pnpm vercel --prod", "yarn workspace test publish", "yarn workspace app deploy", "yarn workspaces foreach --all run deploy", "yarn --cwd test npm publish", "yarn vercel --prod",
+    "make -C test deploy", "docker --context test push a/b", "docker compose -f build push", "mvn -pl core deploy", "aws --profile test s3 sync dist s3://b", "helm -n test upgrade a b", "cargo +nightly publish", "vercel --cwd ls", "vercel --prod false ls", "vercel --env ls", "watch npm --prefix release publish",
+    // An option takes the next word whatever it says, so these are no rehearsals and no questions for help.
+    "npm publish --tag --dry-run", "npm publish --workspace --dry-run", "npm publish --tag --help", "npm publish --made-up --dry-run", "helm upgrade a b --namespace --dry-run",
+    // When an option may or may not take the next word, the game asks.
+    "npm --made-up test publish", "npm --tag --registry release", "npm --prefix release", "npm --scope -w exec publish", "npm --force true publish", "make -C deploy"];
+  for (const command of out) assert.equal(classify("Bash", { command }, T(4)).need, "publish", command);
+});
+
 test("the publishing rule never lets through what the rule before it stopped", () => {
   // Until this rule, `npm publish` counted as using the internet, wherever it stood in the command.
   const before = /\bnpm\s+publish\b/;
-  const starts = ["", "timeout 30 ", "nice ", "stdbuf -oL ", "time -p ", "env -u CI ", "env A=1 ", "nohup ", "sudo -E ", "xargs ", "cd app && ", "false || ", "some-new-wrapper --flag 3 ", "echo $(", "{ ", "! "];
+  const starts = ["", "timeout 30 ", "nice ", "stdbuf -oL ", "time -p ", "env -u CI ", "env A=1 ", "nohup ", "sudo -E ", "xargs ", "npm --prefix release test && ", "npm -w deploy run ", "cd app && ", "false || ", "some-new-wrapper --flag 3 ", "echo $(", "{ ", "! "];
   const ends = ["", " # --dry-run", " --tag x # it's --help", " -- --dry-run", " --dry-run=false", " --dry-run false", " --dry-run --no-dry-run", " --help", " > log.txt", " &", "\n# don't", " --dry-run && npm publish", " | cat"];
   for (const a of starts) for (const b of ends) for (const tier of [1, 2, 3, 4] as const) {
     const command = `${a}npm publish${b}`;
