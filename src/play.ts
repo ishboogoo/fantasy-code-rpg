@@ -26,7 +26,7 @@ import { attachAffinities, recentScan } from "./affinities.ts";
 import { eligibleCombos } from "./combos.ts";
 import { CheckpointBook, type BattleCommand } from "./commands.ts";
 import {
-  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, teach,
+  addSpell, encodeSpell, findSpell, forget, openSpell, readSpellShare, removeSpell, setReady, spellHash, spellNotes, spellRecord, spellShelf, spellStamp, teach,
   editSpell, familyOf, makeSpell, reportTrouble, spellPlace, troubleWith, type Spell, type SpellDraft,
 } from "./spells.ts";
 import { blocks, publicSpell, refreshShelf, reportLink, shareLink, shareProblems, sharingOpen, shelfCopy, shelfOnline } from "./shelf.ts";
@@ -710,7 +710,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
       });
       case "readSpell": {
         const s = findSpell(store.root, String(b.spell ?? ""));
-        return { spell: { ...spellCard(s), body: s.body }, hash: spellHash(s), notes: s.builtIn ? [] : spellNotes(s), message: s.title };
+        return { spell: { ...spellCard(s), body: s.body }, hash: spellHash(s), stamp: spellStamp(s), notes: s.builtIn ? [] : spellNotes(s), message: s.title };
       }
       case "teachSpell": return change(async (w) => {
         const c = w.party.find((x) => x.id === b.hero);
@@ -756,7 +756,7 @@ export function startPlay(projectDir: string, port = 0): Promise<PlayServer> {
         return { message: `Counted as a lost battle for ${s.title}.` };
       });
       case "makeSpell": {
-        const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft)) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
+        const s = b.edit ? editSpell(store.root, String(b.edit), draftOf(b.draft), b.stamp ? String(b.stamp) : undefined) : makeSpell(store.root, draftOf(b.draft), b.from ? String(b.from) : undefined);
         return { message: `${s.title} is on the shelf.`, id: s.id, mark: s.mark ?? null };
       }
       case "shelfOnline": {

@@ -12,9 +12,10 @@ import { startPlay } from "../src/play.ts";
 import { permissionsFor } from "../src/rules.ts";
 import {
   addSpell, builtInSpells, encodeSpell, familyOf, findSpell, forget, MAX_READY, MAX_SPELL_CHARS, openSpell, parseSpell, readSpellShare, readySpells, removeSpell, sealedSpells,
-  editSpell, makeSpell, reportTrouble, setReady, spellHash, spellNotes, spellPlace, spellPrompt, spellRecord, spellShelf, spellTrial, teach, troubleWith, writeSpell,
+  editSpell, makeSpell, reportTrouble, setReady, spellHash, spellNotes, spellPlace, spellPrompt, spellRecord, spellShelf, spellStamp, spellTrial, teach, troubleWith, writeSpell,
 } from "../src/spells.ts";
 import { Store } from "../src/store.ts";
+import { failAt, interrupt } from "./support/file-steps.ts";
 import type { BattleReport, Character, Enemy, World } from "../src/types.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -143,6 +144,104 @@ test("a spell that can't be saved leaves everything as it was, and trying again 
     assert.deepEqual([addSpell(h, code).open, findSpell(h, `gift-${round}`).yours], [true, false]);
   }
   assert.equal(readdirSync(dir).filter((f) => !f.endsWith(".md")).length, 0, "nothing half-written stays");
+});
+
+/** Two guilds of one player. The second has a spell from someone else, with the very text that the first is about to save. */
+function twoGuilds(): { a: string; b: string; state: () => unknown; seal: () => boolean; gift: string } {
+  const a = home(), b = home(), text = (body: string) => ({ title: "Reading", plain: "", body });
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-spells-other-"));
+  makeSpell(b, text("Read two pages."));
+  const gift = encodeSpell(findSpell(b, "reading"));
+  const cfg = process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-spells-cfg-"));
+  makeSpell(a, { title: "Other", plain: "", body: "Something else" });
+  const files = () => readdirSync(join(a, "spells")).filter((f) => f.endsWith(".md")).sort().map((f) => [f, readFileSync(join(a, "spells", f), "utf8")]);
+  return { a, b, gift, seal: () => !findSpell(b, "reading").open, state: () => [files(), readFileSync(join(cfg, "spells.json"), "utf8"), spellShelf(a).filter((s) => !s.builtIn).map((s) => [s.id, s.version, s.open, s.yours]), findSpell(b, "reading").open] };
+}
+
+const WAYS = {
+  edit: { before: (g: ReturnType<typeof twoGuilds>) => void makeSpell(g.a, { title: "Reading", plain: "", body: "Read one page." }), work: (g: ReturnType<typeof twoGuilds>) => editSpell(g.a, "reading", { title: "Reading", plain: "", body: "Read two pages." }), id: "reading", yours: true, version: "2" },
+  make: { before: () => undefined, work: (g: ReturnType<typeof twoGuilds>) => makeSpell(g.a, { title: "Reading", plain: "", body: "Read two pages." }), id: "reading", yours: true, version: "1" },
+  branch: { before: (g: ReturnType<typeof twoGuilds>) => void makeSpell(g.a, { title: "Reading", plain: "", body: "Read one page." }), work: (g: ReturnType<typeof twoGuilds>) => makeSpell(g.a, { title: "", plain: "", body: "Read two pages.", changes: "one more" }, "reading"), id: "reading-i", yours: true, version: "1" },
+  add: { before: () => undefined, work: (g: ReturnType<typeof twoGuilds>) => addSpell(g.a, g.gift), id: "reading", yours: false, version: "1" },
+};
+
+test("whichever step of saving a spell fails, this guild, the other guilds and the player's record stay as they were", () => {
+  for (const [name, way] of Object.entries(WAYS)) for (let step = 0; ; step++) {
+    const g = twoGuilds(), at = `${name}, step ${step}`;
+    way.before(g);
+    const before = g.state(), { reached, threw } = failAt(step, false, () => void way.work(g));
+    if (threw) {
+      assert.deepEqual(g.state(), before, at);
+      assert.equal(g.seal(), true, at);
+      way.work(g);
+    }
+    const s = findSpell(g.a, way.id);
+    assert.deepEqual([s.body, s.version, s.open, s.yours], ["Read two pages.", way.version, true, way.yours], `${at}: saved once`);
+    assert.equal(g.seal(), false, `${at}: the same text, now read and kept by the player, is open everywhere`);
+    if (!reached) { assert.ok(step > 10, `${name} has ${step} steps`); break; }
+  }
+});
+
+test("a game that ends at any step of saving a spell opens nothing by itself, and the player gets the spell back", () => {
+  for (const [name, way] of Object.entries(WAYS)) for (let step = 0; ; step++) {
+    const g = twoGuilds(), at = `${name}, step ${step}`;
+    way.before(g);
+    const { reached } = failAt(step, true, () => void way.work(g));
+    if (!reached) break;
+    // The next game finds the turns of the one that ended.
+    const long = new Date(Date.now() - 120_000);
+    for (const lock of [join(process.env.FCRPG_CONFIG!, ".spells.json.lock"), join(g.a, "spells", ".shelf.lock")]) if (existsSync(lock)) fs.utimesSync(lock, long, long);
+    const there = spellShelf(g.a).find((s) => s.id === way.id), saved = there?.body === "Read two pages.";
+    assert.equal(g.seal(), !(saved && there.open), `${at}: the other guild opens only with a finished save`);
+    if (there) assert.equal(there.yours, way.yours, `${at}: still the player's own`);
+    if (!saved) way.work(g); else if (!there.open) openSpell(g.a, way.id, spellHash(there));
+    const s = findSpell(g.a, way.id);
+    assert.deepEqual([s.body, s.version, s.open, s.yours], ["Read two pages.", way.version, true, way.yours], at);
+  }
+});
+
+test("of two windows that change one spell at the same time, the later one is told and nothing is lost", () => {
+  for (let step = 0, met = 0; ; step++) {
+    process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-spells-cfg-"));
+    const h = home(), change = (body: string) => editSpell(h, "reading", { title: "Reading", plain: "", body }).version, said: Record<string, string> = {};
+    const tell = (who: string): void => { try { said[who] = change(who); } catch (e) { said[who] = (e as Error).message; } };
+    makeSpell(h, { title: "Reading", plain: "", body: "One" });
+    const reached = interrupt(step, () => tell("First"), () => {
+      // The first window was paused for so long that its turns ran out.
+      const long = new Date(Date.now() - 120_000);
+      for (const lock of [join(process.env.FCRPG_CONFIG!, ".spells.json.lock"), join(h, "spells", ".shelf.lock")]) if (existsSync(lock)) fs.utimesSync(lock, long, long);
+      tell("Second");
+    });
+    if (!reached) { assert.ok(met > 5); break; }
+    const s = findSpell(h, "reading"), won = Object.entries(said).filter(([, v]) => /^\d+$/.test(v));
+    // Either both were saved, one after the other, or one was told that it wasn't.
+    assert.equal(new Set(won.map(([, v]) => v)).size, won.length, `step ${step}: ${JSON.stringify(said)}`);
+    assert.deepEqual([s.body, s.version], won.sort((x, y) => Number(y[1]) - Number(x[1]))[0], `step ${step}: ${JSON.stringify(said)}`);
+    if (won.length === 1) { met++; assert.match(said[s.body === "First" ? "Second" : "First"]!, /changed while you were reading|Nothing was changed|saved, but it is sealed/); }
+  }
+});
+
+test("a save that fails leaves the player's record as it found it: damaged, or not there yet", () => {
+  for (const record of ['{"opened": [', undefined]) for (let step = 0; ; step++) {
+    const cfg = process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-spells-cfg-")), file = join(cfg, "spells.json"), h = home();
+    if (record) writeFileSync(file, record);
+    const { reached, threw } = failAt(step, false, () => void makeSpell(h, { title: "Reading", plain: "", body: "One" }));
+    if (!reached) break;
+    if (threw) assert.deepEqual([existsSync(file) ? readFileSync(file, "utf8") : undefined, spellShelf(h).filter((s) => !s.builtIn)], [record, []], `${record} step ${step}`);
+  }
+});
+
+test("a change that started from an older text or description is not saved over a newer one", () => {
+  process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-spells-cfg-"));
+  const h = home(), words = (body: string, plain = "") => ({ title: "Reading", plain, body }), first = makeSpell(h, words("One"));
+  const second = editSpell(h, first.id, words("Two"), spellStamp(first)), at = () => { const s = findSpell(h, first.id); return [s.body, s.plain, s.version]; };
+  assert.throws(() => editSpell(h, first.id, words("Three"), spellStamp(first)), /changed while you were reading it/);
+  assert.deepEqual(at(), ["Two", "", "2"]);
+  // A new description is not a new version, but it isn't lost either.
+  const third = editSpell(h, first.id, words("Two", "From the first window"), spellStamp(second));
+  assert.throws(() => editSpell(h, first.id, words("Two", "From the second"), spellStamp(second)), /changed while you were reading it/);
+  assert.deepEqual(at(), ["Two", "From the first window", "2"]);
+  assert.equal(editSpell(h, first.id, words("Three"), spellStamp(third)).version, "3");
 });
 
 test("nothing in a project can pose as one of the Library's own spells", () => {

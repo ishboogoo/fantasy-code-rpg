@@ -230,6 +230,7 @@
     ['That spell is too long for a hero to carry ({a} characters; the most is {b}). Short ones work better.', 'その呪文は長すぎて、仲間が持っていけません（{a}文字。上限は{b}文字）。短いほうがよく効きます。'],
     ['That spell code is damaged. Copy the whole code and try again.', '呪文のコードが壊れています。全部をコピーして、もう一度試してください。'],
     ['The Library has no spell called {a}.', '書庫に「{a}」という呪文はありません。'],
+    ['The spell was saved, but it is sealed. Read it in the Library and open it.', '呪文は保存しましたが、封印されています。書庫で読んでから封を解いてください。'],
     ['This spell changed while you were reading it. Read it again first.', '読んでいるあいだに、この呪文が変わりました。先にもう一度読んでください。'],
     ['{a} belongs to the Library and stays there.', '「{a}」は書庫のものなので、棚に残ります。'],
     ['{a} is sealed. Read it and open it first.', '「{a}」は封印されています。先に読んで、封を解いてください。'],

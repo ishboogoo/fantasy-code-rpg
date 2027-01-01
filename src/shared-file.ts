@@ -24,13 +24,21 @@ export function readShared(file: string): unknown {
   }
 }
 
+const busy = (): Error => new Error("Another game window is using the same settings. Nothing was changed. Try again.");
+
+interface Turn {
+  /** Write a new text for `to` and keep it back. The returned function puts it in place whole. */
+  prepare(text: string | Buffer, to?: string, mode?: number): () => void;
+  /** Take a file away. */
+  remove(path: string): void;
+}
+
 /**
- * Change one shared file. `change` gets what is saved now and returns what to save, or undefined to leave it.
- * It gets `damaged` instead when the file can't be understood. A file that can't be read at all is never replaced.
+ * Run `work` while no other window changes `file`, and hand on what it returns. What is prepared waits inside the lock,
+ * so a window that was paused until its turn ran out can't put anything in place, or take it away, later.
  */
-export function changeShared(file: string, damaged: unknown, change: (saved: unknown) => unknown): void {
+export function takeTurn<T>(file: string, work: (turn: Turn) => T): T {
   const dir = dirname(file), name = `.${basename(file)}.lock`, until = Date.now() + WAIT_MS;
-  const busy = (): Error => new Error("Another game window is using the same settings. Nothing was changed. Try again.");
   mkdirSync(dir, { recursive: true });
   let lock: ReturnType<typeof tryDirectoryLock>;
   for (;;) {
@@ -44,16 +52,36 @@ export function changeShared(file: string, damaged: unknown, change: (saved: unk
     if (Date.now() >= until) throw why;
     pause(2 + Math.random() * 8);
   }
+  const { stage } = lock;
+  let n = 0;
+  const held = (step: () => void): void => { try { step(); } catch (e) { throw (e as NodeJS.ErrnoException).code === "ENOENT" ? busy() : e; } };
+  const place = (): string => { if (!n) mkdirSync(stage); return join(stage, String(n++)); };
   try {
-    let saved: unknown;
-    try { saved = readShared(file); } catch (e) { if (!(e instanceof SyntaxError)) throw e; saved = damaged; }
-    const next = change(saved);
-    if (next === undefined) return;
-    // The new text waits inside the lock. If the lock was taken away meanwhile, it can't be put in place.
-    try {
-      mkdirSync(lock.stage);
-      writeFileSync(join(lock.stage, "next"), JSON.stringify(next, null, 2) + "\n", { mode: 0o600 });
-      renameWithRetry(join(lock.stage, "next"), file);
-    } catch (e) { throw (e as NodeJS.ErrnoException).code === "ENOENT" ? busy() : e; }
+    return work({
+      prepare(text, to = file, mode = 0o600) {
+        let next = "";
+        held(() => { next = place(); writeFileSync(next, text, { mode }); });
+        return () => held(() => renameWithRetry(next, to));
+      },
+      remove(path) { held(() => renameWithRetry(path, place())); },
+    });
   } finally { lock.release(); }
+}
+
+/** What a shared file holds while it's this window's turn, and `damaged` instead when it can't be understood. */
+export function readInTurn(file: string, damaged: unknown): unknown {
+  try { return readShared(file); } catch (e) { if (!(e instanceof SyntaxError)) throw e; return damaged; }
+}
+
+export const asJson = (value: unknown): string => JSON.stringify(value, null, 2) + "\n";
+
+/**
+ * Change one shared file. `change` gets what is saved now and returns what to save, or undefined to leave it.
+ * It gets `damaged` instead when the file can't be understood. A file that can't be read at all is never replaced.
+ */
+export function changeShared(file: string, damaged: unknown, change: (saved: unknown) => unknown): void {
+  takeTurn(file, (turn) => {
+    const next = change(readInTurn(file, damaged));
+    if (next !== undefined) turn.prepare(asJson(next))();
+  });
 }

@@ -1,13 +1,13 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs, { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tryDirectoryLock } from "../src/directory-lock.ts";
 import { changeShared, readShared } from "../src/shared-file.ts";
 import { spellShelf } from "../src/spells.ts";
 import { isTrusted, setTrust } from "../src/trust.ts";
+import { interrupt } from "./support/file-steps.ts";
 import { windows } from "./support/settings-window.ts";
 
 let dir = "", file = "";
@@ -66,18 +66,6 @@ test("a very old lock is cleared even if its process number is in use, and its o
   assert.deepEqual(readShared(file), [1, 2]);
 });
 
-/** Run `work`, and `between` just before its file operation number `step`. Returns false when it has fewer than that. */
-function interrupt(step: number, work: () => void, between: () => void): boolean {
-  const names = ["existsSync", "lstatSync", "mkdirSync", "readFileSync", "readdirSync", "renameSync", "rmSync", "rmdirSync", "unlinkSync", "writeFileSync"] as const;
-  const calls = fs as unknown as Record<string, (...args: unknown[]) => unknown>, real = Object.fromEntries(names.map((n) => [n, calls[n]!]));
-  const restore = (): void => { for (const n of names) calls[n] = real[n]!; syncBuiltinESMExports(); };
-  let left = step, done = false;
-  for (const n of names) calls[n] = (...args) => { if (!done && left-- === 0) { done = true; restore(); between(); } return real[n]!.apply(fs, args); };
-  syncBuiltinESMExports();
-  try { work(); } finally { restore(); }
-  return done;
-}
-
 test("an owner that was paused anywhere while letting go never takes the lock of the one who came after", () => {
   const take = () => tryDirectoryLock(dir, LOCK, ".test-", 60_000);
   let steps = 0;
@@ -126,6 +114,15 @@ test("the helper that opens several windows reports a failure and doesn't wait f
   const fine = { do: "opened", home, title: "A habit" } as const;
   await assert.rejects(windows([fine, { do: "opened", home, title: " " }]), /Window 1 \(opened\) ended with 1 during its job\.[^]*Give the spell a name/);
   await assert.rejects(windows([fine, { do: "stop" }]), /Window 1 \(stop\) ended with 3 before it was ready\. nothing to do/);
+  // A planned crash has a code of its own. One that fails earlier is a failure, with its own error.
+  const at = mkdtempSync(join(tmpdir(), "sp-shared-")), file = join(at, "some.json");
+  writeFileSync(join(at, "no-folder"), "");
+  await assert.rejects(windows([{ do: "crash", file: join(at, "no-folder", "some.json") }]), /Window 0 \(crash\) ended with 1 during its job\.[^]*(?:ENOTDIR|EEXIST|ENOENT)/);
+  await windows([{ do: "crash", file }]);
+  assert.ok(existsSync(join(at, ".some.json.lock")));
+  const busy = tryDirectoryLock(at, ".other.json.lock", ".test-")!;
+  await assert.rejects(windows([{ do: "crash", file: join(at, "other.json") }]), /Window 0 \(crash\) ended with 1 during its job\.[^]*the lock is taken/);
+  busy.release();
   await assert.rejects(windows([{ do: "hang" }], 3000), /took longer than 3000 ms\. Not ready: 0 \(hang\)/);
 });
 

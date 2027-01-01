@@ -14,12 +14,11 @@
 // its parent, says what is different, keeps the credits above it, and starts a win record of its own.
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLine } from "./heroes.ts";
-import { renameWithRetry } from "./directory-lock.ts";
-import { changeShared, readShared } from "./shared-file.ts";
+import { asJson, changeShared, readInTurn, readShared, takeTurn } from "./shared-file.ts";
 import { moderatedSharedKeys, sharedSpells } from "./shelf.ts";
 import { configDir } from "./trust.ts";
 import type { BattleReport, Character, Enemy, SpellTrouble, SpellUse, World } from "./types.ts";
@@ -182,6 +181,9 @@ export function spellHash(s: Spell): string {
   return createHash("sha256").update(`${s.title}\0${s.titleJa ?? ""}\0${s.body}`).digest("hex");
 }
 
+/** Names everything a spell says, the description too, so a screen can tell whether it still shows what is saved. */
+export function spellStamp(s: Spell): string { return createHash("sha256").update(writeSpell(s)).digest("hex"); }
+
 /** Which texts the player has opened. Kept in the player's own config folder: a project can't open its own spells. */
 function openFile(): string { return join(configDir(), "spells.json"); }
 
@@ -197,12 +199,12 @@ function openedFile(): Opened {
   try { return openedIn(readShared(openFile())); } catch { return { opened: [], made: [] }; }
 }
 
-function rememberOpened(s: Spell, made = false): void {
+/** For a spell that is on the shelf already. A new text goes through `save`. */
+function rememberOpened(s: Spell): void {
   const h = spellHash(s);
   changeShared(openFile(), undefined, (saved) => {
     const all = openedIn(saved);
-    if (all.opened.includes(h) && (!made || all.made.includes(s.key))) return undefined;
-    return { opened: [...new Set([...all.opened, h])], made: made ? [...new Set([...all.made, s.key])] : all.made };
+    return all.opened.includes(h) ? undefined : { opened: [...all.opened, h], made: all.made };
   });
 }
 
@@ -220,16 +222,39 @@ export function builtInSpells(): ShelfSpell[] {
 const guildDir = (home: string): string => join(home, "spells");
 const guildFile = (home: string, id: string): string => join(guildDir(home), `${id}.md`);
 
+const shelfFile = (home: string): string => join(guildDir(home), "shelf");
+
 /**
- * Put a spell's file in place whole. Call rememberOpened before it, never after: if the player's own record can't be
- * saved, the guild's file stays as it was. If the file fails after that, the record only names a text nobody has,
- * and trying again works.
+ * Save one spell, all of it or none of it. `write` says what to save, and runs once it's this window's turn with the
+ * player's record and with this guild's shelf, so it sees what is saved at that moment. It runs once before that too,
+ * to say no at once to what can't be saved anyway.
+ *
+ * The record counts in every guild: a text on it is open wherever it turns up. So the guild's file comes first and the
+ * text goes on the record last, when the spell is really there. If that fails, the file is put back. If the game stops
+ * in between, the spell is sealed and still the player's own, and reading and opening it is enough.
  */
-function keepFile(home: string, s: Spell): void {
-  const next = join(guildDir(home), `.${s.id}.${process.pid}.tmp`);
-  mkdirSync(guildDir(home), { recursive: true });
-  try { writeFileSync(next, writeSpell(s)); renameWithRetry(next, guildFile(home, s.id)); }
-  catch (e) { rmSync(next, { force: true }); throw e; }
+function save(home: string, yours: boolean, write: () => Spell): ShelfSpell {
+  const record = openFile();
+  write();
+  return takeTurn(record, (player) => takeTurn(shelfFile(home), (guild) => {
+    const s = write(), file = guildFile(home, s.id), h = spellHash(s);
+    const old = existsSync(file) ? readFileSync(file) : undefined;
+    const before = openedIn(readInTurn(record, undefined)), made = yours ? [...new Set([...before.made, s.key])] : before.made;
+    // Everything is written and waiting before anything is put in place, so a full disk stops it here.
+    const put = guild.prepare(writeSpell(s), file, 0o644), back = old === undefined ? () => guild.remove(file) : guild.prepare(old, file, 0o644);
+    const finish = before.opened.includes(h) && made.length === before.made.length ? () => {} : player.prepare(asJson({ opened: [...new Set([...before.opened, h])], made }));
+    // Only for a spell that is new: its own name goes on the record first. It names nothing else, in any guild.
+    const own = made.length > before.made.length ? player.prepare(asJson({ opened: before.opened, made })) : undefined, was = own && existsSync(record) ? readFileSync(record) : undefined;
+    const disown = own && (was === undefined ? () => player.remove(record) : player.prepare(was));
+    const undo = (e: unknown): never => { try { disown?.(); } catch { /* a name that nothing has stays on the record */ } throw e; };
+    own?.();
+    try { put(); } catch (e) { undo(e); }
+    try { finish(); } catch (e) {
+      try { back(); } catch { throw new Error("The spell was saved, but it is sealed. Read it in the Library and open it."); }
+      undo(e);
+    }
+    return { ...s, builtIn: false, open: true, yours };
+  }));
 }
 
 /** Every spell the wizard can show: the game's own, then the guild's. `home` is the .fcrpg folder. */
@@ -271,21 +296,19 @@ export function familyOf(s: Spell): string { return s.root ?? s.parent?.key ?? s
 /** Put a shared spell on the guild's shelf. The caller has shown the player the whole text, so it arrives open. */
 export function addSpell(home: string, input: string): ShelfSpell {
   const s = readSpellShare(input);
-  const shelf = spellShelf(home);
-  const twin = shelf.find((x) => spellHash(x) === spellHash(s));
+  const twin = spellShelf(home).find((x) => spellHash(x) === spellHash(s));
   if (twin) { if (!twin.open) rememberOpened(twin); return { ...twin, open: true }; }
   // A numeral only counts the versions in one guild, so a friend's I takes the next free one here.
-  return shelve(home, shelf, s.mark ? { ...s, mark: nextNumeral(shelf, familyOf(s)) } : s, false);
+  return save(home, false, () => {
+    const shelf = spellShelf(home);
+    return atFreePlace(home, shelf, s.mark ? { ...s, mark: nextNumeral(shelf, familyOf(s)) } : s);
+  });
 }
 
-function shelve(home: string, shelf: ShelfSpell[], s: Spell, yours: boolean): ShelfSpell {
-  // This may wait for another window, so the place on the shelf is chosen after it.
-  rememberOpened(s, yours);
+function atFreePlace(home: string, shelf: ShelfSpell[], s: Spell): Spell {
   let id = s.id, n = 2;
   while (shelf.some((x) => x.id === id) || existsSync(guildFile(home, id))) id = `${s.id.slice(0, 36)}-${n++}`;
-  const made = { ...s, id };
-  keepFile(home, made);
-  return { ...made, builtIn: false, open: true, yours };
+  return { ...s, id };
 }
 
 // ---------- Making your own ----------
@@ -312,6 +335,10 @@ export function spellName(s: Spell): string { return s.mark ? `${s.title} ${s.ma
 
 /** Keep a spell the player made: a new one, or a version of `from`, which stays as it is. */
 export function makeSpell(home: string, draft: SpellDraft, from?: string): ShelfSpell {
+  return save(home, true, () => newSpell(home, draft, from));
+}
+
+function newSpell(home: string, draft: SpellDraft, from?: string): Spell {
   const shelf = spellShelf(home), base = from ? findSpell(home, from) : undefined;
   if (base && !base.open) throw new Error(`${base.title} is sealed. Read it and open it first.`);
   const title = base?.title ?? cleanLine(draft.title, 60);
@@ -326,19 +353,25 @@ export function makeSpell(home: string, draft: SpellDraft, from?: string): Shelf
     ...(base ? { mark, parent: { key: base.key, version: base.version }, root: familyOf(base), titleJa: base.titleJa, licence: base.licence, source: base.source,
       changes: draft.changes, credits: [base.author, base.credits].filter(Boolean).join("; ") || undefined } : {}),
   }));
-  return shelve(home, shelf, s, true);
+  return atFreePlace(home, shelf, s);
 }
 
-/** Change a spell the player made. New words are a new version of it, with a record that starts empty. */
-export function editSpell(home: string, id: string, draft: SpellDraft): ShelfSpell {
-  const old = findSpell(home, id);
+/**
+ * Change a spell the player made. New words are a new version of it, with a record that starts empty. `stamp` names
+ * what the player started from, the description included.
+ */
+export function editSpell(home: string, id: string, draft: SpellDraft, stamp?: string): ShelfSpell {
+  const changed = (): Error => new Error("This spell changed while you were reading it. Read it again first.");
+  const text = (): string => existsSync(guildFile(home, id)) ? readFileSync(guildFile(home, id), "utf8") : "", seen = text(), old = findSpell(home, id);
+  if (stamp && spellStamp(old) !== stamp) throw changed();
   if (!old.yours) throw new Error(`${old.title} isn't yours to change. Make your own version of it.`);
   const next = parseSpell(writeSpell({ ...old, title: old.parent ? old.title : cleanLine(draft.title, 60), plain: draft.plain, body: draft.body, changes: cleanLine(draft.changes, 300) || old.changes, plainJa: undefined, changesJa: undefined, summaryJa: undefined }));
   if (spellHash(next) !== spellHash(old)) next.version = String((Number(old.version) || 1) + 1);
-  rememberOpened(next, true);
-  if (spellHash(findSpell(home, id)) !== spellHash(old)) throw new Error("This spell changed while you were reading it. Read it again first.");
-  keepFile(home, { ...next, id });
-  return { ...next, id, builtIn: false, open: true, yours: true };
+  return save(home, true, () => {
+    // Another window may have saved its own words since. Then this is not a change of what the player saw.
+    if (text() !== seen) throw changed();
+    return { ...next, id };
+  });
 }
 
 /** Break the seal on a spell that came with the project. `hash` names the text the player was shown. */
@@ -353,7 +386,7 @@ export function openSpell(home: string, id: string, hash: string): ShelfSpell {
 export function removeSpell(home: string, world: World, id: string): ShelfSpell {
   const s = findSpell(home, id);
   if (s.builtIn || (s.shared && !existsSync(guildFile(home, id)))) throw new Error(`${s.title} belongs to the Library and stays there.`);
-  rmSync(guildFile(home, id), { force: true });
+  takeTurn(shelfFile(home), () => rmSync(guildFile(home, id), { force: true }));
   for (const c of world.party) forget(c, id);
   return s;
 }

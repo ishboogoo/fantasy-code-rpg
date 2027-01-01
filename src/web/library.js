@@ -287,7 +287,7 @@
         G.cmd('shareSpell', { spell: id }).then(function (x) { G.go('library', { page: 'share', code: x.code, spell: id }); });
       } });
       if (s.open) items.push({ label: t(dim ? 'lib.mend' : s.yours ? 'lib.edit' : 'lib.own'), action: function () {
-        startOn(s.yours && !dim ? { edit: id } : { from: id }, r.spell, dim ? s.trouble : null);
+        startOn(s.yours && !dim ? { edit: id, stamp: r.stamp } : { from: id }, r.spell, dim ? s.trouble : null);
       } });
       if (!s.builtIn && (s.yours || !s.shared)) items.push({ label: t('lib.remove'), action: function () {
         function remove() { act('removeSpell', { spell: id }, t('lib.gone', v), {}); }
@@ -305,14 +305,14 @@
   function newWork(of, text) {
     of = of || {};
     var base = text && { title: titleOf(text), plain: plainOf(text) || '', body: text.body, changes: of.edit ? text.changes || '' : '' };
-    return { step: of.edit ? 'draft' : 'wish', wish: '', talk: [], questions: [], from: of.from, edit: of.edit, name: base ? base.title : '', base: base, branch: !!(of.from || (text && text.parent)), draft: of.edit ? base : null };
+    return { step: of.edit ? 'draft' : 'wish', wish: '', talk: [], questions: [], from: of.from, edit: of.edit, stamp: of.stamp, name: base ? base.title : '', base: base, branch: !!(of.from || (text && text.parent)), draft: of.edit ? base : null };
   }
   /** Start writing. If another spell is half written, ask before it goes. `trouble` is what went wrong with the one it comes from. */
   function startOn(of, text, trouble) {
     var next = newWork(of, text), same = of.edit || of.from;
     if (trouble) next.wish = t('lib.itFails') + trouble.map(function (x) { return '\n- ' + x; }).join('');
-    // The same spell is already open: keep the draft and the wizard's questions.
-    if (work && same && (work.edit || work.from) === same) { G.go('library', { page: 'make' }); return; }
+    // The same spell is already open: keep the draft and the wizard's questions. The player has now read the spell as it stands.
+    if (work && same && (work.edit || work.from) === same) { work.stamp = of.stamp; G.go('library', { page: 'make' }); return; }
     if (work && (work.edit || work.from) !== same && work.step !== 'wish') { G.go('library', { page: 'make', then: next }); return; }
     work = next; G.go('library', { page: 'make' });
   }
@@ -395,7 +395,7 @@
       field(t('lib.theSpell'), d.body, 13, function (x) { d.body = x; }, 12000);
       if (c) field(t('lib.toChange'), w.change, 2, function (x) { w.change = x; }, 1000);
       items = [{ label: t('lib.keep'), disabled: !!w.busy, action: function () {
-        G.cmd('makeSpell', { draft: d, from: w.from, edit: w.edit }).then(function (r) {
+        G.cmd('makeSpell', { draft: d, from: w.from, edit: w.edit, stamp: w.stamp }).then(function (r) {
           work = null; G.toast(t('lib.shelved', { spell: (w.branch ? w.name.replace(/ [IVXLC]+$/, '') : d.title) + (r.mark ? ' ' + r.mark : '') })); G.go('library', { spell: r.id });
         }, function () { /* the toast says why */ });
       } }];

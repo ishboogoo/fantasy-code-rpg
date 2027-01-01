@@ -11,10 +11,12 @@ export type Job =
   | { do: "slots"; times: number; cap: number; now: number }
   | { do: "trust"; dir: string; on: boolean }
   | { do: "opened"; home: string; title: string }
-  /** Stops in the middle of a change. It has to end with code 1, or the test that asked for it learns nothing. */
+  /** Stops in the middle of a change, with a code of its own: any other error here ends with 1, and the test has to hear of it. */
   | { do: "crash"; file: string }
   /** For testing this helper: stop before being ready, or never get ready. */
   | { do: "stop" } | { do: "hang" };
+
+const CRASHED = 86;
 
 /**
  * Run these jobs side by side in processes of their own, and return what each one said. When one fails or the time
@@ -25,7 +27,7 @@ export async function windows<T = unknown>(jobs: Job[], limitMs = 60_000): Promi
   const children = jobs.map((job, i) => spawn(process.execPath, [fileURLToPath(import.meta.url), gate, String(i), JSON.stringify(job), String(limitMs)], { env: process.env }));
   const isReady = (i: number): boolean => existsSync(`${gate}.${i}`);
   const all = children.map((child, i) => new Promise<T>((res, rej) => {
-    const job = jobs[i]!, expected = job.do === "crash" ? 1 : 0;
+    const job = jobs[i]!, expected = job.do === "crash" ? CRASHED : 0;
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d)); child.stderr.on("data", (d) => (err += d));
     child.on("error", rej);
@@ -56,11 +58,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { makeSpell } = await import("../../src/spells.ts"), { tryDirectoryLock } = await import("../../src/directory-lock.ts");
   writeFileSync(`${gate}.${me}`, "");
   while (!existsSync(gate!)) if (Date.now() > until) process.exit(4); // every window starts at once
+  const stop = (why: string): never => { throw new Error(why); };
   let said: unknown = null;
   if (job.do === "askAgain") { store.forgetAlways(job.root, "cloudflare"); store.savePrefs(job.root, {}); }
   if (job.do === "slots") { const got: number[] = []; for (let i = 0; i < job.times; i++) { const n = store.takeCloudflareSlot(job.cap, job.now); if (n !== undefined) got.push(n); } said = got; }
   if (job.do === "trust") setTrust(job.dir, job.on);
   if (job.do === "opened") said = makeSpell(job.home, { title: job.title, plain: "", body: "Read the error twice." }).id;
-  if (job.do === "crash") { mkdirSync(dirname(job.file), { recursive: true }); tryDirectoryLock(dirname(job.file), `.${job.file.split(/[\\/]/).pop()}.lock`, ".change-"); process.exit(1); }
+  if (job.do === "crash") { mkdirSync(dirname(job.file), { recursive: true }); tryDirectoryLock(dirname(job.file), `.${job.file.split(/[\\/]/).pop()}.lock`, ".change-") || stop("the lock is taken"); process.exit(CRASHED); }
   process.stdout.write(JSON.stringify(said));
 }
