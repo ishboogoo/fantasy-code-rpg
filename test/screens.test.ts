@@ -695,7 +695,7 @@ test("a half-written draft never goes over another spell that has its ID, or ove
 });
 
 /** A guild in the browser, with the Library's buttons pressed by what they are called in the player's language. */
-async function inTheLibrary(name: string, work: (at: { store: Store; evalPage: (code: string) => Promise<unknown>; press: (key: string) => Promise<void>; shows: (key: string) => Promise<void>; seen: (words: string) => Promise<void>; fields: () => Promise<string[]>; write: (words: string, field?: number) => Promise<unknown>; text: () => Promise<string> }) => Promise<void>): Promise<void> {
+async function inTheLibrary(name: string, work: (at: { store: Store; evalPage: (code: string) => Promise<unknown>; press: (key: string) => Promise<void>; shows: (key: string) => Promise<void>; seen: (words: string) => Promise<void>; fields: () => Promise<string[]>; write: (words: string, field?: number) => Promise<unknown>; text: () => Promise<string>; hold: (command: string) => Promise<() => Promise<unknown>>; shut: () => Promise<string[]> }) => Promise<void>): Promise<void> {
   process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), `sp-screens-${name}-cfg-`));
   const dir = mkdtempSync(join(tmpdir(), `sp-screens-${name}-`)), store = new Store(dir);
   store.init();
@@ -706,11 +706,18 @@ async function inTheLibrary(name: string, work: (at: { store: Store; evalPage: (
       const button = (key: string) => `[...document.querySelectorAll('#scene button, dialog[open] button')].find((x) => x.textContent.includes(G.t('${key}', { spell: '' })))`;
       await work({
         store, evalPage, text,
-        press: (key) => waitFor(async () => (await evalPage(`(() => { const b = ${button(key)}; if (!b) return false; b.click(); return true; })()`)) === true, 8000, `the button ${key}`),
+        press: (key) => waitFor(async () => (await evalPage(`(() => { const b = ${button(key)}; if (!b || b.disabled) return false; b.click(); return true; })()`)) === true, 8000, `the button ${key}`),
         shows: (key) => waitFor(async () => (await evalPage(`document.querySelector('#scene').innerText.includes(G.t('${key}'))`)) === true, 8000, key),
         seen: (words) => waitFor(async () => (await text()).includes(words), 8000, words),
         fields: async () => await evalPage("[...document.querySelectorAll('.lib-field')].map((f) => f.value)") as string[],
         write: (words, field = -1) => evalPage(`(() => { const f = [...document.querySelectorAll('.lib-field')].at(${field}); f.value = ${JSON.stringify(words)}; f.dispatchEvent(new Event('input')); })()`),
+        // The next answer to this command waits, as it does when another window is using the shelf. What was sent stays as it was.
+        hold: async (command) => {
+          await evalPage(`(() => { const real = G.cmd; window.sent = 0; window.goOn = null; G.cmd = (c, a) => { if (c !== '${command}') return real.call(G, c, a); window.sent++; if (window.goOn) return real.call(G, c, a); const as = JSON.parse(JSON.stringify(a)); return new Promise((done, no) => { window.goOn = () => { G.cmd = real; return real.call(G, c, as).then(done, no); }; }); }; })()`);
+          return async () => { await evalPage("window.goOn().then(() => 1)"); };
+        },
+        // What can't be changed or pressed now: fields by their number, buttons by their words.
+        shut: async () => await evalPage("[...document.querySelectorAll('.lib-field')].map((f, i) => f.disabled ? 'field ' + i : '').concat([...document.querySelectorAll('#scene .menu button')].map((b) => b.disabled ? b.textContent : '')).filter(Boolean)") as string[],
       });
     });
   } finally {
@@ -811,6 +818,128 @@ test("a written wish goes only when the player starts something new, whatever it
       }
     }
   }
+}));
+
+test("while a spell is being kept nothing on its page can be changed, and a refusal opens it again", { skip: skipBrowser }, () => inTheLibrary("keeping", async ({ store, evalPage, press, seen, fields, write, hold, shut, text }) => {
+  await evalPage("G.cmd('settings', { language: 'en', knowledge: 'engineer' })");
+  const notes = makeSpell(store.root, { title: "Notes", plain: "Mine.", body: "Old text." }), body = () => findSpell(store.root, notes.id).body;
+  const edit = async (from: string, to: string) => { await evalPage(`G.go('library', { spell: '${notes.id}' })`); await seen(from); await press("lib.edit"); await waitFor(async () => (await fields()).includes(from), 8000, "the editor"); await write(to); };
+  const all = ["field 0", "field 1", "field 2", "KEEP IT", "TRY IT", "THROW AWAY"];
+
+  await edit("Old text.", "Saved words.");
+  assert.deepEqual(await shut(), []);
+  let goOn = await hold("makeSpell");
+  await press("lib.keep"); assert.deepEqual(await shut(), all);
+  // The page is drawn again when the player comes back to it. It's still shut.
+  await press("back"); await press("lib.goOn"); await waitFor(async () => (await fields()).includes("Saved words."), 8000, "the page again"); assert.deepEqual(await shut(), all);
+  await goOn(); await seen("Saved words."); await waitFor(async () => (await fields()).length === 0, 8000, "the spell's page"); assert.equal(body(), "Saved words.");
+
+  // Another window saves first, so this one is refused.
+  await edit("Saved words.", "Words that are refused.");
+  editSpell(store.root, notes.id, { title: "Notes", plain: "Mine.", body: "From the other window." });
+  goOn = await hold("makeSpell");
+  await press("lib.keep"); assert.deepEqual(await shut(), all);
+  await goOn().catch(() => 0);
+  await waitFor(async () => (await shut()).length === 0, 8000, "the page to open again");
+  assert.deepEqual([await fields(), body()], [["Notes", "Mine.", "Words that are refused."], "From the other window."]);
+  await press("lib.throwAway");
+
+  // Pressing twice keeps one version.
+  await evalPage("G.go('library', { page: 'sky', spell: 'trap-sense' })"); await press("lib.own"); await press("lib.alone");
+  await waitFor(async () => (await fields()).length === 3, 8000, "the version"); await write("Shorter.", 1); await write("Look at the exits.");
+  await evalPage("(() => { const b = [...document.querySelectorAll('#scene button')].find((x) => x.textContent.includes(G.t('lib.keep'))); b.click(); b.click(); })()");
+  await seen("Look at the exits."); await waitFor(async () => (await fields()).length === 0, 8000, "the version's page");
+  assert.match(await text(), /Trap Sense I\b/);
+  assert.deepEqual(readdirSync(join(store.root, "spells")).filter((f) => f.endsWith(".md")).sort(), ["notes.md", "trap-sense-i.md"]);
+}));
+
+test("walking away while a spell is being kept loses nothing that is written next", { skip: skipBrowser }, () => inTheLibrary("walking", async ({ store, evalPage, press, shows, seen, fields, write, hold, shut }) => {
+  await evalPage("G.cmd('settings', { language: 'en', knowledge: 'engineer' })");
+  const notes = makeSpell(store.root, { title: "Notes", plain: "Mine.", body: "Old text." }), lists = makeSpell(store.root, { title: "Lists", plain: "Mine.", body: "List first." });
+  const body = (id: string) => findSpell(store.root, id).body, scene = async () => await evalPage("G.current()");
+  const open = async (id: string) => { await evalPage(`G.go('library', { spell: '${id}' })`); await seen(body(id)); await press("lib.edit"); };
+  const edit = async (to: string) => { await open(notes.id); await waitFor(async () => (await fields()).includes(body(notes.id)), 8000, "the editor"); await write(to); };
+  const other = async (id: string, text: string) => editSpell(store.root, id, { title: "Notes", plain: "Mine.", body: text });
+
+  // To another spell. The first one can't be given up before it is known to be safe, and then the other one opens.
+  await edit("Saved words."); let goOn = await hold("makeSpell"); await press("lib.keep");
+  await open(lists.id); await shows("lib.sayingHalf"); assert.deepEqual(await shut(), ["START THE NEW ONE"]);
+  await goOn(); await waitFor(async () => (await fields()).includes("List first."), 8000, "the other spell");
+  assert.equal(body(notes.id), "Saved words."); assert.deepEqual(await shut(), []);
+  await write("Much new text for Lists."); await press("back"); await press("lib.goOn");
+  await waitFor(async () => (await fields()).includes("Much new text for Lists."), 8000, "the new words"); await press("lib.keep");
+  await waitFor(async () => body(lists.id) === "Much new text for Lists.", 8000, "the other spell on the shelf");
+  await seen("Much new text for Lists."); await waitFor(async () => (await fields()).length === 0, 8000, "its page");
+
+  // The same, but the first one is refused: it is still there, and the player chooses.
+  await edit("Words that are refused."); await other(notes.id, "From the other window.");
+  goOn = await hold("makeSpell"); await press("lib.keep"); await open(lists.id); await shows("lib.sayingHalf");
+  await goOn().catch(() => 0); await waitFor(async () => (await shut()).length === 0 && (await evalPage("document.querySelectorAll('#scene .menu button').length")) === 3, 8000, "the choice");
+  await press("lib.goOn"); await waitFor(async () => (await fields()).includes("Words that are refused."), 8000, "the refused words"); await press("lib.throwAway");
+
+  // To town: nobody is pulled back, whether the spell is kept or refused.
+  await edit("Kept from town."); goOn = await hold("makeSpell"); await press("lib.keep");
+  await evalPage("G.go('town')"); await waitFor(async () => (await scene()) === "town", 8000, "the town"); await goOn();
+  await new Promise((done) => setTimeout(done, 300)); assert.deepEqual([await scene(), body(notes.id)], ["town", "Kept from town."]);
+  await edit("Refused from town."); await other(notes.id, "From the other window again.");
+  goOn = await hold("makeSpell"); await press("lib.keep"); await evalPage("G.go('town')"); await waitFor(async () => (await scene()) === "town", 8000, "the town"); await goOn().catch(() => 0);
+  await new Promise((done) => setTimeout(done, 300)); assert.equal(await scene(), "town");
+  await evalPage("G.go('library')"); await press("lib.goOn"); await waitFor(async () => (await fields()).includes("Refused from town."), 8000, "the words that were refused"); assert.deepEqual(await shut(), []);
+}));
+
+test("the wish stays in sight while the player writes the spell", { skip: skipBrowser }, () => inTheLibrary("sight", async ({ store, evalPage, press, seen, fields, write, text }) => {
+  for (const [language, knowledge, wish] of [["en", "engineer", "They change five files.\nI asked for one small fix."], ["ja", "beginner", "小さな修正だけでいい。\n大きく変えないこと。"]] as const) {
+    await evalPage(`G.cmd('settings', { language: '${language}', knowledge: '${knowledge}' })`);
+    const inSight = async (where: string) => { for (const line of wish.split("\n")) assert.ok((await text()).includes(line), `${language}, ${where}: ${line}`); };
+    for (const begin of ["a new spell", "a version"] as const) {
+      if (begin === "a new spell") { await evalPage("G.go('library')"); await press("lib.make"); } else { await evalPage("G.go('library', { page: 'sky', spell: 'trap-sense' })"); await press("lib.own"); }
+      await waitFor(async () => (await fields()).length === 1, 8000, "the wish"); await write(wish); await press("lib.alone");
+      await waitFor(async () => (await fields()).length === 3, 8000, "the draft"); await inSight(begin);
+      assert.ok(!(await fields()).some((x) => x.includes(wish)), "the wish is no part of the spell");
+      await press("back"); await press("lib.goOn"); await waitFor(async () => (await fields()).length === 3, 8000, "the draft again"); await inSight(`${begin}, after Back`);
+      if (begin === "a version") {
+        // It is still there when the player is asked about throwing it away.
+        await press("lib.throwAway"); if (knowledge === "beginner") { await inSight("the question"); await press("sideGuide.discardYes"); }
+        continue;
+      }
+      const title = `Small steps ${language}`;
+      await write(title, 0); await write("Change one thing at a time."); await press("lib.keep"); await seen("Change one thing at a time.");
+      await waitFor(async () => (await fields()).length === 0, 8000, "the spell's page");
+      const made = readdirSync(join(store.root, "spells")).find((f) => f.startsWith(`small-steps-${language}`))!;
+      assert.ok(!readFileSync(join(store.root, "spells", made), "utf8").includes(wish.split("\n")[0]!));
+    }
+  }
+}));
+
+test("the answers to the wizard come along to a spell he found, and a late one replaces nothing", { skip: skipBrowser }, () => inTheLibrary("answers", async ({ store, evalPage, press, shows, seen, fields, write, hold, text }) => {
+  // A hero who could speak for the wizard. His answers come from this test, so no AI runs.
+  const world = store.load();
+  world.party.push({ id: "aria", name: "Aria", adapter: "claude-code", job: "mage", tier: 1, level: 2, xp: 0, totalXp: 0, records: {}, status: [], recruitedAt: "" });
+  store.save(world);
+  const lists = makeSpell(store.root, { title: "Lists", plain: "Mine.", body: "List first." }), notes = makeSpell(store.root, { title: "Notes", plain: "Mine.", body: "Take notes." });
+  await evalPage("G.cmd('settings', { language: 'en', knowledge: 'engineer' })");
+  await evalPage(`(() => { const real = G.cmd; window.asked = []; G.cmd = (c, a) => { if (c !== 'askWizard') return real.call(G, c, a); window.asked.push(JSON.parse(JSON.stringify(a.ask))); return Promise.resolve({ reply: a.ask.talk.length || a.ask.from ? { kind: 'shelf', spell: '${lists.id}', why: 'It does this already.' } : { kind: 'ask', questions: ['When does it happen?', 'How often?'] } }); }; })()`);
+  const found = async () => {
+    await evalPage("G.go('library')"); await press("lib.make"); await waitFor(async () => (await fields()).length === 1, 8000, "the wish"); await write("My wish."); await press("lib.askHim");
+    await waitFor(async () => (await fields()).length === 2, 8000, "his questions"); await write("Each time I change\nthe settings.", 0); await press("lib.answer"); await seen("It does this already.");
+  };
+  const answers = async (where: string) => { const x = await text(); for (const words of ["When does it happen?", "Each time I change", "the settings."]) assert.ok(x.includes(words), `${where}: ${words}`); assert.ok(!x.includes("How often?"), "a question without an answer isn't shown again"); };
+  await found(); await answers("the spell he found"); await seen("My wish.");
+  await press("lib.own"); await waitFor(async () => JSON.stringify(await fields()) === '["My wish."]', 8000, "the wish for a version"); await answers("the version's wish");
+  await press("lib.askHim"); await waitFor(async () => (await evalPage("window.asked.length")) === 3, 8000, "the wizard to be asked");
+  const last = (await evalPage("window.asked") as Array<{ from?: string; talk: Array<{ a: string }> }>).at(-1)!;
+  assert.deepEqual([last.from, last.talk[0]!.a], [lists.id, "Each time I change\nthe settings."]);
+  await seen("It does this already."); await press("lib.own"); await press("lib.alone"); await waitFor(async () => (await fields()).includes("List first."), 8000, "the version"); await answers("the version"); await seen("My wish.");
+  await press("lib.throwAway");
+
+  // The found spell is slow to open. By then the player is writing something else, or only looking around.
+  await found(); let goOn = await hold("readSpell"); await press("lib.own"); await evalPage(`G.go('library', { page: 'sky', spell: '${notes.id}' })`); await press("lib.own"); await shows("lib.sayingHalf");
+  await press("lib.startOver"); await press("lib.alone"); await waitFor(async () => (await fields()).includes("Take notes."), 8000, "the other version"); await write("A whole page for Notes.", -2);
+  await goOn(); await new Promise((done) => setTimeout(done, 300));
+  assert.ok((await fields()).includes("A whole page for Notes.")); await press("back"); await press("lib.goOn"); await waitFor(async () => (await fields()).includes("A whole page for Notes."), 8000, "the page for Notes"); await press("lib.throwAway");
+  await found(); goOn = await hold("readSpell"); await press("lib.own"); await evalPage("G.go('town')"); await waitFor(async () => (await evalPage("G.current()")) === "town", 8000, "the town"); await goOn();
+  await new Promise((done) => setTimeout(done, 300)); assert.equal(await evalPage("G.current()"), "town");
+  await evalPage("G.go('library')"); await press("lib.goOn"); await seen("It does this already."); await answers("the spell he found, after a walk");
 }));
 
 test("taking a spell off the shelf takes the one on the page, never a newer one from another window", { skip: skipBrowser }, async () => {

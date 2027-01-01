@@ -336,6 +336,8 @@
     });
   }
   var here = ''; // the Library page on screen
+  var shown = null; // the half-written spell on the screen, as its own page or in the question about it (`then`)
+  function show(mine) { shown = mine; G.cleanup(function () { shown = null; }); }
 
   function make(params) {
     var c = G.state.wizardsVoice, v = { name: c || '', spell: work && work.name };
@@ -344,15 +346,18 @@
       wizard(t('lib.sayingHalf'), {});
       var half = G.win(340, 398, 800, 126, 'scroll'); heading(half);
       half.appendChild(el('div', '', work.edit ? work.name : (work.draft && work.draft.title) || work.wish));
+      // While that one is being kept it can't go yet: the answer may be no.
+      show({ work: work, then: params.then, open: function () { G.go('library', params); } });
       G.menu(G.win(340, 536, 800, null), [
         { label: t('lib.goOn'), action: function () { G.go('library', { page: 'make' }); } },
-        { label: t('lib.startOver'), action: function () { work = params.then; G.go('library', { page: 'make' }); } },
+        { label: t('lib.startOver'), disabled: !!work.keeping, action: function () { work = params.then; G.go('library', { page: 'make' }); } },
         { label: t('back'), action: function () { G.go('library'); } },
       ], { row: true, small: true });
       pageKeys(function () { G.go('library'); }); return;
     }
-    if (!work) work = params.then || newWork();
-    var w = work, items = [], back = function () { G.go('library'); };
+    if (!work) work = params.then;
+    if (!work) { G.go('library'); return; } // it was kept while this page was on its way
+    var w = work, inputs = [], items = [], back = function () { G.go('library'); };
     wizard(w.busy ? t('lib.thinking', v) : t({ wish: w.from ? 'lib.sayingVersion' : 'lib.sayingMake', ask: 'lib.sayingAsk', shelf: 'lib.sayingFound', draft: w.edit ? 'lib.sayingEdit' : 'lib.sayingDraft' }[w.step], v), { page: 'make' });
     var right = G.win(340, 8, 800, 516, 'scroll');
     heading(right);
@@ -360,8 +365,12 @@
       right.appendChild(el('div', 'label', label));
       var f = el(rows ? 'textarea' : 'input'); if (rows) f.rows = rows; if (max) f.maxLength = max;
       f.value = value || ''; f.disabled = !!w.busy; f.setAttribute('aria-label', label); f.className = 'lib-field';
-      f.addEventListener('input', function () { set(f.value); }); right.appendChild(f); return f;
+      f.addEventListener('input', function () { set(f.value); }); right.appendChild(f); inputs.push(f); return f;
     }
+    // What the player has said so far stays in sight at every later step. None of it goes into the spell.
+    function said(label, words) { if (words && words.trim()) { right.appendChild(el('div', 'label', label)); right.appendChild(el('div', 'lib-gist', words)); } }
+    if (w.step !== 'wish') said(t('lib.wish'), w.wish);
+    if (w.step !== 'ask') w.talk.forEach(function (x) { said(x.q, x.a); });
     var throwAway = { label: t('lib.throwAway'), disabled: !!w.busy, action: function () {
       function discard() { if (work === w && !w.busy) { work = null; G.go('library'); } }
       if (G.guided() && (w.wish || w.draft || w.talk.length))
@@ -392,7 +401,10 @@
       right.appendChild(el('div', 'gold', titleOf(s))); right.appendChild(el('div', '', plainOf(s)));
       if (w.why) right.appendChild(el('div', 'lib-gist', w.why));
       items = [{ label: t('lib.read'), disabled: !!w.busy, action: function () { G.go('library', { spell: s.id }); } },
-        { label: t('lib.own'), disabled: !!w.busy, action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) { var said = w.wish; work = newWork({ from: s.id }, r.spell); work.wish = said; G.go('library', { page: 'make' }); }); } },
+        { label: t('lib.own'), disabled: !!w.busy, action: function () { G.cmd('readSpell', { spell: s.id }).then(function (r) {
+          if (!shown || shown.work !== w || shown.then || work !== w || w.busy) return; // the player has gone on to something else
+          work = newWork({ from: s.id }, r.spell); work.wish = w.wish; work.talk = w.talk; G.go('library', { page: 'make' });
+        }); } },
         wizardButton('lib.another', function () { return { fresh: true }; })];
     } else {
       var d = w.draft;
@@ -402,9 +414,15 @@
       field(t('lib.theSpell'), d.body, 13, function (x) { d.body = x; }, 12000);
       if (c) field(t('lib.toChange'), w.change, 2, function (x) { w.change = x; }, 1000);
       items = [{ label: t('lib.keep'), disabled: !!w.busy, action: function () {
+        if (w.keeping) return;
+        // Until the answer is there, nothing here can be changed. The player can walk away, and is left alone then.
+        w.keeping = true; lock();
+        function answered() { w.keeping = false; return shown && shown.work === w ? shown : null; }
         G.cmd('makeSpell', { draft: d, from: w.from, edit: w.edit, stamp: w.stamp }).then(function (r) {
-          work = null; G.toast(t('lib.shelved', { spell: (w.branch ? w.name.replace(/ [IVXLC]+$/, '') : d.title) + (r.mark ? ' ' + r.mark : '') })); G.go('library', { spell: r.id });
-        }, function () { /* the toast says why */ });
+          var on = answered(); if (work === w) work = null;
+          G.toast(t('lib.shelved', { spell: (w.branch ? w.name.replace(/ [IVXLC]+$/, '') : d.title) + (r.mark ? ' ' + r.mark : '') }));
+          if (on) G.go('library', on.then ? { page: 'make', then: on.then } : { spell: r.id });
+        }, function () { var on = answered(); if (on) on.open(); /* the toast says why */ });
       } }];
       // Trying it first beats guessing: the Sparring Ground fights the same small quest with it and without it.
       if (G.scenes.spar) items.push({ label: t('lib.sparWith'), disabled: !!w.busy || !d.body.trim(), action: function () {
@@ -413,7 +431,12 @@
       if (c) items.push(wizardButton('lib.changeIt', function () { return { draft: d, change: w.change }; }, function () { return !!(w.change || '').trim() || (G.toast(t('lib.sayWhat'), true), false); }));
     }
     items.push(throwAway, { label: t('back'), action: back });
-    G.menu(G.win(340, 536, 800, null), items, { row: true, small: true });
+    var off = items.map(function (it) { return !!it.disabled; }), menu = G.menu(G.win(340, 536, 800, null), items, { row: true, small: true });
+    function lock() {
+      inputs.forEach(function (f) { f.disabled = !!w.busy || !!w.keeping; });
+      items.forEach(function (it, i) { it.disabled = off[i] || (!!w.keeping && it.action !== back); menu.el.children[i].disabled = it.disabled; });
+    }
+    lock(); show({ work: w, open: lock });
     pageKeys(back, right);
   }
 
