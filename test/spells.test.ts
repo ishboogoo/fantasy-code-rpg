@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { battle, buildPrompt } from "../src/battle.ts";
+import { tryDirectoryLock } from "../src/directory-lock.ts";
 import { startPlay } from "../src/play.ts";
 import { permissionsFor } from "../src/rules.ts";
 import {
@@ -105,6 +107,42 @@ test("a spell that came with a project stays sealed until the player opens that 
   writeFileSync(join(h, "spells", "slow-reader.md"), file("", "Something else now."));
   assert.equal(findSpell(h, s.id).open, false, "changed text is sealed again");
   assert.deepEqual(spellPrompt(h, c), []);
+});
+
+test("a spell that can't be saved leaves everything as it was, and trying again saves it once", () => {
+  const cfg = process.env.FCRPG_CONFIG = mkdtempSync(join(tmpdir(), "sp-spells-cfg-")), h = home(), dir = join(h, "spells");
+  const draft = (title: string, body: string) => ({ title, plain: "", body });
+  const all = () => [existsSync(dir) ? readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f), "utf8")]) : [], spellShelf(h).filter((s) => !s.builtIn).map((s) => [s.id, s.body, s.version, s.open, s.yours])];
+  // First another window is busy with the player's settings. Then the guild's own file can't be put in place.
+  const busy = (work: () => unknown): void => {
+    const lock = tryDirectoryLock(cfg, ".spells.json.lock", ".test-")!;
+    try { assert.throws(work, /Nothing was changed/); } finally { lock.release(); }
+  };
+  const full = (work: () => unknown): void => {
+    const real = fs.renameSync;
+    fs.renameSync = (from, to) => { if (String(to).endsWith(".md")) throw Object.assign(new Error("the disk is full"), { code: "ENOSPC" }); real(from, to); };
+    syncBuiltinESMExports();
+    try { assert.throws(work, /disk is full/); } finally { fs.renameSync = real; syncBuiltinESMExports(); }
+  };
+  for (const [round, fails] of [busy, full].entries()) {
+    const before = all(), title = `Habit ${round}`, id = `habit-${round}`;
+    fails(() => makeSpell(h, draft(title, "First body")));
+    assert.deepEqual(all(), before, "no new spell");
+    assert.deepEqual([makeSpell(h, draft(title, "First body")).id, findSpell(h, id).yours, findSpell(h, id).open], [id, true, true]);
+    const made = all();
+    fails(() => editSpell(h, id, draft(title, "Second body")));
+    assert.deepEqual(all(), made, "the old words, version, seal and owner");
+    editSpell(h, id, draft(title, "Second body"));
+    const s = findSpell(h, id);
+    assert.deepEqual([s.body, s.version, s.open, s.yours], ["Second body", "2", true, true]);
+    // A spell from a friend, and a version of one's own, are kept the same way.
+    const code = encodeSpell({ ...s, id: `gift-${round}`, key: `gift-${round}-key`, title: `Gift ${round}`, body: "Given" }), now = all();
+    fails(() => addSpell(h, code));
+    fails(() => makeSpell(h, { ...draft("", "Third body"), changes: "shorter" }, id));
+    assert.deepEqual(all(), now);
+    assert.deepEqual([addSpell(h, code).open, findSpell(h, `gift-${round}`).yours], [true, false]);
+  }
+  assert.equal(readdirSync(dir).filter((f) => !f.endsWith(".md")).length, 0, "nothing half-written stays");
 });
 
 test("nothing in a project can pose as one of the Library's own spells", () => {

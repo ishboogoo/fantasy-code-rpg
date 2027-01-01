@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLine } from "./heroes.ts";
+import { renameWithRetry } from "./directory-lock.ts";
 import { changeShared, readShared } from "./shared-file.ts";
 import { moderatedSharedKeys, sharedSpells } from "./shelf.ts";
 import { configDir } from "./trust.ts";
@@ -219,6 +220,18 @@ export function builtInSpells(): ShelfSpell[] {
 const guildDir = (home: string): string => join(home, "spells");
 const guildFile = (home: string, id: string): string => join(guildDir(home), `${id}.md`);
 
+/**
+ * Put a spell's file in place whole. Call rememberOpened before it, never after: if the player's own record can't be
+ * saved, the guild's file stays as it was. If the file fails after that, the record only names a text nobody has,
+ * and trying again works.
+ */
+function keepFile(home: string, s: Spell): void {
+  const next = join(guildDir(home), `.${s.id}.${process.pid}.tmp`);
+  mkdirSync(guildDir(home), { recursive: true });
+  try { writeFileSync(next, writeSpell(s)); renameWithRetry(next, guildFile(home, s.id)); }
+  catch (e) { rmSync(next, { force: true }); throw e; }
+}
+
 /** Every spell the wizard can show: the game's own, then the guild's. `home` is the .fcrpg folder. */
 export function spellShelf(home: string): ShelfSpell[] {
   const out = [...builtInSpells()], shared = sharedSpells(), gone = moderatedSharedKeys();
@@ -266,12 +279,12 @@ export function addSpell(home: string, input: string): ShelfSpell {
 }
 
 function shelve(home: string, shelf: ShelfSpell[], s: Spell, yours: boolean): ShelfSpell {
+  // This may wait for another window, so the place on the shelf is chosen after it.
+  rememberOpened(s, yours);
   let id = s.id, n = 2;
   while (shelf.some((x) => x.id === id) || existsSync(guildFile(home, id))) id = `${s.id.slice(0, 36)}-${n++}`;
-  mkdirSync(guildDir(home), { recursive: true });
   const made = { ...s, id };
-  writeFileSync(guildFile(home, id), writeSpell(made));
-  rememberOpened(made, yours);
+  keepFile(home, made);
   return { ...made, builtIn: false, open: true, yours };
 }
 
@@ -322,8 +335,9 @@ export function editSpell(home: string, id: string, draft: SpellDraft): ShelfSpe
   if (!old.yours) throw new Error(`${old.title} isn't yours to change. Make your own version of it.`);
   const next = parseSpell(writeSpell({ ...old, title: old.parent ? old.title : cleanLine(draft.title, 60), plain: draft.plain, body: draft.body, changes: cleanLine(draft.changes, 300) || old.changes, plainJa: undefined, changesJa: undefined, summaryJa: undefined }));
   if (spellHash(next) !== spellHash(old)) next.version = String((Number(old.version) || 1) + 1);
-  writeFileSync(guildFile(home, id), writeSpell({ ...next, id }));
   rememberOpened(next, true);
+  if (spellHash(findSpell(home, id)) !== spellHash(old)) throw new Error("This spell changed while you were reading it. Read it again first.");
+  keepFile(home, { ...next, id });
   return { ...next, id, builtIn: false, open: true, yours: true };
 }
 
