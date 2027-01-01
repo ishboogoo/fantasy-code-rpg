@@ -2,7 +2,7 @@
 // A change reads the file, decides and writes as one step. Other windows wait for a moment, and nobody
 // ever reads half a file. When the turn can't be had, nothing changes and the caller hears about it.
 
-import { mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { renameWithRetry, tryDirectoryLock } from "./directory-lock.ts";
 
@@ -30,10 +30,11 @@ export function readShared(file: string): unknown {
  */
 export function changeShared(file: string, damaged: unknown, change: (saved: unknown) => unknown): void {
   const dir = dirname(file), name = `.${basename(file)}.lock`, until = Date.now() + WAIT_MS;
+  const busy = (): Error => new Error("Another game window is using the same settings. Nothing was changed. Try again.");
   mkdirSync(dir, { recursive: true });
   let lock: ReturnType<typeof tryDirectoryLock>;
   for (;;) {
-    let why: unknown = new Error("Another game window is using the same settings. Nothing was changed. Try again.");
+    let why: unknown = busy();
     // Windows can also say "busy" or "no access" for a moment while another window lets go.
     try { lock = tryDirectoryLock(dir, name, ".change-", ABANDONED_MS); } catch (e) {
       if (!["EPERM", "EBUSY", "EACCES"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
@@ -49,9 +50,10 @@ export function changeShared(file: string, damaged: unknown, change: (saved: unk
     const next = change(saved);
     if (next === undefined) return;
     // The new text waits inside the lock. If the lock was taken away meanwhile, it can't be put in place.
-    mkdirSync(lock.stage);
-    writeFileSync(join(lock.stage, "next"), JSON.stringify(next, null, 2) + "\n", { mode: 0o600 });
-    renameWithRetry(join(lock.stage, "next"), file);
-    rmdirSync(lock.stage);
+    try {
+      mkdirSync(lock.stage);
+      writeFileSync(join(lock.stage, "next"), JSON.stringify(next, null, 2) + "\n", { mode: 0o600 });
+      renameWithRetry(join(lock.stage, "next"), file);
+    } catch (e) { throw (e as NodeJS.ErrnoException).code === "ENOENT" ? busy() : e; }
   } finally { lock.release(); }
 }

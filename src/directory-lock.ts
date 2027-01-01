@@ -1,6 +1,6 @@
 // A local writer lock. The parent directory determines which
 // resource is shared. The guild pane and a project's world are independent.
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -38,14 +38,17 @@ export function renameWithRetry(source: string, destination: string): void {
 
 // A nonempty directory can be published atomically but cannot be replaced by
 // another game. Its only entry names the process and holds that game's staging area.
-// With `abandonedMs`, a lock that old counts as left behind even if a program now has that process number.
+// With `abandonedMs`, a lock that old, or that far in the future, counts as left behind even if a program now has that process number.
 // Only for changes that take a moment and keep what they write in `stage`, which goes away with the lock.
+// Such a lock is given up in two steps, and an empty one is free: removing it can't touch a lock that is in use.
 export function tryDirectoryLock(parent: string, name: string, prefix: string, abandonedMs = Infinity): DirectoryLock | undefined {
-  const lock = join(parent, name);
+  const lock = join(parent, name), timed = abandonedMs < Infinity;
+  const clearEmpty = (): void => { try { rmdirSync(lock); } catch { /* in use, or gone */ } };
+  if (timed) clearEmpty();
   if (existsSync(lock)) {
     try {
       const owner = lockOwner(lock);
-      if (!owner || !exited(owner.pid) && Date.now() - lstatSync(lock).mtimeMs < abandonedMs) return;
+      if (!owner || !exited(owner.pid) && Math.abs(Date.now() - lstatSync(lock).mtimeMs) < abandonedMs) return;
       // Claim this exact owner in place. If the recovering game also stops,
       // the next waiter must find a marked owner, never an empty lock.
       const abandoned = join(lock, owner.name);
@@ -83,8 +86,15 @@ export function tryDirectoryLock(parent: string, name: string, prefix: string, a
   return {
     stage: join(lock, owner, "files"),
     release() {
-      // Another game cleared this lock away as left behind. The one there now is not ours to take.
-      if (abandonedMs < Infinity && !existsSync(join(lock, owner))) return;
+      if (timed) {
+        // Take out only what carries this owner's name. Another game may have cleared this lock away as left behind
+        // at any moment before this, and then the one there now is not ours to move.
+        // If Windows won't let go of it, the lock runs out by itself. What was saved is saved, so that is no error.
+        try { renameWithRetry(join(lock, owner), pending); } catch { return; }
+        clearEmpty();
+        try { rmSync(pending, { recursive: true, force: true }); } catch { /* an unused folder stays */ }
+        return;
+      }
       // Move the lock away before emptying it. POSIX permits replacing an empty directory.
       renameWithRetry(lock, pending);
       if (existsSync(join(pending, owner, "files"))) {
