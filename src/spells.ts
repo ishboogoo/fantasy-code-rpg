@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLine } from "./heroes.ts";
+import { changeShared, readShared } from "./shared-file.ts";
 import { moderatedSharedKeys, sharedSpells } from "./shelf.ts";
 import { configDir } from "./trust.ts";
 import type { BattleReport, Character, Enemy, SpellTrouble, SpellUse, World } from "./types.ts";
@@ -180,20 +181,23 @@ function openFile(): string { return join(configDir(), "spells.json"); }
 
 interface Opened { opened: string[]; /** Keys of the spells the player made. */ made: string[] }
 
-function openedFile(): Opened {
+function openedIn(saved: unknown): Opened {
   const words = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  try {
-    const j = JSON.parse(readFileSync(openFile(), "utf8")) as Record<string, unknown>;
-    return { opened: words(j.opened), made: words(j.made) };
-  } catch { return { opened: [], made: [] }; }
+  const j = (saved ?? {}) as Record<string, unknown>;
+  return { opened: words(j.opened), made: words(j.made) };
+}
+
+function openedFile(): Opened {
+  try { return openedIn(readShared(openFile())); } catch { return { opened: [], made: [] }; }
 }
 
 function rememberOpened(s: Spell, made = false): void {
-  const h = spellHash(s), all = openedFile();
-  if (all.opened.includes(h) && (!made || all.made.includes(s.key))) return;
-  mkdirSync(dirname(openFile()), { recursive: true });
-  const next: Opened = { opened: [...new Set([...all.opened, h])], made: made ? [...new Set([...all.made, s.key])] : all.made };
-  writeFileSync(openFile(), JSON.stringify(next, null, 2) + "\n", { mode: 0o600 });
+  const h = spellHash(s);
+  changeShared(openFile(), undefined, (saved) => {
+    const all = openedIn(saved);
+    if (all.opened.includes(h) && (!made || all.made.includes(s.key))) return undefined;
+    return { opened: [...new Set([...all.opened, h])], made: made ? [...new Set([...all.made, s.key])] : all.made };
+  });
 }
 
 // ---------- The shelf ----------

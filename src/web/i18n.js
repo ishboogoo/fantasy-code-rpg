@@ -2992,6 +2992,8 @@ window.ENGINE_JA = {
   ' was not sent anything.': 'には何も送っていません。',
   'Stopped. Nothing was sent.': '止めました。何も送っていません。',
   'Cloudflare account removed from this computer.': 'このコンピュータからCloudflareアカウントを外しました。',
+  "Cloudflare was not used, because today's count couldn't be saved.": '今日の枚数を保存できないため、Cloudflareは使いませんでした。',
+  'Another game window is using the same settings. Nothing was changed. Try again.': '別のゲーム画面が同じ設定を使っています。何も変更していません。もう一度お試しください。',
   'Cloudflare has reached today\'s cap of ': 'Cloudflareは今日の上限に達しました：',
   ' pictures.': '枚。',
   'Cloudflare receives this prompt and the game\'s look sheet, billed to your own Cloudflare account.': 'Cloudflareには、この文とゲームの見本シートが届きます。料金はあなた自身のCloudflareアカウントにかかります。',

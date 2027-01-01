@@ -59,7 +59,7 @@ The game's own server on the player's computer makes the request; the page still
 | Cloudflare Workers AI | Online opted in, Cloudflare turned on, and the player's own `CLOUDFLARE_ART_KEY` saved | The prompt, and the look sheet for FLUX.2 models | `https://api.cloudflare.com/client/v4/accounts/<account>/ai/run/<model>` |
 | AI Horde | Online opted in and AI Horde turned on after the warning | The prompt. Keyless requests go to a public research dataset. | `https://aihorde.net/api/v2/generate/async` |
 
-Cloudflare's free tier is about 90 pictures a day. The game enforces a daily cap of 60 by default. The count covers all of the player's projects together. The player can lower the cap. The cap cannot be raised past 89, so this game's use stays inside the free tier.
+Cloudflare's free tier is about 90 pictures a day. The game enforces a daily cap of 60 by default. The count covers all of the player's projects on this computer together, and each project checks it against its own cap. If the count can't be saved, nothing is sent. The player can lower the cap. The cap cannot be raised past 89, so this game's use stays inside the free tier.
 
 The Cloudflare account is saved as `CLOUDFLARE_ART_KEY`, a name of its own, so a Cloudflare key you already use for other work is never picked up by accident. Settings can replace that account or remove it. The saved token is never shown again.
 

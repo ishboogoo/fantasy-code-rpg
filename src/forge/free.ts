@@ -248,7 +248,11 @@ async function allowed(entry: FreeEntry, ask: ConsentAsk, ctx: FreeContext): Pro
   if (loadConsent(ctx.root).always[entry.id]) return true;
   if (!ctx.askConsent) return false;
   const choice = await ctx.askConsent(ask);
-  if (choice === "always") { rememberAlways(ctx.root, entry.id); return true; }
+  if (choice === "always") {
+    // If it can't be saved, this yes still counts for the picture on screen, and the game asks again next time.
+    try { rememberAlways(ctx.root, entry.id); } catch { /* asked again */ }
+    return true;
+  }
   if (choice === "cancel") throw new Error("cancelled");
   return choice === "once";
 }
@@ -299,7 +303,12 @@ export async function paintFree(kind: ForgeKind, description: string, opts: Part
 
     if (entry.id === "cloudflare") {
       const cap = Math.min(prefs.cloudflareCap, packed.cloudflareDailyCapMax);
-      if (takeCloudflareSlot(cap, ctx.now) === undefined) {
+      let slot: number | undefined;
+      try { slot = takeCloudflareSlot(cap, ctx.now); } catch {
+        missed.push("Cloudflare was not used, because today's count couldn't be saved.");
+        continue;
+      }
+      if (slot === undefined) {
         missed.push(`Cloudflare has reached today's cap of ${cap} pictures.`);
         continue;
       }

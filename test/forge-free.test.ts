@@ -14,6 +14,8 @@ import { previewPicture } from "../src/forge/index.ts";
 import { encodePng } from "../src/forge/png.ts";
 import { startPlay } from "../src/play.ts";
 import { Store } from "../src/store.ts";
+import { tryDirectoryLock } from "../src/directory-lock.ts";
+import { windows } from "./support/settings-window.ts";
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]);
 const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(32)]);
@@ -151,6 +153,84 @@ test("the switches and answers are the player's own, one set per project, and th
   assert.deepEqual([loadPrefs(other.root).online, loadConsent(other.root).always], [false, {}]);
   assert.equal(takeCloudflareSlot(1), undefined, "one picture was already used in the first project");
   assert.deepEqual(loadConsent(root).always, { cloudflare: true }, "saving a switch keeps the answers");
+});
+
+const CONFIG = (name: string) => join(process.env.FCRPG_CONFIG!, name);
+const NOON = Date.UTC(2027, 0, 1, 12);
+
+test("simultaneous consent changes in different projects preserve both projects' settings and revocations", async () => {
+  for (let round = 0; round < 8; round++) {
+    const a = guild(), other = new Store(mkdtempSync(join(tmpdir(), "fcrpg-free-other-")));
+    other.init();
+    for (const [root, cloudflareCap] of [[a, 20], [other.root, 30]] as const) {
+      savePrefs(root, { online: true, cloudflare: true, horde: true, cloudflareCap });
+      rememberAlways(root, "cloudflare");
+      rememberAlways(root, "horde");
+    }
+    await windows([{ do: "askAgain", root: a }, { do: "askAgain", root: other.root }]);
+    for (const [root, cloudflareCap] of [[a, 20], [other.root, 30]] as const) {
+      assert.deepEqual(loadConsent(root).always, { horde: true }, `round ${round}`);
+      assert.deepEqual(loadPrefs(root), { online: true, cloudflare: true, horde: true, cloudflareCap }, `round ${round}`);
+    }
+  }
+});
+
+test("a switch and a taken-back \"always\" are saved in one step", () => {
+  const root = guild();
+  savePrefs(root, { online: true, cloudflare: true });
+  rememberAlways(root, "cloudflare"); rememberAlways(root, "horde");
+  savePrefs(root, { horde: true }, MAX_CLOUDFLARE_CAP, "cloudflare");
+  assert.deepEqual([loadConsent(root).always, loadPrefs(root).cloudflare, loadPrefs(root).horde], [{ horde: true }, true, true]);
+});
+
+test("simultaneous Cloudflare requests are each counted", async () => {
+  for (let round = 0; round < 8; round++) {
+    guild();
+    const got = (await windows<number[]>([1, 2].map(() => ({ do: "slots", times: 1, cap: 60, now: NOON })))).flat();
+    assert.deepEqual([got.sort(), cloudflareUsedToday(NOON)], [[1, 2], 2], `round ${round}`);
+  }
+});
+
+test("simultaneous requests at the daily limit never pass it, and a new day starts again", async () => {
+  guild();
+  const ask = (now: number) => windows<number[]>([1, 2, 3, 4].map(() => ({ do: "slots", times: 4, cap: 10, now })));
+  const ten = Array.from({ length: 10 }, (_, i) => i + 1);
+  assert.deepEqual((await ask(NOON)).flat().sort((x, y) => x - y), ten, "ten of sixteen got a number, each a different one");
+  assert.equal(cloudflareUsedToday(NOON), 10);
+  const midnight = Date.UTC(2027, 0, 2);
+  assert.equal(takeCloudflareSlot(10, midnight - 1), undefined, "the day is counted in UTC");
+  assert.deepEqual((await ask(midnight)).flat().sort((x, y) => x - y), ten);
+});
+
+test("when the count can't be had or read, nothing is sent to Cloudflare", async () => {
+  const root = guild();
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  const paint = () => paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: once });
+  savePrefs(root, { online: true, cloudflare: true });
+  // Another window is busy with the count, and stays busy.
+  const busy = tryDirectoryLock(process.env.FCRPG_CONFIG!, ".forge-cloudflare-day.json.lock", ".test-")!;
+  assert.match((await paint()).message, /count couldn't be saved/);
+  busy.release();
+  // A damaged record counts as a full day, and the count works again the day after.
+  writeFileSync(CONFIG("forge-cloudflare-day.json"), '{"day":"2027-');
+  assert.match((await paint()).message, /reached today's cap/);
+  assert.equal(net.calls.length, 0);
+  assert.equal(takeCloudflareSlot(60), undefined);
+  assert.equal(takeCloudflareSlot(60, Date.now() + 86_400_000), 1);
+  // Damaged answers are no answers: everything is off and asks again.
+  rememberAlways(root, "cloudflare");
+  writeFileSync(CONFIG("forge-online.json"), '{"');
+  assert.deepEqual([loadPrefs(root).online, loadConsent(root).always], [false, {}]);
+});
+
+test("a yes that can't be remembered still counts once, and the game asks again", async () => {
+  const root = guild();
+  savePrefs(root, { online: true, cloudflare: true });
+  const net = web([["api.cloudflare.com", () => json({ result: { image: JPEG.toString("base64") } })]]);
+  const busy = tryDirectoryLock(process.env.FCRPG_CONFIG!, ".forge-online.json.lock", ".test-")!;
+  const made = await paintFree("hero", "an elf", { root, env: KEYS, fetch: net.fetch, wait, askConsent: async () => "always" });
+  busy.release();
+  assert.deepEqual([made.service, loadConsent(root).always], ["cloudflare", {}]);
 });
 
 test("without consent the painter waits and does not fetch", async () => {

@@ -38,12 +38,14 @@ export function renameWithRetry(source: string, destination: string): void {
 
 // A nonempty directory can be published atomically but cannot be replaced by
 // another game. Its only entry names the process and holds that game's staging area.
-export function tryDirectoryLock(parent: string, name: string, prefix: string): DirectoryLock | undefined {
+// With `abandonedMs`, a lock that old counts as left behind even if a program now has that process number.
+// Only for changes that take a moment and keep what they write in `stage`, which goes away with the lock.
+export function tryDirectoryLock(parent: string, name: string, prefix: string, abandonedMs = Infinity): DirectoryLock | undefined {
   const lock = join(parent, name);
   if (existsSync(lock)) {
     try {
       const owner = lockOwner(lock);
-      if (!owner || !exited(owner.pid)) return;
+      if (!owner || !exited(owner.pid) && Date.now() - lstatSync(lock).mtimeMs < abandonedMs) return;
       // Claim this exact owner in place. If the recovering game also stops,
       // the next waiter must find a marked owner, never an empty lock.
       const abandoned = join(lock, owner.name);
@@ -81,6 +83,8 @@ export function tryDirectoryLock(parent: string, name: string, prefix: string): 
   return {
     stage: join(lock, owner, "files"),
     release() {
+      // Another game cleared this lock away as left behind. The one there now is not ours to take.
+      if (abandonedMs < Infinity && !existsSync(join(lock, owner))) return;
       // Move the lock away before emptying it. POSIX permits replacing an empty directory.
       renameWithRetry(lock, pending);
       if (existsSync(join(pending, owner, "files"))) {

@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { changeShared, readShared } from "./shared-file.ts";
 
 /** Your own config folder. Override with FCRPG_CONFIG. */
 export function configDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -25,11 +26,13 @@ export function folderKey(projectDir: string): string {
   try { return realpathSync.native(projectDir); } catch { return resolve(projectDir); }
 }
 
+function trustedIn(saved: unknown): string[] {
+  const list = (saved as { trusted?: unknown } | undefined)?.trusted;
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+}
+
 function trustedList(): string[] {
-  try {
-    const j = JSON.parse(readFileSync(trustFile(), "utf8")) as { trusted?: unknown };
-    return Array.isArray(j.trusted) ? j.trusted.filter((x): x is string => typeof x === "string") : [];
-  } catch { return []; }
+  try { return trustedIn(readShared(trustFile())); } catch { return []; }
 }
 
 export function isTrusted(projectDir: string): boolean {
@@ -44,9 +47,10 @@ export function trustedWithin(root: string): boolean {
 
 export function setTrust(projectDir: string, on: boolean): void {
   const k = folderKey(projectDir);
-  const rest = trustedList().filter((x) => x !== k);
-  mkdirSync(dirname(trustFile()), { recursive: true });
-  writeFileSync(trustFile(), JSON.stringify({ trusted: on ? [...rest, k] : rest }, null, 2) + "\n", { mode: 0o600 });
+  changeShared(trustFile(), undefined, (saved) => {
+    const rest = trustedIn(saved).filter((x) => x !== k);
+    return { trusted: on ? [...rest, k] : rest };
+  });
 }
 
 /** Setup files for AI apps that this folder carries. Heroes only use them in a project you trust. */
