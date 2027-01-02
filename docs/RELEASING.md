@@ -38,7 +38,7 @@ npm publish --access public # asks for your 2FA code
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-Then create the release on GitHub (Releases → Draft a new release → tag `v0.2.0`, new tag on `main` → Publish). That makes the tag, and the **Release** workflow sees 0.2.0 is already on npm, skips publishing, and fills in the release notes from the changelog.
+Check that `npm view fantasy-code-rpg@0.2.0 gitHead` matches the commit you published. After separate approval, push the matching tag on that commit. **Release** checks the npm commit, skips the existing package and creates the GitHub release with notes from the changelog. If you create the release by hand, supply its notes yourself. The workflow preserves existing notes.
 
 Finally, check it works the way a new player gets it, in a fresh folder:
 
@@ -68,15 +68,37 @@ Use a clean worktree on the reviewed commit, temporary game and CLI profiles and
 
 Prepare the player notes in the Unreleased section. Include changes to commands and saved guilds, costs and any remaining limitations. Keep rehearsal artifacts private. The current release workflow publishes npm and GitHub release notes before building the Windows installer. It does not attach the optional artwork file. Review rights, the final checksum and the intended distribution separately before offering an artwork download.
 
+## Recovering an interrupted release
+
+**Find the original run before retrying.** In Actions → Release, check its commit, the tag and the package. For example, these commands only read the public state for 0.5.2.
+
+```bash
+npm view fantasy-code-rpg@0.5.2 version gitHead --prefer-online --json
+git ls-remote --exit-code --tags origin refs/tags/v0.5.2 'refs/tags/v0.5.2^{}'
+gh release view v0.5.2 --json tagName,assets
+```
+
+For an annotated tag compare the peeled commit (the line ending in `^{}`) with npm’s `gitHead`. For a lightweight tag use the single commit shown. The Windows build uses the triggering commit, so a later merge cannot finish an earlier release.
+
+| What happened | What to do |
+| --- | --- |
+| A lookup failed | Resolve the error and retry the original run. Only Git exit 2 means the tag is absent. Only npm’s structured `E404` for the exact missing version permits a publish. GitHub’s release list must load successfully, including every page. |
+| npm published, but no tag exists | Use **Re-run all jobs** on the original run at npm’s `gitHead`. It skips npm publication. A missing, malformed or conflicting `gitHead` stops the run. Investigate before retrying. |
+| GitHub created the tag but its reply was lost | Retry the original run. If the release is missing the workflow creates it. If it exists the workflow leaves the notes alone. Resolve an existing draft manually before retrying. |
+| The tag exists and the app is incomplete | Use **Re-run all jobs** at the tagged commit or dispatch **Release** on that exact tag. The run checks for the installer, blockmap and `latest.yml` and requires all three signatures if any are present. A missing, empty or unfinished file triggers a new build. |
+| The tag, npm package and Windows files are complete | No further work. Later pushes and full reruns leave the notes and downloads alone. |
+
+A full rerun uses the workflow from its original commit. If it predates these checks, stop and ask the maintainer for a recovery plan. Never move a published tag or substitute a build from a newer merge.
+
 ## Retrying the Windows job
 
 The Windows job records the installer, blockmap, update manifest and any signatures before installation. It checks their hashes again after the app tests, performance checks and uninstall pass. It uploads these files together as `windows-installer-<attempt>`. A failed test can still leave pictures and measurements for diagnosis.
 
 1. If Windows testing fails, investigate the failure before choosing **Re-run failed jobs**. A new Windows attempt must pass every check before it can supply an installer.
-2. If only attachment failed, retry that job. It uses the artifact ID and checksum from the successful Windows job, even when the retry has a different attempt number. If that artifact has expired or its outputs are missing, rerun the Windows job and its dependents. Never select an archive by name or substitute a local rebuild.
+2. If only attachment failed, choose **Re-run failed jobs**. The upload checks that the tag still identifies the same Git object. It uses the artifact ID and checksum from the successful Windows job, even when the retry has a different attempt number. If that artifact has expired or its outputs are missing, rerun the Windows job and its dependents. Never select an archive by name or substitute a local rebuild.
 3. The attachment job checks the contents and update metadata, then confirms GitHub's file hashes before publishing `latest.yml` last. A failed upload can leave a partial set. Check the release against the successful artifact before announcing it. If the existing release has signatures, keep signing enabled for the retry.
 
-Run `npm --prefix desktop test` after installing the desktop dependencies to exercise these paths offline with a simulated GitHub release.
+After `npm --prefix desktop ci`, run `node --test desktop/test/release-workflow.test.js` or the full `npm --prefix desktop test`. These tests run the workflow scripts offline with stand-ins for Git, npm and GitHub CLI.
 
 ## Every release after that
 
@@ -85,9 +107,9 @@ Releases happen by themselves when a new version reaches `main`:
 1. After explicit maintainer approval of the version and publication, start from the reviewed main commit. In a pull request, move the approved Unreleased notes under `## [x.y.z]` in `CHANGELOG.md`, then bump the version with `npm version x.y.z --no-git-tag-version`. Check the notes between that heading and the next `## [` heading. The workflow copies only those lines to GitHub.
 2. Repeat the packaging checks on the versioned commit. Check independent review, code-owner approval, required CI, the speed comparison and the Windows installer before the maintainer authorizes the merge.
 
-The **Release** workflow sees that `main` carries a version with no tag yet, runs the tests, publishes it to npm (with provenance, through trusted publishing), and creates the `vx.y.z` tag and GitHub release with the changelog section as notes. For a new version arriving on `main`, a missing version heading stops publication. An empty section still passes this check.
+The **Release** workflow checks the live tag, npm version and GitHub release before any writes. For a new version on `main`, it requires a matching changelog heading, runs the tests, publishes through npm trusted publishing and creates the `vx.y.z` tag and release at the tested commit. An empty changelog section still passes the heading check. The Windows build follows. See [Recovering an interrupted release](#recovering-an-interrupted-release) for partial releases.
 
-A manually pushed `v*` tag also triggers publication. It must match `package.json` and skips the changelog heading check. Get separate maintainer approval before creating any release or tag.
+A manually pushed `v*` tag also triggers publication. The live tag must match `package.json` and resolve to the triggering commit for any unfinished work. A tag run skips the changelog heading check. Get separate maintainer approval before creating any release or tag.
 
 Version numbers: until 1.0, bump the **minor** number (0.3.0) for anything that changes commands or saved guilds, and the **patch** number (0.2.1) for fixes.
 
